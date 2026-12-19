@@ -51,6 +51,7 @@ SPA_PATHS = (
     "/crews",
     "/crews/{tail:.+}",
     "/keys",
+    "/machines",
     "/admin",
     "/admin/{tail:.+}",
 )

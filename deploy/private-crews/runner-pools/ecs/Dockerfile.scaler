@@ -1,0 +1,23 @@
+# The runner pool scaler for ECS: Kiro Crew plus the aws command line it calls.
+#
+#   docker build -f deploy/private-crews/runner-pools/ecs/Dockerfile.scaler \
+#       -t <registry>/kirocrew-runner-scaler:<tag> .
+#
+# Setup, in order:
+#   1. In the portal, make the pool (isolation "ephemeral", autoscale bounds),
+#      an enrollment token and a scale token. Store both in Secrets Manager.
+#   2. Register runner-task-definition.json and create the service
+#      kirocrew-runner in cluster kirocrew-runners with desired count 0. Each task
+#      serves one lease and exits, and the service starts a fresh one; with
+#      --protect ecs a task sets scale-in protection while it holds its lease, so
+#      ECS removes idle tasks first.
+#   3. Build this image, register scaler-task-definition.json with a task role
+#      carrying scaler-task-policy.json, and run it as a service of one task.
+# The scaler reads GET /runner/v1/pools/{id}/scale every 30 seconds and sets the
+# service's desired count when it changes.
+ARG KIROCREW_IMAGE=ghcr.io/kirodotdev/kirocrew:stable
+FROM ${KIROCREW_IMAGE}
+USER root
+RUN dnf install -y awscli-2 && dnf clean all
+USER kirocrew
+ENTRYPOINT ["tini", "--", "kirocrew", "private-crews", "scaler"]

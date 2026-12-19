@@ -56,6 +56,8 @@ _STATUS_FOR_STORE_CODE = {
     "account_exists": 409,
     "already_set_up": 409,
     "token_limit": 409,
+    "pool_in_use": 409,
+    "too_many_tokens": 409,
 }
 _CONTROL_RE = re.compile(r"[\x00-\x1f\x7f]")
 
@@ -219,6 +221,8 @@ def validate(value: Any, schema: Mapping[str, Any], where: str) -> Any:
     if kind == "array":
         if not isinstance(value, list):
             raise _invalid(where, "must be a list")
+        if len(value) < schema.get("minItems", 0):
+            raise _invalid(where, f"needs at least {schema['minItems']} items")
         if "maxItems" in schema and len(value) > schema["maxItems"]:
             raise _invalid(where, f"holds at most {schema['maxItems']} items")
         return [validate(v, schema["items"], f"{where}[{i}]") for i, v in enumerate(value)]

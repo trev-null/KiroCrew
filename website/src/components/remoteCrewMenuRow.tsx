@@ -31,6 +31,7 @@ export function RemoteCrewMenuRow({
   online,
   nameMark,
   end,
+  after,
   ...item
 }: Omit<ComponentProps<typeof DropdownMenuItem>, 'children'> & {
   name: string
@@ -46,6 +47,8 @@ export function RemoteCrewMenuRow({
   nameMark?: ReactNode
   /** At the row's end: a check on the current Crew, or a state word. */
   end?: ReactNode
+  /** A sibling item sharing the row after it (the relay's pin). */
+  after?: ReactNode
 }) {
   const type = kind ? crewTypeOf(kind) : null
   return (
@@ -67,6 +70,7 @@ export function RemoteCrewMenuRow({
         </span>
         {end}
       </DropdownMenuItem>
+      {after}
     </div>
   )
 }

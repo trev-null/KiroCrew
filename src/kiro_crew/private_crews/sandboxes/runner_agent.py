@@ -1,13 +1,21 @@
 """``kirocrew private-crews runner``: the agent an organization runs on its own machines.
 
 It registers with the server once, using the one-time registration token an
-admin minted, and keeps the runner token it gets back in an owner-only file in
-its state directory, so a restart never needs a new registration. Then it
+admin minted or a pool's reusable enrollment token, and keeps the runner token
+it gets back in an owner-only file in its state directory, so a restart never
+needs a new registration (an ``--ephemeral`` runner keeps it in memory only and
+exits after its one lease). Then it
 long-polls the server for work, does each item with its engine
 (:mod:`~kiro_crew.private_crews.sandboxes.runner_engines`), and reports the
 outcome together with what it observes of every Crew it holds. While the server
 cannot be reached it backs off, up to :data:`BACKOFF_MAX` seconds, and the Crews
 it runs keep running.
+
+A pool runner also reports its facts with every poll, rotates its token when a
+poll asks, holds a folder per lease (:mod:`.runner_pool_agent`), keeps its
+platform from removing it while it holds one (``--protect``), and on the first
+SIGTERM drains: nothing new is placed on it, and it exits once its leases end.
+A second SIGTERM exits at once.
 
 The server URL must be ``https://`` unless it names this machine's loopback: the
 runner token and every crew key travel on that connection.
@@ -17,6 +25,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import base64
 import contextlib
 import json
 import logging
@@ -31,8 +40,24 @@ from urllib.parse import urlsplit
 import aiohttp
 
 from kiro_crew.atomic_write import atomic_write
-from kiro_crew.owner_only_files import mkdirs_owner_only
+from kiro_crew.owner_only_files import mkdirs_owner_only, owner_only_opener
+from kiro_crew.platform_compat import make_process_undumpable
 from kiro_crew.private_crews import ids
+from kiro_crew.private_crews.pools.leases import (
+    ACTION_LEASE_EXEC,
+    ACTION_LEASE_SAVE,
+    ACTION_LEASE_START,
+    LEASE_ACTIONS,
+)
+from kiro_crew.private_crews.pools.runner_routes import DRAIN_PATH, ROTATE_PATH
+from kiro_crew.private_crews.pools.snapshots import SNAPSHOT_PATH
+from kiro_crew.private_crews.pools.transfers import (
+    COLLECTED_PATH,
+    CONTENT_TYPE,
+    MAX_COLLECT_BYTES,
+    UPLOAD_PATH,
+)
+from kiro_crew.private_crews.sandboxes import runner_snapshots
 from kiro_crew.private_crews.sandboxes.base import SandboxError, short_detail
 from kiro_crew.private_crews.sandboxes.runner_engines import (
     ContainerEngine,
@@ -41,6 +66,18 @@ from kiro_crew.private_crews.sandboxes.runner_engines import (
     ProcessEngine,
     check_env,
     crew_id_of,
+)
+from kiro_crew.private_crews.sandboxes.runner_pool_agent import (
+    LEASES_ONLY_ENGINE,
+    PROTECTIONS,
+    LeasesOnlyEngine,
+    LeaseWorkspaces,
+    Protection,
+    detect_facts,
+    pack_collected,
+    protection_for,
+    run_lease_command,
+    unpack_upload,
 )
 from kiro_crew.private_crews.sandboxes.runners import (
     ACTION_DELETE,
@@ -58,6 +95,12 @@ logger = logging.getLogger(__name__)
 DEFAULT_STATE_DIR = Path("~/.kiro/private-crews-runner")
 STATE_FILE = "runner.json"
 TOKEN_ENV = "KIROCREW_PRIVATE_CREWS_RUNNER_TOKEN"
+ENROLLMENT_TOKEN_ENV = "KIROCREW_PRIVATE_CREWS_ENROLLMENT_TOKEN"
+SNAPSHOT_SCRATCH = "snapshots"
+#: The long poll while a lease command runs, so its result is reported promptly.
+EXEC_POLL_SECONDS = 1.0
+#: The longest one snapshot upload or download may take.
+SNAPSHOT_TRANSFER_SECONDS = 3600.0
 #: Crews a container runner runs at once unless ``--capacity`` says otherwise.
 DEFAULT_CAPACITY = 4
 BACKOFF_MIN = 1.0
@@ -76,6 +119,10 @@ class AgentError(Exception):
 
 class Unauthorized(AgentError):
     """The server refused the runner token: it was deleted or disabled."""
+
+
+class Refused(AgentError):
+    """The server answered a 4xx that asking again cannot change (a spent token, a label it does not grant)."""
 
 
 def server_url_problem(url: str) -> Optional[str]:
@@ -138,6 +185,10 @@ class RunnerAgent:
         engine: Engine,
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
         long_poll: float = LONG_POLL_SECONDS,
+        ephemeral: bool = False,
+        facts: Optional[dict[str, Any]] = None,
+        protection: Optional[Protection] = None,
+        lease_image: str = "",
     ) -> None:
         problem = server_url_problem(server)
         if problem:
@@ -156,6 +207,19 @@ class RunnerAgent:
         self._runner_token = ""
         self._results: list[dict[str, Any]] = []
         self._stopping = asyncio.Event()
+        self.ephemeral = ephemeral
+        self.facts = dict(facts) if facts is not None else detect_facts(engine.name)
+        self.protection = protection
+        self.workspaces = LeaseWorkspaces(state_dir)
+        self.pooled = False
+        #: Set by the first stop of a pool runner: it takes no more work and exits once idle.
+        self.draining = False
+        self._drain_told = False
+        self._served_lease = False
+        self._protected: Optional[bool] = None
+        self.lease_image = lease_image
+        #: Lease commands running in the background, by work id, with their lease.
+        self._running: dict[int, tuple[str, asyncio.Task[dict[str, Any]]]] = {}
 
     def __repr__(self) -> str:
         return f"RunnerAgent(server={self.server!r}, name={self.name!r})"
@@ -199,7 +263,10 @@ class RunnerAgent:
                 message = ""
                 if isinstance(data, dict) and isinstance(data.get("error"), dict):
                     message = short_detail(data["error"].get("message") or "")
-                raise AgentError(f"{path} answered {resp.status} {message}".strip())
+                text = f"{path} answered {resp.status} {message}".strip()
+                if 400 <= resp.status < 500 and resp.status not in (408, 429):
+                    raise Refused(text)
+                raise AgentError(text)
             return data
 
     async def register(self, http: aiohttp.ClientSession) -> None:
@@ -212,29 +279,59 @@ class RunnerAgent:
         if self._token.startswith(ids.RUNNER_TOKEN_PREFIX):
             self._runner_token = self._token
             return
-        if not self._token.startswith(ids.REGISTRATION_TOKEN_PREFIX):
-            raise AgentError("--token must be a registration token (pcreg_...) or a runner token")
-        answer = await self._post(
-            http,
-            REGISTER_PATH,
-            {
-                "registration_token": self._token,
-                "name": self.name,
-                "labels": self.labels,
-                "capacity": self.capacity,
-                "info": self.info(),
-            },
-        )
+        body: dict[str, Any] = {
+            "name": self.name,
+            "labels": self.labels,
+            "capacity": self.capacity,
+            "info": self.info(),
+        }
+        if self._token.startswith(ids.POOL_ENROLL_TOKEN_PREFIX):
+            body.update(enrollment_token=self._token, facts=self.facts, ephemeral=self.ephemeral)
+        elif self._token.startswith(ids.REGISTRATION_TOKEN_PREFIX):
+            body["registration_token"] = self._token
+        else:
+            raise AgentError(
+                "the token must be a registration token (pcreg_...), a pool enrollment"
+                " token (pcs_pool_...) or a runner token"
+            )
+        answer = await self._post(http, REGISTER_PATH, body)
         runner_id, token = answer.get("runner_id"), answer.get("runner_token")
         if not isinstance(runner_id, str) or not isinstance(token, str) or not token:
             raise AgentError("the server's registration answer is malformed")
-        self.state.save(self.server, runner_id, token)
-        self.runner_id, self._runner_token = runner_id, token
+        self.ephemeral = bool(answer.get("ephemeral", self.ephemeral))
+        self.pooled = bool(answer.get("pool_id"))
+        self._keep(runner_id, token)
         logger.info("registered with %s as runner %s", self.server, runner_id)
+
+    def _keep(self, runner_id: str, token: str) -> None:
+        """Hold the runner's identity; only a runner that outlives its lease writes it down."""
+        if not self.ephemeral:
+            self.state.save(self.server, runner_id, token)
+        self.runner_id, self._runner_token = runner_id, token
+
+    async def rotate(self, http: aiohttp.ClientSession) -> None:
+        """Swap the runner token for a new one; the old one works a minute more."""
+        answer = await self._post(http, ROTATE_PATH, {}, bearer=self._runner_token)
+        token = answer.get("runner_token")
+        if not isinstance(token, str) or not token.startswith(ids.RUNNER_TOKEN_PREFIX):
+            raise AgentError("the server's rotation answer is malformed")
+        self._keep(self.runner_id, token)
+        logger.info("rotated this runner's token")
+
+    async def tell_draining(self, http: aiohttp.ClientSession) -> None:
+        await self._post(http, DRAIN_PATH, {"draining": True}, bearer=self._runner_token)
+        self._drain_told = True
+        logger.info(
+            "draining: no new work; exiting once %d lease(s) end", len(self.workspaces.live())
+        )
 
     async def cycle(self, http: aiohttp.ClientSession, *, wait: Optional[float] = None) -> int:
         """Report what is done, poll once, do the work it brings; the items done."""
         long_poll = self.long_poll if wait is None else wait
+        if self._running:
+            # A command finishing is reported within a second, not at the next long poll.
+            long_poll = min(long_poll, EXEC_POLL_SECONDS)
+        self._harvest()
         if self._results:
             await self._post(
                 http,
@@ -243,18 +340,34 @@ class RunnerAgent:
                 bearer=self._runner_token,
             )
             self._results = []
+        if self.draining and not self._drain_told:
+            await self.tell_draining(http)
         answer = await self._post(
             http,
             POLL_PATH,
-            {"wait": long_poll, "crews": await self._observe(), "info": self.info()},
+            {
+                "wait": long_poll,
+                "crews": await self._observe(),
+                "info": self.info(),
+                "facts": self.facts,
+                "working": sorted(self._running),
+            },
             bearer=self._runner_token,
             timeout=long_poll + REQUEST_SLACK,
         )
+        if "rotate" in answer:
+            self.pooled = True
+        if answer.get("rotate") is True:
+            await self.rotate(http)
         work = answer.get("work")
         items = work if isinstance(work, list) else []
         for item in items:
-            if isinstance(item, dict):
-                self._results.append(await self.do(item))
+            if not isinstance(item, dict):
+                continue
+            if item.get("action") == ACTION_LEASE_EXEC and isinstance(item.get("id"), int):
+                self._start_exec(item, http)
+                continue
+            self._results.append(await self.do(item, http))
         if self._results:
             await self._post(
                 http,
@@ -272,12 +385,16 @@ class RunnerAgent:
             logger.warning("could not list this runner's Crews: %s", exc)
             return {}
 
-    async def do(self, item: dict[str, Any]) -> dict[str, Any]:
+    async def do(
+        self, item: dict[str, Any], http: Optional[aiohttp.ClientSession] = None
+    ) -> dict[str, Any]:
         """Do one work item; the result the server is told (never a secret)."""
         work_id = item.get("id")
         action = item.get("action")
         raw_payload = item.get("payload")
         payload: dict[str, Any] = raw_payload if isinstance(raw_payload, dict) else {}
+        if action in LEASE_ACTIONS:
+            return await self._lease_work(work_id, str(action), item, payload, http)
         try:
             name = str(payload.get("name", ""))
             if crew_id_of(name) != item.get("crew_id"):
@@ -294,6 +411,252 @@ class RunnerAgent:
             logger.warning("work %s (%s) failed: %s", work_id, action, exc)
             return {"id": work_id, "ok": False, "detail": short_detail(exc)}
         return {"id": work_id, "ok": True, "detail": short_detail(detail)}
+
+    # -- lease commands ----------------------------------------------------------------
+    def _start_exec(self, item: dict[str, Any], http: aiohttp.ClientSession) -> None:
+        """Run a lease's command in the background; its result goes in a later report."""
+        work_id = int(item["id"])
+        raw = item.get("payload")
+        payload: dict[str, Any] = raw if isinstance(raw, dict) else {}
+        lease_id = str(payload.get("lease_id", ""))
+        task = asyncio.ensure_future(self._exec(work_id, item, payload, http))
+        self._running[work_id] = (lease_id, task)
+
+    async def _exec(
+        self,
+        work_id: int,
+        item: dict[str, Any],
+        payload: dict[str, Any],
+        http: Optional[aiohttp.ClientSession] = None,
+    ) -> dict[str, Any]:
+        lease_id = str(payload.get("lease_id", ""))
+        command = payload.get("command")
+        timeout = payload.get("timeout")
+        upload_id = str(payload.get("upload_id") or "")
+        raw_collect = payload.get("collect")
+        collect = (
+            [p for p in raw_collect if isinstance(p, str)] if isinstance(raw_collect, list) else []
+        )
+        skipped: list[str] = []
+        try:
+            if lease_id != item.get("crew_id") or not isinstance(command, str):
+                raise SandboxError("the work names another lease")
+            if isinstance(timeout, bool) or not isinstance(timeout, (int, float)):
+                raise SandboxError("the command has no timeout")
+            folder = self.workspaces.path(lease_id)
+            if upload_id:
+                await self._fetch_upload(http, lease_id, upload_id, folder)
+            engine = getattr(self.engine, "binary", None)
+            code, output, detail = await run_lease_command(
+                command,
+                folder,
+                timeout=float(timeout),
+                lease_id=lease_id,
+                engine=engine if self.lease_image else None,
+                image=self.lease_image,
+            )
+            if collect:
+                skipped = await self._store_collected(
+                    http, lease_id, str(payload.get("exec_id") or ""), folder, collect
+                )
+        except (SandboxError, OSError, aiohttp.ClientError, asyncio.TimeoutError) as exc:
+            return {"id": work_id, "ok": False, "detail": short_detail(exc)}
+        if skipped:
+            note = "not found in the folder: " + ", ".join(skipped[:8])
+            detail = f"{detail}; {note}" if detail else note
+        return {
+            "id": work_id,
+            "ok": code is not None,
+            "detail": detail,
+            "exit_code": code,
+            "output": output,
+        }
+
+    def _transfer_url(self, template: str, **parts: str) -> str:
+        return self.server + template.format(**parts)
+
+    async def _fetch_upload(
+        self,
+        http: Optional[aiohttp.ClientSession],
+        lease_id: str,
+        upload_id: str,
+        folder: Path,
+    ) -> None:
+        """Download the command's upload and unpack it into the lease's folder."""
+        if http is None or not ids.UPLOAD_ID_RE.fullmatch(upload_id):
+            raise SandboxError("the command names no upload")
+        archive = self._scratch() / f"{upload_id}.tgz"
+        try:
+            async with http.get(
+                self._transfer_url(UPLOAD_PATH, lease_id=lease_id, upload_id=upload_id),
+                headers={"Authorization": f"Bearer {self._runner_token}"},
+                timeout=aiohttp.ClientTimeout(total=SNAPSHOT_TRANSFER_SECONDS),
+                allow_redirects=False,
+            ) as resp:
+                if resp.status >= 400:
+                    raise SandboxError(f"the upload download answered {resp.status}")
+                with open(archive, "wb", opener=owner_only_opener) as out:
+                    async for chunk in resp.content.iter_chunked(1 << 20):
+                        out.write(chunk)
+            await asyncio.to_thread(unpack_upload, archive, folder)
+        finally:
+            archive.unlink(missing_ok=True)
+
+    async def _store_collected(
+        self,
+        http: Optional[aiohttp.ClientSession],
+        lease_id: str,
+        exec_id: str,
+        folder: Path,
+        paths: list[str],
+    ) -> list[str]:
+        """Pack the command's ``collect`` paths and store them; the paths not found."""
+        if http is None or not ids.EXEC_ID_RE.fullmatch(exec_id):
+            raise SandboxError("the command names no exec id")
+        archive = self._scratch() / f"{exec_id}.out.tgz"
+        try:
+            skipped = await asyncio.to_thread(
+                pack_collected, folder, paths, archive, MAX_COLLECT_BYTES
+            )
+            with open(archive, "rb") as body:
+                async with http.put(
+                    self._transfer_url(COLLECTED_PATH, lease_id=lease_id, exec_id=exec_id),
+                    data=body,
+                    headers={
+                        "Authorization": f"Bearer {self._runner_token}",
+                        "Content-Type": CONTENT_TYPE,
+                    },
+                    timeout=aiohttp.ClientTimeout(total=SNAPSHOT_TRANSFER_SECONDS),
+                    allow_redirects=False,
+                ) as resp:
+                    if resp.status >= 400:
+                        raise SandboxError(f"storing the collected files answered {resp.status}")
+        finally:
+            archive.unlink(missing_ok=True)
+        return skipped
+
+    def _harvest(self) -> None:
+        """Move finished lease commands' results into the next report."""
+        for work_id, (_lease, task) in list(self._running.items()):
+            if not task.done():
+                continue
+            del self._running[work_id]
+            if task.cancelled():
+                self._results.append({"id": work_id, "ok": False, "detail": "the lease ended"})
+            else:
+                self._results.append(task.result())
+
+    def _stop_execs(self, lease_id: str) -> None:
+        for _work_id, (lease, task) in self._running.items():
+            if lease == lease_id:
+                task.cancel()
+
+    async def _lease_work(
+        self,
+        work_id: Any,
+        action: str,
+        item: dict[str, Any],
+        payload: dict[str, Any],
+        http: Optional[aiohttp.ClientSession],
+    ) -> dict[str, Any]:
+        lease_id = str(payload.get("lease_id", ""))
+        raw_secrets = item.get("secrets")
+        key = raw_secrets.get("snapshot_key") if isinstance(raw_secrets, dict) else None
+        try:
+            if lease_id != item.get("crew_id"):
+                raise SandboxError("the work names another lease")
+            if action == ACTION_LEASE_START:
+                restore = str(payload.get("restore") or "")
+                if restore:
+                    detail = await self._restore(http, lease_id, restore, key)
+                else:
+                    detail = await self.workspaces.start(lease_id)
+                self._served_lease = True
+            elif action == ACTION_LEASE_SAVE:
+                detail = await self._save(http, lease_id, str(payload.get("snapshot_id")), key)
+            else:
+                self._stop_execs(lease_id)
+                detail = await self.workspaces.end(lease_id)
+        except (SandboxError, OSError, aiohttp.ClientError, asyncio.TimeoutError) as exc:
+            logger.warning("work %s (%s) failed: %s", work_id, action, exc)
+            return {"id": work_id, "ok": False, "detail": short_detail(exc)}
+        return {"id": work_id, "ok": True, "detail": detail}
+
+    def _snapshot_url(self, snapshot_id: str) -> str:
+        if not ids.SNAPSHOT_ID_RE.fullmatch(snapshot_id):
+            raise SandboxError("the work names no snapshot")
+        return self.server + SNAPSHOT_PATH.format(snapshot_id=snapshot_id)
+
+    def _scratch(self) -> Path:
+        scratch = self.state.dir / SNAPSHOT_SCRATCH
+        mkdirs_owner_only(scratch)
+        return scratch
+
+    async def _save(
+        self,
+        http: Optional[aiohttp.ClientSession],
+        lease_id: str,
+        snapshot_id: str,
+        key: Optional[str],
+    ) -> str:
+        """Pack, encrypt and upload the lease's folder; the folder stays until ``lease_end``."""
+        if http is None or not key:
+            raise SandboxError("the save work carries no snapshot key")
+        url = self._snapshot_url(snapshot_id)
+        sealed = self._scratch() / f"{snapshot_id}.snap"
+        try:
+            size = await asyncio.to_thread(
+                runner_snapshots.pack,
+                self.workspaces.path(lease_id),
+                sealed,
+                base64.b64decode(key),
+                snapshot_id,
+            )
+            with open(sealed, "rb") as body:
+                async with http.put(
+                    url,
+                    data=body,
+                    headers={"Authorization": f"Bearer {self._runner_token}"},
+                    timeout=aiohttp.ClientTimeout(total=SNAPSHOT_TRANSFER_SECONDS),
+                    allow_redirects=False,
+                ) as resp:
+                    if resp.status >= 400:
+                        raise SandboxError(f"the snapshot upload answered {resp.status}")
+        finally:
+            sealed.unlink(missing_ok=True)
+        return f"snapshot saved ({size} bytes)"
+
+    async def _restore(
+        self,
+        http: Optional[aiohttp.ClientSession],
+        lease_id: str,
+        snapshot_id: str,
+        key: Optional[str],
+    ) -> str:
+        """Download, decrypt and unpack the lease's snapshot into a fresh folder."""
+        if http is None or not key:
+            raise SandboxError("the start work carries no snapshot key")
+        url = self._snapshot_url(snapshot_id)
+        folder = self.workspaces.path(lease_id)
+        sealed = self._scratch() / f"{snapshot_id}.snap"
+        try:
+            async with http.get(
+                url,
+                headers={"Authorization": f"Bearer {self._runner_token}"},
+                timeout=aiohttp.ClientTimeout(total=SNAPSHOT_TRANSFER_SECONDS),
+                allow_redirects=False,
+            ) as resp:
+                if resp.status >= 400:
+                    raise SandboxError(f"the snapshot download answered {resp.status}")
+                with open(sealed, "wb", opener=owner_only_opener) as out:
+                    async for chunk in resp.content.iter_chunked(1 << 20):
+                        out.write(chunk)
+            await asyncio.to_thread(
+                runner_snapshots.unpack, sealed, folder, base64.b64decode(key), snapshot_id
+            )
+        finally:
+            sealed.unlink(missing_ok=True)
+        return "workspace restored"
 
     def _launch(self, item: dict[str, Any], payload: dict[str, Any], name: str) -> Launch:
         isolation = payload.get("isolation") or "container"
@@ -318,7 +681,31 @@ class RunnerAgent:
 
     # -- the loop --------------------------------------------------------------------
     def stop(self) -> None:
+        """The first stop of a pool runner holding leases drains; any other stop is now."""
+        if self.pooled and not self.draining and self.workspaces.live():
+            self.draining = True
+            return
         self._stopping.set()
+
+    def _done(self) -> bool:
+        """Whether this runner has nothing left to do: drained, or its one lease over."""
+        idle = not self.workspaces.live()
+        if self.draining and idle:
+            return True
+        return self.ephemeral and self._served_lease and idle
+
+    async def _protect(self, http: aiohttp.ClientSession) -> None:
+        if self.protection is None:
+            return
+        busy = bool(self.workspaces.live())
+        # ECS protection expires; a busy runner renews it every cycle it is busy.
+        if busy == self._protected and not (busy and self.protection.name == "ecs"):
+            return
+        try:
+            await self.protection.set(http, busy)
+            self._protected = busy
+        except (aiohttp.ClientError, asyncio.TimeoutError, SandboxError, OSError) as exc:
+            logger.warning("could not set %s protection: %s", self.protection.name, exc)
 
     async def run(self, http: Optional[aiohttp.ClientSession] = None) -> int:
         owned = http is None
@@ -330,10 +717,24 @@ class RunnerAgent:
                     if not self._runner_token:
                         await self.register(session)
                     await self.cycle(session)
+                    await self._protect(session)
                     backoff = BACKOFF_MIN
+                    if self._done():
+                        logger.info("no leases left; this runner exits")
+                        break
                 except Unauthorized as exc:
                     logger.error("%s; register this runner again", exc)
                     return EXIT_REFUSED
+                except Refused as exc:
+                    if not self._runner_token:
+                        # Registering again with the same token gets the same answer.
+                        logger.error("the server refused to register this runner: %s", exc)
+                        return EXIT_REFUSED
+                    logger.warning(
+                        "the server refused a call (%s); retrying in %.0fs", exc, backoff
+                    )
+                    await self._pause(backoff)
+                    backoff = min(backoff * 2, BACKOFF_MAX)
                 except (aiohttp.ClientError, asyncio.TimeoutError, AgentError) as exc:
                     logger.warning(
                         "the server is unreachable (%s); retrying in %.0fs",
@@ -344,6 +745,8 @@ class RunnerAgent:
                     backoff = min(backoff * 2, BACKOFF_MAX)
             return EXIT_OK
         finally:
+            for _lease, task in self._running.values():
+                task.cancel()
             if owned:
                 await session.close()
             await self.engine.close()
@@ -373,6 +776,36 @@ def build_parser() -> argparse.ArgumentParser:
         default="",
         help=f"a registration token (pcreg_...) or runner token; or set {TOKEN_ENV}",
     )
+    parser.add_argument(
+        "--enrollment-token",
+        default="",
+        help=f"a pool's enrollment token (pcs_pool_...); or set {ENROLLMENT_TOKEN_ENV}",
+    )
+    parser.add_argument(
+        "--ephemeral",
+        action="store_true",
+        help="serve one lease, keep the runner token in memory only, then exit",
+    )
+    parser.add_argument(
+        "--gpu", type=int, default=None, help="GPUs this machine offers leases (a placement fact)"
+    )
+    parser.add_argument(
+        "--lease-image",
+        default="",
+        help="run each lease's commands in a fresh container of this image (docker or podman)",
+    )
+    parser.add_argument(
+        "--unisolated-leases",
+        action="store_true",
+        help="run lease commands as this runner's own user without --ephemeral: anyone who"
+        " may use the pool can then read this runner's token",
+    )
+    parser.add_argument(
+        "--protect",
+        choices=PROTECTIONS,
+        default="",
+        help="keep the platform from removing this runner while it holds a lease",
+    )
     parser.add_argument("--name", default=platform.node() or "runner", help="this runner's name")
     parser.add_argument(
         "--labels",
@@ -388,14 +821,24 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--state-dir", default=str(DEFAULT_STATE_DIR), help="where it keeps state")
     parser.add_argument("--isolation", choices=("container", "process"), default="container")
-    parser.add_argument("--engine", choices=("docker", "podman"), default="docker")
+    parser.add_argument(
+        "--engine",
+        choices=("docker", "podman", LEASES_ONLY_ENGINE),
+        default="docker",
+        help=f"what runs Crews; {LEASES_ONLY_ENGINE} for a pool runner that holds leases only",
+    )
     return parser
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
     args = build_parser().parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
-    token = args.token or os.environ.get(TOKEN_ENV, "")
+    token = (
+        args.enrollment_token
+        or args.token
+        or os.environ.get(ENROLLMENT_TOKEN_ENV, "")
+        or os.environ.get(TOKEN_ENV, "")
+    )
     state_dir = Path(args.state_dir).expanduser().resolve()
     labels = [label.strip().lower() for label in args.labels.split(",") if label.strip()]
     capacity = args.capacity
@@ -410,13 +853,29 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         capacity = 1
     try:
         mkdirs_owner_only(state_dir)
-        engine: Engine = (
-            ProcessEngine(state_dir)
-            if args.isolation == "process"
-            else ContainerEngine(args.engine, state_dir)
-        )
+        engine: Engine
+        if args.isolation == "process":
+            engine = ProcessEngine(state_dir)
+        elif args.engine == LEASES_ONLY_ENGINE:
+            engine = LeasesOnlyEngine()
+        else:
+            engine = ContainerEngine(args.engine, state_dir)
         if not token and RunnerState(state_dir).load(_origin(args.server)) is None:
-            raise AgentError(f"--token (or {TOKEN_ENV}) is required to register")
+            raise AgentError(
+                f"--token or --enrollment-token (or {TOKEN_ENV}) is required to register"
+            )
+        if args.ephemeral and not token.startswith(ids.POOL_ENROLL_TOKEN_PREFIX):
+            raise AgentError("--ephemeral needs a pool enrollment token (pcs_pool_...)")
+        problem = lease_isolation_problem(
+            pooled=token.startswith(ids.POOL_ENROLL_TOKEN_PREFIX),
+            ephemeral=args.ephemeral,
+            lease_image=args.lease_image,
+            engine=args.engine,
+            isolation=args.isolation,
+            unisolated=args.unisolated_leases,
+        )
+        if problem:
+            raise AgentError(problem)
         agent = RunnerAgent(
             server=args.server,
             token=token,
@@ -426,6 +885,10 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             state_dir=state_dir,
             isolation=args.isolation,
             engine=engine,
+            ephemeral=args.ephemeral,
+            facts=detect_facts(engine.name, gpu=args.gpu),
+            protection=protection_for(args.protect),
+            lease_image=args.lease_image,
         )
     except (AgentError, SandboxError, OSError) as exc:
         print(f"kirocrew private-crews runner: {short_detail(exc)}", file=sys.stderr)
@@ -433,7 +896,36 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     return asyncio.run(_serve(agent))
 
 
+def lease_isolation_problem(
+    *,
+    pooled: bool,
+    ephemeral: bool,
+    lease_image: str,
+    engine: str,
+    isolation: str,
+    unisolated: bool,
+) -> str:
+    """Why this runner may not hold leases as set up; ``""`` when it may.
+
+    A lease's command runs either in a container of ``--lease-image`` (it sees only
+    its folder) or as this runner's own user, who can read the runner's token file.
+    The second needs a runner that keeps no token on disk (``--ephemeral``), or the
+    operator's ``--unisolated-leases``.
+    """
+    if lease_image and (engine == LEASES_ONLY_ENGINE or isolation == "process"):
+        return "--lease-image needs a container engine (--engine docker or podman)"
+    if pooled and not (lease_image or ephemeral or unisolated):
+        return (
+            "a pool runner runs lease commands in containers (--lease-image), or as this"
+            " user only with --ephemeral; --unisolated-leases accepts that the pool's"
+            " members can read this runner's token"
+        )
+    return ""
+
+
 async def _serve(agent: RunnerAgent) -> int:
+    # A lease command runs as this user: keep it out of this process's memory and environ.
+    make_process_undumpable()
     loop = asyncio.get_running_loop()
     for signum in (signal.SIGINT, signal.SIGTERM):
         with contextlib.suppress(NotImplementedError, RuntimeError, ValueError):

@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any, Callable, Optional
+from typing import TYPE_CHECKING, Any, Callable, Iterable, Optional
 
 from kiro_crew.private_crews import ids
 
@@ -45,6 +45,16 @@ class Runner:
     info: dict[str, Any] = field(compare=False)
     created_at: float
     last_seen_at: float
+    #: The pool it enrolled into (``""`` for a runner registered with a one-time
+    #: token, outside any pool), what it reports it is, and the enrollment token.
+    pool_id: str = ""
+    facts: dict[str, Any] = field(default_factory=dict, compare=False)
+    token_id: str = ""
+    #: Takes no new lease; its live ones finish (a scale-in or a SIGTERM).
+    draining: bool = False
+    #: Holds one lease, keeps its token in memory and exits when it ends.
+    ephemeral: bool = False
+    rotated_at: float = 0
 
     def to_public(self) -> dict[str, Any]:
         return {
@@ -56,6 +66,11 @@ class Runner:
             "info": self.info,
             "created_at": self.created_at,
             "last_seen_at": self.last_seen_at or None,
+            "pool_id": self.pool_id or None,
+            "facts": self.facts,
+            "draining": self.draining,
+            "ephemeral": self.ephemeral,
+            "rotated_at": self.rotated_at or None,
         }
 
 
@@ -84,6 +99,12 @@ def _runner(row: sqlite3.Row) -> Runner:
         info=_loads(row["info_json"], {}),
         created_at=row["created_at"],
         last_seen_at=row["last_seen_at"],
+        pool_id=row["pool_id"],
+        facts=_loads(row["facts_json"], {}),
+        token_id=row["token_id"],
+        draining=bool(row["draining"]),
+        ephemeral=bool(row["ephemeral"]),
+        rotated_at=row["rotated_at"],
     )
 
 
@@ -184,9 +205,13 @@ class RunnerRecords:
         return _runner(created), secret
 
     def runner_for_token(self, secret: str) -> Optional[Runner]:
+        """The active runner ``secret`` names: its current token, or the one before it
+        while a rotation's overlap lasts."""
+        digest = ids.secret_digest(secret)
         row = self._one(
-            "SELECT * FROM runners WHERE digest = ? AND status = 'active'",
-            (ids.secret_digest(secret),),
+            "SELECT * FROM runners WHERE status = 'active' AND (digest = ?"
+            " OR (prev_digest = ? AND prev_until > ?))",
+            (digest, digest, self.clock()),
         )
         return _runner(row) if row else None
 
@@ -254,15 +279,26 @@ class RunnerRecords:
         return {str(r["runner_id"]): int(r["n"]) for r in rows}
 
     def enqueue_work(
-        self, runner_id: str, crew_id: str, action: str, payload: dict[str, Any]
+        self,
+        runner_id: str,
+        crew_id: str,
+        action: str,
+        payload: dict[str, Any],
+        *,
+        supersede: bool = True,
     ) -> int:
-        """Queue ``action`` for ``crew_id``; an earlier queued item for it is superseded."""
+        """Queue ``action`` for ``crew_id``; an earlier queued item for it is superseded.
+
+        ``supersede=False`` queues beside what is queued (a lease's commands).
+        """
         with self._tx() as db:
-            db.execute(
-                "UPDATE runner_work SET state = 'failed', result_json = '{\"error\":\"superseded\"}'"
-                " WHERE crew_id = ? AND state = 'queued'",
-                (crew_id,),
-            )
+            if supersede:
+                db.execute(
+                    "UPDATE runner_work SET state = 'failed',"
+                    ' result_json = \'{"error":"superseded"}\''
+                    " WHERE crew_id = ? AND state = 'queued'",
+                    (crew_id,),
+                )
             cursor = db.execute(
                 "INSERT INTO runner_work (runner_id, crew_id, action, payload_json, created_at)"
                 " VALUES (?, ?, ?, ?, ?)",
@@ -292,7 +328,11 @@ class RunnerRecords:
         return [_work(r) for r in claimed]
 
     def reclaim_lost_work(
-        self, runner_id: str, claimed_before: float, max_claims: int
+        self,
+        runner_id: str,
+        claimed_before: float,
+        max_claims: int,
+        working: Iterable[int] = (),
     ) -> list[RunnerWork]:
         """Put back the work ``runner_id`` claimed before ``claimed_before`` and never
         reported; the items that failed instead.
@@ -301,13 +341,20 @@ class RunnerRecords:
         claimed when its next poll begins was lost on the way (the poll answer
         dropped, the runner killed). Each item goes back to the queue, or fails
         with ``lost`` once it was handed out ``max_claims`` times.
+        An item in ``working`` is one the runner says it is still doing (a lease's
+        command running in the background): it stays claimed.
         """
         with self._tx() as db:
-            rows = db.execute(
-                "SELECT * FROM runner_work WHERE runner_id = ? AND state = 'claimed'"
-                " AND claimed_at < ? ORDER BY id",
-                (runner_id, claimed_before),
-            ).fetchall()
+            busy = set(working)
+            rows = [
+                row
+                for row in db.execute(
+                    "SELECT * FROM runner_work WHERE runner_id = ? AND state = 'claimed'"
+                    " AND claimed_at < ? ORDER BY id",
+                    (runner_id, claimed_before),
+                ).fetchall()
+                if row["id"] not in busy
+            ]
             failed: list[int] = []
             for row in rows:
                 if row["claims"] >= max_claims:

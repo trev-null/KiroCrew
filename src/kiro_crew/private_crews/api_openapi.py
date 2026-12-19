@@ -74,6 +74,17 @@ CREW = _obj(
             "type": "string",
             "description": "What it runs on, for a person: the owner's name or the account's.",
         },
+        "folder": {
+            **_NULL_STR,
+            "description": "A shared folder's name: the Crew works in that folder.",
+        },
+        "profile_retired": {
+            **_BOOL,
+            "description": (
+                "Its profile is on removed hosting or gone: it starts again only once"
+                " PATCH /api/v1/crews/{id} moves it to a runner profile."
+            ),
+        },
         "access": {"type": "string", "enum": ["owner", "admin", "teammate"]},
         "can_open": _BOOL,
         "shared_with_you": {
@@ -132,6 +143,12 @@ RUNNER = _obj(
         "online": _BOOL,
         "created_at": _NUM,
         "last_seen_at": _NULL_NUM,
+        "pool_id": _NULL_STR,
+        "pool_name": {**_NULL_STR, "description": "The pool's name, on the admin runner list."},
+        "facts": {"type": "object", "description": "What the runner reports it is: arch, os, cpu."},
+        "draining": _BOOL,
+        "ephemeral": _BOOL,
+        "rotated_at": _NULL_NUM,
     },
     ("id", "name", "labels", "load", "online"),
 )
@@ -151,7 +168,7 @@ PROFILE = _obj(
     {
         "id": _STR,
         "name": _STR,
-        "backend": {"type": "string", "enum": ["runner", "kubernetes", "e2b"]},
+        "backend": {"type": "string", "enum": ["runner"]},
         "cpu": _NULL_STR,
         "memory": _NULL_STR,
         "disk": _NULL_STR,
@@ -219,6 +236,120 @@ ERROR = _obj(
     ("error",),
 )
 
+POOL = _obj(
+    {
+        "id": _STR,
+        "name": _STR,
+        "runners_online": _INT,
+        "capacity": _INT,
+        "in_use": _INT,
+        "free": _INT,
+        "waiting": _INT,
+        "held": _INT,
+        "typical_wait_seconds": _NULL_NUM,
+        "targets": {
+            "type": "array",
+            "items": {"type": "object"},
+            "description": "Online runners grouped by what they are (arm64 · macOS 15), with free slots.",
+        },
+        "hold": {"type": "object"},
+        "requires": {"type": "object"},
+        "aux": {"type": "object"},
+        "settings": {"type": "object", "description": "Administrators only."},
+        "members": {"type": "array", "items": {"type": "object"}},
+        "runners": {"type": "array", "items": {"type": "object"}},
+        "demand": {"type": ["object", "null"]},
+    },
+    ("id", "name", "free", "waiting"),
+)
+POOL_TOKEN = _obj(
+    {
+        "id": _STR,
+        "pool_id": _STR,
+        "kind": {"type": "string", "enum": ["enroll", "scale"]},
+        "name": _STR,
+        "labels": {"type": "array", "items": _STR},
+        "created_at": _NUM,
+        "expires_at": _NUM,
+        "revoked_at": _NULL_NUM,
+        "last_used_at": _NULL_NUM,
+        "uses": _INT,
+        "live": _BOOL,
+    },
+    ("id", "pool_id", "kind", "live"),
+)
+LEASE = _obj(
+    {
+        "id": _STR,
+        "kind": {"type": "string", "enum": ["crew", "workspace", "aux"]},
+        "owner_id": _STR,
+        "pool_id": _NULL_STR,
+        "pool_name": _NULL_STR,
+        "pools": {"type": "array", "items": _STR},
+        "requires": {"type": "object"},
+        "runner_id": _NULL_STR,
+        "runner_name": _NULL_STR,
+        "runner_facts": {"type": ["object", "null"]},
+        "state": {
+            "type": "string",
+            "enum": [
+                "waiting",
+                "starting",
+                "active",
+                "held",
+                "saving",
+                "parked",
+                "ended",
+                "failed",
+            ],
+        },
+        "detail": _STR,
+        "hold_minutes": _INT,
+        "hold_until": _NULL_NUM,
+        "requested_at": _NUM,
+        "started_at": _NULL_NUM,
+        "ended_at": _NULL_NUM,
+        "end_reason": _NULL_STR,
+        "has_snapshot": {"type": "boolean"},
+        "parked_until": _NULL_NUM,
+    },
+    ("id", "kind", "state"),
+)
+
+LEASE_EXEC = _obj(
+    {
+        "id": _STR,
+        "lease_id": _STR,
+        "command": _STR,
+        "timeout_seconds": _NUM,
+        "state": {"type": "string", "enum": ["queued", "done", "failed"]},
+        "exit_code": {"type": ["integer", "null"]},
+        "output": {"type": "string", "description": "The last 64 KiB of its output."},
+        "detail": _STR,
+        "created_at": _NUM,
+        "finished_at": _NULL_NUM,
+        "upload_id": {"type": ["string", "null"], "description": "Unpacked before it ran."},
+        "collect": {"type": "array", "items": _STR, "description": "Paths packed once it ends."},
+        "collected_bytes": {
+            "type": ["integer", "null"],
+            "description": "Size of the archive of those paths, once the runner stored it.",
+        },
+    },
+    ("id", "lease_id", "state"),
+)
+
+METRICS_TOKEN = _obj(
+    {
+        "id": _STR,
+        "name": _STR,
+        "created_by": _STR,
+        "created_at": _NUM,
+        "revoked_at": _NULL_NUM,
+        "last_used_at": _NULL_NUM,
+    },
+    ("id", "name"),
+)
+
 COMPONENTS: dict[str, Any] = {
     "Person": PERSON,
     "Member": MEMBER,
@@ -226,6 +357,11 @@ COMPONENTS: dict[str, Any] = {
     "Share": SHARE,
     "Token": TOKEN,
     "Runner": RUNNER,
+    "Pool": POOL,
+    "PoolToken": POOL_TOKEN,
+    "Lease": LEASE,
+    "LeaseExec": LEASE_EXEC,
+    "MetricsToken": METRICS_TOKEN,
     "AuditEntry": AUDIT_ENTRY,
     "Profile": PROFILE,
     "LocalAccount": LOCAL_ACCOUNT,

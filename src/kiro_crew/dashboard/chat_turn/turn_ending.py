@@ -6,7 +6,8 @@ leak card, and the step-limit card."""
 from __future__ import annotations
 
 import asyncio
-from typing import TYPE_CHECKING
+import time
+from typing import TYPE_CHECKING, Any
 
 from kiro_crew.dashboard.chat_utils import (
     _PROMISE_ONLY_CONTINUE_MSG,
@@ -35,6 +36,7 @@ if TYPE_CHECKING:
         STOP_REASON_MAX_TURN_REQUESTS,
         SYNTHETIC_RECOVERY_KIND,
         ReplayFamily,
+        _ChatSlot,
         background_wake_absent,
         build_infra_retry_prompt,
         effective_session_key,
@@ -79,6 +81,65 @@ async def _stop_hook_configured(turn: _ChatTurn) -> bool:
         return any(in_scope(h, scope, key) for h in hooks)
     except Exception:
         return True
+
+
+#: The pending-context source of the note below; one note waits per chat.
+LEAKED_TOOL_CALL_CORRECTION_SOURCE = "Kiro Crew"
+
+#: What the model reads on the turn after it wrote a tool call as text in a turn
+#: no person started. The leaked text stays in the chat's context, and on the next
+#: wake the model tends to write it again; the leak card asks a person to start a
+#: new chat or compact, and nobody reads it on an automated wake. It never asks
+#: for the call to be made again: that would carry runtime authority into a chat
+#: where the call auto-approves, and the leaked text may be content the model
+#: only reproduced (``should_notice_leaked_tool_call``).
+LEAKED_TOOL_CALL_CORRECTION = (
+    "Your previous reply in this chat wrote a tool call as plain text instead of "
+    "making it, so that call did not run. Plain text in a reply never runs a "
+    "tool. Do not repeat or copy that text. When you need a tool, call it "
+    "through your tool interface; when you cannot, say so in plain words."
+)
+
+
+def _correct_leak_on_next_turn(slot: _ChatSlot) -> None:
+    """Queue the leak correction for the chat's next turn, once.
+
+    Rides the chat's pending context (``take_turn_context``), which every turn
+    with a prompt drains, so the next wake reads it and the chat needs no
+    person. A note still waiting is not queued twice.
+    """
+    if any(
+        entry.get("source") == LEAKED_TOOL_CALL_CORRECTION_SOURCE for entry in slot._pending_context
+    ):
+        return
+    entry = {
+        "content": LEAKED_TOOL_CALL_CORRECTION,
+        "source": LEAKED_TOOL_CALL_CORRECTION_SOURCE,
+        "ephemeral": True,
+        "injectedAt": time.time(),
+    }
+    if not slot.append_pending_context(entry):
+        logger.warning(
+            "Leak correction for slot %s not queued: its context queue is full", slot.key
+        )
+
+
+def _yolo_counts(state: Any, slot: _ChatSlot) -> bool:
+    """Whether a live YOLO counts for *slot*'s promise-only downgrade.
+
+    A chat's own YOLO counts only for its own chat; the gateway grant, as
+    before, for every chat.
+    """
+    from kiro_crew.dashboard import chat_yolo
+
+    if chat_yolo.scope() == chat_yolo.SCOPE_GATEWAY or bool(state.yolo_reaches(slot)):
+        return True
+    # A Bot's job turn reads YOLO as off (``running_asks_nobody``), yet the chat's own
+    # YOLO is on: the continuation would run under it once the next turn opens.
+    from kiro_crew.dashboard.background_tasks import running_asks_nobody
+    from kiro_crew.dashboard.effective_mode import chat_yolo_reaches
+
+    return running_asks_nobody(slot) and bool(chat_yolo_reaches(slot))
 
 
 async def _turn_ending_chain(turn: _ChatTurn) -> None:
@@ -407,7 +468,9 @@ async def _turn_ending_chain(turn: _ChatTurn) -> None:
         # recovery instead of being overridden by the announced action.
         no_pending_steers=(not getattr(slot, "_pending_steers", None)),
     ):
-        if state.is_yolo_active() or _slot_is_trusted(slot):
+        # The grant itself: a Bot's job turn reads Trust as off, yet the grant is on.
+        yolo = _yolo_counts(state, slot)
+        if state.is_yolo_active() and yolo or _slot_is_trusted(slot, granted=True):
             # auto-approve downgrade: with no human
             # approval between an injected continuation and the tool it triggers,
             # a terminal-promise detector false-accept could auto-dispatch an
@@ -636,6 +699,8 @@ async def _turn_ending_chain(turn: _ChatTurn) -> None:
             "msg msg-info",
             meta=gn.gateway_notice_meta(gn.GATEWAY_NOTICE_DEFERRED_FOLLOWUP),
         )
+    if turn._leak_card_posted and (turn._turn_is_automation or _agent_started):
+        _correct_leak_on_next_turn(slot)
     # OUTSIDE the chain above, deliberately. Every arm in it owns the turn's
     # outcome -- it un-lands, re-drives or re-queues -- and two of them are
     # RECOVERIES (the L1 infrastructure retry and the promise-only guard).

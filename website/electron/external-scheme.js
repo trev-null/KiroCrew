@@ -55,10 +55,11 @@ const { HOSTNAME_RE } = require("./validation");
 // handled separately (see classifyNavigation) because they may also be
 // same-origin, which stays in-app.
 //
-// MUST stay byte-identical to the backend's SETTINGS_URL_* constants
-// (`computer_use/permissions.py`) and their frontend mirrors
-// (`PANE_URL` in pages/settings/computerUseSetup.ts). A drift here is a dead button, not a
-// security hole — the panel's own test pins the frontend pair.
+// MUST stay byte-identical to the panel's pane URLs (`PANE_URL` in
+// pages/settings/computerUseSetup.ts), the only sender. A drift here is a dead
+// button, not a security hole; this module's own test pins the pair. The
+// dashboard window's handler below and the desktop agent panel's
+// (runtime/desktop-agent/panel-window.js) both read this one list.
 const EXTERNAL_URLS = Object.freeze([
   "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility",
   "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture",
@@ -68,7 +69,7 @@ const EXTERNAL_URLS = Object.freeze([
 // confirms. Any other `vscode:` or `kiro:` URL (an extension URI handler) stays
 // blocked. Matched on the raw string, for the same reason as EXTERNAL_URLS.
 const EDITOR_LINK_RE =
-  /^(vscode|vscode-insiders|kiro):\/\/(?:file(\/[A-Za-z]:)?|vscode-remote\/ssh-remote\+([^/]+))(\/[A-Za-z0-9._~@+%/-]*)(?::\d{1,7}){0,2}$/;
+  /^(vscode|vscode-insiders|kiro):\/\/(?:file(\/[A-Za-z]:)?|vscode-remote\/ssh-remote\+([^/]+))(\/[A-Za-z0-9._~@+%/-]*)(?:(?::\d{1,7}){0,2}|\?windowId=_blank)$/;
 
 /**
  * The editor and machine an editor link opens a file on, or null when `url` is
@@ -76,7 +77,8 @@ const EDITOR_LINK_RE =
  *
  * Accepts `vscode://file/<path>` and
  * `vscode://vscode-remote/ssh-remote+<host>/<path>`, each with an optional
- * `:line[:col]`, and the same for `vscode-insiders://` and `kiro://` (Kiro is a
+ * `:line[:col]` or the exact query `?windowId=_blank` (which opens a folder in a
+ * new window; no other query is accepted), and the same for `vscode-insiders://` and `kiro://` (Kiro is a
  * VS Code build and reads the same authorities). A local file may start
  * with a Windows drive letter (`vscode://file/C:/<path>`). The host must be a DNS
  * name or SSH alias, and the decoded path must have no `..` segment. A local

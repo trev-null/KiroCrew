@@ -9,6 +9,9 @@ import and patch; this module never imports it."""
 
 from __future__ import annotations
 
+import re
+from typing import Any
+
 import kiro_crew.config.session_environments as _session_environments
 from kiro_crew.acp_backends import (
     CHAT_RUNTIME_SHARING_HARNESSES,
@@ -50,6 +53,7 @@ from kiro_crew.config.memory_sections import PINNED_MEMORY_MODES
 from kiro_crew.config.sections import (
     BROWSER_CHOICES,
     BROWSER_ISOLATIONS,
+    BROWSER_LOCAL_ORIGIN_MAX_LEN,
     BROWSER_LOCAL_ORIGIN_PATTERN,
     BROWSER_LOCAL_ORIGINS_MAX,
     COMPACT_WAIT_SECS_MAX,
@@ -75,6 +79,7 @@ from kiro_crew.config.sections import (
     SESSION_SORT_MODES,
     SHARED_CREW_BOUNDS,
     STRANDS_PROVIDER_CHOICES,
+    TASK_KINDS,
     TITLE_INSTRUCTIONS_MAX_CHARS,
     TITLE_REFRESH_EVERY_TURNS_MAX,
     WARM_TASK_BRIEF_AWAY_MINUTES_MAX,
@@ -83,8 +88,10 @@ from kiro_crew.config.sections import (
     validate_strands_env_patch,
 )
 from kiro_crew.config.service_sections import ON_BATTERY_MODES
+from kiro_crew.config.strands_providers import validate_strands_providers_patch
 from kiro_crew.context_management import RESULT_FILE_MAX_BYTES
 from kiro_crew.dashboard.handlers.core_config_models import _validate_role_model
+from kiro_crew.decision_model_id import MODEL_ID_RE as _DECISION_MODEL_ID_RE
 from kiro_crew.effort import EFFORT_LEVELS
 from kiro_crew.instances.crew_ref import MAX_CREW_REF_LEN
 from kiro_crew.model_registry import ADVERTISED_MODEL_ID_MAX_CHARS
@@ -169,6 +176,13 @@ _EDITABLE_CONFIG: dict[str, dict] = {
     # DeepSeek Harness > Provider key the same way: DEEPSEEK_API_KEY only, its value
     # a `secret://` reference to the vault entry the field saved.
     "agent.deepseek_env": {"type": "normalized", "normalize": validate_deepseek_env_patch},
+    # The user's own Strands providers (Settings > Agent Harness > Strands > Your
+    # providers), written as a change keyed by entry id: an entry to set, null to
+    # remove. Each entry is checked whole; its key is a `secret://` reference only.
+    "agent.strands_providers": {
+        "type": "normalized",
+        "normalize": validate_strands_providers_patch,
+    },
     # The CLI's provider ids, the one list the setting and the harness both read.
     "agent.strands_provider": {"type": "enum", "values": list(STRANDS_PROVIDER_CHOICES)},
     # A model id for that provider (its own '<provider>/' prefix is accepted once). Wider than
@@ -190,7 +204,7 @@ _EDITABLE_CONFIG: dict[str, dict] = {
     # The remote-dispatch preview switch (Settings → Developer → Feature previews,
     # rfc-conductor-remote-dispatch.md). Read on every call, so no restart.
     "work_ledger.remote_dispatch": {"type": "bool"},
-    # Task Runner's switch (Settings > Display > View). Every start reads it, so no restart.
+    # Task Runner's switch (Settings > Display > Sidebar). Every start reads it, so no restart.
     "taskrunner.enabled": {"type": "bool"},
     # Default model for new sessions. Membership can NOT be validated against a
     # fixed list: the real vocabulary is whatever the live kiro-cli advertises
@@ -231,6 +245,17 @@ _EDITABLE_CONFIG: dict[str, dict] = {
         "pattern": _MODEL_PIN_PATTERN,
         "validate_fn": _validate_role_model,
     },
+    # The task-kind roles (spawn_run task_kind), one ``subagent_<kind>`` row per kind
+    # in ``TASK_KINDS``, with the same grammar and validation as the rows above.
+    **{
+        f"agent.role_models.subagent_{_kind}": {
+            "type": "str",
+            "max_len": _MODEL_PIN_MAX_LEN,
+            "pattern": _MODEL_PIN_PATTERN,
+            "validate_fn": _validate_role_model,
+        }
+        for _kind in TASK_KINDS
+    },
     # Throttle-exhaustion fallback model. Single value: "auto" (default) defers
     # to the backend's availability-aware routing; a concrete id is tried first
     # with "auto" as the final fallthrough; "" disables the feature. Same
@@ -260,6 +285,13 @@ _EDITABLE_CONFIG: dict[str, dict] = {
     "agent.role_efforts.subagent": {"type": "enum", "values": ["", *EFFORT_LEVELS]},
     "agent.role_efforts.subagent_light": {"type": "enum", "values": ["", *EFFORT_LEVELS]},
     "agent.role_efforts.optimizer": {"type": "enum", "values": ["", *EFFORT_LEVELS]},
+    # A Bot chat's turns that no person sent; effort-only, so no role_models row.
+    "agent.role_efforts.bot_background": {"type": "enum", "values": ["", *EFFORT_LEVELS]},
+    # The task-kind roles' efforts, paired with their model rows.
+    **{
+        f"agent.role_efforts.subagent_{_kind}": {"type": "enum", "values": ["", *EFFORT_LEVELS]}
+        for _kind in TASK_KINDS
+    },
     # Optimize prompt's rewrite instructions, free text; "" = the built-in ones.
     "agent.optimizer_instructions": {"type": "str", "max_len": OPTIMIZER_INSTRUCTIONS_MAX_CHARS},
     "agent.approval_mode": {"type": "enum", "values": ["auto", "interactive"]},
@@ -366,6 +398,7 @@ _EDITABLE_CONFIG: dict[str, dict] = {
     # monitor tool descriptions name as the default.
     "monitoring.prefer_structured_arming": {"type": "bool"},
     "auto_update": {"type": "bool"},
+    "overnight_update": {"type": "bool"},
     "app_updates.mode": {"type": "enum", "values": list(APP_UPDATE_MODES)},
     "dashboard.mcp_probe_timeout_secs": {
         "type": "int",
@@ -398,6 +431,7 @@ _EDITABLE_CONFIG: dict[str, dict] = {
     # The auto-title naming style (Settings -> Chat -> Sessions). Free text; ""
     # keeps the built-in style. The gate refuses what the loader would cut.
     "dashboard.title_instructions": {"type": "str", "max_len": TITLE_INSTRUCTIONS_MAX_CHARS},
+    "dashboard.title_refresh_enabled": {"type": "bool"},
     # The sidebar's folder sort mode. A view preference the sidebar menu writes and
     # the kirocrew-dashboard MCP server reads back, so the two draw the tree in
     # the same order; the enum is the loader's own list, spelled once.
@@ -434,6 +468,10 @@ _EDITABLE_CONFIG: dict[str, dict] = {
             },
         },
     },
+    # Whether the dashboard and the desktop app remind about updates (the popup,
+    # the system notification, the top-bar pill). Settings → About writes it; a
+    # required update is shown either way.
+    "dashboard.update_reminders": {"type": "bool"},
     # Default shell for the built-in terminal panel (Settings → Display →
     # Terminal). "" = unset, use $SHELL / the platform default. The executable
     # check lives as an off-loop special case in the PATCH handler (a PATH
@@ -457,14 +495,14 @@ _EDITABLE_CONFIG: dict[str, dict] = {
     # next click with no restart. Only a literal `true` turns it on — a
     # hand-edited non-boolean stays off.
     "dashboard.terminal.reuse_current": {"type": "bool"},
-    # The per-row unread dot on sidebar session cards (Settings → Display →
-    # Sidebar). Default on; only a literal `false` hides it.
+    # The per-row unread dot on sidebar session cards (Settings → Chat →
+    # Sessions). Default on; only a literal `false` hides it.
     "dashboard.show_unread_dot": {"type": "bool"},
     # Session cards start with their linked pull requests and issues open
-    # (Settings → Display, Session Cards). Default off; only a literal `true` opens it.
+    # (Settings → Chat → Sessions). Default off; only a literal `true` opens it.
     "dashboard.expand_linked_items": {"type": "bool"},
     # The quick-search shortcut opens the Command Bar launcher (Settings ->
-    # Display -> View). Default on; only a literal `false` opens the search
+    # General -> Controls). Default on; only a literal `false` opens the search
     # palette instead.
     "dashboard.command_bar_enabled": {"type": "bool"},
     # Channels' sidebar row and Search Everywhere result (the former `channels`
@@ -621,10 +659,10 @@ _EDITABLE_CONFIG: dict[str, dict] = {
     # (dashboard/repeated_failures_notice.py). Default OFF in MemoryConfig.
     "memory.repeated_failures_notice": {"type": "bool"},
     # Pinned memory (``pinned_memory.py``): curated so a setting.change card can
-    # turn it on or off, as the Settings -> Memory switch and the Advanced row
-    # already can. ``resettable`` keeps the reset it had as a schema-derived
-    # key (``unset`` and the Advanced row's Reset): it carries no guard a removal
-    # could step around.
+    # turn it on or off, as the Settings -> Memory switch already can (the
+    # Advanced row links to that switch). ``resettable`` keeps the reset it had as
+    # a schema-derived key (``unset``): it carries no guard a removal could step
+    # around.
     "memory.pinned_memory": {
         "type": "enum",
         "values": list(PINNED_MEMORY_MODES),
@@ -729,6 +767,10 @@ _EDITABLE_CONFIG: dict[str, dict] = {
     "browser.live.quality": {"type": "enum", "values": list(LIVE_QUALITIES)},
     "browser.live.max_fps": {"type": "enum", "values": list(LIVE_MAX_FPS_CHOICES)},
     "browser.live.mask_passwords": {"type": "bool"},
+    # On (the default), Kiro's Chromium grants every page the `local-network`
+    # permission at its next start; loopback is never granted. Its switch is
+    # Settings -> Security -> Browser.
+    "browser.local_network_access": {"type": "bool"},
     # Sign-in for Kiro's Chromium (the edition's browser-credential provider). The
     # switch decides whether the provider's cookies go into Kiro's own Chromium;
     # the domains narrow which of the provider's domains may be used. Only the
@@ -743,7 +785,9 @@ _EDITABLE_CONFIG: dict[str, dict] = {
         "item_pattern": CREDENTIAL_DOMAIN_PATTERN,
     },
     # The Preview tab's allowlist (Settings -> Browser -> Local preview). A list
-    # of `host:port` loopback origins; `item_pattern` refuses any other shape at
+    # of `host:port` loopback origins, or owner-typed dev names (`myapp.test:80`)
+    # and RFC 1918 IPv4 addresses (`10.0.0.1:80`, a router) for the agent's
+    # browser only; `item_pattern` refuses any other shape at
     # the write so the editor can say so, and the loader's
     # `coerce_browser_local_origins` drops anything that still slips in (a
     # hand-edited file). Bounded like the other `str_list` entries. TWO readers:
@@ -755,7 +799,7 @@ _EDITABLE_CONFIG: dict[str, dict] = {
     "dashboard.browser_local_origins": {
         "type": "str_list",
         "max_items": BROWSER_LOCAL_ORIGINS_MAX,
-        "max_item_len": 64,
+        "max_item_len": BROWSER_LOCAL_ORIGIN_MAX_LEN,
         "item_pattern": BROWSER_LOCAL_ORIGIN_PATTERN,
     },
     # Session Environments holds credential-free profiles only, so the masked GET
@@ -777,10 +821,6 @@ _EDITABLE_CONFIG: dict[str, dict] = {
     "session_environments.boxd_profiles": {
         "type": "normalized",
         "normalize": _session_environments.validate_boxd_profiles,
-    },
-    "session_environments.kiro_cloud_profiles": {
-        "type": "normalized",
-        "normalize": _session_environments.validate_kiro_cloud_profiles,
     },
     "session_environments.default_profile": {
         "type": "normalized",
@@ -851,9 +891,10 @@ _EDITABLE_CONFIG.update(
 # ``agent.role_models.*`` pins and the ``decisions.model_route`` tiers, because the
 # vocabulary is identically unknowable up front: the id must be one the provider
 # advertises to this account, and ``JUDGE_MODEL_DEFAULT`` INHERITS (the judge keeps
-# the model its agent already resolves). Its grammar stays the bare id, NOT
-# ``_MODEL_PIN_PATTERN``: the decision gate scrubs any model that fails
-# ``decisions.types.is_model_id`` (no ``/``), so a saved ``provider/model`` pin
+# the model its agent already resolves). Its grammar is the gate's own
+# ``MODEL_ID_RE`` plus the empty INHERIT value, NOT ``_MODEL_PIN_PATTERN``: the
+# decision gate scrubs any model that fails ``decisions.types.is_model_id`` (no
+# ``/``, no ``[1m]`` window suffix, no leading ``.`` or ``-``), so such a saved pin
 # would never reach the judge.
 _EDITABLE_CONFIG["decisions.nudge_wake.provider"] = {
     "type": "enum",
@@ -864,9 +905,35 @@ _EDITABLE_CONFIG["decisions.nudge_wake.provider"] = {
 _EDITABLE_CONFIG["decisions.nudge_wake.llm_model"] = {
     "type": "str",
     "max_len": 64,
-    "pattern": r"^[A-Za-z0-9._\-\[\]]*$",
+    "pattern": rf"(?:{_DECISION_MODEL_ID_RE.pattern})?",
     "validate_fn": _validate_role_model,
 }
+
+
+def judge_pin_takes(model_id: object) -> bool:
+    """Whether Settings saves *model_id* as the ``decisions.nudge_wake.llm_model`` pin.
+
+    The PATCH route's own type, length bound and pattern for that key, read from its
+    spec above, so the model list marks exactly the ids that save refuses
+    (:func:`mark_judge_pin_refusals`). The entitlement check (``validate_fn``) is not
+    asked here.
+    """
+    spec = _EDITABLE_CONFIG["decisions.nudge_wake.llm_model"]
+    return (
+        isinstance(model_id, str)
+        and len(model_id) <= spec["max_len"]
+        and re.fullmatch(spec["pattern"], model_id) is not None
+    )
+
+
+def mark_judge_pin_refusals(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """*rows* for ``GET /api/models``, a row whose ``model_name`` :func:`judge_pin_takes`
+    refuses copied with ``"judge_pinnable": false``. The Decisions card's judge picker
+    leaves such a row out; every other picker lists it as before."""
+    return [
+        row if judge_pin_takes(row.get("model_name")) else {**row, "judge_pinnable": False}
+        for row in rows
+    ]
 
 
 # ``apps.<name>.model``, the model each app's row in Settings → Apps writes. Apps

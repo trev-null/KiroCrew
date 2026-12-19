@@ -21,12 +21,13 @@ import { useMarkTranscriptShown } from '../../../hooks/useAckCronNotesInView'
 import { ChatProjectDirCtx } from '../../../components/markdown/contexts'
 import CrewModeWelcome from '../../../components/CrewModeWelcome'
 import SessionPulseSurveyCard from '../../../components/SessionPulseSurveyCard'
+import WhereYouLeftOffRow from '../WhereYouLeftOffRow'
 import { ChatFooter } from '..'
 import { preparingCaption } from '../../../components/chat/preparingCaption'
 import PreparingReplyBubble from '../../../components/chat/PreparingReplyBubble'
 import type { ChatConfig } from '../ChatSettings'
 import TurnBlock from '../TurnBlock'
-import type { ThinkingTipRowFn } from '../ThinkingTip'
+import type { ThinkingTipRowValue } from '../ThinkingTip'
 import { lazyRetry } from '../../../components/lazyRetry'
 import { i18nT } from '../../../i18n/t'
 
@@ -106,6 +107,8 @@ interface ChatTranscriptViewProps {
   footerSentHere?: boolean
   /** `allToolCallsReturned` over the active slot's tool log, for the footer's stall notice. */
   footerToolsReturned?: boolean
+  /** The shared frontend identity for this running turn's two tip placements. */
+  tipTurnId: string | null
   /** Drawn after the rows, above the footer: ChatPage's live card of the running turn's KAS engine sub-agents. */
   liveFoot?: ReactNode
   toggleAct: () => void
@@ -113,7 +116,8 @@ interface ChatTranscriptViewProps {
   stableMsgKey: (m: ChatMessage) => string
   virtualKey: (it: DisplayItem, i: number) => string
   handleLoadEarlier: () => void
-  spinnerNearTop: boolean
+  /** The page's older-messages spinner while it lives in the earlier-messages bar (no pinned card shown). */
+  barSpinner?: ReactNode
   virt: UseVirtualChatReturn<DisplayItem>
   visibleDisplayItems: VirtualItem<DisplayItem>[]
   chatNav: ChatNavigationData
@@ -132,8 +136,8 @@ interface ChatTranscriptViewProps {
 export default function ChatTranscriptView({
   embedded, popout, steerOnly = false, activeSlot, appToolCallIds, titleInTopbar, workerBreadcrumb = false, activityOpen, completedTurnCount, cursorIsForActiveSlot, kiroCrewVersion, loadingOlder, olderFailed, setTurnDisclosureFor, slotHasMore,
   slotLoading, slotRunning, slotState, environmentStart, slotStopping, slotSwitchTarget, turnDisclosure, turnRowMayBeLive, setInput, isWelcomeState, crewModeOn, openTaskBoard, chatConfig, scrollerRef, bindScroller, handleSurveyLayoutChange,
-  onScrollPin, pinned, decideRow, currentSlot, projectDir = null, regenerating, sendUnconfirmed, dockH, lastRole, streamTick, footerActivityKey, footerSentHere = false, footerToolsReturned = false, liveFoot, toggleAct, renderedDisplayItems, stableMsgKey, virtualKey, handleLoadEarlier,
-  spinnerNearTop, virt, visibleDisplayItems, chatNav, navigateToTurn, turnStepAnnouncement, announcement, renderFarmItem, renderMessage, renderTurnItem,
+  onScrollPin, pinned, decideRow, currentSlot, projectDir = null, regenerating, sendUnconfirmed, dockH, lastRole, streamTick, footerActivityKey, footerSentHere = false, footerToolsReturned = false, tipTurnId, liveFoot, toggleAct, renderedDisplayItems, stableMsgKey, virtualKey, handleLoadEarlier,
+  barSpinner, virt, visibleDisplayItems, chatNav, navigateToTurn, turnStepAnnouncement, announcement, renderFarmItem, renderMessage, renderTurnItem,
 }: ChatTranscriptViewProps) {
   // This pane shows the chat's transcript once it has loaded rows; a bell note
   // for a cron run is read against that (#23564). Not while the restore gate
@@ -143,17 +147,23 @@ export default function ChatTranscriptView({
   // Exploratory tips beside "Thinking…" (ThinkingTip.tsx): the dashboard chat
   // on a desktop or a phone. Embedded and popped-out chats, crew worker chats
   // (no ghost loader) and temporary sessions show none.
-  const [thinkingTipRow, setThinkingTipRow] = useState<ThinkingTipRowFn | null>(null)
+  const [thinkingTipValue, setThinkingTipValue] = useState<ThinkingTipRowValue | null>(null)
+  const thinkingTipScope = tipTurnId
+  const thinkingTipRow = thinkingTipValue
+    && thinkingTipValue.slotKey === activeSlot
+    && thinkingTipValue.scope === thinkingTipScope
+    ? thinkingTipValue.row
+    : null
   const thinkingTipController = (
     <ThinkingTipController
       running={slotRunning}
       slotKey={activeSlot}
       localKey={currentSlot && currentSlot.executor !== 'remote' ? currentSlot.key : null}
       blocked={!!embedded || !!popout || steerOnly || currentSlot?.memory_mode === 'temporary'}
-      turnId={currentSlot?.turn != null ? `${currentSlot.turn_gen ?? ''}:${currentSlot.turn}` : null}
+      turnId={tipTurnId}
       projectDir={projectDir}
       splitSend={!steerOnly}
-      onChange={setThinkingTipRow}
+      onChange={setThinkingTipValue}
     />
   )
   return (
@@ -163,7 +173,7 @@ export default function ChatTranscriptView({
         <motion.div
           key="welcome-hero"
           // `position`, not a full `layout`: the box now changes SIZE on
-          // every dock resize (`marginBottom: dockH` below), and a full
+          // every dock resize (its bottom margin tracks `dockH`), and a full
           // layout animation would scale the greeting and cards through
           // each change -- the 0 -> dockH first measurement included --
           // instead of moving them. Position still animates.
@@ -186,8 +196,11 @@ export default function ChatTranscriptView({
           // and a tap there is ambiguous (maintainer ruling on #15820). A
           // column taller than the box scrolls inside it, never under the
           // dock; the memory-mode chip is part of the dock and so sits
-          // below the box too.
-          style={{ marginBottom: dockH }}
+          // below the box too. The transcript's clearance keeps it off the
+          // dock's top edge: a phone's column scrolls in this box, and its
+          // cut edge sat flush on a card stacked over the composer (the
+          // Kiro sign-in strip).
+          style={{ marginBottom: dockH + DOCK_CLEARANCE_PX }}
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
@@ -221,8 +234,6 @@ export default function ChatTranscriptView({
         onScrollerElement={bindScroller}
         onScroll={onScrollPin}
         virt={virt}
-        loadingOlder={loadingOlder}
-        spinnerNearTop={spinnerNearTop}
         announcement={announcement}
         // The strip of the scroller the floating dock covers, plus
         // DOCK_CLEARANCE_PX, alongside TRANSCRIPT_TAIL_SPACER_PX. Unlike
@@ -239,7 +250,7 @@ export default function ChatTranscriptView({
         {/* Mid-switch `slotHasMore` still describes the outgoing chat, so the cursor
             key gates the bar to match the paging thunk's own precondition. */}
         {slotHasMore && cursorIsForActiveSlot && (
-          <EarlierMessagesBar loading={loadingOlder} failed={olderFailed} onLoad={handleLoadEarlier} onFocusRelease={() => scrollerRef.current?.focus()} />
+          <EarlierMessagesBar loading={loadingOlder} failed={olderFailed} onLoad={handleLoadEarlier} onFocusRelease={() => scrollerRef.current?.focus()} spinner={barSpinner} />
         )}
         </>}
         belowRows={<>
@@ -251,6 +262,7 @@ export default function ChatTranscriptView({
             makes the measurements true). */}
         <MeasureFarm
           enabled={!!activeSlot && !slotLoading}
+          scope={virt.farmScope}
           // NOT paused on slotRunning: a session with an agent working
           // is "running" for minutes at a stretch (tool executions),
           // and gating the farm on it disabled measured geometry on
@@ -263,6 +275,7 @@ export default function ChatTranscriptView({
           originIndex={visibleDisplayItems[0]?.index ?? Math.max(0, renderedDisplayItems.length - 1)}
           isMeasured={virt.farmIsMeasured}
           isMounted={virt.farmRowMounted}
+          inReach={virt.farmInReach}
           keyAt={(i) => { const it = renderedDisplayItems[i]; return it ? virtualKey(it, i) : null }}
           record={virt.farmRecord}
           renderItem={renderFarmItem}
@@ -275,6 +288,13 @@ export default function ChatTranscriptView({
         {/* The warm catch-up being prepared outside a turn: the gateway's
             caption inside a reply bubble, where the welcome then lands. */}
         <PreparingReplyBubble caption={preparingCaption(currentSlot)} shown={!!currentSlot?.preparing && !slotRunning} testId="chat-preparing-catch-up" />
+        {/* Keyed like the survey card below, and gated on the loaded history for
+            the same reason: the row compares the transcript with how it was
+            when this chat opened. A catch-up being prepared counts as busy:
+            its row is about to land. */}
+        {activeSlot && !slotLoading && !embedded && !popout && slotSwitchTarget !== activeSlot && (
+          <WhereYouLeftOffRow key={activeSlot} slot={activeSlot} busy={slotRunning || !!currentSlot?.preparing} />
+        )}
         {activeSlot && !slotLoading && !embedded && !popout && slotSwitchTarget !== activeSlot && (
           <div className="px-4 mx-auto w-full" style={{ maxWidth: 'var(--mc-content-width, 900px)' }}>
             <SessionPulseSurveyCard

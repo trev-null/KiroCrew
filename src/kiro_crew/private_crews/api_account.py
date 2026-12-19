@@ -115,7 +115,9 @@ async def profiles(request: web.Request) -> web.Response:
                     "idle_stop_minutes": p.idle_stop_minutes,
                     "default": p.id == config.default_profile,
                 }
+                # A retired profile takes no new Crew, so no picker offers it.
                 for p in config.profiles
+                if not p.retired
             ],
             "default_profile": config.default_profile or None,
         }

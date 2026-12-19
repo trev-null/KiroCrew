@@ -107,6 +107,29 @@ exist to catch, and the override record is read as proof a person checked the
 finding, so even a security finding the agent judges *not a defect* goes to a
 writer to verify and post.
 
+## Why local review stops at three passes
+
+The cap was ten, and loops spent all ten and more: 18 rounds and 9.5 hours on
+one change before its first push, 55 rounds on another. A fresh whole-diff
+review is not a convergent check. Each run reads the diff anew and returns new
+Medium advice, and each fix is new code for the next run to read. Meanwhile CI
+has not seen the head, and CI is where the full suites and the whole-design
+lanes run. Three passes is one full review and two verifications of its fixes.
+A Critical/High that survives them is rarely one more patch away: the mechanism
+that carries it is too large for the PR, so the cap sends it to question 3
+(remove) instead of to pass 4. Security, data-loss, corruption and crash defects
+are the exception, because pushing one is worse than a slow PR.
+
+## Why the second finding in one mechanism changes the approach
+
+`--rounds` counts fixes per span, and a span is one path and one lane. A
+mechanism spread over several files produces findings on several spans, so the
+count stays low while the same test is patched at one call site per round. At
+about 35 minutes a CI round, eleven rounds on one PR went to two tests that
+were each spelled at several sites, and to a retry that kept producing cases.
+One predicate ends the first kind: there is one place left to be wrong.
+Deleting the generator ends the second: there is nothing left to re-spell.
+
 ## Why the fetch in Phase 1 must succeed
 
 Operating on a stale `origin/<base>` ref was the root cause of the 2026-07-31
@@ -318,8 +341,7 @@ Residuals, on the record:
   still not refused there, unlike `preflight.py`'s worktree fence; moving that
   fence into push_guard is a follow-up.
 - The replay scan runs one `diff-tree` and one `patch-id` per commit, each with
-  its own bound. Batching them, and one overall deadline, are follow-ups, as
-  are `diff_signals.py` and `green_age.py` still resolving short base names.
+  its own bound. Batching them, and one overall deadline, are follow-ups.
 
 ## Why a green expires, and why the check is client-side
 
@@ -538,7 +560,7 @@ the `- **...**` title bullets, and scopes a ruling's coverage by its recorded
 rationale. So `target=` naming a single lane keeps a Design concern from riding along
 on the GPT comment, and one-rationale-per-finding keeps a reused reason from silently
 claiming findings it was never checked against. A rationale reused across several
-findings is the blanket line from "Common mistakes" with a marker on top of it.
+findings is a blanket disposition line with a marker on top of it.
 
 ## Why review repairs are delegated by reviewer family
 

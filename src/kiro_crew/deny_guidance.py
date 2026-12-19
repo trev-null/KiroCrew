@@ -67,6 +67,7 @@ from kiro_crew import platform_compat, security
 from kiro_crew.platform import context as platform_context
 from kiro_crew.platform.capability_bound import bind_capability_manager
 from kiro_crew.platform.defaults import DefaultCapabilityManager
+from kiro_crew.security import denied_rules
 from kiro_crew.security import s3_direction as _s3_direction
 from kiro_crew.security.diagnostics import refusal_rule_id
 
@@ -315,8 +316,8 @@ _RULE_CLASSES: dict[str, str] = {
     "credential-exfil-python-botocore-credentials": DENY_CLASS_AWS_CREDENTIAL,
     "credential-exfil-export-aws-access": DENY_CLASS_AWS_CREDENTIAL,
     "credential-exfil-export-aws-secret": DENY_CLASS_AWS_CREDENTIAL,
-    # Three commands whose output IS a credential: nothing leaves the host, so the
-    # credential-read prose answers them too.
+    # Commands whose output IS a credential: nothing leaves the host, so the
+    # credential-read prose answers them too, including a pin-only rule.
     "credential-exfil-aws-configure-export-credentials": DENY_CLASS_AWS_CREDENTIAL,
     "credential-exfil-aws-configure-get-secret": DENY_CLASS_AWS_CREDENTIAL,
     "credential-exfil-ada-credentials-print": DENY_CLASS_AWS_CREDENTIAL,
@@ -404,7 +405,7 @@ def _rule_indexes() -> "tuple[Mapping[str, str], Mapping[str, str], Mapping[str,
         and _rule_note_state is not None
     ):
         return _rule_class_state, _rule_id_state, _rule_note_state
-    rules = list(security.BUILTIN_DENIED_RULES)
+    rules = [*security.BUILTIN_DENIED_RULES, *denied_rules.PIN_ONLY_DENIED_RULES]
     edition_resolved = True
     try:
         rules += security.edition_denied_rules()
@@ -572,6 +573,22 @@ AWS_HANDOUT_LINE = (
     "nobody confirms, say once which command you ran and what the tool said. A "
     "refusal gives no AWS access through that call; it does not mean the host has "
     "no AWS access."
+)
+
+#: The sign-in of an AWS project (a profile ``aws login`` made) is the owner's own
+#: step. It can ask for a code, which is typed into the owner's terminal and never
+#: into a chat, so the agent hands the command over and asks for nothing. It names
+#: the profile flag in words: :data:`AWS_PROFILE_LINE` spells it, and precedes this
+#: line wherever both are quoted. The flag follows the profile whose sign-in ran
+#: out, not how many projects there are: the owner's terminal has no ``AWS_PROFILE``
+#: of the chat's, so a bare ``aws login`` would sign the default profile in.
+AWS_PROJECT_LOGIN_LINE = (
+    "When the owner must sign in to an AWS project (a profile made with `aws "
+    "login`), the sign-in is theirs to run: hand them `aws login` in a code block "
+    "opened with ```run-yourself, with the profile flag naming the profile that "
+    "needs the sign-in unless it is the default one, and with `--remote` when this "
+    "host has no browser. The sign-in code goes into their own terminal: never ask "
+    "for it in a chat."
 )
 
 #: agent, in the present tense, naming the sanctioned path concretely enough to

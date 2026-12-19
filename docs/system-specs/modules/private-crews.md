@@ -20,8 +20,8 @@ Private Shared Crews is a self-hosted answer to that question for an organizatio
   member's browser to the Crew. A Crew reaches it with the relay client Crew
   already ships (`kiro_crew.relay_client`), configured by the `tunnel` settings
   the relay client already reads. Nothing in the Crew changes to be hosted here.
-* **Sandboxes.** The server starts each Crew in a sandbox: a registered runner the
-  organization deployed by hand, a Kubernetes pod, or an E2B-compatible sandbox.
+* **Sandboxes.** The server starts each Crew in a sandbox on a registered runner
+  the organization deploys. The server itself provisions no compute.
 * **Sharing.** Every Crew can be shared with people or groups; there is one kind
   of Crew, private to its owner until they share it. Every person it is
   shared with reaches it through the relay as a teammate, so presence, typing,
@@ -400,6 +400,19 @@ and the harness picker words each one:
 | `service_account_lacks_key` | a Crew on a service account that carries none of the harness's credentials | an admin can add that credential to the service account the Crew runs on |
 | `server_managed` | a service-account Crew, for a harness whose only remote sign-in is Kiro's (none today) | the server manages the Crew's Kiro account |
 
+### Shared folders
+
+A shared folder is a Crew created with `folder` (`POST /api/v1/crews`; one path
+component, `ids.FOLDER_NAME_RE`, refused `invalid_folder`): its launch sets
+`KIROCREW_WORKSPACE` to `<data home>/folders/<name>` (`sandboxes.base.launch_env`),
+so the Crew works in that folder, on the Crew's own volume. Its views carry
+`folder` (the API's Crew, the relay switcher's row). Sharing it is a share like
+any other, and everyone it is shared with opens it as a teammate, so the typing
+lease (one person types at a time, the others read along, with Take over),
+first-submit-wins and attribution are Shared Crew's own, unchanged
+([shared-crew](shared-crew.md)). The folder lives as long as the Crew's volume
+on its runner; carrying it across runners with a lease snapshot is not built.
+
 ### Shares
 
 A share grants a Crew to a member or a group. Everyone a Crew is shared with
@@ -616,12 +629,30 @@ reaches a connected Crew.
 ### Profiles
 
 `sandboxes.profiles` in the server config, each with `id`, `name`, `backend`
-(`runner`, `kubernetes` or `e2b`), the Crew `image` (or E2B template; a `runner`
-profile with `isolation: process` needs none, since its runner runs `join` itself), resources,
+(`runner`), the Crew `image` (a profile with `isolation: process` needs none,
+since its runner runs `join` itself), resources,
 `env` (extra environment for the Crew, values from `env:`/`file:`/`vault:`
 references, never inline secrets, and never `KIRO_API_KEY`: that is the Crew's
-`run_as`), and `idle_stop_minutes`. `sandboxes.default_profile` names the one
+`run_as`), and `idle_stop_minutes`. A runner profile's `runner` section holds
+`labels`, `isolation` and `pool`: a pool id puts its Crews on that pool's
+runners only, and none puts them on the runners in no pool (a pooled, draining
+or ephemeral runner never takes one). `sandboxes.default_profile` names the one
 a new Crew takes.
+
+Kubernetes and E2B hosting were removed
+([rfc-private-crews-runner-pools](../../request-for-change/rfc-private-crews-runner-pools.md)).
+A profile whose `backend` is one of `config.RETIRED_BACKENDS` still loads, with
+`retired: true` and its own section unread, so a server upgraded with one in its
+file starts. It is never a default (a retired `default_profile` falls to the
+first usable profile), `POST /api/v1/crews` refuses it `backend_removed`, a
+settings save that adds one or switches a profile onto one is refused
+`backend_removed` (one already saved may stay), and the reconciler fails a Crew
+on it with a detail saying to move it. `PATCH /api/v1/crews/{id}` `{profile_id}`
+moves a Crew whose profile is retired or gone onto a usable one, forgetting its
+old sandbox record and leaving it `stopped` (audit `crew.move`); a Crew on a
+usable profile is refused `profile_in_use`, so a move never strands a live
+sandbox. Nothing on the old Pod, claim or E2B sandbox is copied or deleted: the
+server has no client left to reach it.
 
 ### The launch contract (`private_crews.sandboxes.base`)
 
@@ -712,9 +743,7 @@ hosted Crew at its next restart, and neither stops a Crew from starting.
 
 | Backend | Module | How a Crew runs |
 |---|---|---|
-| Registered runner | `sandboxes.runners`, agent `sandboxes.runner_agent` (engines in `sandboxes.runner_engines`) | A machine the organization runs `kirocrew private-crews runner` on registers with a one-time registration token (`POST /runner/v1/register`), keeps the runner token it gets in an owner-only state file, then long-polls `POST /runner/v1/poll` (at most 25 s, woken when work is queued) and answers with `POST /runner/v1/report`; every body is bounded and every decision audited. Queued work never holds a secret: the crew key is minted, and the profile's references resolved, when the runner claims a `start`, and travel in that one poll answer. The agent reports every item of a poll before it polls again, so work a runner still holds claimed when its next poll begins was lost with its poll answer: it goes back to the queue (a `start` then gets a freshly minted key), and after three claims fails with `lost` (audit `runner.work_lost`). Work an offline runner holds reads as that runner being offline. It runs each Crew as a container (`docker`/`podman`, on a bridge network of its own, `kc-...-net`, removed with the Crew; the secret environment goes through an owner-only env file deleted once the container starts, never argv) or, with `isolation: process`, a supervised `kirocrew private-crews join` under its own data home, with its own `HOME` beside it (`<state>/crews/kc-.../user`), so a harness that keeps its sign-in under the home keeps it with that Crew rather than in the runner user's home, where one person's sign-in would sign every Crew on the runner in. A process Crew starts from an allow-list of the runner's environment (`runner_engines.PROCESS_ENV_KEYS`: path, locale, time zone, temp folders, the Windows system folders, the interpreter's path, proxies and CA bundles) plus its launch environment, so a token the runner was started with does not reach the Crew's agent. A process Crew's gateway also gets `--port auto` (`PROCESS_GATEWAY_ARGS`, passed on by `join`), since it shares the runner's network; nothing outside the Crew needs that port, because the Crew reaches the server outbound and its relay leg dials the port the gateway reports binding (`KIROCREW_BOUND_PORT`). A container Crew keeps the default port in its own network namespace. Placement is sticky to the runner holding the Crew's volume; a new Crew goes to the least-loaded runner seen within 90 s whose labels include the profile's and which is under capacity. A runner's labels are its registration token's, or the ones it names at registration, each of which the token must grant (`403 labels_not_allowed` otherwise, the token left unspent): a label decides which Crews, and so whose launch secrets, the runner is sent, so only an admin grants one. A process runner serves one Crew for good (below). The agent backs off on failure and speaks `https://` to anything but loopback. |
-| Kubernetes | `sandboxes.kubernetes` (client `sandboxes.kube_client`) | One Pod and one PersistentVolumeClaim per Crew in the profile's namespace, through the Kubernetes API (in-cluster service account, `api_url`, or a kubeconfig whose credential plugins are refused), with no client library. The launch environment is a Secret owned by the Pod and read with `envFrom`. The Pod runs non-root with every capability dropped and no service account token. Every object carries `app.kubernetes.io/managed-by` and `kirocrew.dev/crew`, and only such an object is deleted, with its UID as a precondition. Status reads the Pod's phase and waiting reasons, so `ImagePullBackOff` or `CrashLoopBackOff` reaches the owner as the reason; a failed Pod is replaced on the next start. Stop deletes the Pod with the Pod's own `terminationGracePeriodSeconds` (the drain bound plus `STOP_MARGIN_SECONDS`) and keeps the claim; delete removes all three, at once. |
-| E2B-compatible | `sandboxes.e2b` | `POST /sandboxes` on the profile's API URL (`X-API-Key`; every path in one table, API version named in the module) with its template, `autoPause` and the public launch environment. A template's start command cannot see a sandbox's environment, so the server starts `join` itself through the sandbox's process API, with the crew key and resolved references in that process's environment alone. A sandbox created but not recorded is found again by its metadata. Stop pauses the sandbox (its disk is kept), start resumes it or creates one, delete kills it. The server extends a running sandbox's timeout while its Crew is connected. |
+| Registered runner | `sandboxes.runners`, agent `sandboxes.runner_agent` (engines in `sandboxes.runner_engines`) | A machine the organization runs `kirocrew private-crews runner` on registers with a one-time registration token (`POST /runner/v1/register`), keeps the runner token it gets in an owner-only state file, then long-polls `POST /runner/v1/poll` (at most 25 s, woken when work is queued) and answers with `POST /runner/v1/report`; every body is bounded and every decision audited. Queued work never holds a secret: the crew key is minted, and the profile's references resolved, when the runner claims a `start`, and travel in that one poll answer. The agent reports every item of a poll before it polls again, so work a runner still holds claimed when its next poll begins was lost with its poll answer: it goes back to the queue (a `start` then gets a freshly minted key), and after three claims fails with `lost` (audit `runner.work_lost`). Work an offline runner holds reads as that runner being offline. It runs each Crew as a container (`docker`/`podman`, on a bridge network of its own, `kc-...-net`, removed with the Crew; the secret environment goes through an owner-only env file deleted once the container starts, never argv) or, with `isolation: process`, a supervised `kirocrew private-crews join` under its own data home, with its own `HOME` beside it (`<state>/crews/kc-.../user`), so a harness that keeps its sign-in under the home keeps it with that Crew rather than in the runner user's home, where one person's sign-in would sign every Crew on the runner in. A process Crew starts from an allow-list of the runner's environment (`runner_engines.PROCESS_ENV_KEYS`: path, locale, time zone, temp folders, the Windows system folders, the interpreter's path, proxies and CA bundles) plus its launch environment, so a token the runner was started with does not reach the Crew's agent. A process Crew's gateway also gets `--port auto` (`PROCESS_GATEWAY_ARGS`, passed on by `join`), since it shares the runner's network; nothing outside the Crew needs that port, because the Crew reaches the server outbound and its relay leg dials the port the gateway reports binding (`KIROCREW_BOUND_PORT`). A container Crew keeps the default port in its own network namespace. Placement is sticky to the runner holding the Crew's volume; a new Crew goes to the least-loaded runner seen within 90 s whose labels include the profile's and which is under capacity. A runner's labels are its registration token's, or the ones it names at registration, each of which the token must grant (`403 labels_not_allowed` otherwise, the token left unspent): a label decides which Crews, and so whose launch secrets, the runner is sent, so only an admin grants one. A process runner serves one Crew for good (below). The agent backs off on failure and speaks `https://` to anything but loopback; a refused registration (a 4xx other than 408 or 429, such as `labels_not_allowed` or a spent token) ends it with exit 3 instead, since asking again gets the same answer. |
 
 ### A process runner serves one Crew
 
@@ -746,13 +775,146 @@ Crew's own work, which hands them only what the Crew's agent can read already. U
 container isolation, or a machine or operating system user per Crew, where that is
 not acceptable.
 
+### Runner pools (`private_crews.pools`)
+
+Design and phases: [rfc-private-crews-runner-pools](../../request-for-change/rfc-private-crews-runner-pools.md).
+The package is `model` (settings, runner facts, requirements, demand: pure),
+`placement` (which runner, pure, seeded), `store_pools` (the `PoolRecords`
+mixin and schema step 2), `leases` (`LeaseService`), `runner_routes` (enrollment
+and the runner-side routes) and `api` (the HTTP routes).
+
+- **A pool** (`p-` id) is an admin's record: name, members (people and groups;
+  `everyone` lets every active member in) and a settings document checked whole
+  by `model.parse_settings`, which names the bad field (`invalid_settings`).
+  Deleting one is refused `pool_in_use` while it has runners, live leases, or a
+  sandbox profile naming it.
+- **Enrollment.** A pool token is `enroll` (`pcs_pool_`, reusable, expiring,
+  at most 16 live per kind) or `scale` (`pcs_scale_`, reads demand only). Only
+  digests are stored. `POST /runner/v1/register` with `enrollment_token` joins
+  the runner to the token's pool with the token's labels; a runner may not ask
+  for labels the token does not grant (`labels_not_allowed`). Revoking a token
+  with `?runners=true` also revokes every runner it enrolled.
+- **Runner facts** (`os`, `arch`, `os_version`, `cpu`, `memory_gb`, `gpu`) come
+  at registration and on each poll, folded to canonical names (`darwin` is
+  `macos`, `aarch64` is `arm64`), bounded, unknown keys dropped. A lease's
+  `requires` is matched against them; `facts_label` is what a picker shows.
+- **Rotation.** `POST /runner/v1/rotate` answers a new runner token; the old one
+  keeps working for `ROTATE_OVERLAP_SECONDS` (60) so a request in flight lands.
+  A poll answers `rotate: true` once the token is `ROTATE_AFTER_SECONDS` (24 h) old.
+- **Drain.** `POST /runner/v1/drain` (the runner, on SIGTERM) or
+  `POST /api/v1/admin/runners/{id}/drain` stops new placements on a runner; its
+  leases stay. A poll answers `draining`. Audit `runner.drain` / `runner.undrain`.
+- **Leases** (`l-` id; kinds `workspace` and `aux`; states `waiting`,
+  `starting`, `active`, `held`, `saving`, `parked`, `ended`, `failed`). `POST /api/v1/leases` plans
+  across the pools given in order: a plan no pool can ever meet is refused
+  `unsatisfiable` (409) with the missing fact, a person outside every pool gets
+  `not_member` (403), and a plan with no free runner leaves the lease `waiting`.
+  A placed lease queues `lease_start` work (the work row's `crew_id` is the lease
+  id) and answers an exec secret (`pcs_lx_`) once. The runner's report turns it
+  `active`. `release` holds it for the pool's `hold.minutes` (or ends it past
+  `hold.per_person`), `resume` makes it active on the same runner, `DELETE` ends
+  it, queueing `lease_end`. An `aux` lease is a runner a thread borrows for a step:
+  it is capped by `aux.per_person`, and when it names a parent (a live lease of
+  the same person, the thread's own) it ends with it (`parent_ended`); a thread
+  on its own gateway borrows with no parent.
+- **The sweep** (`LeaseService.sweep`, run by the `lease-sweeper` leader every
+  `SWEEP_SECONDS` and on every change) ends expired holds, holds leases idle past
+  `idle_minutes`, fails leases whose runner is revoked or unseen for
+  `RUNNER_LOST_SECONDS` (`runner_lost`), and places waiting leases, recording
+  each wait for the typical-wait figure `GET /api/v1/pools` shows.
+- **Snapshots** (`pools.snapshots`, the runner's `sandboxes.runner_snapshots`).
+  With `snapshots.enabled`, an expired hold makes the lease `saving`: the server
+  mints a key, seals it (`lease_snapshots.key_sealed`, context
+  `lease-snapshot:<id>`) and queues `lease_save`; the key rides only in the
+  claimed item's `secrets`. The runner packs and encrypts the folder and uploads
+  it with `PUT /runner/v1/snapshots/{id}` (the saving runner only, while pending,
+  at most `MAX_SNAPSHOT_BYTES`); the server hashes it into
+  `<home>/snapshots/<id>.snap`. A good report parks the lease (`parked`, no
+  runner, until `parked_until`) and queues `lease_end` for the folder; a failed
+  one ends it `snapshot_failed`. `resume` puts a parked lease back to `waiting`,
+  and its `lease_start` carries `restore` so the runner `GET`s and unpacks it.
+  A restored lease whose runner is lost parks again from its snapshot. Ending a
+  lease deletes its snapshots; the sweep ends a lease parked past its retention
+  (`snapshot_expired`).
+- **Commands on a lease** (`pools.store_execs`, `LeaseService.exec`).
+  `POST /api/v1/leases/{id}/exec` (the lease's owner only, admins included in
+  that rule) queues `lease_exec` beside the lease's other work
+  (`enqueue_work(supersede=False)`), wakes a held lease, audits `lease.exec`, and
+  answers 200 once it finishes within `wait_seconds` (at most 55) or 202 to poll
+  with `GET .../exec/{exec_id}?wait=`. The runner runs it in the background,
+  lists it in each poll's `working` so the server does not reclaim it, and
+  reports its exit code and the last 64 KiB of output; a timeout kills its
+  process tree. Ending the lease fails its open commands and stops them.
+  Where it runs is the tenant boundary: in a fresh container of the runner's
+  `--lease-image` (only the folder mounted at `/workspace`, every capability
+  dropped, no new privileges), or as the runner's own user with a scrubbed
+  environment. The second can read what that user can, so the agent refuses a
+  pool runner that has neither a lease image nor `--ephemeral` (its token only
+  in memory) unless the operator passes `--unisolated-leases`, and every runner
+  makes itself non-dumpable (`platform_compat.make_process_undumpable`) so a
+  command cannot read its memory or environment.
+- **Metrics** (`pools.metrics`, `pools.store_metrics`, `pools.api_metrics`).
+  `GET /metrics` answers Prometheus text to a `pcs_metrics_` bearer token an
+  admin mints (`POST /api/v1/admin/metrics-tokens`, at most 16 live, the secret
+  in that answer only, revoked with `DELETE .../{id}`, both audited
+  `metrics_token.*`); it is no member token and reads nothing else. An admin
+  reads the same numbers as JSON at `GET /api/v1/metrics`, with each pool's wait
+  p50 and p95 over the last hour. Series carry `pool` and `pool_name` and at
+  most one bounded label (a state, a reason), never a person, a Crew or a
+  folder. Gauges are read at scrape time: `pcs_leases{state}`,
+  `pcs_leases_waiting`, `pcs_lease_oldest_wait_seconds`, `pcs_runners{state}`
+  (`online`, `busy`, `draining`, `offline`), `pcs_runner_capacity_slots`,
+  `pcs_runner_used_slots`, `pcs_pool_desired_runners`,
+  `pcs_snapshot_stored_bytes`. Counters and the `pcs_lease_wait_seconds`
+  histogram (request to placement) are `pool_counters` rows bumped in the
+  database as things happen, so every server process reports one total:
+  `pcs_lease_failures_total{reason}`, `pcs_holds_expired_total`,
+  `pcs_runners_lost_total`, `pcs_snapshot_failures_total{direction}`,
+  `pcs_runner_token_rotations_total`, `pcs_runner_auth_failures_total`.
+  `deploy/private-crews/monitoring/` ships Prometheus alerting rules, a Grafana
+  dashboard and the CloudWatch agent's Prometheus scrape for ECS;
+  `test_private_crews_metrics` pins that they name only series the export writes.
+- **Files around a command** (`pools.transfers`, `pools.api_transfers`). The
+  lease's owner sends a gzip tar (`POST /api/v1/leases/{id}/uploads`, at most
+  64 MiB, audited `lease.upload`; a lease keeps its newest four) and names it as
+  the command's `upload_id`; the command's `collect` paths (at most 64, each
+  relative and inside the folder) are packed once it ends. The runner fetches
+  the upload (`GET /runner/v1/leases/{id}/uploads/{upload_id}`), unpacks it over
+  the folder with `tarfile`'s `data` filter, runs the command, packs the
+  `collect` paths (a path whose real location leaves the folder is skipped and
+  named in the command's `detail`) and stores them
+  (`PUT /runner/v1/leases/{id}/execs/{exec_id}/collected`, at most 64 MiB)
+  before it reports; the owner reads them at
+  `GET /api/v1/leases/{id}/exec/{exec_id}/collected`. Only the runner the lease
+  is placed on may fetch or store, and only the owner (not an administrator) may
+  send or read. The files live under `<home>/transfers/<lease id>/`,
+  owner-only, and go when the lease ends.
+- **The runner agent in a pool** (`sandboxes.runner_agent`,
+  `sandboxes.runner_pool_agent`). `--enrollment-token` enrolls it; it sends its
+  facts with every poll, rotates when a poll says `rotate`, keeps one owner-only
+  folder per lease under `<state>/leases/<id>/work`, and with `--protect ecs`
+  or `--protect kubernetes` keeps the platform from removing it while it holds
+  a lease (ECS task scale-in protection; the pod's deletion cost). The first
+  SIGTERM drains it (it exits once its leases end), a second exits at once.
+  `--ephemeral` keeps the runner token in memory only and exits after its one
+  lease; the server marks an ephemeral runner draining the moment it places a
+  lease there and the sweep removes its row once it is quiet. `--engine none`
+  holds leases only: the server places no Crew on a runner reporting it.
+- **Demand.** `GET /runner/v1/pools/{id}/scale` with the pool's scale token
+  answers `model.demand`: `desired_runners = clamp(ceil((active + held + waiting
+  + spare) / slots_per_runner), min, max)`, and `protected_runners`, the runners
+  holding a lease, which an autoscaler must not remove. `kirocrew private-crews
+  scaler` (`pools.scaler`) reads it and sets an ECS service's desired count with
+  the `aws` command line, or prints each answer as a JSON line.
+- **What a member sees.** `GET /api/v1/pools` lists the pools they may use with
+  their targets (distinct fact sets online), free slots, waiting count and typical
+  wait, never the settings; `POST /api/v1/pools/preview` answers the plan a
+  request would get without placing it.
+
 ### Network isolation
 
 A container Crew runs on a bridge network of its own, so it does not reach another
-Crew's container ports. A Kubernetes Crew gets the network policy shipped with
-the manifests under `deploy/private-crews/` (`network-policy.yaml`): no inbound connection, and
-outbound DNS plus everything outside the link-local range. What stays the
-operator's to close:
+Crew's container ports. What stays the operator's to close:
 
 - **Cloud instance metadata from a runner's containers.** A bridge network still
   routes to `169.254.169.254`. On EC2 require IMDSv2 with a hop limit of 1
@@ -763,9 +925,6 @@ operator's to close:
 - **The runner host's own services.** A service listening on all addresses of the
   runner host is reachable from its Crews through the bridge's gateway. Bind such
   services to loopback or firewall the bridge ranges.
-- **Other Pods and internal ranges in the cluster.** Add the cluster's Pod and
-  Service ranges, and any internal network the Crews must not reach, to the
-  policy's `except` list; a CNI without NetworkPolicy support ignores the policy.
 - **A process Crew** shares the runner host's network entirely.
 
 ### Reconciler (`private_crews.sandboxes.orchestrator`)
@@ -781,8 +940,7 @@ loop between them. A full pass runs every 30 s and on `wake()`; `wake(crew_id)`
 reconciles that Crew alone at once (start, stop, restart and a runner's report
 wake their own Crew), so a busy server does not re-read every sandbox per click.
 A full pass reads each profile's sandboxes in one paged list call when the
-backend offers `BatchStatusBackend.statuses` (Kubernetes lists the Pods carrying
-`managed-by`, E2B lists sandboxes by metadata, runners read their own state
+backend offers `BatchStatusBackend.statuses` (runners read their own state
 table) and asks `status` only for a Crew the list did not answer, whose row
 changed since the list, or that the pass already acted on. Only the holder of the
 store's `sandbox-reconciler` leader lease (90 s, renewed each pass, released on
@@ -794,9 +952,9 @@ new connection) for `idle_stop_minutes` is stopped and its `desired` set to
 `stopped` (`0` turns this off); the next `open` starts it again. The relay hub
 notes a Crew's activity in memory (at most once per 30 s per Crew) and writes the
 noted Crews' `last_activity_at` in one statement every `TOUCH_FLUSH_SECONDS`
-(5 s) and when it closes. While connected,
-a backend whose sandboxes end on their own (E2B) is kept alive. An unknown profile
-or backend, or an identity that cannot be used (section 2), makes the Crew
+(5 s) and when it closes. While connected, a backend that offers `keepalive`
+(`sandboxes.base`) is asked to keep the sandbox alive, at most once per keepalive
+period. An unknown or retired profile or a missing backend, or an identity that cannot be used (section 2), makes the Crew
 `failed` with a detail that names it. `restart` stops a sandbox that is up and
 sets `desired` running, so the next pass launches it with what the Crew is set
 to now. Delete removes the
@@ -822,7 +980,7 @@ started before a change keeps its old bound until its next start.
   left; one that stays away ends the wait as `disconnected`. When the wait ends
   the task audits `crew.drained` with its outcome and wakes the Crew, and the
   next pass stops it. While it drains the sandbox is kept alive as a running one
-  is (an E2B sandbox whose timeout passed would pause mid-drain), and the relay
+  is, and the relay
   hub leaves `draining` in place when its connection comes and goes. A start
   while a stop drains turns it into a restart; a stop while a restart drains
   stops it. Deleting a Crew, giving up on one that keeps failing, and a Crew
@@ -844,10 +1002,9 @@ started before a change keeps its old bound until its next start.
   (`gateway_runtime.exit_path`, `hosted_drain.begin_shutdown`); once a
   server-asked drain has ended, SIGTERM shuts down at once. So every backend
   gives a stop the drain plus `STOP_MARGIN_SECONDS` (the gateway's bounded
-  shutdown plus 10 s) before it kills: the Pod's `terminationGracePeriodSeconds`,
-  a container's `--stop-timeout` (read back at `stop`), and a process Crew's
-  terminate grace (`sandboxes.base.launch_stop_grace`). An E2B pause freezes the
-  sandbox without a signal, so only the server-asked drain protects it.
+  shutdown plus 10 s) before it kills: a container's `--stop-timeout` (read back
+  at `stop`) and a process Crew's terminate grace
+  (`sandboxes.base.launch_stop_grace`).
 
 ### Holding viewers across a restart (`relay.restarts`, `relay.viewer_leg`)
 
@@ -906,7 +1063,7 @@ nested one for clients written to the dashboard's error contract.
 | `GET /api/v1/info` | anyone | branding, sign-in providers, `hosted_ui` |
 | `GET /api/v1/me` | member | the member, their role and the CSRF value |
 | `GET /api/v1/crews` | member | Crews they own and Crews shared with them |
-| `POST /api/v1/crews` | member | create (`name`, `profile_id`, `run_as`) |
+| `POST /api/v1/crews` | member | create (`name`, `profile_id`, `run_as`, `folder` for a shared folder) |
 | `GET/PATCH/DELETE /api/v1/crews/{id}` | owner, admin | read, rename or change `run_as` (`{crew, restart_needed}`), delete |
 | `POST /api/v1/crews/{id}/restart` | owner, admin | stop the sandbox and start it again with the Crew's current settings |
 | `GET /api/v1/run-as` | member | the `run_as` choices the caller may make for a Crew of their own and the default; whether they stored a Kiro key |
@@ -920,7 +1077,7 @@ nested one for clients written to the dashboard's error contract.
 | `GET/POST/DELETE /api/v1/tokens` | member | their API tokens |
 | `POST /api/v1/connect/token` | anyone holding a connect code and its PKCE verifier | a member API token for a Kiro Crew client (below) |
 | `GET/PATCH /api/v1/admin/members` | admin | list, change role or status |
-| `GET/POST/DELETE /api/v1/admin/runners`, `POST /api/v1/admin/runners/registration-tokens` | admin | runners |
+| `GET/POST/DELETE /api/v1/admin/runners`, `POST /api/v1/admin/runners/registration-tokens` | admin | runners (a row's `load` counts its Crews and its pool's leases; `pool_name` names the pool it enrolled into) |
 | `GET /api/v1/admin/audit` | admin | the audit log |
 | `GET/POST /api/v1/setup` | anyone, only before the first admin | first boot (section 8) |
 | `POST /api/v1/me/password` | local member, session | change their own password |
@@ -943,7 +1100,8 @@ The portal (`private_crews.portal`) is two things, both built only on this API.
 by `npm run build` into `kiro_crew/static/dist/` beside the dashboard's
 `index.html` and sharing its hashed `/assets` chunks. With `hosted_ui` on, the
 server answers every portal address (`portal.SPA_PATHS`: `/`, `/sign-in`,
-`/setup`, `/set-password`, `/crews`, `/crews/<id>/open`, `/keys`, `/admin/...`)
+`/setup`, `/set-password`, `/crews`, `/crews/<id>/open`, `/keys`, `/machines`,
+`/admin/...`)
 with that page, the organization's `product_name` HTML-escaped into its
 `kirocrew-product-name` meta and its title, and its `accent_color`, `mascot`
 (`on`/`off`) and `logo_url` into the `kirocrew-brand-accent`,
@@ -1329,6 +1487,25 @@ answer is upper case: a refusal the server answered with its own lower-case code
 is mapped (`invalid_grant` → `INVALID_CODE`, `not_found` → `CREW_NOT_FOUND`, any
 other upper-cased, such as `TOKEN_LIMIT`).
 
+**A thread borrows a pool runner.** The same stored sign-in reaches the server's
+runner pools for a chat's agent, through `runner_targets` and `runner_run`
+([mcp](../../architecture/mcp.md)). Their gateway legs,
+`POST /api/private-servers/runner-targets` and `/runner-run`
+(`dashboard/handlers/private_server_runners.py`), are strict internal paths for
+an attested session, answer `feature_off` while the `runner_pools` preview is
+off, and act as the person who connected the server (`private_servers.pool_client`,
+`private_servers.runner_run`): list the pools (`GET /api/v1/pools`); take back
+a held `aux` lease whose `label` names this chat and requirement
+(`Borrowed by a chat <chat hash>.<requirement hash>`), else borrow one
+(`POST /api/v1/leases`, every pool that lends runners or the one named); wait
+for it to be placed; upload the archive the tool packed; run the command with
+`collect`; read the collected archive back; and release the lease with its hold
+(`keep: false` ends it). A call waits at most 280 s and otherwise answers
+`waiting` or `running` with a `continue` value, which the next call passes to
+pick up the same lease and command. Each run is a SEL row
+(`private_servers.runner_run`: server, pool, the command's first 200
+characters). Archives each way are capped at 40 MiB compressed.
+
 **Where an opened Crew shows.** Every place the dashboard opens one of these
 Crews (Settings > Remote Crew's Open, the top bar's Crew pill) goes through
 `openPrivateCrew`. In a browser it is a new tab, as every Remote Crew opens
@@ -1453,10 +1630,14 @@ has no administrator; `kirocrew private-crews admin setup-code` prints it again;
 wildcard name `*.<crew_domain>` must resolve to the server and be covered by its
 certificate. `deploy/private-crews/` carries the Crew image (`Dockerfile.crew`,
 the Kiro Crew image running `join`) and the server image (`Dockerfile.server`), a
-Compose file with the server and a process-isolated runner for one Crew, Kubernetes manifests
-(namespaces, the server's least-privilege RBAC on Crew Pods, Secrets and claims,
-the Crews' network policy, the server, and an ingress for the portal and the wildcard Crew names) and an E2B
-template example.
+Compose file with the server and a process-isolated runner for one Crew, and
+Kubernetes manifests for the server alone (its namespace, a service account with
+no API access and no mounted token, the server, and an ingress for the portal and
+the wildcard Crew names). `deploy/private-crews/runner-pools/` carries runner
+pools: `eks/` (a KEDA `ScaledJob` of ephemeral runners reading the pool's demand
+with its scale token, and a `Deployment` + `ScaledObject` alternative whose
+runners protect themselves with their pod deletion cost) and `ecs/` (a Fargate
+runner task with `--protect ecs`, and the scaler's task, policy and image).
 
 Tests: `test/test_private_crews_*.py`.
 
@@ -1476,7 +1657,7 @@ database (`settings` table, one JSON document per section):
 | `sign_in` | `auth.providers`, `auth.admins`, `auth.session_hours`, `auth.local_login` | `providers[*].client_secret` |
 | `users` | none: local accounts are records (below) | |
 | `branding` | `branding` | |
-| `sandboxes` | `sandboxes` (profiles, `default_profile`, `drain_seconds`, `restart_hold_seconds`) | `profiles[*].env.*`, `profiles[*].e2b.api_key` |
+| `sandboxes` | `sandboxes` (profiles, `default_profile`, `drain_seconds`, `restart_hold_seconds`) | `profiles[*].env.*` |
 | `limits` | `limits` | |
 | `run_as` | `run_as` (owner allowed, default, service accounts) | `service_accounts[*].env.*` |
 
@@ -1516,7 +1697,7 @@ reference `server.json` sets at that field; anything else is refused
 `secret_reference` (`settings.check_references`). An `env:` or `file:` reference
 resolves to whatever the server process can read (its signing key, the
 database, cloud credentials), and the value goes where the admin points it: a
-token endpoint's Basic auth, a Crew's environment, an E2B API URL. So only the
+token endpoint's Basic auth or a Crew's environment. So only the
 operator who writes `server.json` names one, and a portal admin, who may be one
 only through an identity provider's `admin_groups`, cannot. A document saved
 before this rule keeps working until it is next saved. `{"set": ...}` is sealed
@@ -1598,7 +1779,10 @@ records (members, Crews with their `run_as`, shares, keys, leases, tokens,
 sessions, tickets, runners and their work, audit, each member's `email_verified`, `leader_leases`, and the
 indexes the hot lookups need), then the tables of `store_settings` (`settings`,
 `vault`), `store_accounts` (`local_accounts`, `password_links`) and
-`store_credentials` (`member_credentials`). A new table or column is a new step
+`store_credentials` (`member_credentials`). Step 2 is runner pools
+(`pools.store_pools.POOLS_SCHEMA`: pools, their members and tokens, runner
+leases, lease waits, lease snapshots, lease commands, and the runner columns `pool_id`, `facts`, `token_id`,
+`draining`, `ephemeral` and the rotation overlap). A new table or column is a new step
 at the end, never an edit to a released one. A database from a newer server
 (more steps than this one knows) is refused.
 
@@ -1635,6 +1819,30 @@ key out with `no-kiro-key`) starts with the person's own Kiro API key: stored
 or not, its hint, and *Save* or *Remove*; the key is typed into a secret field
 and never shown again. The component `kc-kiro-key` is the same card for a
 console.
+
+Runner pools have three pages (`website/src/privateCrews/pages/`, sharing
+`pools/poolModel.tsx` for a runner's facts label and a lease's state badge).
+*Machines* (`/machines`, every member) lists the person's live leases from
+`GET /api/v1/leases` (the label a thread gave it, its state, the runner, its
+facts and pool, and how long a kept one stays) with *Release* on an active lease
+that has a hold, *Resume* on a kept or saved one and *End* (confirmed) on any
+live one, and a waiting lease says why in words, by pool name (its `detail`, `<pool id>: <outcome>` per pool tried, read by `waitingReason`); under them, the pools `GET /api/v1/pools` lists, each with its free
+slots, typical wait, how long a released runner is kept and its machine kinds
+(`targets`) with their free slots. *Pools* (`/admin/pools`) lists every pool from
+`GET /api/v1/admin/pools`: its size (autoscaled `min`–`max` or fixed), who may
+use it, waiting, kept, typical wait and the runner count its autoscaler wants,
+its runners with *Drain* / take back, and its tokens with *Revoke*. *Add pool*
+and *Edit* set the name, `everyone`, the hold (`minutes`, `max_minutes`,
+`per_person`) and `autoscale` (`min`, `max`, `spare`) over the pool's other
+settings; a new pool goes straight to *Add runners*, which mints an `enroll`
+token (its one-time command) or a `scale` token (its secret, scale address and the `kirocrew private-crews scaler` command for ECS, `scaler_command`, with the cluster and service left as placeholders).
+*Monitoring* (`/admin/monitoring`) reads `GET /api/v1/metrics` every 10 s: how
+many leases wait and the oldest wait, the worst p95 wait in the last hour, the
+snapshot bytes stored, a row per pool (waiting, oldest wait, p50 and p95, runners
+online of all, slots used of capacity, wanted runners), and the six counters an
+alert pack fires on; below, the scrape tokens with *New scrape token* (the
+secret and the `/metrics` address shown once) and *Revoke*. The New Crew dialog
+takes an optional *Shared folder*, and a Crew card shows its folder.
 
 ## 9. Capacity and scaling
 

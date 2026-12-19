@@ -355,7 +355,12 @@ def _update(force: bool = False, release: str | None = None) -> None:
     # A policy-defined provider OWNS the update on this host. Checked before any
     # layout dispatch so a manual `kirocrew update` cannot run the built-in
     # git/CDN mechanism the administrator excluded.
-    from kiro_crew.platform.update_provider import apply_policy_update, resolve_provider
+    from kiro_crew.platform.update_capability import UNAVAILABLE_COMMANDS_UNSUPPORTED
+    from kiro_crew.platform.update_provider import (
+        apply_policy_update,
+        commands_refused_here,
+        resolve_provider,
+    )
 
     # A provider that is not configured to apply -- check-only, or on Windows, where
     # every provider command refuses -- is not about to rewrite anything.
@@ -369,7 +374,10 @@ def _update(force: bool = False, release: str | None = None) -> None:
             print("\n  Restart the gateway to use the new version:")
             print("    kirocrew restart")
         else:
-            print("\n❌ The policy-defined update command failed — see the log above.")
+            if commands_refused_here():
+                print(f"\n❌ {EXTERNALLY_MANAGED_MESSAGES[UNAVAILABLE_COMMANDS_UNSUPPORTED]}")
+            else:
+                print("\n❌ The policy-defined update command failed — see the log above.")
             print("  Not falling back to the built-in updater: this host's policy")
             print("  selects its own update mechanism.")
             sys.exit(1)
@@ -427,7 +435,6 @@ def _update(force: bool = False, release: str | None = None) -> None:
     # transport setup (`_fetch_env`, below).
     _git_env = git_command_env()
 
-    # Detect current branch
     try:
         branch_result = subprocess.run(
             ["git", "rev-parse", "--abbrev-ref", "HEAD"],
@@ -812,22 +819,22 @@ def _update(force: bool = False, release: str | None = None) -> None:
 
     _snapshot_memory_or_exit()
     print(f"  🔄 git reset --hard {upstream} ({target[:12]})…")
-    try:
-        result = subprocess.run(
-            ["git", "reset", "--hard", target],
-            cwd=proj,
-            env=_git_env,
-            stdin=subprocess.DEVNULL,
-            capture_output=True,
-            timeout=10,
-            **UTF8_TEXT,
-        )
-    except subprocess.TimeoutExpired as exc:
-        logging.getLogger("kiro_crew.cli_server").warning(
-            "git reset timed out after %ss during update", exc.timeout
-        )
-        print(f"  ❌ git reset timed out after {exc.timeout}s")
-        sys.exit(1)
+    # No timeout. A timeout's kill lands mid-checkout: git has removed the old
+    # revision's files but not yet written the new ones, so HEAD stays put,
+    # `.git/index.lock` stays behind, and the package fails to import, so
+    # this command cannot even start again to repair it. The env pins and the
+    # driver refusal above leave the reset none of the repository's programs
+    # to run, so it waits only on the disk; one that stalls there is the
+    # operator's to interrupt with Ctrl-C, which git handles by releasing its
+    # lock.
+    result = subprocess.run(
+        ["git", "reset", "--hard", target],
+        cwd=proj,
+        env=_git_env,
+        stdin=subprocess.DEVNULL,
+        capture_output=True,
+        **UTF8_TEXT,
+    )
     if result.returncode != 0:
         print(f"  ❌ git reset failed:\n{result.stderr.strip()}")
         sys.exit(1)
@@ -1028,8 +1035,9 @@ def _refresh_agent_config(proj: str) -> None:
       so any prompt it asks is invisible — and with an inherited terminal it
       would block silently until the timeout. EOF on stdin makes a prompt
       return immediately instead of hanging (``_input_or_skip`` takes its
-      ``_SetupAborted`` path, which setup treats as a clean skip; a bare
-      ``input()`` gets ``EOFError``), structurally, without relying on every
+      ``_SetupAborted`` path, which exits 1 and lands on the failed-refresh
+      warning below; a bare ``input()`` gets ``EOFError``), structurally,
+      without relying on every
       prompt in setup to guard itself with an isatty check.
     * ``TimeoutExpired`` is caught. It is raised, not returned, so without a
       handler a slow refresh would traceback out of ``kirocrew update`` right

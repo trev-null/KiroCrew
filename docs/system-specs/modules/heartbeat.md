@@ -8,11 +8,13 @@ The heartbeat service (`kiro_crew/heartbeat.py`) runs periodic background tasks 
 
 1. **Task processing** — reads `~/.kiro/crew/workspace/HEARTBEAT.md`, sends non-empty tasks to the agent
 2. **FTS index rebuild** — every `_FTS_REBUILD_TICKS` ticks (~15 min at the default interval)
-3. **Daily retention prune** — every `_PRUNE_TICKS` ticks (~24h at the default interval): `prune_history(keep_days=memory.history_max_days)` plus `sel().prune()`. Both run on the maintenance executor, never on the event loop, and a failed SEL prune increments the `kirocrew.sel.prune_failed.count` counter rather than aborting the beat.
-4. **Idle-session consolidation** — `HistoryConsolidator.check_idle_sessions()` on **every** tick, not on a multiple
+3. **Daily retention prune** — `_PRUNE_OFFSET` (10) ticks into each start and then every `_PRUNE_TICKS` ticks (~24h at the default interval): `prune_history(keep_days=memory.history_max_days)` plus `sel().prune()`. The tick counter is in memory and starts at 0 with the process, so without the offset a gateway restarted at least once a day would never reach the prune tick and retention would never be enforced. Both run on the maintenance executor, never on the event loop, and a failed SEL prune increments the `kirocrew.sel.prune_failed.count` counter rather than aborting the beat. The config this tick reads (`history_max_days`, and whether a memory provider pauses the prune) is loaded once in a worker thread.
+4. **Idle-session consolidation** — `HistoryConsolidator.check_idle_sessions()` on **every** tick, not on a multiple. The memory write switch it honours is a config load, read in a worker thread first and passed in, because loading stats the config files and a stat on a busy disk (an endpoint scanner holding a just-written file) can block for tens of seconds
 5. **Rotating memory backup** — scheduled on the first beat and then every `_MEMORY_BACKUP_TICKS` (1440) ticks at offset `_MEMORY_BACKUP_OFFSET` (30), so it never lands on the prune tick; it copies every active memory store on the maintenance executor and runs only when `memory.backup_enabled` is on, keeping `memory.backup_keep` copies
 
 While `require_memory_ready()` raises `MemoryStartupUnavailable` (Global memory awaiting owner recovery), a beat runs only idle consolidation (and the backup schedule above) and returns: no task processing, no FTS rebuild, no prune.
+
+`KIROCREW_HEARTBEAT_TASKS=0` (or `false`, `no`, in any case; on by default, read like `KIROCREW_AUTONUDGE`) turns task processing off: `_schedule_heartbeat_file` starts no pass, so no HEARTBEAT.md task becomes a turn, while items 2-5 keep their cadence. No pass reads or rewrites the file, so its tasks stay and run once the gateway is started without the variable (any other value is on too); `start()` logs once that tasks are off, through `log_gate.info_past_default_gate`, so a gateway log at the default `agent.log_level` carries the line.
 
 ## HEARTBEAT.md Format
 
@@ -93,6 +95,12 @@ On `asyncio.TimeoutError`:
    Cycle-end recycle is owned by `SessionManager.recycle_heartbeat`, called
    once via `HeartbeatService.on_cycle_end` after `asyncio.gather` completes.
 
+Each heartbeat turn writes its per-turn usage row through `_persist_turn_row`
+when it returns, when it times out, and when it raises after the turn started,
+then re-raises the same exception: `stream_and_collect` publishes the billed
+total before the error leaves it, so a billed turn that failed still reaches the
+Usage page. A raise before the turn started and a run cancel write no row.
+
 Background approvals additionally deny-fast (see security / slack-gateway specs),
 so the common "non-allowlisted tool" case resolves in minutes; this hard timeout
 is the backstop for any other long-running turn.
@@ -155,7 +163,7 @@ When a legitimate new read tool needs to run in heartbeat, operators observe SEL
 |----------|-------|----------|
 | `_DEFAULT_INTERVAL` | 60 | `heartbeat.py` |
 | `_FTS_REBUILD_TICKS` | 15 | `heartbeat.py` |
-| `_PRUNE_TICKS` | 1440 | `heartbeat.py` |
+| `_PRUNE_TICKS` / `_PRUNE_OFFSET` | 1440 / 10 | `heartbeat.py` |
 | `_MEMORY_BACKUP_TICKS` / `_MEMORY_BACKUP_OFFSET` | 1440 / 30 | `heartbeat.py` |
 | `_KEEP_SENTINEL` | `HEARTBEAT_KEEP` | `heartbeat.py` |
 | `_KEEP_LADDER_SECS` | 60, 120, 240, 480, 900 | `heartbeat.py` |
@@ -212,7 +220,7 @@ audience. A refused target is SEL-logged `heartbeat_channel_deliver` /
 
 Resolves `chat-N` slot names to active session keys. The prompt (`<title>\n\n<result>`) is the gateway's words, not the person's: it lands as an `inject` row (`injectKind: heartbeat`) and runs as a synthetic payload whether the slot was idle or busy, triggering an LLM response in that session. Its text goes out as injected context, so a picture the result names reaches the model as a path, never as an attached image. That row is a conversation floor for Continue (`_has_conversation`, `selectContinuable`), so a first turn that fails to start in an otherwise unused chat can still be resumed. Regenerate on its answer stops at that row and re-runs it as a synthetic payload, as for the workflow follow-up, so the rows above it stay. Queued behind a running turn it carries the queue kind `heartbeat_prompt`: it is shown as no editable card and drains as that same row. Unlike the other system kinds it is kept across a restart, because nothing else delivers the task's report into the chat: it is written with the durable queue as a plain prompt (`slot_queue_repository._is_durable_queue_entry`), and since the restore trusts no kind read from disk, it is handed back and drains as the plain prompt it is on a gateway that queues it with no kind. Useful for heartbeat tasks that should report back into an active dashboard conversation.
 
-Slot resolution: `chat-0` → first active slot, `chat-3` → fourth slot. A busy slot queues the prompt. A slot that cannot be resolved drops the delivery: SEL `heartbeat_prompt_deliver` with `outcome=not_found` and a warning, with no Slack DM fallback.
+Slot resolution: `chat-0` → first active slot, `chat-3` → fourth slot. A busy slot queues the prompt. An idle slot whose queue already holds entries (a held steer a failed turn handed on) queues it behind them and starts the queue's drain, so it never runs ahead of an older entry. A slot that cannot be resolved drops the delivery: SEL `heartbeat_prompt_deliver` with `outcome=not_found` and a warning, with no Slack DM fallback.
 
 ### Slack Suppression for Incomplete Tasks
 

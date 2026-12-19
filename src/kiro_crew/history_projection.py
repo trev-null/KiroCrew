@@ -40,10 +40,13 @@ from kiro_crew.chat_attachments import (
     restore_staged_attachments,
     stage_attachments_removal,
 )
+from kiro_crew.context_assembly.replay import is_steered_wake
 from kiro_crew.execution_context import STRICTEST_MEMORY_MODE
 from kiro_crew.history_cache import (
+    _TRANSCRIPT_CACHE_IDLE_TTL,
     FileStamp,
     _FileChangeCacheEntry,
+    _LRUCache,
     _TranscriptIndexBase,
     _TranscriptRowIndexEntry,
 )
@@ -406,6 +409,10 @@ class SessionMetadataProjection:
                         safe_key = _history_facade()._safe_key
                         stems = [safe_key(i) for i in sorted(identities)]
                         stems += [copy for copy in map(retired_copy_stem, stems) if copy]
+                        # Recorded with the staged segments, so the pass that
+                        # finishes a delete an exit cut off can tell this chat
+                        # from a new one under the same key.
+                        created_at = self._log.thread_transcript_identity(key)
                         for stem in dict.fromkeys(stems):
                             # ``path_present``, not ``exists``: a stat that fails would
                             # otherwise read as "no other transcript" and stage its text.
@@ -422,7 +429,7 @@ class SessionMetadataProjection:
                                     )
                                     raise OSError(f"archive directory {adir} is a link")
                                 continue
-                            archive_staged += stage_archive_removal(adir, stem)
+                            archive_staged += stage_archive_removal(adir, stem, path, created_at)
                             # Derived from the segments; a refused delete rebuilds it.
                             forget_rotated_record(adir, stem)
                     path.unlink(missing_ok=True)
@@ -782,6 +789,8 @@ _BOUND_FOR_IMPORTERS = (
     IO,
     Iterator,
     _FileChangeCacheEntry,
+    _LRUCache,
+    _TRANSCRIPT_CACHE_IDLE_TTL,
     _TranscriptIndexBase,
     _TranscriptRowIndexEntry,
     _time,
@@ -791,6 +800,7 @@ _BOUND_FOR_IMPORTERS = (
     dataclass,
     datetime,
     hashlib,
+    is_steered_wake,
     is_warm_task_brief_message,
     logging,
     message_row,

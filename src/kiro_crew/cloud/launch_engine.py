@@ -59,7 +59,9 @@ def _end_deploy_on_cancel(
     deploy, each pinned to its start identity, and then the deploy itself: the
     sandbox launcher forks the CLI, and that child holds the pipes ``run_aws``
     reads until they close. The deploy then fails at once, so the launch's cancel
-    path deletes the stack while AWS is still creating it.
+    path deletes the stack while AWS is still creating it. The watch runs until
+    stopped, so each later spawn the sink is handed (``run_aws`` starting a refused
+    launch once more) is ended too.
     """
     procs: list[subprocess.Popen[Any]] = []
     stop = threading.Event()
@@ -75,7 +77,6 @@ def _end_deploy_on_cancel(
                 [(pid, platform_compat.get_process_start_id(pid) or "") for pid in tree]
             )
             proc.kill()
-            return
 
     threading.Thread(target=watch, name="launch-deploy-cancel", daemon=True).start()
     return procs.append, stop.set
@@ -267,7 +268,15 @@ class RealLaunchEngine:
     def preflight(self, profile: str, region: str) -> None:
         reach = iam.reachability_check(profile, region)
         if not reach.get("reachable"):
-            detail = reach.get("detail") or reach.get("note") or "AWS credentials did not resolve"
+            # A named cause (no CLI, no such profile, Region not enabled) leads: its note
+            # carries the fix, where the CLI's own text does not.
+            plain = reach.get("note") if reach.get("cause") else ""
+            detail = (
+                plain
+                or reach.get("detail")
+                or reach.get("note")
+                or "AWS credentials did not resolve"
+            )
             raise AWSError(str(detail))
 
     def provision(

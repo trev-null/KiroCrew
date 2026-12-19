@@ -90,7 +90,14 @@ def payload(**overrides: Any) -> dict[str, Any]:
         "stand_in_roots": [],
     }
     # Emitted only when the operator configured the read-only layer.
-    optional = {"operator_readonly_dirs", "operator_writable_dirs"}
+    optional = {
+        "config_file_display",
+        "operator_readonly_dirs",
+        "operator_writable_dirs",
+        "bus_sockets",
+        "keep_session_bus",
+        "tmux_tmpdir",
+    }
     unknown = set(overrides) - set(base) - optional
     assert not unknown, f"not a payload key: {sorted(unknown)}"
     base.update(overrides)
@@ -443,6 +450,15 @@ def test_the_rendered_program_is_the_module_with_one_substitution(tmp_path: Path
     assert line.startswith("_PLAN = {") and line.endswith("}\n") and line.count("\n") == 1
 
 
+def test_the_program_held_deflated_inflates_to_the_source_read_at_import() -> None:
+    """The renderer keeps the program deflated, and hands out exactly the text it read."""
+    held = sandbox_launcher._PROGRAM_SOURCE_ZLIB
+    assert isinstance(held, bytes)
+    source = sandbox_launcher.launcher_program_source()
+    assert source == sandbox_launcher._read_program_source() == program_on_disk()
+    assert len(held) < len(source.encode("utf-8")) // 2
+
+
 def test_the_rendered_plan_line_is_the_payload(tmp_path: Path) -> None:
     plan = _plan(tmp_path)
     rendered = sandbox_launcher.render_namespace_launcher(plan)
@@ -528,7 +544,7 @@ def test_a_renderer_loaded_without_its_program_imports_and_refuses_every_render(
 def _refused(package: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """The renderer imported over *package* imports, and refuses every render."""
     renderer = _renderer_loaded_over(package, monkeypatch)
-    assert renderer._PROGRAM_SOURCE is None
+    assert renderer._PROGRAM_SOURCE_ZLIB is None
     with pytest.raises(RuntimeError, match="could not be read"):
         renderer.render_namespace_launcher(_plan(tmp_path))
 
@@ -649,7 +665,9 @@ def test_a_program_without_exactly_one_plan_placeholder_is_not_rendered(
 
     body = program_on_disk().replace(sandbox_launcher.PLAN_PLACEHOLDER, "")
     monkeypatch.setattr(
-        sandbox_launcher, "_PROGRAM_SOURCE", body + sandbox_launcher.PLAN_PLACEHOLDER * placeholders
+        sandbox_launcher,
+        "_PROGRAM_SOURCE_ZLIB",
+        sandbox_launcher._compressed(body + sandbox_launcher.PLAN_PLACEHOLDER * placeholders),
     )
     with pytest.raises(RuntimeError, match="exactly one plan placeholder"):
         sandbox_launcher.render_namespace_launcher(_plan(tmp_path))
@@ -733,6 +751,51 @@ def test_the_parent_maps_the_child_to_its_own_ids_and_exits_with_its_code(
     assert released == b"x"  # the child was told the maps are written
 
 
+@pytest.mark.parametrize(
+    ("stop", "marked"),
+    [(SystemExit("sandbox: BLOCKED -- cannot pin /x to mask it"), b"x"), (None, b"")],
+    ids=["stops-before-the-exec", "execs"],
+)
+def test_the_child_marks_a_stop_before_the_exec_on_the_spawners_descriptor(
+    stop: SystemExit | None, marked: bytes, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The child half of ``main``: the descriptor the spawner named leaves the environment,
+    is not inherited by the exec, and gets one byte only when the launcher stops first."""
+    read_end, write_end = os.pipe()
+    os.set_inheritable(write_end, True)  # as ``pass_fds`` hands it over
+    inherited: list[bool] = []
+
+    def _enter(_launch: program.Launch, c2p_w: int, p2c_r: int) -> None:
+        os.close(c2p_w)
+        os.close(p2c_r)
+
+    def _run(_launch: program.Launch, _argv: list[str]) -> None:
+        inherited.append(os.get_inheritable(write_end))
+        if stop is not None:
+            raise stop
+
+    monkeypatch.setenv("KIROCREW_HOST_PID", "0")
+    monkeypatch.setenv(program.LAUNCH_REFUSED_FD_ENV, str(write_end))
+    monkeypatch.setattr(program.os, "fork", lambda: 0)
+    monkeypatch.setattr(program, "enter_namespaces", _enter)
+    monkeypatch.setattr(program, "run_child", _run)
+    exited: SystemExit | None = None
+    try:
+        program.main(payload(), libc=RecordingLibc(), argv=["/a"])
+    except SystemExit as exc:
+        exited = exc
+    finally:
+        os.close(write_end)
+    try:
+        written = os.read(read_end, 2)
+    finally:
+        os.close(read_end)
+    assert exited is stop
+    assert written == marked
+    assert inherited == [False]
+    assert program.LAUNCH_REFUSED_FD_ENV not in os.environ
+
+
 # A whole child run.
 
 
@@ -792,6 +855,77 @@ def test_a_child_run_masks_seals_carves_and_execs(tmp_path: Path) -> None:
     assert (38, 1, 0, 0, 0) in libc.prctls  # NO_NEW_PRIVS
     assert libc.prctls[-1][0] == 22  # the seccomp filter, last
     assert run.execs == [["/bin/agent", "/bin/agent", "--flag"]]
+
+
+def test_a_child_run_places_every_mount_under_a_folder_whose_name_is_not_utf8(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A Linux name is bytes, and the plan carries one that is not UTF-8 as ``os.fsdecode``
+    spells it, with a lone surrogate per stray byte. Every stage must turn it back into
+    the same bytes: a strict ``str.encode()`` refuses the surrogate and ends the launch."""
+    read_back_read_only_remounts(monkeypatch)
+    folder = tmp_path / os.fsdecode(b"project-\xff")
+    folder.mkdir()
+    home = _Home(folder)
+    drive = folder / "drive"
+    docs = drive / "docs"
+    docs.mkdir(parents=True)
+    # A sealed mask inside a container mask is bound back over the container's stand-in.
+    inner = home.root / ".config" / "inner"
+    inner.mkdir(parents=True)
+    (inner / "token").write_text("token")
+    masked = (home.aws, inner.parent, inner, home.cache, home.apps, home.nested)
+    plan = home.plan(
+        sensitive_dirs=[str(d) for d in masked],
+        parent_pins=[str(home.crew)],
+        seal_windowless_masks=[str(home.cache), str(home.nested), str(inner)],
+        seal_windowed_masks=[str(home.apps), str(inner)],
+        fail_closed_file_masks=[_alias_entry(home.secret)],
+        operator_readonly_dirs=[str(drive)],
+        operator_writable_dirs=[str(docs)],
+    )
+    plan["readonly_windows"] = [str(home.window)]
+    libc = CoveringLibc()
+    run = launch(folder, plan, libc=libc, environ={"HOME": str(home.root)})
+    try:
+        program.run_child(run, ["/bin/agent", "--flag"])
+    except UnicodeError as exc:
+        pytest.fail(f"the launch died on a path name that is not UTF-8: {exc}")
+    assert _listing(home.aws) == ["config"]
+    assert _listing(inner) == []
+    assert _listing(home.window) == ["edits", "state.db"]
+    assert home.secret.read_text() == ""
+    assert _listing(home.ssh) == ["known_hosts"]
+    sealed = {call.target_path for call in libc.calls if call.flags & _MS_RDONLY}
+    assert {str(home.run), str(home.ceiling), str(drive), str(home.window)} <= sealed
+    assert any(call.target_path == str(docs) and not call.flags & _MS_RDONLY for call in libc.calls)
+    assert run.execs == [["/bin/agent", "/bin/agent", "--flag"]]
+
+
+def test_a_plan_path_keeps_its_utf8_bytes_whatever_the_launcher_locale(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The launcher runs under ``-I``, which ignores ``PYTHONUTF8``, so its own
+    ``os.fsencode`` / ``os.fsdecode`` follow its locale while the gateway read each name
+    as UTF-8. The path helpers must never consult them: here both raise, as a codec
+    that cannot spell the name would."""
+
+    def _launcher_locale_codec(path: object) -> object:
+        raise UnicodeError(f"spelled in the launcher's own locale: {path!r}")
+
+    monkeypatch.setattr(
+        program,
+        "os",
+        _OsProxy(program.os, fsencode=_launcher_locale_codec, fsdecode=_launcher_locale_codec),
+    )
+    accented, stray = chr(0xE9), "project-" + chr(0xDCFF)
+    assert program._path_bytes(accented) == accented.encode()
+    assert program._path_bytes(stray) == b"project-\xff"
+    assert program._path_text(program._path_bytes(accented)) == accented
+    assert program._path_text(b"project-\xff") == stray
+    # A spelling already in the other form passes through.
+    assert program._path_bytes(b"/proc/self/fd/3") == b"/proc/self/fd/3"
+    assert program._path_text(stray) == stray
 
 
 def test_a_spawn_with_no_launch_directory_stands_in_its_directory_through_the_masks(
@@ -1450,6 +1584,9 @@ def test_without_prctl_the_spawn_is_refused(tmp_path: Path) -> None:
     run = launch(tmp_path, libc=libc)
     message = refusal(program.drop_privileges, run)
     assert message is not None and "exposes no prctl(2)" in message
+    # agent.sandbox_allow_unsandboxed_exec is read only when no backend was found, so
+    # it cannot lift a refusal from this launcher; agent.sandbox='off' can.
+    assert "agent.sandbox='off'" in message and "sandbox_allow_unsandboxed_exec" not in message
     assert refusal(program.install_seccomp, run) is None
 
 
@@ -1477,6 +1614,7 @@ def test_an_unknown_architecture_is_refused(
     monkeypatch.setattr(program._plat, "machine", lambda: "riscv64")
     message = refusal(program.install_seccomp, launch(tmp_path))
     assert message is not None and "no seccomp syscall table for machine 'riscv64'" in message
+    assert "agent.sandbox='off'" in message and "sandbox_allow_unsandboxed_exec" not in message
     with pytest.raises(ValueError):
         program.seccomp_program("riscv64")
 

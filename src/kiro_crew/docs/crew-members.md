@@ -37,7 +37,7 @@ opens the Bot as clicking its roster row does.
 | Workspace | The folder it reads and writes | the folder your `default_workspace` names — as does a name no workspace matches |
 | Memory store | The database its learned facts, rules and briefing live in | allocated for it at creation |
 | Model | Default model for its sessions | the template's pinned model, then the global default |
-| Reasoning effort | How long its sessions think before answering | the global default, or its role effort for a background worker crew; ignored by models that do not reason |
+| Reasoning effort | How long its sessions think before answering. In the Bot's own chat it covers the messages you type; a turn nobody sent (a worker report, a work-ledger wake, a heartbeat), and a card you click there, runs at `agent.role_efforts.bot_background` when that is set | the global default, or its role effort for a background worker crew; ignored by models that do not reason |
 | Description | One line about what it is for | no description shown |
 | Triggers (`triggers`) | Free text saying when work should go to it | never auto-selected; naming it still delegates to it |
 | Avatar | A ghost face with chosen traits, or an uploaded picture | a face derived from its name |
@@ -60,7 +60,10 @@ Other chats and the sessions the Bot starts keep their own picks.
 
 ## The roster
 
-The member list on the left is ordered by most recent activity, or by name. It
+The member list on the left is ordered by most recent activity, or by name.
+Under either sort your starred Bots come first, under a small **Starred**
+label, in the same order as the left dock. Drag a starred row (on a wider
+screen) or press Alt+ArrowUp/Down to move it among the starred rows. It
 lists the Bots whose thread holds a message, the ones you starred, and Bot;
 every other Bot stays one search away, and the list ends by naming the ones
 it hides (up to three, the ones you made first, then how many more), which the
@@ -86,6 +89,17 @@ Bot with the Heartbeat on keeps the mark while it is idle between wakes.
 The mark goes once the loop stops and the Heartbeat is off; the Heartbeat
 is the first switch under [Proactive](#proactive) on the Bot's
 **Schedules** tab.
+**Settings → Display → Appearance → Bot status mark** swaps the moving dot for a
+**Colored dot**: one still dot on the face's corner whose color says what the Bot
+is doing (working, needs you, last turn failed, on watch), with the state named
+when you point at it. The choice is saved on this browser only.
+
+On a wide screen, opening a chat on the Bots page folds the roster into the
+switcher at the top of the thread. **Show the full roster** in that switcher
+brings the column back beside the chat for that browser tab. To keep it open in
+every tab and window of the browser, choose **Always keep it open** under it. It
+turns on Settings → Display → Sidebar →
+**Keep the roster open on the Bots page**, where you can turn it off again.
 
 ## The standing thread
 
@@ -100,16 +114,27 @@ page is their only home. The right-hand side panel is the chat page's panel with
 two standing tabs: **Dashboard** (the page the Bot publishes itself) and
 **Files** (its workspace). The Dashboard's **Download as HTML** button saves the
 page as it looks now as one file you can open anywhere, offline, or send to
-someone; it does not update after it is saved. In the tab, a link on the page
+someone; it does not update after it is saved. Its **Refresh** button asks the
+Bot, in its own thread, to update its page: at once when **Send replies in one
+click** is on for the Bot, or put in your chat box to send when it is off. The
+button spins until the Bot's turn ends, and a line above the page says when
+the Bot last updated it. In the tab, a link on the page
 to a saved artifact or to a file in the Bot's workspace opens in this side
 panel, as the same link in the Bot's chat does. A link to another dashboard page
 opens in place, and any other link opens in your browser. A link to a file
-outside the workspace opens nothing and says so.
+outside the workspace opens nothing and says so. File links need a workspace
+path that starts with `/`, as on macOS and Linux: when the Bot's workspace is a
+Windows folder (`C:\...`), a file link, inside the workspace or not, does not
+open in this side panel and shows no notice, while a link to a saved artifact
+still does.
 Links on the page do not open from the saved file: the page runs with the same
 limits it has in the tab, where links open through the dashboard, and a saved
 file has no dashboard. The Artifacts list is not offered here, though an artifact
 a link opens shows as its own panel tab; Terminal, Browser and
-the other views open from the panel's **+** menu.
+the other views open from the panel's **+** menu. The Preview tab shows the
+live browser of the Bot's workers too: it opens on the session browsing now,
+and a Sessions row whose worker is browsing offers **Live** to show that
+browser there.
 
 The identity pill in the thread header opens the Bot's **Profile** card,
 with four tabs: **Profile**, **Schedules**, **Sessions** (the ones it is driving)
@@ -297,6 +322,19 @@ shaped like a model id, and a registry spelling kiro-cli does not serve (it
 names the served one). It cannot check whether your account serves an id, since
 that needs a running session; the crew editor in the dashboard does check.
 
+Click the face on the Profile card to change the Bot's avatar there:
+pick in the avatar builder, and **Apply** saves it, with no editor to open.
+
+Each Bot has its own **Focus**, in the crew editor's Focus section: what the
+Bot pays attention to and how it replies, in your words, up to 4,000
+characters. It is added to the Bot's prompt as a description, not a rule, so
+the Bot's permanent rules come first. With **Use this in place of the reply
+style** on, the Bot replies the way its Focus says instead of the reply style
+in Settings; your reply language still applies. Off, it uses the Settings
+reply style like every other chat. Only you can write a Bot's Focus; empty
+text removes it. (This section was called Soul before; what you saved there
+is kept.)
+
 Renaming changes only the name a Bot shows: its agent name, short name,
 chat, schedules and memory stay where they are, and `--display-name=` goes
 back to showing the agent name. A name another Bot already shows is
@@ -306,7 +344,10 @@ itself with the `update_self` tool, under the same rules. The same tool lets it
 change its description and its ghost face when you ask it to ("wear a cap",
 "describe yourself as the build watcher"): the change is applied at once and the
 chat shows one line saying what changed, with an **Undo** that puts the old
-value back. The undo is yours alone; the Bot has no tool for it, and it
+value back. A name or description keeps an emoji newer than Kiro Crew's
+Unicode version, as a conversation starter does, and the tool's answer names
+each control character, joiner or bidi control taken out, by its code point.
+The undo is yours alone; the Bot has no tool for it, and it
 lasts as long as the gateway runs. A Bot wearing an uploaded picture or an
 appearance pack keeps that face; only the crew editor changes those. It cannot
 change another Bot, and nothing but a message you send in the dashboard
@@ -327,11 +368,9 @@ Bot's own settings only, not to your MCP config. A worker that is already
 running is reloaded with it, keeping its conversation, as soon as it is idle;
 adding one yourself in the Bot's advanced settings does the same.
 
-Asking for tools this way is a preview, off by default for each Bot. While
-it is off, the Bot asks you once, on a card marked **Preview**, whether it
-may ask you for tools its worker needs. Turning it on only lets it ask: each tool
-still needs your approval on its own card. If you decline, it does not ask again,
-and you add what its worker needs in its advanced settings.
+Every Bot can ask for tools this way; there is no switch to turn on first.
+Each tool still needs your approval on its own card, and you can always add
+what its worker needs in its advanced settings instead.
 
 ### Conversation starters
 
@@ -343,9 +382,19 @@ it, and a Bot with none shows the empty chat as before.
 
 Each starter is one line of at most 120 characters. A line that is blank, too
 long, repeated, past the fourth, or shaped like a credential is left out, and
-the rest are saved. After the save the box shows only the saved starters, and a
-note under **Save** says how many were saved and lists each line that was left
-out with its reason.
+the rest are saved. A starter keeps any code point of the emoji blocks U+1F000
+to U+1FAFF that Kiro Crew's Python does not know yet, so an emoji newer than its
+Unicode version saves as typed. Whitespace such as a tab becomes a space. Any
+other character a starter cannot keep, such as a control character, a zero-width
+joiner, a bidi override or the tag characters of a flag such as Scotland's, is
+taken out of its line, as it is from a display name. After the save the box
+shows only the saved starters, and a note under **Save** says how many were
+saved and lists each line that was left out with its reason. Each control
+character, joiner or bidi control taken out is named there too, in its line's
+entry, as an invisible character with its code point, such as U+202E, whether
+the line was saved or left empty; any other character taken out goes without a
+word. A line left out for another reason, a repeat included, is named by that
+reason alone.
 In `config.json` the same list is `agents.<name>.starters`, and a value there
 that is not a list of text is ignored with a warning in the log. A Bot cannot
 change its own starters, and a `.kirobot` file does not carry them.
@@ -370,6 +419,13 @@ has one set: adding another agent that has directions replaces them (the
 preview says **Replaces current**), and **Remove** clears them. Later edits to that agent do not reach the
 Bot. Nothing added can lift the worker past your security policy and
 profile. **Add abilities** appears for a Bot that owns its own config.
+What you add reaches only the worker, its permission rules included. The
+Bot's own chat runs on an agent built from Kiro Crew's default agent, which
+pre-approves Kiro Crew's own tools (sending messages, the browser, memory and
+the rest), `web_fetch` and `web_search`, among others. On the Kiro CLI and KAS
+those run there without asking whatever the Bot's **Permissions** mode;
+[Security model](security-model.md#interactive-approval) lists them and how to
+make them ask.
 
 ### Goals
 
@@ -390,8 +446,13 @@ check-ins and Heartbeat are on its Schedules tab ([Proactive](#proactive)).
   works them out, links each to its goals, and proposes them on one card
   (`set_key_results`); after you confirm, it records readings itself
   (`key_result_progress`). A reading is a number or a short note of up to 120
-  characters. A goal that cannot be measured has none. You can edit or remove
+  characters, and the tool's answer names each control character, joiner or
+  bidi control taken out of it. A goal that cannot be measured has none. You can edit or remove
   any of them; a removal can be undone right after, readings included.
+
+A goal or milestone saved on the tab names each control character, joiner or
+bidi control the save took out, by its code point, and the answer to the Bot's
+`set_goal` or `set_key_results` card names the ones its card's text left out.
 - **Reports.** The newest weekly reports and monthly reviews, each linking its
   artifact. With none yet, a link to **Schedules** shows where to turn them on;
   the Check-ins card there links back here.
@@ -437,9 +498,13 @@ goal set, its switches are off and it says **Set a goal to turn these on.**
   now. When it has nothing to move, it ends the wake without a word. Anything
   it does write during a wake shows in the chat. A wake is skipped while the chat is busy or a monitor loop is running in it. Each run uses credits. The
   Bot can suggest turning it on with a card; only you can press it.
-  A wake cannot reset the bot's conversation, because no person sent it; to keep
-  a long chat small, set **Summarize old messages at** under **Settings** on the
-  bot's **Profile** tab.
+  A wake cannot reset the bot's conversation, because no person sent it. A long
+  chat is still kept small: when it is over 200K tokens and idle for 5 minutes
+  or more, its next turn starts on a new session with its newest messages, the
+  same context cap a goal conductor has (`session.context_cap`, on by default).
+  Its Focus, rules, goals, memory and schedules stay. To keep it smaller still,
+  set **Summarize old messages at** under **Settings** on the bot's **Profile**
+  tab.
 - **Check-ins.** The card under the Heartbeat shows three tiles, each saying
   on or off and when it runs; tap them to open the **Check-ins** page with the
   three switches, each off by default and only available once a goal is set,
@@ -472,6 +537,12 @@ restart. The copy's row counts what was copied, what was already there and
 what the other Bot kept as its own. **Undo** removes only the copies that are
 still unchanged. A copy stops if the other Bot's memory is restored from a
 backup or the Bot is deleted.
+
+A chat can also offer a set of its memories to another Bot on a card (the
+`memory.send` kind of `propose_change`, up to 100 rows). Every row starts
+ticked; untick what should stay, then press **Send** to run the same copy. A row
+edited after the card showed it is not copied. When the copy ends, the other
+Bot is told once, with counts only. **Undo** is the copy's own.
 
 ## Three things called "crew"
 
@@ -512,6 +583,10 @@ its own memory;
 `!ta <name>` (`!ta off` clears it), resolves the name against the agent spec
 files in `~/.kiro/agents/`, not against your roster, so it picks a **template**.
 A Bot whose name has no spec file of its own comes back as `Unknown agent`.
+
+On Telegram, `/bots` lists your Bots, marked 🤖, and a pick runs that DM or
+forum Topic as the Bot, as Slack's `!bot` does, so each Topic of one forum
+can talk to its own Bot ([telegram-integration.md](telegram-integration.md)).
 
 ## Routing work to a Bot
 

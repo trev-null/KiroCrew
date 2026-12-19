@@ -143,7 +143,7 @@ def test_runner_load_counts_the_crews_each_runner_holds(store: Store) -> None:
     store.update_crew(
         crews[2].id, state="stopped", sandbox={"backend": "runner", "runner_id": "r-b"}
     )
-    store.update_crew(crews[3].id, state="running", sandbox={"backend": "kubernetes"})
+    store.update_crew(crews[3].id, state="running", sandbox={"backend": "runner"})
     assert store.runner_load() == {"r-a": 2}
 
 

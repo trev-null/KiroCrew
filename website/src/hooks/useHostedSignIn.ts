@@ -17,10 +17,14 @@ export type HostedSignInBlock = 'owner_only' | 'server_managed' | null
 
 type Hosted = NonNullable<Awaited<ReturnType<typeof api.acpBackends>>['hosted']>
 
-/** The `hosted` answer on a Crew a server hosts; `undefined` anywhere else or while unread. */
-export function useHostedCrew(): Hosted | undefined {
+/**
+ * The `hosted` answer on a Crew a server hosts; `undefined` anywhere else or while unread.
+ * `fetch: false` only reads what another surface already fetched: the first-run gate
+ * owns when that probe runs, and a second observer starting it early moves the gate.
+ */
+export function useHostedCrew({ fetch = true }: { fetch?: boolean } = {}): Hosted | undefined {
   // The same query key every harness surface reads, so this is usually a cache hit.
-  const q = useQuery({ queryKey: ['acpBackends'], queryFn: () => api.acpBackends(), retry: false })
+  const q = useQuery({ queryKey: ['acpBackends'], queryFn: () => api.acpBackends(), retry: false, enabled: fetch })
   return q.data?.hosted
 }
 

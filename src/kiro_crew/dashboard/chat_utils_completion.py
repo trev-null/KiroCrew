@@ -13,8 +13,10 @@ import time
 import uuid
 from typing import Any
 
+from kiro_crew import crew_pause
 from kiro_crew.dashboard.chat_utils_injected_rows import (
     SUBAGENT_DELIVERY_KINDS,
+    signout_hold_active,
     teardown_hold_active,
 )
 from kiro_crew.dashboard.chat_utils_slots import dashboard_slot_key, effective_session_key
@@ -375,7 +377,7 @@ async def chat_done_payload(
                 slot.queue_depth
                 and not queue_held
                 and not only_restored_cards
-                and not slot._last_turn_auth_required
+                and not signout_hold_active(slot)
                 and not teardown_hold_active(state, slot)
             )
             or await background_wake_pending(state, slot, "completion_sound")
@@ -449,8 +451,12 @@ def idle_compaction_blocker(
     # circular import: stop_report_hold loads this module through the queue drain.
     from kiro_crew.dashboard import stop_report_hold
 
-    # A synthesis a person's Stop keeps armed waits for the person, not this check.
-    _synthesis = slot._pending_synthesis and not stop_report_hold.holds(slot)
+    # A synthesis a person's Stop or a Pause all keeps armed waits for them, not this check.
+    _synthesis = (
+        slot._pending_synthesis
+        and not stop_report_hold.holds(slot)
+        and not crew_pause.holds_slot(slot)
+    )
     if slot._compacting or _synthesis or slot._subagent_deliveries_inflight:
         return "slot_activity"
     approvals = getattr(state, "_pending_approvals", {}) or {}

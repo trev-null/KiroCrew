@@ -7,6 +7,7 @@ next runtime start; a running runtime never moves.
 from __future__ import annotations
 
 import asyncio
+import functools
 import logging
 from typing import Any
 
@@ -32,7 +33,6 @@ def _profiles() -> list[dict[str, object]]:
     Read from the applied config snapshot, the one a remote start and the file
     browser resolve against, so a profile edit the watcher has not reloaded yet
     is never advertised ahead of them. Disk only before any snapshot exists."""
-    from kiro_crew.coder.session_launch import KIRO_CLOUD_PROVIDER_ID
     from kiro_crew.config import live
     from kiro_crew.config.loader import KiroCrewConfig
     from kiro_crew.config.session_environments import VM_PROVIDERS
@@ -80,21 +80,37 @@ def _profiles() -> list[dict[str, object]]:
                         "workdir": item.get("workdir") or "",
                     }
                 )
-    # Kiro Cloud profiles need no Coder URL.
-    for item in getattr(section, "kiro_cloud_profiles", None) or []:
-        if isinstance(item, dict) and item.get("id") and item["id"] not in ambiguous:
-            out.append(
-                {
-                    "id": item["id"],
-                    "name": item.get("name") or item["id"],
-                    "provider": KIRO_CLOUD_PROVIDER_ID,
-                    # Kiro Crew never sees a directory in that sandbox.
-                    "workdir": "",
-                    "repositories": list(item.get("repositories") or []),
-                }
-            )
     out.extend(_connected_computer_choices(section))
     return out
+
+
+def _runner_profiles(person: str) -> list[dict[str, object]]:
+    """The runner profiles ``person`` may choose, as picker rows; none while runner
+    pools are off (``runner_pools.flag``). A runner profile is placed on a runner of its pools
+    at the chat's first start (``runner_pools.orchestrator``)."""
+    from kiro_crew.config import live
+    from kiro_crew.config.loader import KiroCrewConfig
+    from kiro_crew.config.paths import data_home
+    from kiro_crew.runner_pools.flag import runner_pools_enabled
+    from kiro_crew.runner_pools.views import runner_picker_rows
+
+    config = live.snapshot()
+    if config is None:
+        config = KiroCrewConfig.load()
+    if not runner_pools_enabled(config):
+        return []
+    try:
+        return runner_picker_rows(data_home(), config.session_environments, person)
+    except Exception:  # noqa: BLE001 -- an unreadable catalog offers no runner profile
+        logger.warning("runner pools: runner profiles unreadable", exc_info=True)
+        return []
+
+
+def _person_for(request: web.Request, slot: object) -> str:
+    """Whom a chat's runner use is charged to: its creator, else the caller."""
+    from kiro_crew.runner_pools.views import person_of_request, person_of_slot
+
+    return person_of_slot(slot, person_of_request(request))
 
 
 def _connected_computer_choices(section: Any) -> list[dict[str, object]]:
@@ -132,40 +148,30 @@ def _connected_computer_choices(section: Any) -> list[dict[str, object]]:
     ]
 
 
-def _fixed_by_provider(profile: str, session_key: str) -> bool:
+def _fixed_by_provider(session_key: str) -> bool:
     """Whether the session's provider keeps its choice fixed with no workspace.
 
-    A recorded cloud choice is fixed once Kiro's cloud holds the session (a
-    cloud session id is on its row), even if its profile disappears or its id
-    is reused; a cloud start refused before ``session/new`` leaves it movable.
-    Only positive cloud evidence locks here: an unreadable choice answers False,
-    so the caller's workspace check decides, as it does for every other chat.
+    Only positive evidence locks here: an unreadable choice answers False, so
+    the caller's workspace check decides, as it does for every other chat.
     """
     from kiro_crew.coder.session_launch import (
         CONNECTED_COMPUTER_PROVIDER_ID,
-        KIRO_CLOUD_PROVIDER_ID,
+        REMOVED_KIRO_CLOUD_PROVIDER_ID,
     )
-    from kiro_crew.config.loader import KiroCrewConfig
     from kiro_crew.session_environment import SessionEnvironmentUnavailable
-    from kiro_crew.session_environments.routing import profile_provider
 
     try:
-        choices = _choices()
-        recorded = choices.resolve_choice(session_key)
-        if recorded is not None and recorded[2] == CONNECTED_COMPUTER_PROVIDER_ID:
-            # A chat that ran on the user's own computer stays on it: its files
-            # are there, and moving it would run the next command elsewhere.
-            return True
-        if recorded is not None and recorded[2] == KIRO_CLOUD_PROVIDER_ID:
-            try:
-                return choices.cloud_session_recorded(session_key)
-            except SessionEnvironmentUnavailable:
-                # A cloud row holding a malformed cloud session value: still cloud evidence.
-                return True
-        section = KiroCrewConfig.load().session_environments
-        return profile_provider(section, profile) == KIRO_CLOUD_PROVIDER_ID
+        recorded = _choices().resolve_choice(session_key)
     except SessionEnvironmentUnavailable:
         return False
+    # A chat that ran on the user's own computer stays on it: its files are
+    # there, and moving it would run the next command elsewhere. A chat that ran
+    # on the removed Kiro Cloud Sessions keeps its conversation in Kiro's cloud,
+    # so it is never moved either; its starts refuse and say to start a new chat.
+    return recorded is not None and recorded[2] in (
+        CONNECTED_COMPUTER_PROVIDER_ID,
+        REMOVED_KIRO_CLOUD_PROVIDER_ID,
+    )
 
 
 async def api_session_environments_check(request: web.Request) -> web.Response:
@@ -484,9 +490,7 @@ async def _choice_locked(slot: object, session_key: str, profile: str | None) ->
     if await asyncio.to_thread(_saved_for_two_providers, profile):
         # It may have run on either provider, so it stays fixed.
         return True
-    if await asyncio.to_thread(_fixed_by_provider, profile, session_key):
-        # A cloud session's history lives in Kiro's cloud store once a cloud
-        # session id is recorded, so it stays fixed.
+    if await asyncio.to_thread(_fixed_by_provider, session_key):
         return True
     return await asyncio.to_thread(_remote_workspace_created, session_key)
 
@@ -538,10 +542,16 @@ async def api_chat_slot_environment_get(request: web.Request) -> web.Response:
     from kiro_crew.session_environment import remote_workspace_for, start_progress
 
     slot = request.app["state"]._slots.get(request.match_info["slot"])
+    if session_environments_enabled():
+        # Empty while the runner_pools preview is off.
+        profiles = profiles + await asyncio.to_thread(_runner_profiles, _person_for(request, slot))
+    placement = await asyncio.to_thread(_choices().placement, key) if choice is not None else {}
     return web.json_response(
         {
             "profile": profile,
             "provider": choice[2] if choice else None,
+            # The pool and runner profile a placed chat was placed with.
+            "placement": placement or None,
             "profiles": profiles,
             "starting": start_progress(key),
             "locked": await _choice_locked(slot, key, profile),
@@ -562,7 +572,6 @@ async def api_chat_slot_environment_browse(request: web.Request) -> web.Response
     if key is None:
         return slot_not_found()
     from kiro_crew.coder.session_browse import (
-        CloudSandboxOnly,
         ConnectedComputerOnly,
         NotRemote,
         WorkspaceNotRunning,
@@ -576,8 +585,6 @@ async def api_chat_slot_environment_browse(request: web.Request) -> web.Response
         result = await browse_session(key, op, path, request.query.get("from"))
     except ValueError as exc:
         return web.json_response({"error": str(exc), "code": "invalid_request"}, status=400)
-    except CloudSandboxOnly as exc:
-        return web.json_response({"error": str(exc), "code": "cloud_sandbox"}, status=409)
     except ConnectedComputerOnly as exc:
         return web.json_response({"error": str(exc), "code": "connected_computer"}, status=409)
     except NotRemote:
@@ -609,7 +616,6 @@ async def api_chat_slot_environment_health(request: web.Request) -> web.Response
     if key is None:
         return slot_not_found()
     from kiro_crew.coder.session_browse import (
-        CloudSandboxOnly,
         ConnectedComputerOnly,
         NotRemote,
         WorkspaceNotRunning,
@@ -619,9 +625,6 @@ async def api_chat_slot_environment_health(request: web.Request) -> web.Response
 
     try:
         return web.json_response(await session_health(key))
-    except CloudSandboxOnly as exc:
-        # Only the sandbox's own agent reaches it: no metrics to read, and not a failure.
-        return web.json_response({"error": str(exc), "code": "cloud_sandbox"}, status=409)
     except ConnectedComputerOnly as exc:
         # Its own agent reaches it through the computer's grant: no metrics here.
         return web.json_response({"error": str(exc), "code": "connected_computer"}, status=409)
@@ -649,7 +652,6 @@ async def api_chat_slot_environment_file_put(request: web.Request) -> web.Respon
         return slot_not_found()
     from kiro_crew.coder.session_browse import (
         MAX_WRITE_BYTES,
-        CloudSandboxOnly,
         ConnectedComputerOnly,
         NotRemote,
         WorkdirChanged,
@@ -690,8 +692,6 @@ async def api_chat_slot_environment_file_put(request: web.Request) -> web.Respon
         )
     except ValueError as exc:
         return web.json_response({"error": str(exc), "code": "invalid_request"}, status=400)
-    except CloudSandboxOnly as exc:
-        return web.json_response({"error": str(exc), "code": "cloud_sandbox"}, status=409)
     except ConnectedComputerOnly as exc:
         return web.json_response({"error": str(exc), "code": "connected_computer"}, status=409)
     except NotRemote:
@@ -721,13 +721,6 @@ async def api_chat_slot_environment_file_put(request: web.Request) -> web.Respon
     return web.json_response(result)
 
 
-def _slot_memory_mode(slot: Any) -> str:
-    """The strictest memory mode known for ``slot``: a committed tightening counts."""
-    from kiro_crew.dashboard.chat_persistence import pending_slot_memory_mode
-
-    return pending_slot_memory_mode(slot) or str(getattr(slot, "memory_mode", "") or "persistent")
-
-
 async def apply_default_environment(
     slot: Any, sessions: Any = None, terminals: dict | None = None
 ) -> bool:
@@ -750,19 +743,22 @@ async def apply_default_environment(
     try:
         section = (await asyncio.to_thread(KiroCrewConfig.load)).session_environments
         default = str(getattr(section, "default_profile", "") or "")
+        placement: dict[str, str] | None = None
+        providers = {p["id"]: p["provider"] for p in await asyncio.to_thread(_profiles)}
+        if not default:
+            # No environment default: the runner catalog's default runner profile,
+            # charged to the chat's creator, places every new chat on shared pools.
+            default, placement = await asyncio.to_thread(_default_runner_choice, slot)
+            if default:
+                from kiro_crew.runner_pools.orchestrator import RUNNER_PROFILE_PROVIDER_ID
+
+                providers[default] = RUNNER_PROFILE_PROVIDER_ID
         if not default or _environment_locked(slot):
             return False
-        providers = {p["id"]: p["provider"] for p in await asyncio.to_thread(_profiles)}
         if default not in providers:
             return False
         if providers[default] == "connected_computer":
             # A person's own computer is chosen per chat, never by a default.
-            return False
-        from kiro_crew.coder.session_launch import cloud_needs_persistent_chat
-
-        if cloud_needs_persistent_chat(str(providers[default]), _slot_memory_mode(slot)):
-            # A private chat stays on this machine rather than taking a Kiro
-            # Cloud default its starts would refuse.
             return False
         key = effective_session_key(slot)
         if not key:
@@ -784,10 +780,14 @@ async def apply_default_environment(
                 if eager is None:
                     # Registered by a first turn, not a prewarm: it stays local.
                     return False
-                await sessions.remove(key)
+                await sessions.remove(key, forget_unused_start=True)
             if getattr(slot, "_pending_reset_history_key", None) == key:
                 slot._pending_reset_history_key = None
-            await asyncio.to_thread(choices.set, key, default, str(providers[default]))
+            await asyncio.to_thread(
+                functools.partial(
+                    choices.set, key, default, str(providers[default]), placement=placement
+                )
+            )
             if isinstance(terminals, dict):
                 from kiro_crew.dashboard.handlers.terminal import retire_local_shells_of_chat
 
@@ -796,6 +796,27 @@ async def apply_default_environment(
     except Exception:  # noqa: BLE001 -- never fails the create; the chat runs locally
         logger.warning("default session environment: could not bind a new chat", exc_info=True)
         return False
+
+
+def _default_runner_choice(slot: Any) -> tuple[str, dict[str, str] | None]:
+    """The catalog's default runner profile for ``slot``'s creator, if they may use it.
+
+    No creator (a chat nobody is recorded as starting) is charged to nobody, which
+    only a pool with no member list and no per-person cap admits.
+    """
+    from kiro_crew.config.paths import data_home
+    from kiro_crew.runner_pools.orchestrator import load_catalog
+    from kiro_crew.runner_pools.views import person_of_slot
+
+    person = person_of_slot(slot)
+    # Empty while runner pools are off, so no default is applied then either.
+    rows = _runner_profiles(person)
+    if not rows:
+        return "", None
+    default = load_catalog(data_home()).default_profile
+    if not default or default not in {str(r["id"]) for r in rows}:
+        return "", None
+    return default, {"person": person}
 
 
 async def api_chat_slot_environment_put(request: web.Request) -> web.Response:
@@ -816,8 +837,18 @@ async def api_chat_slot_environment_put(request: web.Request) -> web.Response:
             {"error": "profile must be a string or null", "code": "invalid_request"}, status=400
         )
     provider = ""
+    placement: dict[str, str] | None = None
     if profile is not None:
         known = {p["id"]: p["provider"] for p in await asyncio.to_thread(_profiles)}
+        if profile not in known:
+            slot_now = request.app["state"]._slots.get(request.match_info["slot"])
+            person = _person_for(request, slot_now)
+            runner_ids = {str(p["id"]) for p in await asyncio.to_thread(_runner_profiles, person)}
+            if profile in runner_ids:
+                from kiro_crew.runner_pools.orchestrator import RUNNER_PROFILE_PROVIDER_ID
+
+                known[profile] = RUNNER_PROFILE_PROVIDER_ID
+                placement = {"person": person}
         if profile not in known:
             return web.json_response(
                 {"error": "profile is not configured", "code": "unknown_profile"}, status=400
@@ -831,20 +862,6 @@ async def api_chat_slot_environment_put(request: web.Request) -> web.Response:
     slot = state._slots.get(request.match_info["slot"])
     if slot is None:
         return slot_not_found()
-    from kiro_crew.coder.session_launch import (
-        PRIVATE_CHAT_CLOUD_REFUSAL,
-        cloud_needs_persistent_chat,
-    )
-
-    if profile is not None and cloud_needs_persistent_chat(provider, _slot_memory_mode(slot)):
-        return web.json_response(
-            {
-                "error": PRIVATE_CHAT_CLOUD_REFUSAL,
-                "code": "choice_refused",
-                "reason": "private_chat",
-            },
-            status=400,
-        )
     # Serialized like the project switch; a change arms the deferred reset so an
     # idle runtime does not keep running in the old environment.
     async with slot._lock:
@@ -876,7 +893,11 @@ async def api_chat_slot_environment_put(request: web.Request) -> web.Response:
                     if profile is None:
                         await asyncio.to_thread(choices.set, key, None)
                     else:
-                        await asyncio.to_thread(choices.set, key, profile, provider)
+                        await asyncio.to_thread(
+                            functools.partial(
+                                choices.set, key, profile, provider, placement=placement
+                            )
+                        )
             except (ValueError, SessionEnvironmentUnavailable) as exc:
                 return web.json_response({"error": str(exc), "code": "choice_refused"}, status=400)
             if previous != profile:
@@ -884,6 +905,8 @@ async def api_chat_slot_environment_put(request: web.Request) -> web.Response:
                 if profile is None:
                     # The deferred reset retires a runtime still on the old machine.
                     slot._pending_reset_history_key = key
+                    # Owed whatever directory the session runs in.
+                    slot._pending_reset_project_only = False
                     schedule_eager_spawn(state, slot)
                 else:
                     # A local prewarm in flight or registered must not serve this session.
@@ -893,7 +916,7 @@ async def api_chat_slot_environment_put(request: web.Request) -> web.Response:
                         await asyncio.gather(eager, return_exceptions=True)
                     sessions = getattr(state, "sessions", None)
                     if sessions is not None and sessions.has_session(key):
-                        await sessions.remove(key)
+                        await sessions.remove(key, forget_unused_start=True)
                     # Removed here, so no reset is owed for this key: an armed one
                     # would tear the remote runtime down after its first turn and
                     # make the second message cold-start the workspace again.

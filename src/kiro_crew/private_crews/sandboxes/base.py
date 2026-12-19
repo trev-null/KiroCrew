@@ -58,6 +58,10 @@ ENV_KEY = "KIROCREW_PRIVATE_CREWS_KEY"
 ENV_LEASE_HOSTS = "KIROCREW_RELAY_LEASE_HOSTS"
 ENV_SHARED_CREW_PREVIEW = "KIROCREW_SHARED_CREW_PREVIEW"
 ENV_HOME = "KIROCREW_HOME"
+#: A shared folder's Crew works in that folder: its workspace root.
+ENV_WORKSPACE = "KIROCREW_WORKSPACE"
+#: Where a shared folder lives inside the Crew's data home (``<home>/folders/<name>``).
+FOLDERS_DIR = "folders"
 #: The console origins the server lets frame this Crew, space-separated (``""`` for
 #: none). In the launch contract rather than the public ``/api/v1/info``: who may
 #: embed is an access decision, delivered only to the organization's own sandboxes.
@@ -165,7 +169,7 @@ def sandbox_name(crew_id: str) -> str:
 
     Deterministic, so a backend finds its own resources again after a restart
     without a lookup by anything else, and a valid DNS-1123 label, container
-    name and E2B metadata value alike.
+    name and volume name alike.
     """
     if not CREW_ID_RE.fullmatch(crew_id):
         raise SandboxError("not a Crew id")
@@ -233,6 +237,9 @@ def launch_env(
     env[ENV_RUN_AS] = run_as_marker(crew)
     env[ENV_OWNER] = crew.owner_id
     env[ENV_DRAIN_SECONDS] = str(config.drain_seconds)
+    if crew.folder:
+        # On the Crew's own volume, so the folder lives as long as the Crew's data.
+        env[ENV_WORKSPACE] = f"{data_home.rstrip('/')}/{FOLDERS_DIR}/{crew.folder}"
     if host and not is_loopback_host(host):
         env[ENV_LEASE_HOSTS] = host
     # Any Crew can be shared at any time, so every one attributes and admits people.

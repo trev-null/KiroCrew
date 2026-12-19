@@ -12,6 +12,7 @@ from urllib.parse import quote
 
 from kiro_crew.constants import reflow_and_label_glued_option_marker, strip_control_comments
 from kiro_crew.dashboard.chat_utils import TRANSIENT_RETRY_KIND, chunk_generation, slot_history_key
+from kiro_crew.dashboard.live_thinking import flush_live_thinking, note_live_thinking
 from kiro_crew.dashboard.slot_persistence.message_entries import text_as_written
 from kiro_crew.dashboard.state import row_mid
 from kiro_crew.messaging.steer_ack import strip_steering_acks
@@ -34,12 +35,12 @@ if TYPE_CHECKING:
     )
     from kiro_crew.dashboard.chat_turn.file_changes import _note_reply_row
     from kiro_crew.dashboard.chat_turn.segment_flush import (
-        _cleared_segment_text,
         _flush_segment,
         _give_back_run,
         _hold_segment_tail,
         _open_segment_with,
         _redact_segment,
+        _reset_segment_text,
         _segment_row_meta,
     )
     from kiro_crew.dashboard.chat_turn.turn_locals import _ChatTurn
@@ -49,6 +50,7 @@ if TYPE_CHECKING:
         _last_reply_row,
         _persist_abnormal_turn_usage,
         _session_selected_auto,
+        _turn_effort,
         turn_stats_meta,
     )
 
@@ -113,7 +115,9 @@ async def _persist_partial_reply(turn, reason: str = "") -> None:
     #
     # A run the live stream held at the turn's last display boundary is
     # settled first: back on its row, or into this text when it is part of it.
-    rows_changed = _drop_wire_tail(turn)
+    rows_changed = _drop_wire_tail(
+        turn, keep_for_stream=bool(turn.assistant_text) and not turn._reply_flushed
+    )
     if turn.assistant_text and not turn._reply_flushed:
         slot.purge_chunks()
         # Same glued-marker repair and whole-text redaction as
@@ -235,6 +239,7 @@ async def _record_abnormal_turn_usage(
         since=turn._turn_stats0,
         usage=_usage,
         delivered=turn._saw_text_chunk,
+        reasoning_effort=_turn_effort(turn),
     ):
         turn._turn_usage_persisted = True
 
@@ -274,6 +279,7 @@ def _stamp_abnormal_turn_footer(turn) -> tuple[bool, tuple[TurnUsage, int] | Non
             model=turn._turn_model,
             ttft_ms=_ttft_visible.ms,
             first_event_ms=turn._first_event.ms,
+            first_visible_ms=_ttft_visible.visible_ms,
             cache_rewrite=turn._turn_cache_rewrite,
             cache_likely=turn._turn_cache_likely,
         )
@@ -307,6 +313,7 @@ def _attach_abnormal_turn_stats(
     model: str | None = None,
     ttft_ms: int = 0,
     first_event_ms: int = 0,
+    first_visible_ms: int = 0,
     cache_rewrite: bool = False,
     cache_likely: bool = False,
 ) -> bool:
@@ -325,8 +332,8 @@ def _attach_abnormal_turn_stats(
     ``ttft_ms`` and ``cache_rewrite`` are the served model, the first-output
     latency and the prompt-cache rewrite flag EVENT_COMPLETE already read, when
     it did: a cut after the completion keeps the footer the completion would
-    have written, all three included, with ``first_event_ms`` beside
-    ``ttft_ms``. A turn the seam bills itself reads the
+    have written, all three included, with ``first_event_ms`` and
+    ``first_visible_ms`` beside ``ttft_ms``. A turn the seam bills itself reads the
     model here and, as before, records no ``ttft_ms``; it was never judged
     against the previous turn's cache, so it carries no rewrite flag either.
     ``cache_likely``, the estimated flag, is carried the same way as ``cache_rewrite``.
@@ -364,6 +371,8 @@ def _attach_abnormal_turn_stats(
             stats["ttft_ms"] = int(ttft_ms)
         if first_event_ms > 0:
             stats["first_event_ms"] = int(first_event_ms)
+        if first_visible_ms > 0:
+            stats["first_visible_ms"] = int(first_visible_ms)
         row.setdefault("meta", {})["turn_stats"] = stats
         # Imported here: this body runs on the chat runner module's globals.
         from kiro_crew.dashboard.engine_subagent_record import attach_engine_record
@@ -406,6 +415,10 @@ def _emit_wire(turn, wire: str) -> None:
     row = slot.append("chunk", wire, "chunk")
     row["seq"] = turn.chunk_seq
     row["gen"] = chunk_generation()
+    # Imported here: this function runs on chat_runner's globals.
+    from kiro_crew.dashboard import crew_api_chat_stream as _live_stream
+
+    _live_stream.note_text(state, slot.key, wire)
     state.broadcast_ws(
         "chat_chunk",
         {"slot": slot.key, "content": wire, "seq": turn.chunk_seq, "gen": chunk_generation()},
@@ -466,7 +479,14 @@ def _settle_held(turn, wire: str, *, continued: bool) -> str:
         _give_back_run(state, slot, row, wire, variant_idx)
         _log_given_back(turn, wire, step)
         return ""
-    turn.assistant_text = _open_segment_with(slot, turn.assistant_text, run)
+    pending = turn.assistant_text
+    turn.assistant_text = _open_segment_with(slot, pending, run)
+    if turn._deferred_cut_text:
+        # The run stands in front of the pending text, so it stands in front of
+        # the deferred segment's record too: a compaction terminal keeps the
+        # pending text only while it starts with that record.
+        head = turn.assistant_text[: len(turn.assistant_text) - len(pending)]
+        turn._deferred_cut_text = head + turn._deferred_cut_text
     return wire
 
 
@@ -523,21 +543,32 @@ def _cut_segment(turn, *, broadcast: bool = True) -> None:
     else:
         row = _flush_segment(state, slot, kept, broadcast=broadcast)
         turn._held_runs.append((row, own, row.get("variant_idx"), turn._crew_log_step))
-    turn.assistant_text = _cleared_segment_text(slot)
+    # This cut saved the segment an earlier cut was deferred over, so the
+    # deferral ends here: a compaction terminal finalizes the pending text only
+    # when it starts with the deferred segment (_on_compaction_status).
+    _reset_segment_text(turn)
 
 
-def _drop_wire_tail(turn) -> bool:
-    """Discard what _wsred withholds without streaming it, settling a run it
+def _drop_wire_tail(turn, *, keep_for_stream: bool = False) -> bool:
+    """Discard what _wsred withholds without broadcasting it, settling a run it
     holds for a boundary first. Call it BEFORE the segment it drops is
     cleared, so a run that belongs to that segment is dropped with it.
+
+    ``keep_for_stream`` gives the redacted remainder only to the Crew API stream
+    when the segment is kept. Settling already feeds any run given back to its row.
 
     True when it settled such a run: back on its row, which changes a row
     already in the window, or into the current segment's text."""
     _wsred = turn._wsred
     settled = bool(turn._held_runs)
-    if settled:
+    if settled or keep_for_stream:
         continued = _held_continued(turn)
-        _settle_held(turn, _wsred.flush(), continued=continued)
+        wire = _settle_held(turn, _wsred.flush(), continued=continued)
+        if keep_for_stream:
+            # Imported here: this function runs on chat_runner's globals.
+            from kiro_crew.dashboard import crew_api_chat_stream as _live_stream
+
+            _live_stream.note_text(turn.state, turn.slot.key, wire)
     _wsred.reset()
     return settled
 
@@ -553,6 +584,8 @@ def _flush_thinking_stream(turn) -> None:
     if wire:
         _ttft_visible.mark(wire)
         state.broadcast_ws("chat_thinking", {"slot": slot.key, "content": wire})
+        note_live_thinking(slot, wire)
+    flush_live_thinking(slot)
 
 
 def _steer_segment_cut(turn, *, interrupted: bool = True) -> None:
@@ -589,9 +622,10 @@ def _steer_segment_cut(turn, *, interrupted: bool = True) -> None:
     # streaming message at the steer boundary, opening a phantom streaming
     # bubble below the steer card. No text is lost — assistant_text
     # accumulates the full segment independently of the wire buffer, and
-    # _flush_segment persists (and re-redacts) that full text. A run held at
+    # _flush_segment persists (and re-redacts) the full text. A run held at
     # an earlier tool call is settled into its row or into this segment.
-    _drop_wire_tail(turn)
+    # The Crew API stream has no turn-end refresh, so it alone gets the tail.
+    _drop_wire_tail(turn, keep_for_stream=True)
     if turn.assistant_text.strip():
         # The persisted row may hold text the redactor never broadcast (a
         # fully withheld first chunk). It is published quietly, so it is
@@ -622,8 +656,28 @@ def _steer_segment_cut(turn, *, interrupted: bool = True) -> None:
         # the empty-response branch and requeue the ORIGINAL prompt —
         # re-running its side effects.
         turn._produced_visible_output = True
-    # The flush consumes the raw copy; a blank segment does not.
-    turn.assistant_text = _cleared_segment_text(slot)
+    # The flush consumes the raw copy; a blank segment does not. This cut saved
+    # the segment an earlier cut was deferred over, so the deferral ends here too.
+    _reset_segment_text(turn)
+
+
+def _notice_segment_cut(turn) -> None:
+    """Finalize the accumulated text as a segment before a notice row lands
+    while the reply goes on (``session_events._cut_streamed_segment``).
+
+    A display boundary inside the reply, like a tool call: the run the wire
+    redactor still withholds waits for the text after the notice
+    (_cut_segment), so a value split across the notice is redacted whole.
+    """
+    if turn.assistant_text:
+        _cut_segment(turn)
+        _turn_flushed_visible_text = True
+        turn._turn_flushed_visible_text = _turn_flushed_visible_text
+        # Visible output, as at the steer cut: a reply that ends right after the
+        # notice with no more text answered already and is not an empty response.
+        turn._produced_visible_output = True
+    else:
+        turn.state.broadcast_ws("chat_segment", {"slot": turn.slot.key})
 
 
 def _emit_stale(
@@ -873,6 +927,7 @@ def _notify_turn_died(turn, note: _TurnDiedNote) -> None:
             # member_message_notes publishes under.
             publisher_session=slot.key or None,
             i18n={"id": note},
+            dnd_exempt=True,
         )
         # One stacked bell row per session, not one per death.
         if session_key:

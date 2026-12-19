@@ -1,17 +1,21 @@
-import { useRef, useState, type RefObject } from 'react'
+import { useEffect, useRef, useState, type RefObject } from 'react'
 import { motion, useReducedMotion } from 'framer-motion'
 import {
-  ExternalLink, Globe, Hand, History, Lock, LogIn, Maximize2,
+  Check, Copy, ExternalLink, Globe, Hand, History, Lock, LogIn, Maximize2,
   Monitor, MoreHorizontal, MousePointer2, PanelRight, Play, ShieldCheck, Undo2, X,
 } from 'lucide-react'
 
-import { Btn } from '../../components/ui'
+import { Btn, IconButton } from '../../components/ui'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '../../components/ui/dropdown-menu'
 import ErrorNotice from '../../components/ErrorNotice'
+import ShownLink from '../../components/ShownLink'
 import { i18nT } from '../../i18n/t'
 import { fmtDuration } from '../../i18n/format'
 import { isLoopbackHost } from '../../lib/loopbackHost'
 import { sanitizeLlmOutput } from '../../utils/sanitize'
+import { useCopyAck } from '../../components/FilePathMenu'
+import { useLabelTip } from '../../components/InstantTip'
+import { openExternal } from '../../hooks/useFrameOpenLink'
 import type { BrowserKind, BrowserLiveTurn } from '../../hooks/useBrowserLive'
 import type { BrowserHandbackSaid } from '../../api/client/browserLive'
 import type { FrameSize } from '../../hooks/useBrowserLive.input'
@@ -81,6 +85,152 @@ function title(turn: BrowserLiveTurn): string {
   return sanitizeLlmOutput(turn.title).slice(0, 120)
 }
 
+// Mirrors _URL_MAX in browser_harness/ops.py; the hub may cut a URL at this length.
+const LIVE_URL_MAX = 4096
+// Mirrors _LOOPBACK_HOST_NAMES in browser_harness/url_gate.py.
+const GATEWAY_LOOPBACK_HOST_NAMES = new Set(['localhost', 'ip6-localhost', 'ip6-loopback'])
+
+/** Whether "Open in new tab" can load *url* in the reader's browser: an http(s)
+ *  page whose address carries no redaction marker and is shorter than the hub's
+ *  URL bound. The gateway scrubs every outgoing live event (`redact_wire`), so
+ *  a secret in the URL arrives as a `[REDACTED: ...]` marker and that address
+ *  would not load the page. A loopback page (a Local preview origin) is the
+ *  gateway host's own, and a loopback dashboard origin does not prove the
+ *  reader is on that host (an `ssh -L` or desktop-shell tunnel reads as
+ *  loopback too), so it is never offered. */
+export function canOpenInNewTab(url: string): boolean {
+  if (url.length >= LIVE_URL_MAX || url.includes('[REDACTED')) return false
+  try {
+    const { protocol, hostname } = new URL(url)
+    return (protocol === 'http:' || protocol === 'https:')
+      && !GATEWAY_LOOPBACK_HOST_NAMES.has(hostname)
+      && !isLoopbackHost(hostname)
+  } catch {
+    return false
+  }
+}
+
+/** Copy the page URL from either face: the acknowledgement (and its reset when
+ *  the page changes) is `useCopyAck`'s. `copyStatus` flips back to idle after
+ *  1.5s; the failure stays until dismissed, retried or the page changes, so it
+ *  can be read and acted on. */
+function useCopyPageUrl(url: string) {
+  const { copyStatus, copyPath } = useCopyAck(url)
+  const [failedUrl, setFailedUrl] = useState<string | null>(null)
+  // `attempt` counts presses: `copyStatus` stays `failed` across a quick retry
+  // that fails again, so the press itself re-raises the notice.
+  const [attempt, setAttempt] = useState(0)
+  useEffect(() => { if (copyStatus === 'failed') setFailedUrl(url) }, [copyStatus, url, attempt])
+  // A success ends the failure; a retry that fails again keeps the notice up.
+  useEffect(() => { if (copyStatus === 'copied') setFailedUrl(null) }, [copyStatus])
+  // After the effect above on purpose: on the commit where the page changed,
+  // `copyStatus` still reads `failed` for one render, and this clears what that
+  // stale status just recorded.
+  useEffect(() => { setFailedUrl(null) }, [url])
+  return {
+    copied: copyStatus === 'copied',
+    failed: failedUrl !== null && failedUrl === url,
+    copy: () => { setAttempt(n => n + 1); void copyPath() },
+    dismiss: () => setFailedUrl(null),
+  }
+}
+
+/** The page address could not be copied. The card shows only the host, so the
+ *  full (already scrubbed) address is shown here to select by hand. The agent
+ *  can run and nothing here is unsaved, so the hand-off is on. */
+function CopyUrlFailedNotice({ url, onDismiss }: { url: string, onDismiss: () => void }) {
+  return (
+    <ErrorNotice
+      message={i18nT('pages.chat.browserLiveCard.copy_url_failed')}
+      askAgent
+      onDismiss={onDismiss}
+      footer={<ShownLink url={sanitizeLlmOutput(url)} plain wrap testId="browser-live-copy-url-text" />}
+      testId="browser-live-copy-error-notice"
+    />
+  )
+}
+
+/** The address pill's own copy affordance (like an address bar's): copies the
+ *  page URL exactly as the gateway sent it, so a secret is copied as its
+ *  redaction marker, never in the clear. A failure is shown by the parent in
+ *  a notice, not by this icon. */
+function CopyUrlButton({ copied, onCopy }: { copied: boolean, onCopy: () => void }) {
+  const label = copied ? i18nT('components.redaction.copied') : i18nT('components.redaction.link_copy_url')
+  return (
+    <button
+      type="button"
+      data-testid="browser-live-copy-url"
+      className="shrink-0 rounded p-0.5 text-muted hover:text-text-strong focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent"
+      aria-label={label}
+      aria-live="polite"
+      title={label}
+      onClick={onCopy}
+    >
+      {copied ? <Check size={13} aria-hidden="true" /> : <Copy size={13} aria-hidden="true" />}
+    </button>
+  )
+}
+
+/** The done row's "Open in new tab", an icon beside the copy button so the
+ *  row's two action buttons stay two. For an address `canOpenInNewTab` refuses
+ *  it stays in place, names why it is inert and opens nothing; `aria-disabled`
+ *  rather than `disabled` keeps it focusable and its reason readable, as
+ *  `offlineProps` does. */
+function OpenUrlButton({ url }: { url: string }) {
+  const unavailable = !canOpenInNewTab(url)
+  const label = i18nT('pages.chat.browserLiveCard.open_in_new_tab')
+  const reason = unavailable ? i18nT('pages.chat.browserLiveCard.open_in_new_tab_unavailable') : undefined
+  const { handlers, bubble } = useLabelTip(reason, {
+    openOnTap: unavailable,
+    openOnTouchRelease: unavailable,
+  })
+  return (
+    <IconButton
+      data-testid="browser-live-open-url"
+      className="shrink-0 p-0.5 hover:text-text-strong focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent aria-disabled:opacity-30 aria-disabled:cursor-not-allowed aria-disabled:hover:text-muted"
+      aria-label={label}
+      aria-description={reason}
+      aria-disabled={unavailable || undefined}
+      title={unavailable ? undefined : label}
+      {...handlers}
+      onClick={() => { if (!unavailable) openExternal(url) }}
+    >
+      <ExternalLink size={13} aria-hidden="true" />
+      {bubble}
+    </IconButton>
+  )
+}
+
+/** The live view menu's "Open in new tab". An unavailable row is dimmed with
+ *  the primitive's `offline` weight, names its reason in the tooltip and a
+ *  second line, and refuses on `onSelect` with `preventDefault` so the menu
+ *  stays open on the reason instead of closing as though it ran. */
+function OpenUrlMenuItem({ url }: { url: string }) {
+  const unavailable = !canOpenInNewTab(url)
+  const action = i18nT('pages.chat.browserLiveCard.open_in_new_tab')
+  const reason = i18nT('pages.chat.browserLiveCard.open_in_new_tab_unavailable')
+  return (
+    <DropdownMenuItem
+      data-testid="browser-live-open-url-menu"
+      offline={unavailable}
+      aria-disabled={unavailable || undefined}
+      title={unavailable ? reason : undefined}
+      onSelect={(e) => {
+        if (unavailable) { e.preventDefault(); return }
+        openExternal(url)
+      }}
+    >
+      <ExternalLink size={14} aria-hidden="true" />
+      {unavailable ? (
+        <span className="flex flex-col">
+          <span>{action}</span>
+          <span className="text-[11px]">{reason}</span>
+        </span>
+      ) : action}
+    </DropdownMenuItem>
+  )
+}
+
 // ---- Waiting for Allow -------------------------------------------------------
 
 // No "Switch to Chrome" here: until the person presses Allow there is no debugging
@@ -144,6 +294,8 @@ export function BrowserLiveLiveView({ turn, onScreen, canvasRef, onClaim, onRele
   const rootRef = useRef<HTMLDivElement>(null)
   const boxRef = useRef<HTMLDivElement>(null)
   const [frameSize, setFrameSize] = useState<FrameSize | null>(null)
+  const url = turn.url ?? ''
+  const copyUrl = useCopyPageUrl(url)
   const maxHeight = useFrameMaxHeight(rootRef, boxRef)
   const quick = useQuickAsk(turn.sessionKey, turn.ask, 1)
 
@@ -169,6 +321,7 @@ export function BrowserLiveLiveView({ turn, onScreen, canvasRef, onClaim, onRele
             {i18nT('pages.chat.browserLiveCard.open_in', { browser: target })}
           </DropdownMenuItem>
         )}
+        {url && <OpenUrlMenuItem url={url} />}
         {turn.turnOver && onCloseLive && (
           <DropdownMenuItem onSelect={onCloseLive} data-testid="browser-live-close-live">
             <X size={14} aria-hidden="true" />
@@ -215,6 +368,7 @@ export function BrowserLiveLiveView({ turn, onScreen, canvasRef, onClaim, onRele
                 ? <Lock size={13} aria-hidden="true" className="text-muted shrink-0" />
                 : <Globe size={13} aria-hidden="true" className="text-muted shrink-0" />}
               <span className="font-medium text-text-strong truncate">{hostOf(turn.url)}</span>
+              {url && <CopyUrlButton copied={copyUrl.copied} onCopy={copyUrl.copy} />}
               {pageTitle && <span className="text-muted truncate">· {pageTitle}</span>}
               <span className="flex-1" />
               <span className="hidden sm:flex items-center gap-1 text-[12px] text-muted whitespace-nowrap">
@@ -239,6 +393,12 @@ export function BrowserLiveLiveView({ turn, onScreen, canvasRef, onClaim, onRele
       {turn.controlError && (
         <div className="px-3 py-1.5 border-b border-border">
           <ErrorNotice variant="inline" message={turn.controlError} askAgent testId="browser-live-control-error" />
+        </div>
+      )}
+
+      {copyUrl.failed && (
+        <div className="px-3 py-1.5 border-b border-border" data-testid="browser-live-copy-error">
+          <CopyUrlFailedNotice url={url} onDismiss={copyUrl.dismiss} />
         </div>
       )}
 
@@ -329,7 +489,9 @@ export function BrowserLiveDoneRow({ turn, onScreen, canvasRef, onReplay, onOpen
 }) {
   const count = turn.steps.length
   const target = openTarget(turn)
-  const host = hostOf(turn.url)
+  const url = turn.url ?? ''
+  const host = hostOf(url)
+  const copyUrl = useCopyPageUrl(url)
   const parts = [
     i18nT('pages.chat.browserLiveCard.steps_count', { count }),
     durationLabel(turn),
@@ -390,6 +552,8 @@ export function BrowserLiveDoneRow({ turn, onScreen, canvasRef, onReplay, onOpen
         <div className="flex items-center gap-2 text-[14px] font-semibold text-text-strong">
           <Globe size={15} aria-hidden="true" className="text-muted shrink-0" />
           <span className="truncate">{host ? i18nT('pages.chat.browserLiveCard.browsed_host', { host }) : i18nT('pages.chat.browserLiveCard.browsed')}</span>
+          {url && <CopyUrlButton copied={copyUrl.copied} onCopy={copyUrl.copy} />}
+          {url && <OpenUrlButton url={url} />}
         </div>
         <div className="text-[12px] text-muted truncate">{parts.join(' · ')}</div>
         {turn.state === 'error' && (
@@ -404,6 +568,11 @@ export function BrowserLiveDoneRow({ turn, onScreen, canvasRef, onReplay, onOpen
             <Btn onClick={retryRecorded} data-testid="browser-live-recording-retry">
               {i18nT('pages.chat.browserLiveCard.recording_retry')}
             </Btn>
+          </div>
+        )}
+        {copyUrl.failed && (
+          <div data-testid="browser-live-copy-error">
+            <CopyUrlFailedNotice url={url} onDismiss={copyUrl.dismiss} />
           </div>
         )}
         {/* Two actions, never three: Open live (whose live view carries "Open in

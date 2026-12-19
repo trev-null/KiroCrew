@@ -19,7 +19,7 @@ import { QK, errorText } from '../queries'
 import { ART, CardSkeletons, PortalEmpty, PortalPageHeader, StatRow } from '../art'
 import type { Crew, Member } from '../types'
 import { CrewCard, type CrewAction } from '../crews/CrewCard'
-import { CreateCrewDialog, RenameCrewDialog, RunAsDialog } from '../crews/CrewDialogs'
+import { CreateCrewDialog, MoveCrewDialog, RenameCrewDialog, RunAsDialog } from '../crews/CrewDialogs'
 import { ShareDialog } from '../crews/ShareDialog'
 import { PopupBlocked, TRANSITIONAL, claimFirstRunning, crewLink, isUp, openCrewInBrowser, sharedWithViewer } from '../crews/crewModel'
 import { FIRST_RUN_KEY } from './SetupPage'
@@ -67,6 +67,7 @@ export function CrewsPage({ member }: { member: Member }) {
   const [sharing, setSharing] = useState<Crew | null>(null)
   const [renaming, setRenaming] = useState<Crew | null>(null)
   const [runAs, setRunAs] = useState<Crew | null>(null)
+  const [moving, setMoving] = useState<Crew | null>(null)
   const [busy, setBusy] = useState<{ id: string; action: CrewAction } | null>(null)
   const [actionError, setActionError] = useState('')
   const [welcome, setWelcome] = useState(() => safeGetItem(FIRST_RUN_KEY) === '1')
@@ -112,6 +113,7 @@ export function CrewsPage({ member }: { member: Member }) {
     if (action === 'share') return setSharing(crew)
     if (action === 'rename') return setRenaming(crew)
     if (action === 'run-as') return setRunAs(crew)
+    if (action === 'move') return setMoving(crew)
     if (action === 'copy-link') {
       notify(await copyToClipboard(crewLink(crew)) ? i18nT('privateCrews.share.link_copied') : i18nT('privateCrews.share.link_copy_failed'))
       return
@@ -276,6 +278,7 @@ export function CrewsPage({ member }: { member: Member }) {
       />
       <ShareDialog crew={sharing} onClose={() => setSharing(null)} onChanged={() => { void refresh() }} />
       <RenameCrewDialog crew={renaming} onClose={() => setRenaming(null)} onSaved={c => { setRenaming(null); replace(c) }} />
+      <MoveCrewDialog crew={moving} onClose={() => setMoving(null)} onSaved={c => { setMoving(null); replace(c) }} />
       <RunAsDialog crew={runAs} onClose={() => setRunAs(null)} onSaved={(c, r) => { void runAsSaved(c, r) }} />
       {confirmDialog}
     </div>

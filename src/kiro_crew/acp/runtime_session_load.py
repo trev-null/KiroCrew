@@ -18,8 +18,10 @@ Instance fields read: ``_acp_backend``, ``_agent``, ``_agent_capabilities``,
 ``_mcp_switched_off``, ``_model``, ``_open_mcp_report``, ``_park_in_start_agent``, ``_pid``,
 ``_pool_lookup``, ``_record_keeping_sessions``, ``_record_tree_in_background``,
 ``_refuse_over_ceiling_start``,
-``_remote_session_servers``, ``_remote_workspace_agents``, ``_session_label_elements``,
-``_start_time``, ``_wire_mode_id``, ``_work_dir``, ``_write_remote_token``, ``can_release``,
+``_remote_session_servers``, ``_remote_workspace_agents``, ``_sandbox_wrapped_by_crew``,
+``_session_label_elements``, ``_start_time``, ``_wire_mode_id``, ``_work_dir``,
+``_workflow_sink``, ``_write_remote_token``,
+``can_release``,
 ``kas_spawn_route``, ``release_session``.
 """
 
@@ -29,7 +31,7 @@ import asyncio
 import logging
 import time
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Mapping
+from typing import TYPE_CHECKING, Any, Awaitable, Callable, Mapping
 
 from kiro_crew import kas_registry_loopback, session_head
 from kiro_crew.acp import (
@@ -41,9 +43,12 @@ from kiro_crew.acp import (
 )
 from kiro_crew.acp._dispatch import attach_kas_custom_agents, parse_session_modes
 from kiro_crew.acp.kas_agents import hoist_servers_for_session
+from kiro_crew.acp.kas_background_jobs import jobs_settings, kas_jobs_on
+from kiro_crew.acp.kas_client_secret import client_credentials_names
 from kiro_crew.acp.kas_host_auth import sign_in_refused
 from kiro_crew.acp.kas_settings_mcp import without_excluded_stubs
 from kiro_crew.acp.kas_start_agent import START_AGENT_ID, parking_load
+from kiro_crew.acp.mcp_projection_fingerprint import McpProjectionUnchanged, projection_fingerprint
 from kiro_crew.acp.mcp_prune import prune_session_servers, record_pruned
 from kiro_crew.acp.mcp_reattempt import SandboxRuleRefusal, retried_over_loopback
 from kiro_crew.acp.mcp_session_report import (
@@ -55,10 +60,12 @@ from kiro_crew.acp.mcp_start_wait import (
     APP_SERVER_WAIT_SECS,
     first_prompt_brief_wait,
     left_to_first_turn,
-    own_app_servers,
     owning_app_for_start,
     person_waits,
     policy_hidden_servers,
+    sent_server_names,
+    sent_server_prefixes,
+    servers_of,
 )
 from kiro_crew.acp.mcp_startable import PrunedServer
 from kiro_crew.acp.member_goal_mount import mount_member_goal_tools
@@ -69,8 +76,9 @@ from kiro_crew.acp.runtime_session_setup import (
     _kas_worker_stub_names,
     _pooled_session_servers_and_ref_spec,
     _with_runtime_ipc_pickups,
+    registry_record_waits,
 )
-from kiro_crew.acp.session_frame_queue import SessionFrameQueue, set_parked
+from kiro_crew.acp.session_frame_queue import set_parked
 from kiro_crew.acp.session_handle import (
     AcpFrameTooLarge,
     AcpRequestTimeout,
@@ -78,7 +86,7 @@ from kiro_crew.acp.session_handle import (
     AcpSessionHandle,
     _load_watchdog_settings,
 )
-from kiro_crew.acp.session_handle_agent_turns import AgentTurnQueue
+from kiro_crew.acp.session_handle_agent_turns import frame_queue_for
 from kiro_crew.acp.session_handle_mcp import (
     MOUNTED_MCP_WAIT_SECS,
     KasGovernanceOffError,
@@ -93,6 +101,7 @@ from kiro_crew.acp.types import (
     ACP_BACKENDS_ADVERTISED_MODEL_SELECTION,
     ACP_BACKENDS_APPROVE_FOR_ME,
     ACP_BACKENDS_LOAD_WITHOUT_MODES,
+    ACP_BACKENDS_MCP_WIRE_REINJECT,
     ACP_BACKENDS_PRUNE_UNSTARTABLE_MCP,
     ACP_BACKENDS_RESUME_WITHOUT_LOAD,
     ACP_BACKENDS_SEED_LOCAL_SETTINGS,
@@ -101,6 +110,7 @@ from kiro_crew.acp.types import (
     METHOD_SET_MODE,
     JsonRpcMessage,
 )
+from kiro_crew.acp.workflow_sink import routes_runs
 from kiro_crew.agent_files import kas_wire_agent_id
 from kiro_crew.agent_sdk import host_auth
 from kiro_crew.agent_sdk.tool_search import with_client_meta_settings
@@ -142,6 +152,7 @@ async def load_session(
     harness_state: Any = None,
     crew_web_port: int = 0,
     phases: dict[str, float] | None = None,
+    before_send: Callable[[str], Awaitable[bool]] | None = None,
 ) -> AcpSessionHandle:
     """Resume a prior session via session/load — mirrors AcpClient.
 
@@ -196,6 +207,14 @@ async def load_session(
     ``phases`` takes this load's steps as ``create_session`` takes its own, inside
     the provider's ``session_load``: ``session_load.compose``, ``.rpc``, ``.mode`` and
     ``.mcp_ready``. A load has no start gate, and the park above is in none of them.
+
+    ``before_send`` is the live MCP re-inject's hook
+    (:mod:`~kiro_crew.acp.session_provider_mcp_reinject`): awaited once the request
+    is composed and before anything is sent, with the request's
+    :func:`~kiro_crew.acp.mcp_projection_fingerprint.projection_fingerprint`. True
+    sends the load; False stops it with
+    :class:`~kiro_crew.acp.mcp_projection_fingerprint.McpProjectionUnchanged`,
+    because the resident session already runs that set.
     """
     if self._harness.per_session_state and harness_state is None:
         # A host whose sessions each carry their own setup; see create_session.
@@ -215,6 +234,7 @@ async def load_session(
             harness_options=harness_options,
             crew_web_port=crew_web_port,
             phases=phases,
+            before_send=before_send,
         )
     if self.acp_backend == ACP_BACKEND_KAS and resume_sid not in getattr(
         self, "_record_keeping_sessions", ()
@@ -246,6 +266,7 @@ async def load_session(
                 harness_state=harness_state,
                 crew_web_port=crew_web_port,
                 phases=phases,
+                before_send=before_send,
             )
     if not self._initialized:
         raise AcpRuntimeError("Runtime not initialized — call spawn() first")
@@ -312,7 +333,7 @@ async def load_session(
     # step, nothing to unwind, no shared coroutine that could grow a failure mode
     # later. A membership read is the sanctioned form of that comparison.
     mirrored = None
-    # The KAS crewmate worker's stub names, set beside its one overlay lookup.
+    # A KAS session's stub names, set beside its one overlay lookup.
     worker_stubs: frozenset[str] | None = None
     member_withheld = False
     if member_session_key:
@@ -498,6 +519,8 @@ async def load_session(
     payload_snapshot = None
     request_identity = ""
     withheld_notice = ""
+    # The servers the projection withholds (``SessionExtras.withheld_servers``); empty off KAS.
+    withheld: tuple[tuple[str, str], ...] = ()
     # Confidential MCP clients' secrets for ``setClientSecret``; empty off KAS.
     prereg_clients: Any = None
     # The load that parks the session in the host's start agent first, when a
@@ -505,7 +528,13 @@ async def load_session(
     parking: dict[str, Any] | None = None
     # The native memory policy the load actually asks KAS for; "" states none.
     sent_kas_memory_mode = ""
+    # What this load stated for background jobs; its queue follows it.
+    kas_jobs = False
     if self._acp_backend == ACP_BACKEND_KAS:
+        if self._harness.client_meta_settings:
+            # Read once, before the agent batch and the session head are rendered:
+            # their contract follows the value this load states (``contract_jobs_on``).
+            kas_jobs = await kas_jobs_on(self, session_key or "", active_agent)
         kas_extras = await self._kas_custom_agents(
             active_agent,
             # The grant follows the withhold here too -- see create_session().
@@ -525,6 +554,7 @@ async def load_session(
         # file, withheld server settings) belongs to the resumed session too.
         withheld_notice = kas_extras.withheld_credentials_notice
         prereg_clients = getattr(kas_extras, "mcp_prereg_clients", None)
+        withheld = getattr(kas_extras, "withheld_servers", ())
         # Same carriage as create_session: a resumed session re-initializes
         # its servers, and the managed ones must win the same-name contest
         # on load exactly as they did on new. User-declared servers go where they
@@ -582,7 +612,37 @@ async def load_session(
             load_params = with_client_meta_settings(
                 load_params, kas_memory.memory_settings(kas_memory_mode)
             )
-        attach_kas_custom_agents(load_params, kas_agents, memory_mode=kas_memory_mode)
+        # KAS reads the workflow setting per session and keeps it only from
+        # the request it arrives on; the allowlist must name its tools too
+        # (see create_session). Written after the agent batch, which owns
+        # ``_meta.kiro`` and would replace a settings key written before it.
+        # Imported only on this Kiro Agent path, so another harness loads no workflow module.
+        from kiro_crew.kas_workflows import chat as kas_chat
+
+        kas_wants = await kas_chat.wants_workflows(session_key)
+        # Asked only for a chat that wants the tools: it may build the router (see create_session).
+        kas_workflows_on = kas_wants and routes_runs(self._workflow_sink)
+        kas_chat.record_session_workflows(session_key, kas_workflows_on)
+        if kas_workflows_on:
+            attach_kas_custom_agents(
+                load_params,
+                kas_chat.with_workflow_tools(kas_agents, active_agent),
+                memory_mode=kas_memory_mode,
+            )
+        else:
+            attach_kas_custom_agents(load_params, kas_agents, memory_mode=kas_memory_mode)
+        if kas_chat.is_chat_session_key(session_key):
+            # A chat's load states the setting, on or off: KAS keeps the value it
+            # saved when a load states none, which after a gateway restart could be
+            # an earlier ``true`` the switch has since turned off.
+            load_params = with_client_meta_settings(
+                load_params, kas_chat.workflow_settings(kas_workflows_on)
+            )
+        if self._harness.client_meta_settings:
+            # Background jobs, stated on or off on every KAS load: KAS keeps a value
+            # it saved when a load states none (see create_session). The queue below
+            # follows what the request stated.
+            load_params = with_client_meta_settings(load_params, jobs_settings(kas_jobs))
         # The same last word session/new gets, asked before the steps below that
         # read what it returned.
         load_params, agent = self._harness.session_request(
@@ -617,7 +677,9 @@ async def load_session(
     if harness_state is not None:
         # What this session enforces, from the spec its array was projected from.
         await self._harness.adopt_session_spec(
-            harness_state, consumed_spec if isinstance(consumed_spec, dict) else None
+            harness_state,
+            consumed_spec if isinstance(consumed_spec, dict) else None,
+            crew_wrapped=self._sandbox_wrapped_by_crew,
         )
         # This session's own envelope, on every host that prepared per-session
         # state, built after the final array it travels with: a resume carries
@@ -634,7 +696,26 @@ async def load_session(
     if self.acp_backend in ACP_BACKENDS_SEED_LOCAL_SETTINGS:
         from kiro_crew.agent_sdk.project_mcp_holds import hold_session_params
 
-        load_params = await hold_session_params(self.acp_backend, active_agent, load_params)
+        load_params = await hold_session_params(
+            self.acp_backend, active_agent, load_params, agent_version=self._agent_version
+        )
+    # What this load applies, taken before the park and the web entries below, on a
+    # host that re-injects: the re-inject compares it with what the resident session
+    # was sent. Every other host computes nothing.
+    mcp_fingerprint = ""
+    if self.acp_backend in ACP_BACKENDS_MCP_WIRE_REINJECT:
+        mcp_fingerprint = projection_fingerprint(
+            load_params,
+            stub_token,
+            projection=kas_agents,
+            spec=ref_spec,
+            prereg_clients=prereg_clients,
+            vault_identity=request_identity,
+            member_mounted=member_mounted,
+            helper_parent=helper_parent,
+        )
+        if before_send is not None and not await before_send(mcp_fingerprint):
+            raise McpProjectionUnchanged([*launch_snapshots, *crew_bridged], prereg_clients)
     budget = await self._session_start_budget()
     _add_start_phase(phases, "session_load.compose", compose_t0)
     if parking is not None:
@@ -759,10 +840,20 @@ async def load_session(
         (*(pruned.pruned if pruned is not None else ()), *spec_dropped),
         pruned.omitted if pruned is not None else 0,
     )
+    # Mirrors create_session: what the projection decided not to hand this session.
+    if mirrored is not None:
+        withheld = mirrored.withheld
+    report.record_withheld(
+        withheld,
+        wait_for_host=mirrored is None or registry_record_waits(self.acp_backend, session_key),
+    )
+    report.record_client_credentials(client_credentials_names(kas_agents, active_agent))
     # A host with per-session state (claude) can start a turn on its own; its
     # queue tells the handle (``session_handle_agent_turns``). One flag read.
-    queue: asyncio.Queue[JsonRpcMessage | None] = (
-        AgentTurnQueue() if self._harness.per_session_state else SessionFrameQueue()
+    # A KAS chat with background jobs on reads the turn a job's end starts, too.
+    queue: asyncio.Queue[JsonRpcMessage | None] = frame_queue_for(
+        self._harness.per_session_state,
+        kas_jobs,
     )
     self._session_queues[resume_sid] = queue
     self._session_cwds[resume_sid] = str(session_work_dir)
@@ -803,7 +894,10 @@ async def load_session(
     )
     # Mirrors create_session: the resumed session's own stub token.
     handle.stub_session_token = stub_token
+    handle.mcp_projection_fingerprint = mcp_fingerprint
     handle.kas_memory_mode = sent_kas_memory_mode
+    # A load that replayed turns restored a conversation the engine holds.
+    handle.holds_engine_state = bool(replayed_turn_frames)
     # The restored history predates this handle's batch guard.
     batch_guard.mark_resumed(handle._batch_window)
     handle.member_dispatch_mounted = member_mounted
@@ -1237,10 +1331,18 @@ async def _wait_managed_mcp(
                 no_report_ceiling=None if expects_report else 0.0,
             )
         # An app agent's own app servers first, whoever is waiting: its prompt is
-        # written around their tools. Bounded, never required (``own_app_servers``).
+        # written around their tools. Bounded, never required (``servers_of``).
         # The agent's own id, not its wire alias: the lookup knows the declared name.
-        owner_app = await asyncio.to_thread(owning_app_for_start, agent)
-        app_own = own_app_servers(params, wire_agent, owner_app)
+        # Only an owner named before a separator in a sent server name can be waited
+        # for, so the lookup's walk ends at the last entry so named; a start whose
+        # names have no such part skips it. The sent names are read once, so the
+        # walk's end and the wait come from the same list.
+        sent = sent_server_names(params, wire_agent)
+        stop_after = sent_server_prefixes(sent)
+        owner_app = (
+            await asyncio.to_thread(owning_app_for_start, agent, stop_after) if stop_after else ""
+        )
+        app_own = servers_of(sent, owner_app)
         if app_own:
             await wait_own_app_servers(handle, app_own, APP_SERVER_WAIT_SECS)
         # Best effort, never required: a slow or dead one must not block the start.

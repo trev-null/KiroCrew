@@ -16,7 +16,7 @@ Modules:
   sign-in, sessions, API tokens.
 * :mod:`~kiro_crew.private_crews.lease_service` -- the awsJson lease and viewer calls.
 * :mod:`~kiro_crew.private_crews.relay` -- the host leg and the viewer leg.
-* :mod:`~kiro_crew.private_crews.sandboxes` -- runner, Kubernetes and E2B backends.
+* :mod:`~kiro_crew.private_crews.sandboxes` -- registered runners and the reconciler.
 * :mod:`~kiro_crew.private_crews.api` -- the ``/api/v1`` JSON API.
 * :mod:`~kiro_crew.private_crews.server` -- the web app and its lifecycle.
 

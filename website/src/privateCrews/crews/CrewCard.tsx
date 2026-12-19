@@ -5,7 +5,7 @@
  * it, who it is shared with, and the actions its viewer may take.
  */
 import { motion } from 'framer-motion'
-import { Activity, ExternalLink, KeyRound, Link2, MoreHorizontal, Pencil, Play, Server, Share2, Square, Trash2, User, Users } from 'lucide-react'
+import { Activity, ArrowRightLeft, ExternalLink, FolderOpen, KeyRound, Link2, MoreHorizontal, Pencil, Play, Server, Share2, Square, Trash2, User, Users } from 'lucide-react'
 import CrewAvatar from '../../components/CrewAvatar'
 import { Badge, Btn, IconButton } from '../../components/ui'
 import {
@@ -18,7 +18,7 @@ import { ago, when } from '../time'
 import type { Crew, CrewState } from '../types'
 import { TRANSITIONAL, avatarState, crewAvatar, crewPermissions, isShared, isUp, sharedWithViewer } from './crewModel'
 
-export type CrewAction = 'open' | 'start' | 'stop' | 'restart' | 'share' | 'rename' | 'run-as' | 'copy-link' | 'delete'
+export type CrewAction = 'open' | 'start' | 'stop' | 'restart' | 'share' | 'rename' | 'run-as' | 'move' | 'copy-link' | 'delete'
 
 /** The Crew's mark: its ghost, or (mascot off) its initials on the accent. */
 export function CrewMark({ crew, size = 40 }: { crew: Pick<Crew, 'name' | 'look' | 'state'>; size?: number }) {
@@ -155,6 +155,9 @@ export function CrewCard({ crew, busy, onAction, profileName }: {
             ? (ownerName ? i18nT('privateCrews.crew.shared_with_you_by', { name: ownerName }) : i18nT('privateCrews.crew.shared_with_you'))
             : shares ? i18nT('privateCrews.crew.shared_with', { n: shares }) : i18nT('privateCrews.crew.only_you')}
         />
+        {crew.folder && (
+          <Fact icon={<FolderOpen className="lucide-inline" aria-hidden="true" />} label={i18nT('privateCrews.crew.folder')} value={crew.folder} />
+        )}
         {crew.profile_id && (
           <Fact icon={<Server className="lucide-inline" aria-hidden="true" />} label={i18nT('privateCrews.crew.sandbox')} value={profileName || crew.profile_id} />
         )}
@@ -162,11 +165,22 @@ export function CrewCard({ crew, busy, onAction, profileName }: {
       {/* Labels never break inside a button; on a phone the icon actions wrap
           onto their own line, still at the end, instead of squeezing them. */}
       <div className="mt-auto flex flex-wrap items-center gap-2 border-t border-border pt-3 [&_button]:whitespace-nowrap" data-testid="crew-actions">
-        <Btn primary disabled={!can.open || busy !== null} busy={busy === 'open'} onClick={() => onAction('open')} data-testid="crew-open" className={TAP}>
-          <ExternalLink className="lucide-inline" aria-hidden="true" />
-          {stopped ? i18nT('privateCrews.crew.start_and_open') : i18nT('privateCrews.crew.open')}
-        </Btn>
-        {stopped ? (
+        {crew.profile_retired ? (
+          // A Crew on removed hosting cannot start until it moves, so its one
+          // primary action is the move (for whoever manages it).
+          can.rename && (
+            <Btn primary disabled={busy !== null} onClick={() => onAction('move')} data-testid="crew-move" className={TAP}>
+              <ArrowRightLeft className="lucide-inline" aria-hidden="true" />
+              {i18nT('privateCrews.move.action')}
+            </Btn>
+          )
+        ) : (
+          <Btn primary disabled={!can.open || busy !== null} busy={busy === 'open'} onClick={() => onAction('open')} data-testid="crew-open" className={TAP}>
+            <ExternalLink className="lucide-inline" aria-hidden="true" />
+            {stopped ? i18nT('privateCrews.crew.start_and_open') : i18nT('privateCrews.crew.open')}
+          </Btn>
+        )}
+        {crew.profile_retired ? null : stopped ? (
           can.start && (
             <Btn className={TAP} disabled={busy !== null} busy={busy === 'start'} onClick={() => onAction('start')} data-testid="crew-start">
               <Play className="lucide-inline" aria-hidden="true" />

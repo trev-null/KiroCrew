@@ -523,6 +523,8 @@ class TestAcpRuntimeLoadSession:
         )
         assert isinstance(outcome, AcpSessionHandle)
         assert outcome.session_id == "sid-r"
+        # It restored a conversation: its engine record is never deleted as unused.
+        assert outcome.holds_engine_state is True
         assert "sid-r" in rt._session_queues
         evict.assert_not_awaited()
         terminate.assert_not_awaited()
@@ -603,6 +605,8 @@ class TestAcpRuntimeLoadSession:
             monkeypatch, [], require_replay=False
         )
         assert isinstance(outcome, AcpSessionHandle)
+        # Nothing replayed: the handle holds only what it sends from here.
+        assert outcome.holds_engine_state is False
         evict.assert_not_awaited()
         terminate.assert_not_awaited()
         assert rt._load_replay_frames == {}
@@ -647,8 +651,12 @@ class TestAcpRuntimeLoadSession:
         # hand-built copies of this nesting would be free to drift, and a resumed
         # session that got a subtly different shape would fail the same way the
         # missing injection did: mode absent, load refused.
+        # Background jobs are stated on every KAS load, here off (no plain chat key).
+        kiro = {**load_params["_meta"]["kiro"]}
+        kiro["settings"] = {**kiro["settings"]}
+        assert kiro["settings"].pop("universalBackgroundTool") == {"enabled": False}
         assert (
-            load_params["_meta"]["kiro"]
+            kiro
             == build_session_new_params(
                 "/work",
                 kas_custom_agents=[{"id": "kirocrew", "prompt": "p", "tools": []}],
@@ -834,7 +842,10 @@ class TestAcpRuntimeLoadSession:
 
         meta = sent[0][1]["_meta"]
         assert meta["_kiro.dev/session_file"] == "/t.json"
-        assert meta["kiro"]["settings"] == {"memory": {"mode": "read_only", "reflection": False}}
+        assert meta["kiro"]["settings"] == {
+            "memory": {"mode": "read_only", "reflection": False},
+            "universalBackgroundTool": {"enabled": False},
+        }
         assert meta["kiro"]["customAgents"] == [
             {"id": "kirocrew", "prompt": "p", "tools": ["memory"]}
         ]

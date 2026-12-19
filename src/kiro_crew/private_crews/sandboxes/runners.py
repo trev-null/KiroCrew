@@ -43,6 +43,10 @@ from aiohttp import web
 from kiro_crew.private_crews import run_as as run_as_identity
 from kiro_crew.private_crews.config import ConfigError, SandboxProfile
 from kiro_crew.private_crews.context import ServerContext
+from kiro_crew.private_crews.pools import model
+from kiro_crew.private_crews.pools import runner_routes as pool_routes
+from kiro_crew.private_crews.pools import snapshots as pool_snapshots
+from kiro_crew.private_crews.pools.leases import LEASE_ACTIONS, LeaseService
 from kiro_crew.private_crews.sandboxes.base import (
     SANDBOX_FAILED,
     SANDBOX_MISSING,
@@ -58,6 +62,7 @@ from kiro_crew.private_crews.sandboxes.base import (
     secret_launch_env,
     short_detail,
 )
+from kiro_crew.private_crews.sandboxes.runner_pool_agent import LEASES_ONLY_ENGINE
 from kiro_crew.private_crews.store import (
     RUNNER_PROCESS_CREW,
     Crew,
@@ -72,7 +77,8 @@ ONLINE_SECONDS = 90.0
 #: The longest one poll waits for work before answering with none.
 LONG_POLL_SECONDS = 25.0
 #: The largest request body the runner API reads.
-BODY_MAX_BYTES = 256 * 1024
+#: A report carries a lease command's output tail (64 KiB) for a few commands at once.
+BODY_MAX_BYTES = 1024 * 1024
 #: Crews one runner may report on in one call.
 OBSERVED_MAX = 1000
 #: Crews whose status one store call reads in a batch.
@@ -83,6 +89,10 @@ MAX_WORK_CLAIMS = 3
 ISOLATION_CONTAINER = "container"
 ISOLATION_PROCESS = "process"
 
+#: Work ids one poll may say are still running.
+MAX_WORKING = 64
+#: The longest output tail a runner may report for one lease command.
+MAX_EXEC_OUTPUT = 65536
 ACTION_START = "start"
 ACTION_STOP = "stop"
 ACTION_DELETE = "delete"
@@ -136,6 +146,28 @@ def _latest(work: list[RunnerWork]) -> Optional[RunnerWork]:
     return None
 
 
+def _working(body: dict[str, Any]) -> list[int]:
+    """The work ids a poll says are still running on the runner (a lease's commands)."""
+    raw = body.get("working")
+    if not isinstance(raw, list):
+        return []
+    return [i for i in raw[:MAX_WORKING] if isinstance(i, int) and not isinstance(i, bool)]
+
+
+def _exec_outcome(payload: dict[str, Any], result: dict[str, Any]) -> dict[str, Any]:
+    """A ``lease_exec`` report's exit code and output, bounded; ``{}`` for other work."""
+    exec_id = payload.get("exec_id")
+    if not isinstance(exec_id, str):
+        return {}
+    code = result.get("exit_code")
+    output = result.get("output")
+    return {
+        "exec_id": exec_id,
+        "exit_code": code if isinstance(code, int) and not isinstance(code, bool) else None,
+        "output": output[-MAX_EXEC_OUTPUT:] if isinstance(output, str) else "",
+    }
+
+
 class RunnerBackend:
     """The ``runner`` sandbox backend."""
 
@@ -158,19 +190,27 @@ class RunnerBackend:
         load = store.runner_load()
         placed = store.runner_crews() if isolation == ISOLATION_PROCESS else {}
         best: Optional[tuple[float, str, Runner]] = None
+        pool_id = str(profile.settings.get("pool") or "")
+        lease_load = store.runner_lease_load()
         for runner in store.runners():
             if not self._online(runner) or not wanted <= set(runner.labels):
+                continue
+            # A pooled runner takes a Crew only for a profile naming its pool, and
+            # never while it drains; an ephemeral one never takes a Crew.
+            if runner.pool_id != pool_id or runner.draining or runner.ephemeral:
                 continue
             dedicated = runner.info.get(RUNNER_PROCESS_CREW)
             if dedicated and dedicated != crew.id:
                 continue
             agent = runner.info.get("agent")
+            if isinstance(agent, dict) and agent.get("engine") == LEASES_ONLY_ENGINE:
+                continue
             reported = agent.get("isolation") if isinstance(agent, dict) else None
             if reported and reported != isolation:
                 continue
             if isolation == ISOLATION_PROCESS and placed.get(runner.id, set()) - {crew.id}:
                 continue
-            held = load.get(runner.id, 0)
+            held = load.get(runner.id, 0) + lease_load.get(runner.id, 0)
             if held >= runner.capacity:
                 continue
             rank = (held / runner.capacity, runner.name, runner)
@@ -418,9 +458,12 @@ def _observed_crews(raw: object) -> dict[str, dict[str, str]]:
 class RunnerApi:
     """The three runner routes; see the module docstring."""
 
-    def __init__(self, ctx: ServerContext, queue: RunnerQueue) -> None:
+    def __init__(
+        self, ctx: ServerContext, queue: RunnerQueue, leases: Optional[LeaseService] = None
+    ) -> None:
         self.ctx = ctx
         self.queue = queue
+        self.leases = leases
         self.long_poll_seconds = LONG_POLL_SECONDS
 
     def install(self, app: web.Application) -> None:
@@ -433,6 +476,7 @@ class RunnerApi:
         store = self.ctx.store
         runner = await store.call(store.runner_for_token, token) if token else None
         if runner is None:
+            await store.call(store.bump_counter, "pcs_runner_auth_failures_total")
             raise _Refused(401, "unauthorized", "a valid runner token is required")
         return runner
 
@@ -440,10 +484,18 @@ class RunnerApi:
         try:
             body = await _body(request)
             token = body.get("registration_token")
+            enrollment = body.get("enrollment_token")
             name = body.get("name")
             capacity = body.get("capacity", 1)
-            if not isinstance(token, str) or not token:
-                raise _Refused(400, "invalid_request", "registration_token is required")
+            if isinstance(enrollment, str) and enrollment:
+                token = enrollment
+            elif not isinstance(token, str) or not token:
+                raise _Refused(
+                    400, "invalid_request", "registration_token or enrollment_token is required"
+                )
+            ephemeral = body.get("ephemeral", False)
+            if not isinstance(ephemeral, bool):
+                raise _Refused(400, "invalid_request", "ephemeral is true or false")
             if not isinstance(name, str) or not _RUNNER_NAME_RE.fullmatch(name):
                 raise _Refused(
                     400, "invalid_name", "name is letters, digits, '.', '_' or '-' (64 at most)"
@@ -461,6 +513,23 @@ class RunnerApi:
         except _Refused as refused:
             return refused.response
         store = self.ctx.store
+        if isinstance(enrollment, str) and enrollment:
+            try:
+                answer = await store.call(
+                    pool_routes.enroll,
+                    self.ctx,
+                    enrollment,
+                    name=name,
+                    labels=labels,
+                    capacity=capacity,
+                    info={"agent": info, "crews": {}},
+                    facts=body.get("facts"),
+                    ephemeral=ephemeral,
+                )
+            except StoreError as exc:
+                self.ctx.audit("runner", "runner.register_refused", "", name=name)
+                return _error(403, exc.code, str(exc))
+            return web.json_response(answer, headers={"Cache-Control": "no-store"})
         try:
             runner, secret = await store.call(
                 store.register_runner,
@@ -492,7 +561,7 @@ class RunnerApi:
         except _Refused as refused:
             return refused.response
         await self._seen(runner, body)
-        await self._reclaim(runner, started)
+        await self._reclaim(runner, started, _working(body))
         wait = body.get("wait", self.long_poll_seconds)
         if isinstance(wait, bool) or not isinstance(wait, (int, float)):
             wait = self.long_poll_seconds
@@ -508,7 +577,11 @@ class RunnerApi:
             item = await self._deliver(runner, work)
             if item is not None:
                 items.append(item)
-        return web.json_response({"work": items}, headers={"Cache-Control": "no-store"})
+        fresh = await store.call(store.runner, runner.id) or runner
+        return web.json_response(
+            {"work": items, **pool_routes.poll_hints(self.ctx, fresh)},
+            headers={"Cache-Control": "no-store"},
+        )
 
     async def report(self, request: web.Request) -> web.StreamResponse:
         try:
@@ -533,6 +606,19 @@ class RunnerApi:
             detail = short_detail(result.get("detail") or "")
             outcome = {"detail": detail} if detail else {}
             done = await store.call(store.finish_work, runner.id, work_id, ok, outcome)
+            if done is not None and done.action in LEASE_ACTIONS:
+                finished += 1
+                if self.leases is not None:
+                    await store.call(
+                        self.leases.on_report,
+                        runner.id,
+                        done.crew_id,
+                        done.action,
+                        ok,
+                        detail,
+                        _exec_outcome(done.payload, result),
+                    )
+                continue
             if done is not None:
                 finished += 1
                 woken.append(done.crew_id)
@@ -550,7 +636,7 @@ class RunnerApi:
                 self.ctx.orchestrator.wake(crew_id)
         return web.json_response({"finished": finished})
 
-    async def _reclaim(self, runner: Runner, started: float) -> None:
+    async def _reclaim(self, runner: Runner, started: float, working: list[int]) -> None:
         """Requeue what the runner claimed before this poll and never reported.
 
         The runner agent reports every item of a poll before it polls again, so
@@ -558,7 +644,9 @@ class RunnerApi:
         answer; left claimed, its Crew would wait on it forever.
         """
         store = self.ctx.store
-        failed = await store.call(store.reclaim_lost_work, runner.id, started, MAX_WORK_CLAIMS)
+        failed = await store.call(
+            store.reclaim_lost_work, runner.id, started, MAX_WORK_CLAIMS, working
+        )
         for work in failed:
             self.ctx.audit(
                 "runner:" + runner.id, "runner.work_lost", work.crew_id, work=work.action
@@ -574,6 +662,10 @@ class RunnerApi:
         if isinstance(body.get("info"), dict):
             info["agent"] = _plain(body["info"])
         await store.call(store.runner_seen, runner.id, info)
+        if runner.pool_id and isinstance(body.get("facts"), dict):
+            facts = model.runner_facts(body["facts"])
+            if facts != runner.facts:
+                await store.call(store.set_runner_facts, runner.id, facts)
 
     async def _deliver(self, runner: Runner, work: RunnerWork) -> Optional[dict[str, Any]]:
         """The poll answer for one claimed item; a ``start`` gets its secrets now."""
@@ -583,6 +675,13 @@ class RunnerApi:
             "action": work.action,
             "payload": work.payload,
         }
+        if work.action in LEASE_ACTIONS:
+            # A snapshot's key rides in the claimed item only, like a crew key.
+            store = self.ctx.store
+            keys = await store.call(pool_snapshots.secrets_for, self.ctx, dict(work.payload))
+            if keys:
+                item["secrets"] = keys
+            return item
         if work.action != ACTION_START:
             return item
         store = self.ctx.store

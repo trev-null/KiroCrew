@@ -344,7 +344,7 @@ async def test_the_openapi_document_describes_the_new_operations(tmp_path: Path)
     assert "get" in paths["/run-as"]
     assert "post" in paths["/crews/{crew_id}/restart"]
     patch = paths["/crews/{crew_id}"]["patch"]["requestBody"]["content"]["application/json"]
-    assert set(patch["schema"]["properties"]) == {"name", "run_as"}
+    assert set(patch["schema"]["properties"]) == {"name", "run_as", "profile_id"}
     schemas = doc["components"]["schemas"]
     assert {"run_as", "run_as_label"} <= set(schemas["Crew"]["properties"])
     assert {"RunAsChoice", "KiroKey"} <= set(schemas)
@@ -354,7 +354,7 @@ async def test_the_openapi_document_describes_the_new_operations(tmp_path: Path)
 
 
 class RecordingBackend:
-    name = "kubernetes"
+    name = "runner"
 
     def __init__(self) -> None:
         self.state = base.SANDBOX_MISSING
@@ -381,7 +381,7 @@ class RecordingBackend:
 def _launching(tmp_path: Path) -> tuple[ServerContext, SandboxOrchestrator, RecordingBackend]:
     ctx = make_ctx(tmp_path, Clock(), run_as=run_as_raw())
     backend = RecordingBackend()
-    return ctx, SandboxOrchestrator(ctx, {"kubernetes": backend}), backend
+    return ctx, SandboxOrchestrator(ctx, {"runner": backend}), backend
 
 
 async def _launch(ctx: ServerContext, orch: SandboxOrchestrator, crew: Any) -> Any:

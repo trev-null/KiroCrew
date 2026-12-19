@@ -63,7 +63,7 @@ def raw_config(**over: Any) -> dict[str, Any]:
         },
         "sandboxes": {
             "profiles": [
-                {"id": "std", "name": "Standard", "backend": "kubernetes", "image": "crew:1"},
+                {"id": "std", "name": "Standard", "backend": "runner", "image": "crew:1"},
                 {
                     "id": "local",
                     "backend": "runner",

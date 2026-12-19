@@ -5,7 +5,7 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { motion } from 'framer-motion'
-import { Plus, Server, Trash2 } from 'lucide-react'
+import { Boxes, Plus, Server, Trash2 } from 'lucide-react'
 import { CopyCommand } from '../../components/agentHarness/CopyCommand'
 import ErrorNotice from '../../components/ErrorNotice'
 import StatusNotice from '../../components/StatusNotice'
@@ -52,6 +52,9 @@ function RunnerRow({ runner, onRemove }: { runner: Runner; onRemove: () => void 
           {isolation && <Badge variant="aim" className="shrink-0" data-testid="runner-isolation">{isolation === 'process' ? i18nT('privateCrews.sandboxes.isolation_process') : i18nT('privateCrews.sandboxes.isolation_container')}</Badge>}
         </div>
         <div className="mt-1 flex flex-wrap items-center gap-1">
+          {runner.pool_name && (
+            <Badge variant="muted" data-testid="runner-pool"><Boxes className="lucide-inline" aria-hidden="true" />{runner.pool_name}</Badge>
+          )}
           {runner.labels.map(l => <Badge key={l} variant="muted">{l}</Badge>)}
           <span className="text-[12px] text-muted" title={when(runner.last_seen_at)}>
             {runner.last_seen_at ? i18nT('privateCrews.runners.seen', { when: ago(runner.last_seen_at) }) : i18nT('privateCrews.runners.never_seen')}

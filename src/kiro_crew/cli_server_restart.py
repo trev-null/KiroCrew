@@ -182,6 +182,33 @@ def _own_console_script() -> str | None:
     return str(path)
 
 
+def _launcher_in_current_tree(bin_path: str) -> str:
+    """*bin_path*, or the same-named launcher in the tree a restart now runs.
+
+    The replacement gateway outlives this CLI, and an agent's ``kirocrew`` (the crew
+    home's link, a run marker's launcher) names the tree its gateway runs, which an
+    update has since superseded: the installer's fixed ``crew-venv`` on a first update,
+    a versioned tree on later ones. Asks what the dashboard restart asks
+    (:func:`~kiro_crew.platform.wheel_engine.respawn_executable`). Unchanged for any
+    launcher outside the managed layout's trees and for a process those trees do not
+    serve, the retired in-data-home venv included.
+    """
+    if not platform_compat.IS_POSIX or not os.path.isabs(bin_path):
+        return bin_path
+    # deferred: only a restart needs the update engine, so every other CLI
+    # command keeps its import cost off its startup.
+    from kiro_crew.platform import wheel_engine
+
+    layout = wheel_engine.managed_venv_layout()
+    if not (
+        layout.is_managed_tree(Path(os.path.realpath(bin_path)).parent)
+        and layout.is_managed_tree(Path(sys.executable).parent)
+    ):
+        return bin_path
+    current = Path(wheel_engine.respawn_executable()).parent / Path(bin_path).name
+    return str(current) if current.is_file() and os.access(current, os.X_OK) else bin_path
+
+
 #: How much of a dead replacement's gateway.log a restart relays to the terminal.
 #: A boot refusal (persistence preflight, signing-key preflight or its deadline, no
 #: worker thread, a truncated key) writes its reason and repair steps in a handful of
@@ -330,17 +357,28 @@ def _spawn_detached_gateway(
     replacement refused by the ``KIROCREW_HOME`` ownership guard exits 1 within
     milliseconds, and that status is the whole diagnosis.
     """
+    # Function-local: a module-level name here would be served by the cli_server facade.
+    from kiro_crew.config.loader import env_without_workspace_fallback
+
     log_path = config_dir() / "gateway.log"
     log_path.parent.mkdir(parents=True, exist_ok=True)
     # Open in append mode so successive restarts accumulate history in
     # one log file. The fd is owned by the child after Popen returns.
-    # Created 0600, like every file in the data home (owner_only_files).
-    log_fh = open(log_path, "a", encoding="utf-8", opener=owner_only_opener)  # noqa: SIM115
+    # Created 0600, like every file in the data home (owner_only_files). On
+    # Windows the child's stdout/stderr is an append-only handle, so its writes
+    # and the other processes' records on gateway.log never land on each other.
+    from kiro_crew.owner_only_files import open_append_only
+
+    log_fh = open_append_only(log_path, "a", encoding="utf-8")
+    if log_fh is None:
+        log_fh = open(log_path, "a", encoding="utf-8", opener=owner_only_opener)  # noqa: SIM115
 
     # The PATH fallback goes through ``resolved_command_casing`` for the same
     # reason as in ``_own_console_script``: a ``kirocrew.EXE`` spelling makes a
     # Windows launcher shim exit at once, after the old gateway was stopped.
     bin_path = _own_console_script() or resolved_command_casing(shutil.which("kirocrew"))
+    if bin_path:
+        bin_path = _launcher_in_current_tree(bin_path)
     if bin_path:
         argv: list[str] = [bin_path, "gateway"]
     else:
@@ -374,6 +412,7 @@ def _spawn_detached_gateway(
         stderr=subprocess.STDOUT,
         close_fds=True,
         cwd=str(Path.home()),
+        env=env_without_workspace_fallback(os.environ),
         start_new_session=platform_compat.IS_POSIX,
         creationflags=(
             platform_compat._SUBPROCESS_NO_WINDOW | platform_compat.CREATE_NEW_PROCESS_GROUP
@@ -839,7 +878,7 @@ def _print_token_url(port: int) -> None:
     to ``gateway.log``, where a reader could redeem the link for a dashboard session.
     That run mints nothing and names ``kirocrew token`` instead.
     """
-    from kiro_crew.dashboard.urls import login_link_may_print
+    from kiro_crew.dashboard.urls import login_link_host, login_link_may_print
 
     if not login_link_may_print():
         print("\n🔑 Sign in: run kirocrew token for a sign-in link")
@@ -878,8 +917,10 @@ def _print_token_url(port: int) -> None:
                 # so the post-restart URL doesn't land the browser on a different
                 # origin and split the SPA's per-origin localStorage settings.
                 # (The /api/token/local call above stays localhost: it's a loopback
-                # API request, not a browser URL.)
-                host = resolve_dashboard_host(local_only=True)
+                # API request, not a browser URL.) While the gateway cannot hold
+                # the other loopback family, the link names the literal it holds
+                # (login_link_host).
+                host = login_link_host(resolve_dashboard_host(local_only=True), port)
                 print(f"\n🔑 http://{host}:{port}?token={token}")
                 origin = dashboard_origin(KiroCrewConfig.load().dashboard.url)
                 if origin and "localhost" not in origin:

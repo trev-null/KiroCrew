@@ -12,7 +12,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { useLocation } from 'react-router-dom'
-import { Ghost, KeyRound, ScrollText, Server, Settings, Users } from 'lucide-react'
+import { Activity, Boxes, Cpu, Ghost, KeyRound, ScrollText, Server, Settings, Users } from 'lucide-react'
 import { NavItem, NavRowLayoutKey } from '../../shell/nav/navRow'
 import { RailBrandToggle } from '../../shell/nav/railChrome'
 import { MobileNavGlyph } from '../../shell/topbar/shellHeader'
@@ -35,6 +35,7 @@ interface Destination { path: string; label: string; icon: ReactNode; navId: str
 function destinations(member: Member): { main: Destination[]; admin: Destination[] } {
   const main = [
     { path: ROUTES.crews, label: i18nT('privateCrews.nav.crews'), icon: <Ghost />, navId: 'crews' },
+    { path: ROUTES.machines, label: i18nT('privateCrews.nav.machines'), icon: <Cpu />, navId: 'machines' },
     { path: ROUTES.keys, label: i18nT('privateCrews.nav.keys'), icon: <KeyRound />, navId: 'keys' },
   ]
   if (member.role !== 'admin') return { main, admin: [] }
@@ -43,6 +44,8 @@ function destinations(member: Member): { main: Destination[]; admin: Destination
     admin: [
       { path: ROUTES.members, label: i18nT('privateCrews.nav.members'), icon: <Users />, navId: 'members' },
       { path: ROUTES.runners, label: i18nT('privateCrews.nav.runners'), icon: <Server />, navId: 'runners' },
+      { path: ROUTES.pools, label: i18nT('privateCrews.nav.pools'), icon: <Boxes />, navId: 'pools' },
+      { path: ROUTES.monitoring, label: i18nT('privateCrews.nav.monitoring'), icon: <Activity />, navId: 'monitoring' },
       { path: ROUTES.audit, label: i18nT('privateCrews.nav.audit'), icon: <ScrollText />, navId: 'audit' },
       { path: ROUTES.settings, label: i18nT('privateCrews.nav.settings'), icon: <Settings />, navId: 'settings' },
     ],

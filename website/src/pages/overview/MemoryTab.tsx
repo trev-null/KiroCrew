@@ -5,7 +5,7 @@ import { useNavigate } from 'react-router-dom'
 import { XCircle, CheckCircle, RefreshCw, Hourglass, Check, BookOpen, X } from 'lucide-react'
 import { api } from '../../api/client'
 import { requestRefresh } from '../../lib/pollRule'
-import { Card, CardTitle, Btn, SendBtn, Input, Badge, EmptyState, FilteredEmpty, SearchInput, Skeleton, IconButton, PanelSectionHeader, Toggle } from '../../components/ui'
+import { Card, CardTitle, Btn, SendBtn, Input, Textarea, Badge, EmptyState, FilteredEmpty, SearchInput, Skeleton, IconButton, PanelSectionHeader, Toggle } from '../../components/ui'
 import InfoTip from '../../components/InfoTip'
 import SimpleSelect from '../../components/SimpleSelect'
 import { findReport, parseErrorCode, parseErrorField } from '../../utils/errorReport'
@@ -28,7 +28,7 @@ import MemoryRetiredCard from './MemoryRetiredCard'
 import MemoryBackupsCard from './MemoryBackupsCard'
 import MemoryFailuresCard from './MemoryFailuresCard'
 import MemberMemoryPanel from './MemberMemoryPanel'
-import MemoryPageShell from './memoryPage/MemoryPageShell'
+import MemoryPageShell, { type MemoryPageTab } from './memoryPage/MemoryPageShell'
 import MemoryList from './memoryPage/MemoryList'
 import { MemoryCopyView, MemoryStoreOpenContext } from './memoryPage/MemoryCopyTo'
 import { MEMORY_PAGE_POLL_MS, useReturnCount } from './memoryPage/useReturnCount'
@@ -43,6 +43,7 @@ import { useSortableTable } from '../../hooks/useSortableTable'
 import SortableHeader from '../../components/SortableHeader'
 
 import { i18nT } from '../../i18n/t'
+import { uiLocation } from '../../uiLocations/uiLocation'
 import { compareText, fmtDateTimeNumeric } from '../../i18n/format'
 import { queryReadFailed } from '../../utils/queryReadFailed'
 
@@ -246,6 +247,20 @@ export default function MemoryTab({ refreshTrigger, liveRefreshTrigger = 0, sele
     return () => window.removeEventListener('beforeunload', warn)
   }, [dirty])
   const [pendingStore, setPendingStore] = useState<string | null>(null)
+  // The tab on screen, kept above the keyed panels so another store opens on it.
+  // Null until a tab shows; any link that lands from outside resets it, so the
+  // link's tab wins: a new `focus`, a new lesson, or a store this page did not
+  // pick (its own pick sets `store` before the URL follows). The linked store is
+  // taken in this same render, so the outgoing store's frame never renders
+  // with the reset and reports its own tab back.
+  const [keptTab, setKeptTab] = useState<MemoryPageTab | null>(null)
+  const [linked, setLinked] = useState({ focus, focusLessonKey, selectedStore })
+  if (linked.focus !== focus || linked.focusLessonKey !== focusLessonKey || linked.selectedStore !== selectedStore) {
+    setLinked({ focus, focusLessonKey, selectedStore })
+    const linkedStore = selectedStore === undefined || selectedStore === linked.selectedStore ? store : selectedStore === 'default' ? '' : selectedStore
+    if (linked.focus !== focus || (focusLessonKey && focusLessonKey !== linked.focusLessonKey) || linkedStore !== store) setKeptTab(null)
+    if (linkedStore !== store) setStore(linkedStore)
+  }
   const selected = stores.data?.stores.find(s => s.name === store)
   // Content may already be cached while its catalog is still loading. Never
   // turn a private directory name into a member identity, or expose actions
@@ -275,7 +290,7 @@ export default function MemoryTab({ refreshTrigger, liveRefreshTrigger = 0, sele
   const switcherLine = <MemoryStoreUsersRow store={store} />
   // One view of this store's copies for both its tabs; another store starts a new one.
   return <MemoryStoreOpenContext.Provider value={choose}><MemoryCopyView key={store}>
-    {store ? identityReady ? <MemberMemoryPanel key={store} store={store} summary={selected!} switcher={switcher} switcherLine={switcherLine} notices={notices} onDirtyChange={setDirty} focusFailures={focus === MEMORY_FOCUS_FAILURES} focusGraph={focus === MEMORY_FOCUS_GRAPH} focusLessonKey={store === landingStore.current && focus === MEMORY_FOCUS_LESSONS ? focusLessonKey ?? undefined : undefined} /> : <div className="space-y-4">{/* No switcher until the owner loads: it would name the store by its directory. */}<Card>
+    {store ? identityReady ? <MemberMemoryPanel key={store} store={store} summary={selected!} switcher={switcher} switcherLine={switcherLine} notices={notices} onDirtyChange={setDirty} keptTab={keptTab} onTabChange={setKeptTab} focusFailures={focus === MEMORY_FOCUS_FAILURES} focusGraph={focus === MEMORY_FOCUS_GRAPH} focusLessonKey={store === landingStore.current && focus === MEMORY_FOCUS_LESSONS ? focusLessonKey ?? undefined : undefined} /> : <div className="space-y-4">{/* No switcher until the owner loads: it would name the store by its directory. */}<Card>
       {stores.isPending && !queryReadFailed(stores) ? <div role="status" aria-busy="true" className="flex min-w-0 items-center gap-3">
         <Skeleton className="h-12 w-12 shrink-0 motion-reduce:animate-none" />
         <div className="min-w-0 flex-1 space-y-2">
@@ -296,7 +311,7 @@ export default function MemoryTab({ refreshTrigger, liveRefreshTrigger = 0, sele
           }}>{i18nT('pages.kiroCrewAgentsPage.open_crew_manager')}</Btn>
         </div>
       </>}
-    </Card></div> : <GlobalMemoryTab switcher={switcher} switcherLine={switcherLine} notices={notices} refreshTrigger={trigger} onDirtyChange={setDirty} focusLessons={focus === MEMORY_FOCUS_LESSONS} focusLessonKey={store === landingStore.current ? focusLessonKey ?? undefined : undefined} focusFailures={focus === MEMORY_FOCUS_FAILURES} focusGraph={focus === MEMORY_FOCUS_GRAPH} focusSettings={focus === MEMORY_FOCUS_SETTINGS} />}
+    </Card></div> : <GlobalMemoryTab switcher={switcher} switcherLine={switcherLine} notices={notices} refreshTrigger={trigger} onDirtyChange={setDirty} keptTab={keptTab} onTabChange={setKeptTab} focusLessons={focus === MEMORY_FOCUS_LESSONS} focusLessonKey={store === landingStore.current ? focusLessonKey ?? undefined : undefined} focusFailures={focus === MEMORY_FOCUS_FAILURES} focusGraph={focus === MEMORY_FOCUS_GRAPH} focusSettings={focus === MEMORY_FOCUS_SETTINGS} />}
     {pendingStore !== null && <Modal open title={i18nT('memoryV2.discard_title')} onClose={() => setPendingStore(null)}><div className="flex flex-col gap-3">
       <p className="text-[13px]">{i18nT('memoryV2.discard_explanation')}</p>
       <div className="flex flex-wrap gap-2">
@@ -307,7 +322,7 @@ export default function MemoryTab({ refreshTrigger, liveRefreshTrigger = 0, sele
   </MemoryCopyView></MemoryStoreOpenContext.Provider>
 }
 
-function GlobalMemoryTab({ switcher, switcherLine, notices, refreshTrigger, onDirtyChange, focusLessons = false, focusLessonKey, focusFailures = false, focusGraph = false, focusSettings = false }: { switcher: ReactNode; switcherLine: ReactNode; notices: ReactNode; refreshTrigger: number; onDirtyChange?: (dirty: boolean) => void; focusLessons?: boolean; focusLessonKey?: string; focusFailures?: boolean; focusGraph?: boolean; focusSettings?: boolean }) {
+function GlobalMemoryTab({ switcher, switcherLine, notices, refreshTrigger, onDirtyChange, keptTab = null, onTabChange, focusLessons = false, focusLessonKey, focusFailures = false, focusGraph = false, focusSettings = false }: { switcher: ReactNode; switcherLine: ReactNode; notices: ReactNode; refreshTrigger: number; onDirtyChange?: (dirty: boolean) => void; keptTab?: MemoryPageTab | null; onTabChange?: (tab: MemoryPageTab) => void; focusLessons?: boolean; focusLessonKey?: string; focusFailures?: boolean; focusGraph?: boolean; focusSettings?: boolean }) {
   const queryClient = useQueryClient()
   // The failed-session link leaves this tab; through the same guard as the
   // outer tab's exits, since the drafts held here are what the guard protects.
@@ -534,7 +549,7 @@ function GlobalMemoryTab({ switcher, switcherLine, notices, refreshTrigger, onDi
       queryClient.invalidateQueries({ queryKey: prefix })
     }
   }, [refreshTrigger, showLessons, queryClient])
-  const consolidate = async () => {
+  const runConsolidate = async () => {
     if (consolidateClearRef.current !== null) {
       clearTimeout(consolidateClearRef.current)
       timeoutsRef.current = timeoutsRef.current.filter(t => t !== consolidateClearRef.current)
@@ -657,6 +672,21 @@ function GlobalMemoryTab({ switcher, switcherLine, notices, refreshTrigger, onDi
     // failure stands until the notice is dismissed.
     setConsolidateStanding(failed === 0 && skipped > 0)
     if (failed === 0 && skipped === 0) consolidateClearRef.current = scheduleClear(() => { consolidateClearRef.current = null; setConsolidateMsg('') }, 4000)
+  }
+  // An unexpected throw (a list of the wrong shape) must not leave the button on "Running".
+  const consolidate = async () => {
+    try {
+      await runConsolidate()
+    } catch (err) {
+      setConsolidateFailure({
+        title: i18nT('pages.overview.memoryTab.consolidate_list_failed'),
+        summary: i18nT('pages.overview.memoryTab.consolidate_list_failed_summary'),
+        raw: err instanceof Error ? err.message : String(err),
+        count: 0,
+      })
+    } finally {
+      setConsolidating(false)
+    }
   }
   // Clamped to the inputs' own min/max (the server clamps to the same bounds),
   // so an emptied box saves and shows the minimum rather than sending 0.
@@ -799,7 +829,7 @@ function GlobalMemoryTab({ switcher, switcherLine, notices, refreshTrigger, onDi
   }
   const globalLabel = i18nT('memoryPage.global_memory')
   return (<>
-    <MemoryPageShell id="default" label={globalLabel} onDraftChange={onNewDraft} switcher={switcher} switcherLine={switcherLine} notices={notices} embedded={<MemoryEmbeddedLine store="" />} mountAll initialTab={focusFailures ? 'failures' : focusGraph ? 'graph' : focusSettings ? 'settings' : 'memories'} canCreate canRecall onCreated={() => { void showLessons('load') }}
+    <MemoryPageShell id="default" label={globalLabel} onDraftChange={onNewDraft} switcher={switcher} switcherLine={switcherLine} notices={notices} embedded={<MemoryEmbeddedLine store="" />} mountAll initialTab={keptTab ?? (focusFailures ? 'failures' : focusGraph ? 'graph' : focusSettings ? 'settings' : 'memories')} onTabChange={onTabChange} canCreate canRecall onCreated={() => { void showLessons('load') }}
       memories={controls => <>
         {/* With vector memory off the store has no records to list; its lessons are the card below. */}
         {!(vectorSettled && !vectorActive) && <MemoryList jump={controls.jump} store="default" storeName={globalLabel} privateMemory={false} focusKey={focusLessons ? focusLessonKey : undefined} focusLessons={focusLessons}
@@ -879,7 +909,7 @@ function GlobalMemoryTab({ switcher, switcherLine, notices, refreshTrigger, onDi
               const key = lessonKey(l)
               // The rule cell holds the same text as a box while editing.
               const draft = editing?.key === key ? editing.text : null
-              return <tr key={key} className="hover:bg-bg-hover transition-colors"><td className="px-2.5 py-2 border-b border-border text-sm">{draft === null ? l.rule : <Input className="w-full" aria-label={i18nT('pages.overview.memoryTab.edit_rule')} autoFocus disabled={editing?.saving} value={draft} onChange={e => setEditing(old => old && { ...old, text: e.target.value })} />}</td><td className="px-2.5 py-2 border-b border-border text-sm"><Badge variant="ok">{l.category}</Badge></td><td className="px-2.5 py-2 border-b border-border text-sm">{scopeCell(l)}</td><td className="px-2.5 py-2 border-b border-border text-sm">{sourceCell(l)}</td><td className="px-2.5 py-2 border-b border-border text-sm whitespace-nowrap">{fmtDateTimeNumeric(l.ts)}</td>
+              return <tr key={key} className="hover:bg-bg-hover transition-colors"><td className="px-2.5 py-2 border-b border-border text-sm whitespace-pre-wrap">{draft === null ? l.rule : <Textarea className="w-full" aria-label={i18nT('pages.overview.memoryTab.edit_rule')} autoFocus disabled={editing?.saving} value={draft} onChange={e => setEditing(old => old && { ...old, text: e.target.value })} />}</td><td className="px-2.5 py-2 border-b border-border text-sm"><Badge variant="ok">{l.category}</Badge></td><td className="px-2.5 py-2 border-b border-border text-sm">{scopeCell(l)}</td><td className="px-2.5 py-2 border-b border-border text-sm">{sourceCell(l)}</td><td className="px-2.5 py-2 border-b border-border text-sm whitespace-nowrap">{fmtDateTimeNumeric(l.ts)}</td>
                 <td className="px-2.5 py-2 border-b border-border text-sm"><div className="flex gap-1.5">{draft === null ? <>
                   {/* Edit only on a JSONL row (one that names its file tier); vector lessons
                       are edited in the Semantic browser. No Edit where the scope cannot be
@@ -985,11 +1015,10 @@ function GlobalMemoryTab({ switcher, switcherLine, notices, refreshTrigger, onDi
               </label>
             )}
             <Btn onClick={saveSettings} disabled={settingsSaving}>{settingsSaved ? <><Check className="lucide-inline" /> {i18nT('pages.overview.memoryTab.saved')}</> : i18nT('pages.overview.memoryTab.save')}</Btn>
-            <Btn onClick={consolidate} disabled={consolidating}>{consolidating ? <><Hourglass className="lucide-inline" /> {i18nT('pages.overview.memoryTab.running')}</> : <><RefreshCw className="lucide-inline" /> {i18nT('pages.overview.memoryTab.summarize_now')}</>}</Btn>
-            {/* What the button does, under it on its own line: the blind reader
-                hesitated over "summarize WHAT" without it and pressed with it (the
-                UX lane's read of two heads). Names the button rather than saying
-                "it", since the line sits under the whole row. */}
+            <Btn {...uiLocation('memory.summarize-now')} className="whitespace-nowrap" onClick={consolidate} disabled={consolidating}>{consolidating ? <><Hourglass className="lucide-inline" /> {i18nT('pages.overview.memoryTab.running')}</> : <><RefreshCw className="lucide-inline" /> {i18nT('pages.overview.memoryTab.summarize_now')}</>}</Btn>
+            {/* What Summarize now does, in one line under the row: the blind reader
+                hesitated over "summarize WHAT" without it, and an info button would
+                be a third control beside Save and Summarize now. */}
             <p className="basis-full m-0 text-[12px] text-muted" data-testid="summarize-now-help">{i18nT('pages.overview.memoryTab.summarize_now_help')}</p>
             {pinnedMemory !== null && (
               <div className="basis-full flex items-start gap-3 mt-2" data-setting-label={i18nT('pages.overview.memoryTab.pinned_memory')} data-setting-key="memory.pinned_memory">
@@ -999,14 +1028,13 @@ function GlobalMemoryTab({ switcher, switcherLine, notices, refreshTrigger, onDi
                   onChange={v => void savePinnedMemory(v)}
                   busy={remindersSaving}
                   label={i18nT('pages.overview.memoryTab.pinned_memory')}
-                  describedBy="memory-pinned-memory-help"
                 />
                 <div className="flex flex-col gap-0.5">
                   <span className="flex items-center gap-1.5">
                     <label htmlFor="memory-pinned-memory" className="text-[13px] text-text">{i18nT('pages.overview.memoryTab.pinned_memory')}</label>
                     <Badge variant="aim" className="text-[11px] font-sans px-1.5 py-0 flex-none">{i18nT('pages.overview.memoryTab.pinned_memory_preview')}</Badge>
+                    <InfoTip text={i18nT('pages.overview.memoryTab.pinned_memory_help')} />
                   </span>
-                  <p id="memory-pinned-memory-help" className="m-0 text-[12px] text-muted">{i18nT('pages.overview.memoryTab.pinned_memory_help')}</p>
                 </div>
               </div>
             )}

@@ -325,6 +325,22 @@ def _check_access_token(frame: Dict[str, Any], sid: int) -> None:
         raise FrameError(ERR_INVALID_MESSAGE, "accessToken must be a string", stream_id=sid)
 
 
+#: A service request's source name, the relay's ``ServiceSourceSchema``.
+SERVICE_SOURCE_RE = re.compile(r"\A[a-z][a-z0-9-]{0,27}\Z", re.ASCII)
+
+
+def _check_service(frame: Dict[str, Any], sid: int) -> None:
+    """Refuse a ``service`` field that is present but not a source name.
+
+    Only the relay sets it, on a request it sends for one of its own doors
+    (``relay_client.services``); a frame without it is a person's or a viewer's.
+    """
+    if "service" in frame and not (
+        isinstance(frame["service"], str) and SERVICE_SOURCE_RE.match(frame["service"])
+    ):
+        raise FrameError(ERR_INVALID_MESSAGE, "service is not a source name", stream_id=sid)
+
+
 def _display_fields(frame: Dict[str, Any]) -> None:
     """Drop a ``userEmail`` or ``userName`` outside the grammar; never refuse the frame.
 
@@ -420,6 +436,7 @@ def _check_request(frame: Dict[str, Any]) -> None:
         raise FrameError(ERR_INVALID_MESSAGE, "requests always stream in version 1", stream_id=sid)
     _check_user(frame, sid)
     _check_access_token(frame, sid)
+    _check_service(frame, sid)
     _display_fields(frame)
     if "traceparent" in frame and not isinstance(frame["traceparent"], str):
         raise FrameError(ERR_INVALID_MESSAGE, "traceparent must be a string", stream_id=sid)

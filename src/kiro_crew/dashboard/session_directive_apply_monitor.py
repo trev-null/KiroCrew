@@ -78,8 +78,12 @@ def _refuse_stale_wake_arm(
 
     A wake that names no loop id (a caller outside the fire path) falls back to
     the session's bound row, which answers the same three ways.
+
+    A row this session's own agent stopped (``agent_stop``) is admitted as
+    well: that stop does not hold the session (``agent_stop_admits_rearm``).
     """
     from kiro_crew.autonudge import _stopped_row_is_replaceable, get_instance
+    from kiro_crew.monitoring.models import agent_stop_admits_rearm
 
     svc = get_instance()
     if svc is None:
@@ -104,7 +108,15 @@ def _refuse_stale_wake_arm(
             "removed, so this turn may not start a replacement. A new user request "
             "is required."
         )
-    if not getattr(row, "active", False) and not _stopped_row_is_replaceable(row):
+    monitor = getattr(row, "monitor", None)
+    agent_stopped = monitor is not None and agent_stop_admits_rearm(
+        getattr(monitor, "outcome", None), getattr(monitor, "stopped_reason", "")
+    )
+    if (
+        not getattr(row, "active", False)
+        and not _stopped_row_is_replaceable(row)
+        and not agent_stopped
+    ):
         raise _DirectiveDenied(
             "Monitor NOT armed: the loop that delivered this wake was stopped by a "
             "person and is retained, so this turn may not start a replacement. A new "
@@ -840,7 +852,11 @@ async def _structured_monitor_update(
     # holds no brief, so the field has nowhere to go here -- and an owner who is told
     # their criterion was armed, while every tick keeps firing on the typed probe
     # alone, has no way to discover that from the acknowledgement.
-    legacy_only = sorted(set(patch) & {"message", "max_cycles", "active", "banner", "judge"})
+    #
+    # ``watch`` names a prompt loop's subject (``work-ledger``); a structured monitor
+    # keeps its own kind and target, so this path never reads it either.
+    fields = set(patch)
+    legacy_only = sorted(fields & {"message", "max_cycles", "active", "banner", "judge", "watch"})
     if legacy_only:
         raise _DirectiveDenied(
             "monitor_update cannot apply legacy fields to a structured monitor: "
@@ -983,6 +999,7 @@ async def _stop_resolved_loop(
             source="mcp-directive",
             caller="session-directive",
             user_reason=reason,
+            by_agent=True,
         )
         if error is not None:
             raise _DirectiveDenied(f"Failed to stop structured monitor: {error}")

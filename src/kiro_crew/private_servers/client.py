@@ -87,6 +87,7 @@ async def _request(
     *,
     token: str = "",
     body: Optional[dict[str, Any]] = None,
+    timeout: float = CALL_TIMEOUT_SECONDS,
 ) -> tuple[int, Any]:
     headers = {"Accept": "application/json", "User-Agent": USER_AGENT}
     if token:
@@ -95,7 +96,7 @@ async def _request(
     if body is not None:
         headers["Content-Type"] = "application/json"
         data = json.dumps(body).encode("utf-8")
-    status, raw = await _fetch(method, url, headers, data, ANSWER_MAX_BYTES)
+    status, raw = await _fetch(method, url, headers, data, ANSWER_MAX_BYTES, timeout=timeout)
     try:
         payload = json.loads(raw) if raw else None
     except (ValueError, RecursionError):
@@ -104,7 +105,13 @@ async def _request(
 
 
 async def _fetch(
-    method: str, url: str, headers: dict[str, str], data: Optional[bytes], cap: int
+    method: str,
+    url: str,
+    headers: dict[str, str],
+    data: Optional[bytes],
+    cap: int,
+    *,
+    timeout: float = CALL_TIMEOUT_SECONDS,
 ) -> tuple[int, bytes]:
     try:
         connector = executor_connector(relay_viewer_executor())
@@ -116,7 +123,7 @@ async def _fetch(
                 headers=headers,
                 allow_redirects=False,
                 proxy=env_proxy_for(url),
-                timeout=aiohttp.ClientTimeout(total=CALL_TIMEOUT_SECONDS),
+                timeout=aiohttp.ClientTimeout(total=timeout),
             ) as response:
                 status = response.status
                 raw = await _read_capped(response.content, cap)

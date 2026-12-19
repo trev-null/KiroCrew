@@ -93,6 +93,7 @@ from kiro_crew.dashboard.token_auth_paths import (
     _is_spa_shell_request,
     _log_auth,
     _log_query_token_refused,
+    is_pane_relay_bypass,
 )
 from kiro_crew.dashboard.token_auth_sessionless import sessionless_internal_call_refused
 from kiro_crew.dashboard.token_auth_tokens import (  # noqa: F401  # re-export through this facade
@@ -761,7 +762,9 @@ def token_auth_middleware(
                         # Records a TCP caller whose declared key nothing attests.
                         # In the default "log" mode the request goes on exactly as
                         # before; in "enforce" (opt-in) the unattested key is refused.
+                        # Kept on the request: the ledger routes refuse it in either mode.
                         _unattested = await _note_unattested_tcp_session_key(request)
+                        request["unattested_session_key"] = _unattested is True
                         if _unattested and unattested_session_key_mode() == "enforce":
                             _sel = _sel_fn()
                             _sel.log_api_access(
@@ -1042,10 +1045,16 @@ def token_auth_middleware(
         # Bypass static assets
         if any(path.startswith(p) for p in _BYPASS_PREFIXES):
             return await handler(request)  # type: ignore[operator]
+        # The pane relay carries no hub credential; the capability in the path is
+        # its proof, and the relay route validates it. Matched on the RAW path so
+        # an encoded slash cannot widen the exemption to a path that is not under
+        # the prefix (RFC rfc-remote-crew-pane-relay, Phase 1a).
+        if is_pane_relay_bypass(request):
+            return await handler(request)  # type: ignore[operator]
         if path in _BYPASS_EXACT:
             return await handler(request)  # type: ignore[operator]
         # Method-scoped exact bypasses; other methods meet the ordinary token gate.
-        if _exact_method_bypass(path, request.method):
+        if _exact_method_bypass(path, request.method, request):
             return await handler(request)  # type: ignore[operator]
         # Icon files: anchored regex with bounded digit count to prevent
         # ReDoS and ensure only legitimate PWA icon paths bypass auth.
@@ -1062,7 +1071,7 @@ def token_auth_middleware(
 
         # Bypass app token exchange (App Kit §5.1) — app authenticates
         # via X-App-Secret header, not a token cookie.
-        if re.match(r"^/api/apps/[a-z0-9][a-z0-9_-]*/token$", path) and request.method == "POST":
+        if re.fullmatch(r"/api/apps/[a-z0-9][a-z0-9_-]*/token", path) and request.method == "POST":
             return await handler(request)  # type: ignore[operator]
 
         # Bypass /api/auth/refresh — the handler authenticates via the
@@ -1741,12 +1750,20 @@ if TYPE_CHECKING:  # every owner-defined name in _EXPORTS, for type checkers and
         _APP_WINDOW_EXCLUDED_PATHS,
         _APPS_SPA_EXCLUDED_RE,
         _BYPASS_EXACT_METHODS,
+        _EMBED_DECISION_RE,
+        _PANE_CAPABILITY_REDACTED,
+        _PANE_DOC_PREFIX,
+        _PANE_PREFIXES,
+        _PANE_RELAY_PREFIX,
         _SELF_AUTH_WEBHOOK_METHODS,
         AGENT_HOOK_PATH,
         AGENT_HOOK_STATUS_PATH,
         CONNECTOR_CONNECT_PATH,
         CREW_OAUTH_CALLBACK_PATH,
         CSRF_EXEMPT_EXACT_METHODS,
+        EMBED_CREDENTIAL_HEADER,
+        EMBED_OPEN_METHODS,
+        ENTRY_TOKEN_PATH,
         LOCAL_AUTH_AUTHORIZE_PATH,
         LOCAL_AUTH_METADATA_PATH,
         LOCAL_AUTH_REVOKE_PATH,
@@ -1761,6 +1778,9 @@ if TYPE_CHECKING:  # every owner-defined name in _EXPORTS, for type checkers and
         _403_csp,
         _credential_fingerprint,
         is_csrf_exempt,
+        is_embed_decision_request,
+        is_spa_shell_path,
+        redact_capability_in_path,
         register_app_window_paths,
     )
     from kiro_crew.dashboard.token_auth_sessionless import (  # noqa: F401
@@ -1804,6 +1824,7 @@ if TYPE_CHECKING:  # every owner-defined name in _EXPORTS, for type checkers and
         _sign,
         _signed_app_claim,
         _token_pin_key,
+        app_token_mintable,
         bind_token_ip,
         check_token_ip,
         extract_claims_from_token,
@@ -1812,6 +1833,7 @@ if TYPE_CHECKING:  # every owner-defined name in _EXPORTS, for type checkers and
         generate_app_secret,
         is_consumed,
         issue_in_process_app_token,
+        issued_after_cutoff,
         mark_consumed,
         owner_mint_extra,
         parse_duration,
@@ -1833,7 +1855,7 @@ if TYPE_CHECKING:  # every owner-defined name in _EXPORTS, for type checkers and
 
 if TYPE_CHECKING:  # names it serves from outside the family, from their homes
     from kiro_crew import platform_compat  # noqa: F401
-    from kiro_crew.atomic_write import retry_read_sharing_window  # noqa: F401
+    from kiro_crew.atomic_write import fsync_dir, retry_read_sharing_window  # noqa: F401
     from kiro_crew.dashboard.app_scope_refusal import (  # noqa: F401
         GrantFacts,
         ScopeRefusal,
@@ -1851,6 +1873,7 @@ if TYPE_CHECKING:  # names it serves from outside the family, from their homes
     from kiro_crew.internal_caller_pool import (  # noqa: F401
         MAX_INTERNAL_CALLER_WORKERS,
         internal_caller_executor,
+        peer_identity_executor,
     )
     from kiro_crew.mcp_gateway.socketsec import (  # noqa: F401
         PeerCredResult,
