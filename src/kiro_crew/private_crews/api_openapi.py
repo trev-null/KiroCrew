@@ -337,6 +337,18 @@ LEASE_EXEC = _obj(
     ("id", "lease_id", "state"),
 )
 
+METRICS_TOKEN = _obj(
+    {
+        "id": _STR,
+        "name": _STR,
+        "created_by": _STR,
+        "created_at": _NUM,
+        "revoked_at": _NULL_NUM,
+        "last_used_at": _NULL_NUM,
+    },
+    ("id", "name"),
+)
+
 COMPONENTS: dict[str, Any] = {
     "Person": PERSON,
     "Member": MEMBER,
@@ -348,6 +360,7 @@ COMPONENTS: dict[str, Any] = {
     "PoolToken": POOL_TOKEN,
     "Lease": LEASE,
     "LeaseExec": LEASE_EXEC,
+    "MetricsToken": METRICS_TOKEN,
     "AuditEntry": AUDIT_ENTRY,
     "Profile": PROFILE,
     "LocalAccount": LOCAL_ACCOUNT,

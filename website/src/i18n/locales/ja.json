@@ -23113,6 +23113,8 @@
       "lease_end": "ランナーのリースを終了しました",
       "lease_exec": "ランナーでコマンドを実行しました",
       "lease_upload": "ランナーにファイルを送信しました",
+      "metrics_token_create": "メトリクストークンを作成しました",
+      "metrics_token_revoke": "メトリクストークンを取り消しました",
       "lease_failed": "ランナーのリースを失いました",
       "lease_hold": "解放されたリースのためにランナーを保持しました",
       "lease_hold_set": "ランナーの保持時間を変更しました",

@@ -283,6 +283,12 @@ above online for 10 minutes, runners lost, snapshot failures, auth-failure
 spikes), a Grafana dashboard JSON, and a CloudWatch variant for ECS through the
 CloudWatch agent's Prometheus scrape.
 
+Built: `/metrics` with `pcs_metrics_` tokens, `/api/v1/metrics`, the lease,
+wait, runner, slot, desired, failure, hold, lost-runner, rotation and
+auth-failure series, `pcs_snapshot_stored_bytes`, and the alerting pack. Not
+built yet: the scraper address allowlist, `pcs_lease_start_seconds`, the
+snapshot duration and size histograms, and the relay gauges.
+
 ### 4.9 Placement: architecture, hardware and "run it locally"
 
 Some work only runs on a given machine: an arm64 or x86_64 build, macOS for an

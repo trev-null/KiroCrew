@@ -56,6 +56,7 @@ from kiro_crew.owner_only_files import mkdirs_owner_only, restrict_file_to_owner
 from kiro_crew.private_crews import ids
 from kiro_crew.private_crews.config import RUN_AS_OWNER, group_key
 from kiro_crew.private_crews.pools.store_execs import ExecRecords
+from kiro_crew.private_crews.pools.store_metrics import METRICS_SCHEMA, MetricRecords
 from kiro_crew.private_crews.pools.store_pools import POOLS_SCHEMA, PoolRecords
 from kiro_crew.private_crews.pools.store_snapshots import SnapshotRecords
 from kiro_crew.private_crews.store_accounts import ACCOUNTS_SCHEMA, AccountRecords
@@ -275,8 +276,9 @@ CREATE TABLE IF NOT EXISTS leader_leases (
 MIGRATIONS: tuple[str, ...] = (
     _SCHEMA + SETTINGS_SCHEMA + ACCOUNTS_SCHEMA + CREDENTIALS_SCHEMA,
     # Runner pools: pools, their members and tokens, leases, and the runner
-    # columns they add (``pools.store_pools``).
-    POOLS_SCHEMA,
+    # columns they add (``pools.store_pools``), and the metrics export's counters
+    # and tokens (``pools.store_metrics``).
+    POOLS_SCHEMA + METRICS_SCHEMA,
 )
 SCHEMA_VERSION = len(MIGRATIONS)
 
@@ -567,6 +569,7 @@ class Store(
     PoolRecords,
     SnapshotRecords,
     ExecRecords,
+    MetricRecords,
 ):
     """The server's database. Thread-safe; see the module docstring."""
 

@@ -476,6 +476,7 @@ class RunnerApi:
         store = self.ctx.store
         runner = await store.call(store.runner_for_token, token) if token else None
         if runner is None:
+            await store.call(store.bump_counter, "pcs_runner_auth_failures_total")
             raise _Refused(401, "unauthorized", "a valid runner token is required")
         return runner
 

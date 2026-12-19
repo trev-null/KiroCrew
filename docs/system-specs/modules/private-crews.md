@@ -853,6 +853,27 @@ and the runner-side routes) and `api` (the HTTP routes).
   in memory) unless the operator passes `--unisolated-leases`, and every runner
   makes itself non-dumpable (`platform_compat.make_process_undumpable`) so a
   command cannot read its memory or environment.
+- **Metrics** (`pools.metrics`, `pools.store_metrics`, `pools.api_metrics`).
+  `GET /metrics` answers Prometheus text to a `pcs_metrics_` bearer token an
+  admin mints (`POST /api/v1/admin/metrics-tokens`, at most 16 live, the secret
+  in that answer only, revoked with `DELETE .../{id}`, both audited
+  `metrics_token.*`); it is no member token and reads nothing else. An admin
+  reads the same numbers as JSON at `GET /api/v1/metrics`, with each pool's wait
+  p50 and p95 over the last hour. Series carry `pool` and `pool_name` and at
+  most one bounded label (a state, a reason), never a person, a Crew or a
+  folder. Gauges are read at scrape time: `pcs_leases{state}`,
+  `pcs_leases_waiting`, `pcs_lease_oldest_wait_seconds`, `pcs_runners{state}`
+  (`online`, `busy`, `draining`, `offline`), `pcs_runner_capacity_slots`,
+  `pcs_runner_used_slots`, `pcs_pool_desired_runners`,
+  `pcs_snapshot_stored_bytes`. Counters and the `pcs_lease_wait_seconds`
+  histogram (request to placement) are `pool_counters` rows bumped in the
+  database as things happen, so every server process reports one total:
+  `pcs_lease_failures_total{reason}`, `pcs_holds_expired_total`,
+  `pcs_runners_lost_total`, `pcs_snapshot_failures_total{direction}`,
+  `pcs_runner_token_rotations_total`, `pcs_runner_auth_failures_total`.
+  `deploy/private-crews/monitoring/` ships Prometheus alerting rules, a Grafana
+  dashboard and the CloudWatch agent's Prometheus scrape for ECS;
+  `test_private_crews_metrics` pins that they name only series the export writes.
 - **Files around a command** (`pools.transfers`, `pools.api_transfers`). The
   lease's owner sends a gzip tar (`POST /api/v1/leases/{id}/uploads`, at most
   64 MiB, audited `lease.upload`; a lease keeps its newest four) and names it as

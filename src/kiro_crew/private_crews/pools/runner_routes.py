@@ -165,7 +165,10 @@ class PoolRunnerApi:
     async def _runner(self, request: web.Request) -> Optional[Runner]:
         token = _bearer(request)
         store = self.ctx.store
-        return await store.call(store.runner_for_token, token) if token else None
+        runner = await store.call(store.runner_for_token, token) if token else None
+        if runner is None:
+            await store.call(store.bump_counter, "pcs_runner_auth_failures_total")
+        return runner
 
     async def rotate(self, request: web.Request) -> web.StreamResponse:
         runner = await self._runner(request)

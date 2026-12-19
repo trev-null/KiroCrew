@@ -32,7 +32,7 @@ from kiro_crew.private_crews.api_common import (
 )
 from kiro_crew.private_crews.api_openapi import list_of, ref, wrap
 from kiro_crew.private_crews.context import ServerContext
-from kiro_crew.private_crews.pools import api_transfers, model
+from kiro_crew.private_crews.pools import api_metrics, api_transfers, model
 from kiro_crew.private_crews.pools.leases import (
     END_CANCELLED,
     MAX_COMMAND_CHARS,
@@ -878,4 +878,5 @@ ROUTES: list[Route] = [
         response=_LEASE,
     ),
     *api_transfers.ROUTES,
+    *api_metrics.ROUTES,
 ]

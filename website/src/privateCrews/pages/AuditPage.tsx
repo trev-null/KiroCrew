@@ -70,6 +70,8 @@ export const ACTION_KEYS: Readonly<Record<string, string>> = {
   'member.kiro_key_set': 'privateCrews.auditAction.member_kiro_key_set',
   'member.role': 'privateCrews.auditAction.member_role',
   'member.status': 'privateCrews.auditAction.member_status',
+  'metrics_token.create': 'privateCrews.auditAction.metrics_token_create',
+  'metrics_token.revoke': 'privateCrews.auditAction.metrics_token_revoke',
   'pool.create': 'privateCrews.auditAction.pool_create',
   'pool.delete': 'privateCrews.auditAction.pool_delete',
   'pool.token_create': 'privateCrews.auditAction.pool_token_create',

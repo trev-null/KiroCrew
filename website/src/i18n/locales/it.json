@@ -24167,6 +24167,8 @@
       "lease_end": "ha terminato un lease di runner",
       "lease_exec": "ha eseguito un comando su un runner",
       "lease_upload": "ha inviato file a un runner",
+      "metrics_token_create": "ha creato un token delle metriche",
+      "metrics_token_revoke": "ha revocato un token delle metriche",
       "lease_failed": "ha perso un lease di runner",
       "lease_hold": "ha tenuto un runner per un lease rilasciato",
       "lease_hold_set": "ha cambiato per quanto si tiene un runner",

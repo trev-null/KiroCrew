@@ -646,6 +646,9 @@ class LeaseService:
             store.enqueue_work(lease.runner_id, lease.id, ACTION_LEASE_END, {"lease_id": lease.id})
             self.queue.notify(lease.runner_id)
         if failed:
+            store.bump_counter("pcs_lease_failures_total", lease.pool_id, reason)
+            if reason == END_SNAPSHOT_FAILED:
+                store.bump_counter("pcs_snapshot_failures_total", lease.pool_id, "save")
             self.ctx.audit(actor, "lease.failed", lease.id, reason=reason)
         else:
             self.ctx.audit(actor, "lease.end", lease.id, reason=reason)
@@ -722,6 +725,7 @@ class LeaseService:
         now = self.ctx.clock()
         did = {"expired": 0, "idled": 0, "lost": 0, "placed": 0, "retired": 0}
         runners = {r.id: r for r in store.runners()}
+        lost_runners: dict[str, str] = {}
         for lease in store.runner_leases(states=LEASE_PLACED, limit=10000):
             runner = runners.get(lease.runner_id)
             gone = runner is None or runner.status != "active"
@@ -736,8 +740,10 @@ class LeaseService:
                 parked = restorable and self._park(lease, lease.snapshot_id, PARKED_LOST_DETAIL)
                 if not parked:
                     self._end(lease, END_RUNNER_LOST, "leases", failed=True)
+                lost_runners[lease.runner_id] = lease.pool_id
                 did["lost"] += 1
             elif lease.state == LEASE_HELD and lease.hold_until and lease.hold_until <= now:
+                store.bump_counter("pcs_holds_expired_total", lease.pool_id)
                 if self._snapshots_on(lease) is not None:
                     self._save(lease)
                 else:
@@ -750,6 +756,8 @@ class LeaseService:
             ):
                 self._release(lease.id, "leases", True)
                 did["idled"] += 1
+        for pool_id in lost_runners.values():
+            store.bump_counter("pcs_runners_lost_total", pool_id)
         for lease in store.runner_leases(states=(LEASE_PARKED,), limit=10000):
             if lease.parked_until and lease.parked_until <= now:
                 self._end(lease, END_SNAPSHOT_EXPIRED, "leases")

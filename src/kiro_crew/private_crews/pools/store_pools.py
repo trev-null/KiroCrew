@@ -25,6 +25,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Callable, Iterable, Optional
 
 from kiro_crew.private_crews import ids
+from kiro_crew.private_crews.pools.store_metrics import bump_in, observe_wait_in
 
 if TYPE_CHECKING:
     import sqlite3
@@ -662,11 +663,14 @@ class PoolRecords:
         """A new token for the runner; the old one keeps working for ``overlap`` seconds."""
         secret = ids.new_secret(ids.RUNNER_TOKEN_PREFIX)
         now = self.clock()
-        self._run(
-            "UPDATE runners SET prev_digest = digest, prev_until = ?, digest = ?, rotated_at = ?"
-            " WHERE id = ?",
-            (now + overlap, ids.secret_digest(secret), now, runner_id),
-        )
+        with self._tx() as db:
+            db.execute(
+                "UPDATE runners SET prev_digest = digest, prev_until = ?, digest = ?,"
+                " rotated_at = ? WHERE id = ?",
+                (now + overlap, ids.secret_digest(secret), now, runner_id),
+            )
+            row = db.execute("SELECT pool_id FROM runners WHERE id = ?", (runner_id,)).fetchone()
+            bump_in(db, "pcs_runner_token_rotations_total", str(row["pool_id"]) if row else "")
         return secret
 
     def set_runner_facts(self, runner_id: str, facts: dict[str, Any]) -> None:
@@ -841,6 +845,7 @@ class PoolRecords:
                 (pool_id, class_key, kind, max(0.0, waited), now),
             )
             db.execute("DELETE FROM lease_waits WHERE at < ?", (now - WAIT_KEEP_SECONDS,))
+            observe_wait_in(db, pool_id, max(0.0, waited))
 
     def waits_since(self, since: float) -> list[tuple[str, str, str, float]]:
         return [

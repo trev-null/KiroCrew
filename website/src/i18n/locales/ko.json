@@ -23113,6 +23113,8 @@
       "lease_end": "러너 임대를 종료함",
       "lease_exec": "러너에서 명령을 실행함",
       "lease_upload": "러너로 파일을 보냈습니다",
+      "metrics_token_create": "메트릭 토큰을 만들었습니다",
+      "metrics_token_revoke": "메트릭 토큰을 취소했습니다",
       "lease_failed": "러너 임대를 잃음",
       "lease_hold": "해제된 임대를 위해 러너를 유지함",
       "lease_hold_set": "러너 유지 시간을 변경함",
