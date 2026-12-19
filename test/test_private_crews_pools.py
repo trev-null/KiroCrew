@@ -173,6 +173,10 @@ async def test_a_lease_is_placed_started_held_resumed_and_ended(tmp_path: Path) 
         path = f"/api/v1/leases/{lease['id']}"
         _s, body, _ = await w.ada.get(path)
         assert body["lease"]["state"] == "active"
+        # The admin runner list counts the lease in the runner's load and names its pool.
+        _s, listed, _ = await w.admin.get("/api/v1/admin/runners")
+        row = next(r for r in listed["runners"] if r["id"] == runner["runner_id"])
+        assert row["load"] == 1 and row["pool_name"] == pool["name"]
 
         _s, body, _ = await w.ada.post(path + "/release", {})
         assert body["lease"]["state"] == "held"

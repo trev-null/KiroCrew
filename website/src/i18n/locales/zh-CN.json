@@ -23347,6 +23347,11 @@
       "subtitle": "你可以借用的运行器，以及你保留的运行器。",
       "title": "机器",
       "typical_wait": "通常等待",
+      "wait_full": "{{pool}} 已满。",
+      "wait_no_match": "{{pool}} 没有这种运行器。",
+      "wait_not_member": "你无法使用 {{pool}}。",
+      "wait_person_cap": "你已用完在 {{pool}} 中的份额。",
+      "wait_spill": "{{pool}} 繁忙。",
       "waiting_since": "自 {{when}} 起等待",
       "yours": "你的运行器"
     },

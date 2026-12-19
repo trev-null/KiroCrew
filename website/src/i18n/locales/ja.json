@@ -23347,6 +23347,11 @@
       "subtitle": "借りられるランナーと、確保しているランナー。",
       "title": "マシン",
       "typical_wait": "通常の待ち時間",
+      "wait_full": "{{pool}} は満杯です。",
+      "wait_no_match": "{{pool}} にはこの種類のランナーがありません。",
+      "wait_not_member": "{{pool}} は使用できません。",
+      "wait_person_cap": "{{pool}} の自分の割り当てをすでに使っています。",
+      "wait_spill": "{{pool}} は混雑しています。",
       "waiting_since": "{{when}} から待機中",
       "yours": "あなたのランナー"
     },

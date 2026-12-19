@@ -23874,6 +23874,11 @@
       "subtitle": "Die Runner, die du ausleihen kannst, und die, die du hältst.",
       "title": "Maschinen",
       "typical_wait": "Übliche Wartezeit",
+      "wait_full": "{{pool}} ist voll.",
+      "wait_no_match": "{{pool}} hat keinen Runner dieser Art.",
+      "wait_not_member": "Du kannst {{pool}} nicht nutzen.",
+      "wait_person_cap": "Du nutzt deinen Anteil an {{pool}} bereits.",
+      "wait_spill": "{{pool}} ist ausgelastet.",
       "waiting_since": "Wartet seit {{when}}",
       "yours": "Deine Runner"
     },

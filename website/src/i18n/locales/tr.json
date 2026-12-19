@@ -23874,6 +23874,11 @@
       "subtitle": "Ödünç alabileceğiniz çalıştırıcılar ve elinizde tuttuklarınız.",
       "title": "Makineler",
       "typical_wait": "Olağan bekleme",
+      "wait_full": "{{pool}} dolu.",
+      "wait_no_match": "{{pool}} içinde bu türde çalıştırıcı yok.",
+      "wait_not_member": "{{pool}} havuzunu kullanamazsınız.",
+      "wait_person_cap": "{{pool}} içindeki payınızı zaten kullanıyorsunuz.",
+      "wait_spill": "{{pool}} yoğun.",
       "waiting_since": "Bekleme başlangıcı: {{when}}",
       "yours": "Çalıştırıcılarınız"
     },

@@ -144,6 +144,7 @@ RUNNER = _obj(
         "created_at": _NUM,
         "last_seen_at": _NULL_NUM,
         "pool_id": _NULL_STR,
+        "pool_name": {**_NULL_STR, "description": "The pool's name, on the admin runner list."},
         "facts": {"type": "object", "description": "What the runner reports it is: arch, os, cpu."},
         "draining": _BOOL,
         "ephemeral": _BOOL,

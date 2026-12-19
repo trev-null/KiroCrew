@@ -135,9 +135,9 @@ function PoolPanel({ pool, index, onEdit, onAddRunners, onDelete }: {
       data-testid="pool-panel"
       className="flex flex-col gap-3 rounded-xl border border-border bg-card p-4"
     >
-      <div className="flex flex-wrap items-center gap-3">
+      <div className="flex flex-wrap items-start gap-3 sm:items-center">
         <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-accent-subtle text-accent"><Boxes size={16} aria-hidden="true" /></span>
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0 flex-1 basis-[14rem]">
           <div className="flex min-w-0 flex-wrap items-center gap-2">
             <h3 className="truncate text-[14px] font-semibold text-text-strong">{pool.name}</h3>
             <Badge variant="aim">{scaleLabel(pool)}</Badge>
@@ -151,7 +151,7 @@ function PoolPanel({ pool, index, onEdit, onAddRunners, onDelete }: {
             })}
           </div>
         </div>
-        <div className="flex shrink-0 items-center gap-1.5 [&_button]:whitespace-nowrap">
+        <div className="ml-auto flex shrink-0 items-center gap-1.5 [&_button]:whitespace-nowrap">
           <Btn onClick={onAddRunners} className={TAP} data-testid="pool-add-runners"><Plus className="lucide-inline" aria-hidden="true" />{i18nT('privateCrews.pools.add_runners')}</Btn>
           <IconButton aria-label={i18nT('privateCrews.pools.edit_named', { name: pool.name })} onClick={onEdit} className={TAP} data-testid="pool-edit"><Pencil size={14} /></IconButton>
           <IconButton aria-label={i18nT('privateCrews.pools.delete_named', { name: pool.name })} onClick={onDelete} className={TAP} data-testid="pool-delete"><Trash2 size={14} /></IconButton>

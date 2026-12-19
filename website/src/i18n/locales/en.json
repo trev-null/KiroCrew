@@ -10895,6 +10895,11 @@
       "subtitle": "The runners you can borrow, and the ones you hold.",
       "title": "Machines",
       "typical_wait": "Typical wait",
+      "wait_full": "{{pool}} is full.",
+      "wait_no_match": "{{pool}} has no runner of this kind.",
+      "wait_not_member": "You can't use {{pool}}.",
+      "wait_person_cap": "You're using your share of {{pool}}.",
+      "wait_spill": "{{pool}} is busy.",
       "waiting_since": "Waiting since {{when}}",
       "yours": "Your runners"
     },

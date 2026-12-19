@@ -113,6 +113,8 @@ export interface Runner {
   last_seen_at: number | null
   load: number
   online: boolean
+  /** The pool it enrolled into; absent for a runner registered outside a pool. */
+  pool_name?: string | null
 }
 
 export interface RegistrationToken { token: string; command: string; expires_at: number }

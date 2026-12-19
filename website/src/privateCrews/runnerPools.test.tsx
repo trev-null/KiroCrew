@@ -10,7 +10,7 @@ import { createTestStore } from '../test/helpers'
 import { portalApi } from './api'
 import { PortalApp } from './PortalApp'
 import { seedGatewayReads } from './queryClient'
-import { factsLabel } from './pools/poolModel'
+import { factsLabel, waitingReason } from './pools/poolModel'
 import type { MetricsSnapshot, Pool, RunnerLease, ServerInfo } from './types'
 
 const NOW = 1_800_000_000
@@ -72,6 +72,14 @@ describe('runner pools in the portal', () => {
     expect(factsLabel(MAC)).toBe('arm64 · macOS 15')
     expect(factsLabel({ arch: 'x86_64', os: 'linux', gpu: 2 })).toBe('x86_64 · Linux · GPU: 2')
     expect(factsLabel(null)).toBe('')
+  })
+
+  it('says why a lease waits, by pool name, and keeps any other detail as it came', () => {
+    const names = new Map([['p-mac', 'Mac minis'], ['p-linux', 'Linux builders']])
+    expect(waitingReason('p-mac: full, p-linux: person_cap', names))
+      .toBe("Mac minis is full. You're using your share of Linux builders.")
+    expect(waitingReason('p-gone: spill', names)).toBe('p-gone is busy.')
+    expect(waitingReason('the runner went away', names)).toBe('the runner went away')
   })
 
   it('shows a member the machines they can borrow and resumes a kept runner', async () => {

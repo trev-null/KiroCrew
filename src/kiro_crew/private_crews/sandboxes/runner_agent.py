@@ -121,6 +121,10 @@ class Unauthorized(AgentError):
     """The server refused the runner token: it was deleted or disabled."""
 
 
+class Refused(AgentError):
+    """The server answered a 4xx that asking again cannot change (a spent token, a label it does not grant)."""
+
+
 def server_url_problem(url: str) -> Optional[str]:
     try:
         parts = urlsplit(url)
@@ -259,7 +263,10 @@ class RunnerAgent:
                 message = ""
                 if isinstance(data, dict) and isinstance(data.get("error"), dict):
                     message = short_detail(data["error"].get("message") or "")
-                raise AgentError(f"{path} answered {resp.status} {message}".strip())
+                text = f"{path} answered {resp.status} {message}".strip()
+                if 400 <= resp.status < 500 and resp.status not in (408, 429):
+                    raise Refused(text)
+                raise AgentError(text)
             return data
 
     async def register(self, http: aiohttp.ClientSession) -> None:
@@ -718,6 +725,16 @@ class RunnerAgent:
                 except Unauthorized as exc:
                     logger.error("%s; register this runner again", exc)
                     return EXIT_REFUSED
+                except Refused as exc:
+                    if not self._runner_token:
+                        # Registering again with the same token gets the same answer.
+                        logger.error("the server refused to register this runner: %s", exc)
+                        return EXIT_REFUSED
+                    logger.warning(
+                        "the server refused a call (%s); retrying in %.0fs", exc, backoff
+                    )
+                    await self._pause(backoff)
+                    backoff = min(backoff * 2, BACKOFF_MAX)
                 except (aiohttp.ClientError, asyncio.TimeoutError, AgentError) as exc:
                     logger.warning(
                         "the server is unreachable (%s); retrying in %.0fs",

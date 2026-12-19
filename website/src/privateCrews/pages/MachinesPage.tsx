@@ -15,8 +15,8 @@ import { ART, CardSkeletons, PortalEmpty, PortalPageHeader, StatRow } from '../a
 import { portalApi } from '../api'
 import { notify } from '../notify'
 import { QK, errorText } from '../queries'
-import { ago, when } from '../time'
-import { LeaseStateBadge, factsLabel, seconds } from '../pools/poolModel'
+import { ago, until } from '../time'
+import { LeaseStateBadge, factsLabel, seconds, waitingReason } from '../pools/poolModel'
 import type { Pool, RunnerLease } from '../types'
 
 const TAP = 'mc-touch-hit'
@@ -78,25 +78,25 @@ function leaseTitle(lease: RunnerLease): string {
 }
 
 function leaseLine(lease: RunnerLease): string {
-  if (lease.state === 'held' && lease.hold_until) return i18nT('privateCrews.machines.kept_until', { when: when(lease.hold_until) })
+  if (lease.state === 'held' && lease.hold_until) return i18nT('privateCrews.machines.kept_until', { when: until(lease.hold_until) })
   if (lease.state === 'waiting') return i18nT('privateCrews.machines.waiting_since', { when: ago(lease.requested_at) })
-  if (lease.state === 'parked' && lease.parked_until) return i18nT('privateCrews.machines.saved_until', { when: when(lease.parked_until) })
+  if (lease.state === 'parked' && lease.parked_until) return i18nT('privateCrews.machines.saved_until', { when: until(lease.parked_until) })
   if (lease.started_at) return i18nT('privateCrews.machines.since', { when: ago(lease.started_at) })
   return ''
 }
 
 type LeaseAction = 'release' | 'resume' | 'end'
 
-function LeaseRow({ lease, busy, onAction }: { lease: RunnerLease; busy: LeaseAction | null; onAction: (a: LeaseAction) => void }) {
+function LeaseRow({ lease, poolNames, busy, onAction }: { lease: RunnerLease; poolNames: ReadonlyMap<string, string>; busy: LeaseAction | null; onAction: (a: LeaseAction) => void }) {
   const where = [lease.runner_name, factsLabel(lease.runner_facts), lease.pool_name].filter(Boolean).join(' · ')
   const line = leaseLine(lease)
   const live = lease.state === 'active' || lease.state === 'held' || lease.state === 'waiting' || lease.state === 'starting' || lease.state === 'parked'
   return (
-    <motion.div layout="position" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="flex flex-wrap items-center gap-3" data-testid="lease-row" data-state={lease.state}>
+    <motion.div layout="position" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="flex flex-wrap items-start gap-3 sm:items-center" data-testid="lease-row" data-state={lease.state}>
       <span className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${lease.state === 'active' ? 'bg-accent-subtle text-accent' : 'bg-bg-elevated text-muted'}`}>
         <Cpu size={16} aria-hidden="true" />
       </span>
-      <div className="min-w-0 flex-1">
+      <div className="min-w-0 flex-1 basis-[14rem]">
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           <span className="truncate text-[13px] font-semibold text-text-strong" title={leaseTitle(lease)}>{leaseTitle(lease)}</span>
           <LeaseStateBadge state={lease.state} />
@@ -105,9 +105,9 @@ function LeaseRow({ lease, busy, onAction }: { lease: RunnerLease; busy: LeaseAc
           {where && <span className="truncate">{where}</span>}
           {line && <span>{line}</span>}
         </div>
-        {lease.detail && <p className={`m-0 mt-0.5 text-[12px] ${lease.state === 'failed' ? 'text-danger-ink' : 'text-muted'}`}>{lease.detail}</p>}
+        {lease.detail && <p className={`m-0 mt-0.5 text-[12px] ${lease.state === 'failed' ? 'text-danger-ink' : 'text-muted'}`} data-testid="lease-detail">{lease.state === 'waiting' ? waitingReason(lease.detail, poolNames) : lease.detail}</p>}
       </div>
-      <div className="flex shrink-0 items-center gap-1.5 [&_button]:whitespace-nowrap">
+      <div className="ml-auto flex shrink-0 items-center gap-1.5 [&_button]:whitespace-nowrap">
         {lease.state === 'active' && lease.hold_minutes > 0 && (
           <Btn onClick={() => onAction('release')} busy={busy === 'release'} disabled={busy !== null} className={TAP} data-testid="lease-release">
             <Pause className="lucide-inline" aria-hidden="true" />{i18nT('privateCrews.machines.release')}
@@ -160,6 +160,7 @@ export function MachinesPage() {
     change.isPending && change.variables?.lease.id === lease.id ? change.variables.action : null
 
   const allPools = pools.data ?? []
+  const poolNames = new Map(allPools.map(p => [p.id, p.name]))
   const mine = leases.data ?? []
   const free = allPools.reduce((n, p) => n + p.free, 0)
   const held = mine.filter(l => l.state === 'held').length
@@ -189,7 +190,7 @@ export function MachinesPage() {
         ) : (
           <div className="overflow-hidden rounded-xl border border-border bg-card [&>*]:px-4 [&>*]:py-3 [&>*:not(:first-child)]:border-t [&>*:not(:first-child)]:border-border">
             <AnimatePresence initial={false}>
-              {mine.map(l => <LeaseRow key={l.id} lease={l} busy={busyFor(l)} onAction={a => { void act(l, a) }} />)}
+              {mine.map(l => <LeaseRow key={l.id} lease={l} poolNames={poolNames} busy={busyFor(l)} onAction={a => { void act(l, a) }} />)}
             </AnimatePresence>
           </div>
         )}

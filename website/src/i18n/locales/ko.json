@@ -23347,6 +23347,11 @@
       "subtitle": "빌릴 수 있는 러너와 보유 중인 러너.",
       "title": "머신",
       "typical_wait": "일반 대기 시간",
+      "wait_full": "{{pool}}이(가) 가득 찼습니다.",
+      "wait_no_match": "{{pool}}에 이 종류의 러너가 없습니다.",
+      "wait_not_member": "{{pool}}을(를) 사용할 수 없습니다.",
+      "wait_person_cap": "{{pool}}의 할당량을 이미 사용하고 있습니다.",
+      "wait_spill": "{{pool}}이(가) 사용 중입니다.",
       "waiting_since": "{{when}}부터 대기 중",
       "yours": "내 러너"
     },

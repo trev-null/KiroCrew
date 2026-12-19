@@ -362,6 +362,24 @@ async def test_a_revoked_runner_token_ends_the_agent(tmp_path: Path, fake_docker
 
 
 @pytest.mark.asyncio
+async def test_a_refused_registration_ends_the_agent_instead_of_retrying(
+    tmp_path: Path, fake_docker: Path
+) -> None:
+    async with Server(tmp_path) as server:
+        state_dir = tmp_path / "runner"
+        # The token grants site-b; the agent asks for site-a, which no retry can change.
+        token = server.store.create_registration_token(server.owner.id, ("site-b",), 3600)
+        pauses: list[float] = []
+
+        async def sleep(seconds: float) -> None:
+            pauses.append(seconds)
+
+        agent = _agent(server, state_dir, token, ContainerEngine("docker", state_dir), sleep=sleep)
+        assert await asyncio.wait_for(agent.run(), timeout=30) == 3
+        assert pauses == []
+
+
+@pytest.mark.asyncio
 async def test_the_process_engine_runs_join_under_its_own_data_home(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

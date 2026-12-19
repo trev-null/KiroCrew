@@ -23,9 +23,9 @@ export function factsLabel(facts: RunnerFacts | null | undefined): string {
   return parts.join(' · ')
 }
 
-/** A wait or an age in seconds, or an em dash when there is none. */
+/** A wait or an age in seconds, or an em dash when there is none. Under a second reads `0s`, not `0.0s`. */
 export function seconds(value: number | null | undefined): string {
-  return value === null || value === undefined ? '—' : fmtElapsed(value * 1000, { wholeSeconds: value >= 10 })
+  return value === null || value === undefined ? '—' : fmtElapsed(value * 1000, { wholeSeconds: value < 1 || value >= 10 })
 }
 
 const STATE_VARIANT: Record<LeaseState, 'ok' | 'err' | 'warn' | 'aim' | 'muted'> = {
@@ -54,4 +54,27 @@ export function leaseStateLabel(state: LeaseState): string {
 
 export function LeaseStateBadge({ state }: { state: LeaseState }) {
   return <Badge variant={STATE_VARIANT[state] ?? 'muted'} data-testid="lease-state">{leaseStateLabel(state)}</Badge>
+}
+
+/**
+ * Why a waiting lease has not started, in words: the server keeps it as
+ * `<pool id>: <outcome>` per pool it tried, joined by ", " (the placement steps,
+ * `pools/placement.py`). Anything else, such as a runner's own failure text, is
+ * shown as it came.
+ */
+export function waitingReason(detail: string, poolNames: ReadonlyMap<string, string>): string {
+  const parts = detail.split(', ').map(part => /^([\w-]+): ([a-z_]+)$/.exec(part))
+  if (!detail || parts.some(m => m === null)) return detail
+  return parts.map(m => {
+    const pool = poolNames.get(m![1]) ?? m![1]
+    switch (m![2]) {
+      case 'full': return i18nT('privateCrews.machines.wait_full', { pool })
+      case 'spill': return i18nT('privateCrews.machines.wait_spill', { pool })
+      case 'person_cap': return i18nT('privateCrews.machines.wait_person_cap', { pool })
+      case 'not_member': return i18nT('privateCrews.machines.wait_not_member', { pool })
+      case 'conflict':
+      case 'unsatisfiable': return i18nT('privateCrews.machines.wait_no_match', { pool })
+      default: return `${pool}: ${m![2]}`
+    }
+  }).join(' ')
 }

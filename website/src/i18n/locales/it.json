@@ -24401,6 +24401,11 @@
       "subtitle": "I runner che puoi prendere in prestito e quelli che tieni.",
       "title": "Macchine",
       "typical_wait": "Attesa tipica",
+      "wait_full": "{{pool}} è pieno.",
+      "wait_no_match": "{{pool}} non ha runner di questo tipo.",
+      "wait_not_member": "Non puoi usare {{pool}}.",
+      "wait_person_cap": "Stai già usando la tua quota di {{pool}}.",
+      "wait_spill": "{{pool}} è occupato.",
       "waiting_since": "In attesa da {{when}}",
       "yours": "I tuoi runner"
     },
