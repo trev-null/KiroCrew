@@ -293,6 +293,7 @@ export const SETTINGS_KEYWORDS: Record<string, string[]> = {
   'developer.artifact-deploy': ['deploy an artifact', 'publish artifact', 'host artifact on aws', 'share artifact publicly'],
   'developer.automatic-cards-for-all-sessions': ['session cards', 'all dashboards', 'auto cards', 'next steps cards'],
   'developer.chat-on-a-crew': ['remote crew chat', 'chat on another machine', 'connected crew'],
+  'developer.runner-pools': ['shared runners', 'load balancing', 'runner profiles', 'spill over', 'fallback pool'],
   'developer.connected-computers': ['my laptop folder', 'work on my computer', 'local folder from server', 'remote computer'],
   'developer.decisions': ['decision model', 'jev', 'auto decisions'],
   'developer.let-dev-fleet-test-machines-use-this-computer-s-sign-in': ['dev fleet pod login', 'dev fleet sign in', 'pod kiro account', 'kiro account for pods', 'pod login', 'pod sign in', 'test pod sign in', 'pod uses host login', 'pod kas login', 'borrow my sign in'],

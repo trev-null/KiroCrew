@@ -15,14 +15,17 @@ durable ledger (:mod:`.ledger`) for as long as the session's runtime lives.
 
 Owners:
 
+* :mod:`.flag` -- the feature preview and the developer flag together;
 * :mod:`.catalog` -- the persisted pools and profiles, their validation and store;
 * :mod:`.ledger` -- leases, per-runner and per-person load, crash recovery;
 * :mod:`.planner` -- the pure placement decision and its explanation;
 * :mod:`.orchestrator` -- the launch-path seam: place, re-admit, release.
 
-Everything is behind the Session Environments developer flag
-(``session_environment.session_environments_enabled``): with it off no row is
-placed, no lease is taken and the routes report the feature off. Spec:
+Everything is behind two switches (:mod:`.flag`): the Session Environments
+developer flag (``session_environment.session_environments_enabled``) and the
+``runner_pools`` feature preview (Settings > Developer > Feature Previews). With
+either off no row is placed, no lease is taken and the routes report the
+feature off. Spec:
 ``docs/system-specs/modules/providers.md`` ("Runner pools and runner profiles");
 design: ``docs/request-for-change/rfc-runner-pools.md``.
 """

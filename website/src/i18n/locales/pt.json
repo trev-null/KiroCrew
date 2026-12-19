@@ -13552,7 +13552,10 @@
         "kas_subagents_permissions": "Um subagente executa sem aprovação só o que o chat dele executa sem aprovação. Uma lista denyByDefault continua valendo mesmo quando o shell está pré-aprovado.",
         "chat_runtime_sharing_harness_desc": "Ativado: novos chats neste harness compartilham um programa em segundo plano. Desativado: cada chat roda o seu.",
         "conductor_worker_guidance": "Orientações para workers em chats de conductor",
-        "conductor_worker_guidance_desc": "Permite que um chat de conductor dê a um tipo de worker notas de um arquivo em {{global}} ou {{project}} do espaço de trabalho e acrescenta regras de conductor.md para o conductor. Você escolhe os arquivos em cada chat. Os arquivos só acrescentam notas; não podem dar a um worker novas ferramentas nem acessos."
+        "conductor_worker_guidance_desc": "Permite que um chat de conductor dê a um tipo de worker notas de um arquivo em {{global}} ou {{project}} do espaço de trabalho e acrescenta regras de conductor.md para o conductor. Você escolhe os arquivos em cada chat. Os arquivos só acrescentam notas; não podem dar a um worker novas ferramentas nem acessos.",
+        "runner_pools": "Pools de runners",
+        "runner_pools_desc": "Compartilhe ambientes de sessão como pools entre os quais os chats de todos são distribuídos, passando para outro pool quando um está ocupado.",
+        "runner_pools_needs_environments": "Precisa dos ambientes de sessão"
       },
       "kasBundleCard": {
         "installed": "Motor integrado {{version}}",
@@ -22334,7 +22337,9 @@
       "stepDone": "concluído",
       "stepSkipped": "ignorado, não era necessário",
       "stepPending": "ainda não iniciado",
-      "startingHeader": "Preparando {{name}}"
+      "startingHeader": "Preparando {{name}}",
+      "runnersLoad": "Runners compartilhados · {{load}} de {{capacity}} em uso",
+      "runnersBusy": "Runners compartilhados · todos ocupados agora"
     },
     "remoteFiles": {
       "panelLoadFailed": "Não foi possível carregar a visualização de arquivos. Verifique a conexão com o gateway e tente novamente.",
@@ -22526,7 +22531,6 @@
       "capacity": "Capacidade",
       "weight": "Peso",
       "addRunner": "Adicionar executor",
-      "remove": "Remover",
       "savePools": "Salvar pools",
       "defaultProfile": "Padrão para novos chats",
       "none": "Nenhum",
@@ -22535,7 +22539,6 @@
       "addProfile": "Novo perfil",
       "profileId": "ID do perfil",
       "shared": "Compartilhado com todos",
-      "ruleNumber": "Regra {{n}}",
       "pool": "Pool",
       "balancing": "Distribuição",
       "strategy": {
@@ -22544,7 +22547,7 @@
         "round_robin": "Rodízio",
         "weighted": "Ponderado"
       },
-      "spillAt": "Transbordar em %",
+      "spillAt": "Passar adiante com % ocupado",
       "addRule": "Adicionar alternativa",
       "whenFull": "Quando todos os pools estão ocupados",
       "whenFullFail": "Recusar o início",
@@ -22563,12 +22566,30 @@
         "no_environment": "Regra {{rule}}: nenhum executor de {{pool}} usa um ambiente salvo",
         "none": "Nenhum executor está livre agora."
       },
-      "leases": "Alocações ativas",
-      "leasesNone": "Nenhum chat ocupa um executor.",
+      "leases": "Em uso agora",
+      "leasesNone": "Nenhum chat está usando um runner.",
       "leaseRow": "{{runner}} no {{pool}}, para {{person}}",
       "nobody": "ninguém",
       "loadError": "Não foi possível carregar os pools de executores.",
-      "off": "Os pools de executores exigem que os Ambientes de sessão estejam ativados neste gateway."
+      "off": "Os pools de runners estão desativados. Ative-os em Configurações > Desenvolvedor > Prévias de recursos.",
+      "removePool": "Remover pool",
+      "removeRunner": "Remover runner",
+      "removeRule": "Remover regra",
+      "noLimit": "Sem limite",
+      "noEnvironments": "Salve um ambiente de sessão acima para adicioná-lo como runner.",
+      "noPools": "Primeiro adicione um pool acima.",
+      "previewNeedsSave": "Salve para pré-visualizar suas alterações",
+      "discard": "Descartar",
+      "deleteConfirm": "Excluir “{{name}}”?",
+      "cancel": "Cancelar",
+      "offDeveloperFlag": "Os pools de runners precisam dos ambientes de sessão neste gateway: reinicie-o com KIROCREW_DEV_MODE=1.",
+      "you": "você",
+      "ruleFirst": "Usar",
+      "ruleThen": "Depois",
+      "addFirstRule": "Adicionar um pool",
+      "unsaved": "Alterações não salvas",
+      "addMember": "Adicionar pessoa",
+      "removeMember": "Remover {{name}}"
     }
   },
   "crewEditorNext": {

@@ -14,7 +14,7 @@ import { ApiError } from '../../api/apiError'
 import { useSharedCrewPreviewSetting } from './sharedCrewPreviewSetting'
 import { useSharedCrewCapabilities } from '../../hooks/sharedCrew/useSharedCrew'
 import { guidanceDirs } from '../../lib/workerGuidance'
-import { PREVIEW_APP_BROWSER_SDK, PREVIEW_ARTIFACT_DEPLOY, PREVIEW_BOT_CHAT_APP_TOOLS, PREVIEW_BRIDGE_APPROVALS, PREVIEW_CHAT_RUNTIME_SHARING, PREVIEW_CONDUCTOR_WORKER_GUIDANCE, PREVIEW_CONNECTED_COMPUTERS, PREVIEW_CREW_CLIENT, PREVIEW_CREW_OAUTH, PREVIEW_CREW_REPLY_STATUS, PREVIEW_DASHBOARD_STALE_FIELDS, PREVIEW_DASHBOARD_STALE_WAKE, PREVIEW_EXPLORE, PREVIEW_FOLDER_CONDUCTOR, PREVIEW_KAS_SUBAGENTS, PREVIEW_POD_HOST_SIGN_IN, PREVIEW_REMOTE_CREW_CHAT, PREVIEW_SESSION_ENVIRONMENTS, PREVIEW_SESSION_HARNESS, PREVIEW_VISUAL_REFRESH, PREVIEW_WEBHOOKS, PREVIEW_WIDGETS, PREVIEW_WORKER_GRILL, setPreviewFlag, setRemoteCrewChat } from '../../utils/previewFlags'
+import { PREVIEW_APP_BROWSER_SDK, PREVIEW_ARTIFACT_DEPLOY, PREVIEW_BOT_CHAT_APP_TOOLS, PREVIEW_BRIDGE_APPROVALS, PREVIEW_CHAT_RUNTIME_SHARING, PREVIEW_CONDUCTOR_WORKER_GUIDANCE, PREVIEW_CONNECTED_COMPUTERS, PREVIEW_CREW_CLIENT, PREVIEW_CREW_OAUTH, PREVIEW_CREW_REPLY_STATUS, PREVIEW_DASHBOARD_STALE_FIELDS, PREVIEW_DASHBOARD_STALE_WAKE, PREVIEW_EXPLORE, PREVIEW_FOLDER_CONDUCTOR, PREVIEW_KAS_SUBAGENTS, PREVIEW_POD_HOST_SIGN_IN, PREVIEW_REMOTE_CREW_CHAT, PREVIEW_RUNNER_POOLS, PREVIEW_SESSION_ENVIRONMENTS, PREVIEW_SESSION_HARNESS, PREVIEW_VISUAL_REFRESH, PREVIEW_WEBHOOKS, PREVIEW_WIDGETS, PREVIEW_WORKER_GRILL, setPreviewFlag, setRemoteCrewChat } from '../../utils/previewFlags'
 import ErrorBoundary from '../../components/ErrorBoundary'
 import { DecisionsCard } from './DecisionsCard'
 import { RemoteDispatchCard } from './RemoteDispatchCard'
@@ -145,6 +145,7 @@ function previewFlagLabel(flag: string): string {
     case PREVIEW_APP_BROWSER_SDK: return i18nT('pages.developer.featurePreviewsTab.app_browser_sdk')
     case PREVIEW_WIDGETS: return i18nT('pages.developer.featurePreviewsTab.widgets')
     case PREVIEW_SESSION_ENVIRONMENTS: return i18nT('sessionEnvironments.title')
+    case PREVIEW_RUNNER_POOLS: return i18nT('pages.developer.featurePreviewsTab.runner_pools')
     case PREVIEW_SESSION_HARNESS: return i18nT('pages.developer.featurePreviewsTab.session_harness')
     case PREVIEW_CONNECTED_COMPUTERS: return i18nT('connectedComputers.preview.label')
     case PREVIEW_VISUAL_REFRESH: return i18nT('pages.developer.featurePreviewsTab.visual_refresh')
@@ -220,6 +221,7 @@ export function FeaturePreviewsSection() {
   const appBrowserSdk = usePreviewFlag(PREVIEW_APP_BROWSER_SDK)
   const widgets = usePreviewFlag(PREVIEW_WIDGETS)
   const sessionEnvironments = usePreviewFlag(PREVIEW_SESSION_ENVIRONMENTS)
+  const runnerPools = usePreviewFlag(PREVIEW_RUNNER_POOLS)
   const sessionHarness = usePreviewFlag(PREVIEW_SESSION_HARNESS)
   const connectedComputers = usePreviewFlag(PREVIEW_CONNECTED_COMPUTERS)
   const botChatAppTools = usePreviewFlag(PREVIEW_BOT_CHAT_APP_TOOLS)
@@ -542,6 +544,21 @@ export function FeaturePreviewsSection() {
             hint={i18nT('sessionEnvironments.description')}
             checked={sessionEnvironments}
             onChange={value => setPreviewFlag(PREVIEW_SESSION_ENVIRONMENTS, value)}
+          />
+        )}
+        {/* Runner pools (`runner_pools`): read by this gateway's backend per call
+            (`kiro_crew.runner_pools.flag`): off places no chat on a runner and
+            refuses /api/runners. It builds on Session Environments, so it says so
+            while that switch is off; its card lives on that Settings tab. */}
+        {!previewsOff && (
+          <SettingsToggle
+            label={i18nT('pages.developer.featurePreviewsTab.runner_pools')}
+            descriptionBadge={runnerPools && !sessionEnvironments && (
+              <Badge variant="muted">{i18nT('pages.developer.featurePreviewsTab.runner_pools_needs_environments')}</Badge>
+            )}
+            hint={i18nT('pages.developer.featurePreviewsTab.runner_pools_desc')}
+            checked={runnerPools}
+            onChange={value => setPreviewFlag(PREVIEW_RUNNER_POOLS, value)}
           />
         )}
         {/* Chat runtime sharing (`chat_runtime_sharing`): a gateway switch read at

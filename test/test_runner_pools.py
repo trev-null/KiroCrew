@@ -333,7 +333,7 @@ def test_placing_a_chat_pins_its_row_to_the_runner_and_takes_a_lease(home):
     assert asyncio.run(
         orch.place_session(home, _section("a", "b"), choices, "chat-2", "team", "p_you")
     ) == ("b", "coder")
-    with pytest.raises(orch.RunnerUnavailable, match="every runner of pool fast is busy"):
+    with pytest.raises(orch.RunnerUnavailable, match="every runner of pool “Fast” is busy"):
         asyncio.run(orch.place_session(home, _section("a", "b"), choices, "chat-3", "team", "p"))
 
     # The first runtime ends: its lease goes, and the next chat takes runner a.
@@ -396,7 +396,7 @@ def test_a_placed_chat_restarts_only_on_its_own_runner(home):
     # Someone else takes runner a while chat-1 is idle.
     asyncio.run(orch.place_session(home, _section("a", "b"), choices, "chat-2", "team", "p"))
     placement = choices.placement("chat-1")
-    with pytest.raises(orch.RunnerUnavailable, match="this chat's files are there"):
+    with pytest.raises(orch.RunnerUnavailable, match="This chat's files are there"):
         asyncio.run(orch.admit_placed_session(home, "chat-1", "chat-1", "a", placement))
     orch.release_session("chat-2")
     asyncio.run(orch.admit_placed_session(home, "chat-1", "chat-1", "a", placement))
@@ -448,3 +448,64 @@ def test_with_the_developer_flag_off_a_runner_row_reads_as_local(home, _floor_mo
 def test_the_choice_row_refuses_an_unknown_placement_key(home):
     with pytest.raises(ValueError, match="placement is invalid"):
         _choices(home).set("c", "a", "coder", placement={"token": "x"})
+
+
+def _launch_config(home, monkeypatch, previews):
+    from kiro_crew.config import live
+
+    monkeypatch.setenv("KIROCREW_HOME", str(home))
+    config = SimpleNamespace(
+        session_environments=_section("a", "b"),
+        dashboard=SimpleNamespace(feature_previews=previews),
+    )
+    monkeypatch.setattr(live, "snapshot", lambda: config)
+
+
+def test_an_unplaced_chat_is_refused_with_the_switch_to_turn_on(home, monkeypatch):
+    from kiro_crew.coder import session_launch
+    from kiro_crew.runner_pools.flag import DISABLED_REASON
+    from kiro_crew.session_environment import clear_start_stage
+
+    _save(home, [_pool()], [_profile()])
+    _choices(home).set("chat-1", "team", orch.RUNNER_PROFILE_PROVIDER_ID)
+    _launch_config(home, monkeypatch, {"runner_pools": False})
+    try:
+        with pytest.raises(orch.RunnerUnavailable, match="Feature Previews"):
+            asyncio.run(session_launch.prepare_for_session("chat-1"))
+    finally:
+        clear_start_stage("chat-1")
+    assert "Feature Previews" in DISABLED_REASON
+    # Nothing was placed: the row still names the runner profile, and no lease is held.
+    assert _choices(home).resolve_choice("chat-1")[2] == "runner_profile"
+    assert orch.ledger_for(home).snapshot().leases == {}
+
+
+@pytest.mark.parametrize("on", [True, False])
+def test_a_placed_chat_runs_on_its_runner_and_holds_a_lease_only_while_on(home, monkeypatch, on):
+    from kiro_crew.coder import session_launch
+    from kiro_crew.session_environment import clear_start_stage
+
+    _save(home, [_pool(runners=(("a", 1),))], [_profile()])
+    _choices(home).set(
+        "chat-1", "a", "coder", placement={"pool": "fast", "runner_profile": "team", "person": "p"}
+    )
+    _launch_config(home, monkeypatch, {"runner_pools": on})
+    prepared = object()
+
+    async def fake_prepare(section, home_, session_key, owner_key, profile_id, provider):
+        assert (session_key, profile_id, provider) == ("chat-1", "a", "coder")
+        return prepared
+
+    monkeypatch.setattr(session_launch, "_prepare_placed", fake_prepare)
+    try:
+        assert asyncio.run(session_launch.prepare_for_session("chat-1")) is prepared
+    finally:
+        clear_start_stage("chat-1")
+    assert orch.ledger_for(home).snapshot().load_of("fast", "a") == (1 if on else 0)
+
+
+def test_the_held_set_never_evicts_a_live_lease(home):
+    # One entry per live runtime: evicting one would strand its lease until a sweep.
+    for i in range(5000):
+        orch._remember(f"chat-{i}")
+    assert "chat-0" in orch._held and len(orch._held) == 5000

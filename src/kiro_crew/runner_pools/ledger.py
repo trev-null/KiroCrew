@@ -9,7 +9,7 @@ ends, and the lease goes with the last holder.
 ``<data home>/runners/leases.json``, owner-only, atomic, serialized by an
 exclusive lock. A lease records the process that took it (``host``, ``pid``,
 ``boot``); a lease whose process on this host is gone is dropped on the next
-locked read, so a crashed gateway never keeps capacity it can no longer use.
+locked read, so a crashed gateway never keeps capacity it cannot use.
 A lease of another host is kept until its ``renewed_at`` is older than
 :data:`FOREIGN_LEASE_TTL_SECS`, the rule a ledger shared by several gateways
 needs (RFC section 9); this release writes the field and sweeps by it, and every

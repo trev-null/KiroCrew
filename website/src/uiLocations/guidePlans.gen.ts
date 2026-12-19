@@ -3,7 +3,7 @@
 import type { UiGuidePlan } from './types'
 
 /** The `build_digest` of the packaged index this bundle was built with (see `guideBuildDigest`). */
-export const GUIDE_BUILD_DIGEST = "sha256:1bea337209f11a7d4d9572b370adb41f46790bbfcc1c8a2f64e12f8166d16364"
+export const GUIDE_BUILD_DIGEST = "sha256:3a744bed040d283a5ca38336232ff5eb0181ac0fa1b9976303796a7dc1c9d3c1"
 
 /** Curated location ids: the only ids a live observation may name. */
 export const GUIDE_OBSERVABLE_IDS: readonly string[] = [

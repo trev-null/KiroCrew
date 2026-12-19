@@ -238,17 +238,7 @@ export type {
   DashboardManifest,
 } from './client/agents'
 export { SLASH_COMMANDS_TIMEOUT_MS } from './client/chatSlotSettings'
-export type {
-  RunnerLease,
-  RunnerPlan,
-  RunnerPlanStep,
-  RunnerPool,
-  RunnerPoolRunner,
-  RunnerProfile,
-  RunnerRule,
-  RunnersOverview,
-  RunnerStrategy,
-} from './client/chatSlotSettings'
+export type { RunnerLease, RunnerPlan, RunnerPlanStep, RunnerPool, RunnerPoolRunner, RunnerProfile, RunnerRule, RunnersOverview, RunnerStrategy } from './client/chatSlotSettings'
 export type {
   WebhookFreshness,
   WebhookOutcome,
@@ -1082,6 +1072,11 @@ export interface SessionEnvironmentProfile {
   workdir: string
   /** Template name, what tells two profiles apart; older gateways omit it. */
   template?: string
+  /** A runner profile (provider `runner_profile`): its open pools' live load. */
+  capacity?: number
+  load?: number
+  /** Where this person's next chat with it would start, right now. */
+  next?: { placed: boolean; pool: string; runner: string }
 }
 
 export interface RemoteDirListing {

@@ -2,7 +2,8 @@
 
 Every route passes the owner dashboard gate (a Shared Crew teammate passes it
 too: ``shared_crew.teammate_access``) and reports the feature off while the
-Session Environments developer flag is off. Within that gate a runner profile is
+Session Environments developer flag or the ``runner_pools`` feature preview is off
+(``runner_pools.flag``). Within that gate a runner profile is
 shared (``owner`` empty) or one person's: a person edits and deletes only their
 own personal profiles, and sees only shared ones and their own.
 """
@@ -23,18 +24,16 @@ _MAX_BODY = 256 * 1024
 
 
 def _enabled() -> bool:
-    from kiro_crew.session_environment import session_environments_enabled
+    from kiro_crew.runner_pools.flag import runner_pools_enabled
 
-    return session_environments_enabled()
+    return runner_pools_enabled()
 
 
 def _feature_off() -> web.Response:
+    from kiro_crew.runner_pools.flag import refusal
+
     return web.json_response(
-        {
-            "error": "runner pools are part of Session Environments, which this gateway "
-            "has not turned on",
-            "code": "feature_off",
-        },
+        {"error": refusal() or "runner pools are turned off", "code": "feature_off"},
         status=409,
     )
 
@@ -99,7 +98,10 @@ async def api_runners_get(request: web.Request) -> web.Response:
     if (refusal := await require_owner_dashboard_request(request, "runners.read")) is not None:
         return refusal
     if not _enabled():
-        return web.json_response({"enabled": False})
+        from kiro_crew.runner_pools.flag import refusal_code
+
+        # Which switch is off, so the card can say which one to turn on.
+        return web.json_response({"enabled": False, "off_reason": refusal_code()})
     from kiro_crew.runner_pools.views import person_of_request
 
     person = person_of_request(request)

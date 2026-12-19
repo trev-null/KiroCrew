@@ -2060,6 +2060,14 @@
       "guidable": true
     },
     {
+      "id": "developer.runner-pools",
+      "label": "Runner pools",
+      "tab": "developer",
+      "route": "/settings/developer/feature-previews?highlight=developer.runner-pools",
+      "hint": "Share Session Environments as pools that everyone's chats are balanced across, falling back to another pool when one is busy.",
+      "guidable": true
+    },
+    {
       "id": "developer.send-pending-approvals-to-chat-apps",
       "label": "Send pending approvals to chat apps",
       "tab": "developer",

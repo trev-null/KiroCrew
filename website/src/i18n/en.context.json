@@ -1505,6 +1505,8 @@
     "providers.adapters.acp.hooks_section": "Heading of the Hooks page section listing the hooks the ACP agent runs, also shown inside 'Failed to load {{section}}' and 'No {{section}} configured'; keep ACP as written.",
     "providers.adapters.acp.plugin_registry_name": "Name of the source that installed skills and prompts come from, shown as a group heading in the Skills tab and inside sentences such as 'Reusable prompt templates from {{registry}}'; a plural noun, the packages the agent installed.",
     "providers.adapters.acp.session_process": "Name of the ACP agent process, shown inside 'The {{process}} agent definition — prompt, tools, MCP servers...' on the Agent Config tab; keep ACP as written.",
+    "sessionEnvironments.runners.ruleFirst": "Settings > Session Environments > Runner pools: the verb at the start of a runner profile's first rule, before the pool it names (\"Use [GPU pool]\"); later rules start with sessionEnvironments.runners.ruleThen.",
+    "sessionEnvironments.runners.you": "Settings > Session Environments > Runner pools, in-use list: the object pronoun standing for the person reading, in sessionEnvironments.runners.leaseRow (\"coder-large in Team pool, for you\").",
     "settings.secrets.status_set": "Status line under a vault item in the Settings > Secrets list: this credential is stored. Past participle (the value is set), not the noun.",
     "sharedCrew.adv_ssm": "Label of a switch in Settings > People > Advanced that lets teammates join this Crew over AWS Systems Manager (SSM).",
     "sharedCrew.adv_ssm_help": "Help line under that switch: the app has to be restarted to apply it, after which the Invite dialog gets an AWS SSM tab.",

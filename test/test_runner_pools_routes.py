@@ -46,17 +46,21 @@ POOL = {
 }
 
 
+def _config(previews):
+    return SimpleNamespace(
+        session_environments=SECTION, dashboard=SimpleNamespace(feature_previews=previews)
+    )
+
+
 @contextlib.asynccontextmanager
-async def _client(tmp_path, monkeypatch):
+async def _client(tmp_path, monkeypatch, previews=None):
     from kiro_crew.config import live, loader, paths
 
+    # The runner_pools Feature Preview is on unless a test passes its own switches.
+    config = _config({"runner_pools": True} if previews is None else previews)
     monkeypatch.setattr(paths, "data_home", lambda: tmp_path)
-    monkeypatch.setattr(live, "snapshot", lambda: SimpleNamespace(session_environments=SECTION))
-    monkeypatch.setattr(
-        loader.KiroCrewConfig,
-        "load",
-        classmethod(lambda cls: SimpleNamespace(session_environments=SECTION)),
-    )
+    monkeypatch.setattr(live, "snapshot", lambda: config)
+    monkeypatch.setattr(loader.KiroCrewConfig, "load", classmethod(lambda cls: config))
     monkeypatch.setattr(
         views, "person_of_request", lambda request: request.headers.get("X-Person", "p_owner")
     )
@@ -174,11 +178,56 @@ async def test_every_route_reports_the_feature_off_without_the_developer_flag(
 ):
     _floor_monkeypatch.delenv("KIROCREW_DEV_MODE")
     async with _client(tmp_path, monkeypatch) as client:
-        assert await (await client.get("/api/runners")).json() == {"enabled": False}
+        assert await (await client.get("/api/runners")).json() == {
+            "enabled": False,
+            "off_reason": "developer_flag",
+        }
         r = await client.put("/api/runners/pools", json={"pools": []})
         assert r.status == 409 and (await r.json())["code"] == "feature_off"
+        assert "KIROCREW_DEV_MODE=1" in (await r.json())["error"]
         r = await client.post("/api/runners/plan", json={"profile": "team"})
         assert r.status == 409
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("previews", [{}, {"runner_pools": False}, {"runner_pools": "1"}, None])
+async def test_every_route_reports_the_feature_off_while_its_preview_is_off(
+    tmp_path, monkeypatch, previews
+):
+    async with _client(tmp_path, monkeypatch, previews=previews or {}) as client:
+        assert await (await client.get("/api/runners")).json() == {
+            "enabled": False,
+            "off_reason": "preview_off",
+        }
+        for method, path, body in (
+            ("put", "/api/runners/pools", {"pools": []}),
+            ("put", "/api/runners/profiles/team", {"name": "Team", "rules": []}),
+            ("delete", "/api/runners/profiles/team", None),
+            ("post", "/api/runners/plan", {"profile": "team"}),
+        ):
+            r = await getattr(client, method)(path, json=body)
+            assert r.status == 409, path
+            assert "Feature Previews" in (await r.json())["error"]
+
+
+@pytest.mark.asyncio
+async def test_turning_the_preview_off_hides_runner_profiles_and_the_default(tmp_path, monkeypatch):
+    previews = {"runner_pools": True}
+    async with _client(tmp_path, monkeypatch, previews=previews) as client:
+        await _setup(client)
+        r = await client.put(
+            "/api/runners/pools", json={"pools": [POOL], "default_profile": "team"}
+        )
+        assert r.status == 200
+        previews["runner_pools"] = False  # read live: no restart
+        env = await (await client.get("/s/main")).json()
+        assert "team" not in {p["id"] for p in env["profiles"]}
+        r = await client.put("/s/main", json={"profile": "team"})
+        assert r.status == 400 and (await r.json())["code"] == "unknown_profile"
+        assert not await env_handlers.apply_default_environment(client.slot)
+        previews["runner_pools"] = True
+        env = await (await client.get("/s/main")).json()
+        assert "team" in {p["id"] for p in env["profiles"]}
 
 
 @pytest.mark.asyncio

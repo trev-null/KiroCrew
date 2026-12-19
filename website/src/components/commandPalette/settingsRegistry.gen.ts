@@ -3070,6 +3070,18 @@ export const SETTINGS_REGISTRY: SettingEntry[] =
     }
   },
   {
+    "id": "developer.runner-pools",
+    "label": "Runner pools",
+    "labelKey": "pages.developer.featurePreviewsTab.runner_pools",
+    "hint": "Share Session Environments as pools that everyone's chats are balanced across, falling back to another pool when one is busy.",
+    "tab": "developer",
+    "type": "toggle",
+    "occurrence": 1,
+    "params": {
+      "sub": "feature-previews"
+    }
+  },
+  {
     "id": "developer.send-pending-approvals-to-chat-apps",
     "label": "Send pending approvals to chat apps",
     "labelKey": "pages.developer.featurePreviewsTab.bridge_approvals",

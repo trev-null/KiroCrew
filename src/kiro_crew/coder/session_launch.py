@@ -626,11 +626,17 @@ async def prepare_for_session(
         config = await asyncio.to_thread(KiroCrewConfig.load)
     section = config.session_environments
     from kiro_crew.runner_pools import orchestrator as runners
+    from kiro_crew.runner_pools.flag import refusal as runner_pools_refusal
 
+    # Read once per start, live: the preview turns on and off without a restart.
+    runners_off = runner_pools_refusal(config)
     if recorded_provider == RUNNER_PROFILE_PROVIDER_ID:
+        if runners_off is not None:
+            raise runners.RunnerUnavailable(runners_off)
         if owner_key != session_key:
             raise SessionEnvironmentUnavailable(
-                "this subagent's parent has not been placed on a runner yet"
+                "This subagent's parent chat has not started on a runner yet. Start "
+                "the parent chat first."
             )
         # A runner profile, not yet placed: pick a runner now, by current load,
         # and pin the chat to it for good.
@@ -638,7 +644,9 @@ async def prepare_for_session(
         profile_id, recorded_provider = await runners.place_session(
             home, section, choices, session_key, profile_id, person
         )
-    else:
+    elif runners_off is None:
+        # A chat placed on a runner still runs there while runner pools are off
+        # (its files are there); it only holds no lease then.
         placement = await asyncio.to_thread(choices.placement, owner_key)
         await runners.admit_placed_session(home, session_key, owner_key, profile_id, placement)
     try:

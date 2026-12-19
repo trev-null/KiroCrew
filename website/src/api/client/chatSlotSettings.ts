@@ -102,9 +102,12 @@ export interface RunnerLease {
   host: string
 }
 
-/** What `GET /api/runners` answers; `{ enabled: false }` while Session Environments are off. */
+/** What `GET /api/runners` answers; `{ enabled: false, off_reason }` while runner
+ *  pools are off: `developer_flag` (Session Environments are off on the gateway)
+ *  or `preview_off` (the Runner pools Feature Preview is off). */
 export interface RunnersOverview {
   enabled: boolean
+  off_reason?: 'developer_flag' | 'preview_off' | null
   person?: string
   pools?: RunnerPool[]
   profiles?: RunnerProfile[]

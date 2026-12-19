@@ -11260,7 +11260,10 @@
         "chat_runtime_sharing_harness_desc": "When on, new chats on this harness share one background program. When off, each chat runs its own.",
         "kas_subagents_permissions": "A sub-agent runs without approval only what its chat runs without approval. A denyByDefault list still applies when the shell is pre-approved.",
         "conductor_worker_guidance": "Worker guidance for conductor chats",
-        "conductor_worker_guidance_desc": "A conductor chat can hand a worker notes from a file in {{global}} or the workspace's {{project}}, and follows conductor.md rules. You pick files per chat. Files only add notes; they cannot give a worker new tools or access."
+        "conductor_worker_guidance_desc": "A conductor chat can hand a worker notes from a file in {{global}} or the workspace's {{project}}, and follows conductor.md rules. You pick files per chat. Files only add notes; they cannot give a worker new tools or access.",
+        "runner_pools": "Runner pools",
+        "runner_pools_desc": "Share Session Environments as pools that everyone's chats are balanced across, falling back to another pool when one is busy.",
+        "runner_pools_needs_environments": "Needs Session Environments"
       },
       "kasBundleCard": {
         "installed": "Built-in engine {{version}}",
@@ -12433,7 +12436,9 @@
       "stepDone": "done",
       "stepSkipped": "skipped, not needed",
       "stepPending": "not started yet",
-      "startingHeader": "Setting up {{name}}"
+      "startingHeader": "Setting up {{name}}",
+      "runnersLoad": "Shared runners · {{load}} of {{capacity}} in use",
+      "runnersBusy": "Shared runners · all busy now"
     },
     "remoteFiles": {
       "panelLoadFailed": "The Files view couldn't load. Check the connection to the gateway, then try again.",
@@ -12623,7 +12628,6 @@
       "capacity": "Capacity",
       "weight": "Weight",
       "addRunner": "Add runner",
-      "remove": "Remove",
       "savePools": "Save pools",
       "defaultProfile": "Default for new chats",
       "none": "None",
@@ -12632,7 +12636,6 @@
       "addProfile": "New profile",
       "profileId": "Profile ID",
       "shared": "Shared with everyone",
-      "ruleNumber": "Rule {{n}}",
       "pool": "Pool",
       "balancing": "Balancing",
       "strategy": {
@@ -12641,7 +12644,7 @@
         "round_robin": "Round robin",
         "weighted": "Weighted"
       },
-      "spillAt": "Spill at %",
+      "spillAt": "Move on at % full",
       "addRule": "Add fallback",
       "whenFull": "When every pool is busy",
       "whenFullFail": "Refuse the start",
@@ -12660,12 +12663,30 @@
         "no_environment": "Rule {{rule}}: no runner in {{pool}} names a saved environment",
         "none": "No runner is free now."
       },
-      "leases": "Active leases",
-      "leasesNone": "No chat holds a runner.",
+      "leases": "In use now",
+      "leasesNone": "No chat is using a runner.",
       "leaseRow": "{{runner}} in {{pool}}, for {{person}}",
       "nobody": "nobody",
       "loadError": "Could not load runner pools.",
-      "off": "Runner pools need Session Environments turned on for this gateway."
+      "off": "Runner pools are off. Turn them on in Settings > Developer > Feature Previews.",
+      "removePool": "Remove pool",
+      "removeRunner": "Remove runner",
+      "removeRule": "Remove rule",
+      "noLimit": "No limit",
+      "noEnvironments": "Save a Session Environment above to add it as a runner.",
+      "noPools": "Add a pool above first.",
+      "previewNeedsSave": "Save to preview your changes",
+      "discard": "Discard",
+      "deleteConfirm": "Delete “{{name}}”?",
+      "cancel": "Cancel",
+      "offDeveloperFlag": "Runner pools need Session Environments on this gateway: restart it with KIROCREW_DEV_MODE=1.",
+      "you": "you",
+      "ruleFirst": "Use",
+      "ruleThen": "Then",
+      "addFirstRule": "Add a pool",
+      "unsaved": "Unsaved changes",
+      "addMember": "Add person",
+      "removeMember": "Remove {{name}}"
     }
   },
   "crewEditorNext": {

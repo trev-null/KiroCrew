@@ -121,9 +121,15 @@ without a Coder command.
 Runner pools extend Session Environments so many people share remote compute
 (`runner_pools/`; design and rationale:
 [rfc-runner-pools](../../request-for-change/rfc-runner-pools.md)). Everything is
-behind the same developer flag (`session_environments_enabled`): with it off no
-row is placed, no lease is taken and every `/api/runners*` route reports
-`feature_off`.
+behind two switches (`runner_pools/flag.py`): the Session Environments developer
+flag (`session_environments_enabled`) and its own Feature Preview,
+`dashboard.feature_previews.runner_pools` (`mc-preview-runner-pools`), read live
+per call. With either off no row is placed, no lease is taken, the picker offers
+no runner profile, no default runner profile binds a new chat, an unplaced chat's
+start is refused with the switch to turn on, and every `/api/runners*` route
+reports `feature_off` (`GET` answers `{"enabled": false, "off_reason":
+"developer_flag" | "preview_off"}`). A chat already placed on a runner keeps
+running there and holds no lease while the preview is off.
 
 - **Catalog** (`runner_pools/catalog.py`, `<data home>/runners/catalog.json`,
   owner-only, atomic, lock-serialized; never `config.json`, because a runner
@@ -177,7 +183,9 @@ row is placed, no lease is taken and every `/api/runners*` route reports
   profile only by its author), `POST /api/runners/plan` (a preview that takes
   nothing). Each write is audited in the SEL under its action name.
 - **UI**: Settings > Session Environments shows a Runner pools card beside the
-  environments card, behind the same feature preview.
+  environments card while both the Session Environments and the Runner pools
+  Feature Previews are on; the Runner pools switch sits under Settings >
+  Developer > Feature Previews, beside Session Environments.
 
 ### Placement and the tool fence
 

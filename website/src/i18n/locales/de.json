@@ -13216,7 +13216,10 @@
         "kas_subagents_permissions": "Ein Sub-Agent führt ohne Zustimmung nur aus, was sein Chat ohne Zustimmung ausführt. Eine denyByDefault-Liste gilt weiter, auch wenn die Shell vorab erlaubt ist.",
         "chat_runtime_sharing_harness_desc": "An: Neue Chats auf diesem Harness teilen sich ein Hintergrundprogramm. Aus: Jeder Chat startet sein eigenes.",
         "conductor_worker_guidance": "Worker-Anleitungen für Conductor-Chats",
-        "conductor_worker_guidance_desc": "Ein Conductor-Chat kann einer Art Worker Notizen aus einer Datei in {{global}} oder {{project}} im Workspace mitgeben und fügt conductor.md-Regeln für den Conductor hinzu. Du wählst die Dateien pro Chat. Dateien fügen nur Notizen hinzu; sie können einem Worker keine neuen Tools oder Zugriffe geben."
+        "conductor_worker_guidance_desc": "Ein Conductor-Chat kann einer Art Worker Notizen aus einer Datei in {{global}} oder {{project}} im Workspace mitgeben und fügt conductor.md-Regeln für den Conductor hinzu. Du wählst die Dateien pro Chat. Dateien fügen nur Notizen hinzu; sie können einem Worker keine neuen Tools oder Zugriffe geben.",
+        "runner_pools": "Runner-Pools",
+        "runner_pools_desc": "Teile Sitzungsumgebungen als Pools, auf die die Chats aller verteilt werden, mit Ausweichen auf einen anderen Pool, wenn einer ausgelastet ist.",
+        "runner_pools_needs_environments": "Braucht Sitzungsumgebungen"
       },
       "kasBundleCard": {
         "installed": "Integrierte Engine {{version}}",
@@ -21825,7 +21828,9 @@
       "stepDone": "erledigt",
       "stepSkipped": "übersprungen, nicht nötig",
       "stepPending": "noch nicht begonnen",
-      "startingHeader": "{{name}} wird eingerichtet"
+      "startingHeader": "{{name}} wird eingerichtet",
+      "runnersLoad": "Geteilte Runner · {{load}} von {{capacity}} belegt",
+      "runnersBusy": "Geteilte Runner · gerade alle belegt"
     },
     "remoteFiles": {
       "panelLoadFailed": "Die Dateiansicht konnte nicht geladen werden. Prüfe die Verbindung zum Gateway und versuche es erneut.",
@@ -22015,7 +22020,6 @@
       "capacity": "Kapazität",
       "weight": "Gewichtung",
       "addRunner": "Runner hinzufügen",
-      "remove": "Entfernen",
       "savePools": "Pools speichern",
       "defaultProfile": "Standard für neue Chats",
       "none": "Keiner",
@@ -22024,7 +22028,6 @@
       "addProfile": "Neues Profil",
       "profileId": "Profil-ID",
       "shared": "Mit allen geteilt",
-      "ruleNumber": "Regel {{n}}",
       "pool": "Pool",
       "balancing": "Verteilung",
       "strategy": {
@@ -22033,7 +22036,7 @@
         "round_robin": "Reihum",
         "weighted": "Gewichtet"
       },
-      "spillAt": "Ausweichen ab %",
+      "spillAt": "Weiter ab % Auslastung",
       "addRule": "Ausweichregel hinzufügen",
       "whenFull": "Wenn alle Pools belegt sind",
       "whenFullFail": "Start ablehnen",
@@ -22052,12 +22055,30 @@
         "no_environment": "Regel {{rule}}: Kein Runner in {{pool}} verweist auf eine gespeicherte Umgebung",
         "none": "Gerade ist kein Runner frei."
       },
-      "leases": "Aktive Belegungen",
-      "leasesNone": "Kein Chat belegt einen Runner.",
+      "leases": "Gerade belegt",
+      "leasesNone": "Kein Chat nutzt gerade einen Runner.",
       "leaseRow": "{{runner}} in {{pool}}, für {{person}}",
       "nobody": "niemanden",
       "loadError": "Runner-Pools konnten nicht geladen werden.",
-      "off": "Runner-Pools setzen voraus, dass Sitzungsumgebungen auf diesem Gateway aktiviert sind."
+      "off": "Runner-Pools sind aus. Schalte sie unter Einstellungen > Entwickler > Funktionsvorschauen ein.",
+      "removePool": "Pool entfernen",
+      "removeRunner": "Runner entfernen",
+      "removeRule": "Regel entfernen",
+      "noLimit": "Kein Limit",
+      "noEnvironments": "Speichere oben eine Sitzungsumgebung, um sie als Runner hinzuzufügen.",
+      "noPools": "Füge zuerst oben einen Pool hinzu.",
+      "previewNeedsSave": "Speichern, um die Änderungen in der Vorschau zu sehen",
+      "discard": "Verwerfen",
+      "deleteConfirm": "„{{name}}“ löschen?",
+      "cancel": "Abbrechen",
+      "offDeveloperFlag": "Runner-Pools brauchen Sitzungsumgebungen auf diesem Gateway: starte es mit KIROCREW_DEV_MODE=1 neu.",
+      "you": "dich",
+      "ruleFirst": "Nutze",
+      "ruleThen": "Dann",
+      "addFirstRule": "Pool hinzufügen",
+      "unsaved": "Nicht gespeichert",
+      "addMember": "Person hinzufügen",
+      "removeMember": "{{name}} entfernen"
     }
   },
   "crewEditorNext": {

@@ -3,13 +3,14 @@ import { useEffect, useRef, useState } from 'react'
 import EnvironmentHealthCard from './EnvironmentHealthCard'
 import { Popover, PopoverContent, PopoverTrigger } from './ui/popover'
 import { useTranslation } from 'react-i18next'
-import { Check, Cloud, Laptop, Loader2, Lock } from 'lucide-react'
+import { Check, Cloud, Laptop, Layers, Loader2, Lock } from 'lucide-react'
 import { BoxdIcon, CoderIcon, FlyIcon } from './BrandIcon'
 import { api, type SlotEnvironment } from '../api/client'
 import { ApiError, apiErrorCode } from '../api/apiError'
 import ErrorNotice from './ErrorNotice'
 import { SLOT_ENVIRONMENT_RETRY, START_POLL_MS, slotEnvironmentQueryKey, useEnvironmentStartLabel } from './sessionEnvironmentHooks'
 import { agentSwitchFailureMessage } from '../utils/agentSwitchFeedback'
+import { fmtNumber } from '../i18n/format'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -104,6 +105,8 @@ function ProviderGlyph({ provider, size }: { provider?: string; size: number }) 
     : provider === 'sprites' ? <FlyIcon size={size} />
       : provider === 'boxd' ? <BoxdIcon size={size} />
         : null
+  // A runner profile places the chat on one of several environments at its start.
+  if (provider === 'runner_profile') return <Layers size={size} className="shrink-0 opacity-80" aria-hidden />
   if (!mark) return <Cloud size={size} className="shrink-0 opacity-80" aria-hidden />
   return (
     <span data-testid={`provider-mark-${provider}`} className="inline-flex shrink-0 items-center" aria-hidden="true">
@@ -306,10 +309,22 @@ function SlotEnvironmentChip({ slot, disabled, compact }: Props) {
                 <ProviderGlyph provider={p.provider} size={14} />
                 <span className="flex flex-col min-w-0 flex-1">
                   <span className="truncate">{p.name}</span>
-                  {/* Profiles often share a folder; the template tells them apart. */}
-                  <span className="truncate text-[12px] text-muted font-mono">
-                    {p.template || p.workdir}
-                  </span>
+                  {p.provider === 'runner_profile'
+                    ? (
+                      /* A runner profile has no folder of its own: its pools' load says
+                         whether a chat would start now. */
+                      <span className="truncate text-[12px] text-muted">
+                        {p.next && !p.next.placed
+                          ? t('sessionEnvironments.picker.runnersBusy')
+                          : t('sessionEnvironments.picker.runnersLoad', { load: fmtNumber(p.load ?? 0), capacity: fmtNumber(p.capacity ?? 0) })}
+                      </span>
+                    )
+                    : (
+                      /* Profiles often share a folder; the template tells them apart. */
+                      <span className="truncate text-[12px] text-muted font-mono">
+                        {p.template || p.workdir}
+                      </span>
+                    )}
                 </span>
                 {mark(p.id)}
               </DropdownMenuRadioItem>

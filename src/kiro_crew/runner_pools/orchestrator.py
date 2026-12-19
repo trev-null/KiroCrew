@@ -51,7 +51,6 @@ WAIT_POLL_SECS = 2.0
 
 #: Session keys whose live runtime holds (or joined) a lease in this process.
 _held: set[str] = set()
-_HELD_MAX = 4096
 
 
 class RunnerUnavailable(SessionEnvironmentUnavailable):
@@ -83,29 +82,46 @@ def ledger_for(home: Path) -> LeaseLedger:
     return LeaseLedger(ledger_path(home))
 
 
-def refusal_text(profile: RunnerProfile, result: Plan) -> str:
-    """One sentence naming why each rule of ``profile`` placed nothing."""
+def refusal_text(
+    profile: RunnerProfile, result: Plan, catalog: Optional[RunnerCatalog] = None
+) -> str:
+    """Why no rule of ``profile`` placed the chat, as one sentence a person reads.
+
+    Shown as the chat's start error, so it names pools by their names (from
+    ``catalog``, when given) and says what each rule found, in rule order.
+    """
+
+    def name_of(pool_id: str) -> str:
+        pool = catalog.pool(pool_id) if catalog is not None else None
+        return f"“{(pool.name if pool is not None and pool.name else pool_id)}”"
+
     reasons = {
-        "pool_missing": "pool {pool} is not saved",
+        "pool_missing": "pool {pool} is no longer saved",
         "not_member": "you are not a member of pool {pool}",
-        "person_cap": "you already hold your share of pool {pool}",
-        "spill": "pool {pool} is past this rule's limit ({load} of {capacity} in use)",
+        "person_cap": "you already use your share of pool {pool}",
+        "spill": "pool {pool} is past this profile's limit ({load} of {capacity} in use)",
         "pool_full": "every runner of pool {pool} is busy ({load} of {capacity} in use)",
         "no_environment": "no runner of pool {pool} names a saved Session Environment",
     }
     parts = [
         reasons.get(step.outcome, "pool {pool} placed nothing").format(
-            pool=step.pool, load=step.load, capacity=step.capacity
+            pool=name_of(step.pool), load=step.load, capacity=step.capacity
         )
         for step in result.steps
     ]
-    detail = "; ".join(parts) if parts else "it has no rules"
-    return f"no runner of profile {profile.name!r} is free: {detail}"
+    detail = "; ".join(parts) if parts else "it names no pool"
+    tail = (
+        " Try again when a chat on these runners ends, or choose another environment."
+        if any(step.outcome in ("pool_full", "spill", "person_cap") for step in result.steps)
+        else " Ask whoever manages runner pools in Settings > Session Environments."
+    )
+    return f"No runner of “{profile.name or profile.id}” is free: {detail}.{tail}"
 
 
 def _remember(session_key: str) -> None:
-    if len(_held) >= _HELD_MAX:
-        _held.pop()
+    # Unbounded by design: one entry per live runtime that holds a lease, removed
+    # when that runtime ends. Evicting one would leave its lease held until the
+    # ledger's crash sweep.
     _held.add(session_key)
 
 
@@ -175,11 +191,14 @@ async def place_session(
     profile = catalog.profile(runner_profile_id)
     if profile is None:
         raise RunnerUnavailable(
-            f"runner profile {runner_profile_id!r} is no longer saved; choose this "
-            "chat's environment again"
+            f"The runner profile “{runner_profile_id}” is no longer saved. Choose where "
+            "this chat runs again."
         )
     if not profile.visible_to(person):
-        raise RunnerUnavailable(f"runner profile {profile.name!r} belongs to someone else")
+        raise RunnerUnavailable(
+            f"The runner profile “{profile.name}” belongs to someone else. Choose where "
+            "this chat runs again."
+        )
     environments = environment_providers(section)
     ledger = ledger_for(home)
     placed: list[Plan] = []
@@ -191,7 +210,7 @@ async def place_session(
         if result.placed:
             placed.append(result)
             return None
-        return refusal_text(profile, result)
+        return refusal_text(profile, result, catalog)
 
     await _wait_or_refuse(attempt, profile, session_key, clock=clock, sleep=sleep)
     result = placed[-1]
@@ -238,13 +257,15 @@ def _readmit(
             return None
         pool = catalog.pool(pool_id)
         configured = next((r for r in pool.runners if r.profile == runner), None) if pool else None
-        # A runner taken out of its pool (or a pool removed) no longer has a
+        # A runner taken out of its pool (or a pool removed) has no
         # capacity to hold; its sessions still run where their files are.
         if configured is not None and state.load_of(pool_id, runner) >= configured.capacity:
+            pool_name = pool.name if pool is not None and pool.name else pool_id
             return (
-                f"runner {runner!r} of pool {pool_id!r} is busy "
-                f"({state.load_of(pool_id, runner)} of {configured.capacity} in use); "
-                "this chat's files are there, so it waits for that runner"
+                f"This chat's runner “{runner}” in pool “{pool_name}” is busy "
+                f"({state.load_of(pool_id, runner)} of {configured.capacity} in use). "
+                "This chat's files are there, so it can only start there: try again "
+                "when a chat on that runner ends."
             )
         state.leases[session_key] = ledger.new_lease(
             session_key,

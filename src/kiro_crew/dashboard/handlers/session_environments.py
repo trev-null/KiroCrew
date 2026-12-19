@@ -85,20 +85,20 @@ def _profiles() -> list[dict[str, object]]:
 
 
 def _runner_profiles(person: str) -> list[dict[str, object]]:
-    """The runner profiles ``person`` may choose, as picker rows; none while the
-    developer flag is off. A runner profile is placed on a runner of its pools
+    """The runner profiles ``person`` may choose, as picker rows; none while runner
+    pools are off (``runner_pools.flag``). A runner profile is placed on a runner of its pools
     at the chat's first start (``runner_pools.orchestrator``)."""
     from kiro_crew.config import live
     from kiro_crew.config.loader import KiroCrewConfig
     from kiro_crew.config.paths import data_home
+    from kiro_crew.runner_pools.flag import runner_pools_enabled
     from kiro_crew.runner_pools.views import runner_picker_rows
-    from kiro_crew.session_environment import session_environments_enabled
 
-    if not session_environments_enabled():
-        return []
     config = live.snapshot()
     if config is None:
         config = KiroCrewConfig.load()
+    if not runner_pools_enabled(config):
+        return []
     try:
         return runner_picker_rows(data_home(), config.session_environments, person)
     except Exception:  # noqa: BLE001 -- an unreadable catalog offers no runner profile
@@ -543,6 +543,7 @@ async def api_chat_slot_environment_get(request: web.Request) -> web.Response:
 
     slot = request.app["state"]._slots.get(request.match_info["slot"])
     if session_environments_enabled():
+        # Empty while the runner_pools preview is off.
         profiles = profiles + await asyncio.to_thread(_runner_profiles, _person_for(request, slot))
     placement = await asyncio.to_thread(_choices().placement, key) if choice is not None else {}
     return web.json_response(
@@ -803,13 +804,15 @@ def _default_runner_choice(slot: Any) -> tuple[str, dict[str, str] | None]:
     No creator (a chat nobody is recorded as starting) is charged to nobody, which
     only a pool with no member list and no per-person cap admits.
     """
+    from kiro_crew.config.paths import data_home
+    from kiro_crew.runner_pools.orchestrator import load_catalog
     from kiro_crew.runner_pools.views import person_of_slot
 
     person = person_of_slot(slot)
+    # Empty while runner pools are off, so no default is applied then either.
     rows = _runner_profiles(person)
-    from kiro_crew.config.paths import data_home
-    from kiro_crew.runner_pools.orchestrator import load_catalog
-
+    if not rows:
+        return "", None
     default = load_catalog(data_home()).default_profile
     if not default or default not in {str(r["id"]) for r in rows}:
         return "", None

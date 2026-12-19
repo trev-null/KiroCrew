@@ -19,9 +19,10 @@ superseded-by: []
   are proposals.
 - Code read at `a4846101b5`. Code is cited by symbol name.
 - Gated by the Session Environments developer flag (`KIROCREW_DEV_MODE`,
-  `session_environment.session_environments_enabled`) and shown by the
-  `mc-preview-session-environments` Feature Preview. With either off, nothing in
-  this document changes what a gateway does.
+  `session_environment.session_environments_enabled`) and by its own
+  `runner_pools` Feature Preview (`mc-preview-runner-pools`, Settings > Developer
+  > Feature Previews, default off, read live: `runner_pools.flag`). With either
+  off, nothing in this document changes what a gateway does.
 
 ## 1. Summary
 
@@ -109,7 +110,8 @@ is the unrelated warm session pool ([rfc-adaptive-warm-pool](rfc-adaptive-warm-p
   member lists and per-person caps, and every lease is charged to a person.
 - G4. A placed session never moves: its files live on its runner.
 - G5. Capacity is never leaked by a crash, a failed start or a dead gateway.
-- G6. Nothing changes with the developer flag off, and nothing downstream of
+- G6. Nothing changes with the developer flag or the `runner_pools` preview
+  off, and nothing downstream of
   placement (launch, browse, retention, the tool fence) changes at all.
 - G7. The ledger's shape already carries what a multi-gateway ledger needs, so
   Phase 3 is not a migration.
@@ -294,8 +296,8 @@ Crash safety (G5):
 ### 5.6 API
 
 All routes pass `require_owner_dashboard_request`, are labelled `unstable` in
-`dashboard.route_access`, report `{"enabled": false}` / 409 `feature_off` with the
-developer flag off, and audit each write in the SEL under the action name.
+`dashboard.route_access`, report `{"enabled": false, "off_reason": ...}` / 409 `feature_off` with the
+developer flag or the `runner_pools` preview off, and audit each write in the SEL under the action name.
 
 | Route | Action | Does |
 |---|---|---|
@@ -311,8 +313,8 @@ for a placed chat, and its `profiles` list gains rows with provider
 
 ### 5.7 UI
 
-Settings > Session Environments gains a **Runner pools** card, behind the same
-Feature Preview: pools with a load bar per pool and per runner, their runners
+Settings > Session Environments gains a **Runner pools** card, behind its own
+Runner pools Feature Preview (shown while Session Environments' is on too): pools with a load bar per pool and per runner, their runners
 (environment, capacity, weight), per-person limit and members; the default
 runner profile; runner profiles with their rules (pool, balancing, spill at),
 the full-pool policy, Save, Delete and **Preview placement**, which shows the
@@ -373,6 +375,10 @@ runner" only for a start that waited.
 - With the developer flag off: no row is placed (`resolve_choice` returns None
   for every row), no lease is taken, routes report `feature_off`, the picker adds
   nothing. A stored `runner_profile` row resumes as before once the flag returns.
+- With only the `runner_pools` preview off: the picker offers no runner profile,
+  routes report `feature_off`, an unplaced `runner_profile` row's start is
+  refused with "turn it on in Settings > Developer > Feature Previews", and a
+  placed chat runs on its runner without a lease.
 - Existing rows, profiles and workspaces are untouched. `CHOICE_PROVIDERS` gains
   `runner_profile`, which no older build writes.
 - An older dashboard tab ignores the new `placement` field and the new picker
