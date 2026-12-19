@@ -792,7 +792,7 @@ and the runner-side routes) and `api` (the HTTP routes).
   `POST /api/v1/admin/runners/{id}/drain` stops new placements on a runner; its
   leases stay. A poll answers `draining`. Audit `runner.drain` / `runner.undrain`.
 - **Leases** (`l-` id; kinds `workspace` and `aux`; states `waiting`,
-  `starting`, `active`, `held`, `ended`, `failed`). `POST /api/v1/leases` plans
+  `starting`, `active`, `held`, `saving`, `parked`, `ended`, `failed`). `POST /api/v1/leases` plans
   across the pools given in order: a plan no pool can ever meet is refused
   `unsatisfiable` (409) with the missing fact, a person outside every pool gets
   `not_member` (403), and a plan with no free runner leaves the lease `waiting`.
@@ -808,10 +808,37 @@ and the runner-side routes) and `api` (the HTTP routes).
   `idle_minutes`, fails leases whose runner is revoked or unseen for
   `RUNNER_LOST_SECONDS` (`runner_lost`), and places waiting leases, recording
   each wait for the typical-wait figure `GET /api/v1/pools` shows.
+- **Snapshots** (`pools.snapshots`, the runner's `sandboxes.runner_snapshots`).
+  With `snapshots.enabled`, an expired hold makes the lease `saving`: the server
+  mints a key, seals it (`lease_snapshots.key_sealed`, context
+  `lease-snapshot:<id>`) and queues `lease_save`; the key rides only in the
+  claimed item's `secrets`. The runner packs and encrypts the folder and uploads
+  it with `PUT /runner/v1/snapshots/{id}` (the saving runner only, while pending,
+  at most `MAX_SNAPSHOT_BYTES`); the server hashes it into
+  `<home>/snapshots/<id>.snap`. A good report parks the lease (`parked`, no
+  runner, until `parked_until`) and queues `lease_end` for the folder; a failed
+  one ends it `snapshot_failed`. `resume` puts a parked lease back to `waiting`,
+  and its `lease_start` carries `restore` so the runner `GET`s and unpacks it.
+  A restored lease whose runner is lost parks again from its snapshot. Ending a
+  lease deletes its snapshots; the sweep ends a lease parked past its retention
+  (`snapshot_expired`).
+- **The runner agent in a pool** (`sandboxes.runner_agent`,
+  `sandboxes.runner_pool_agent`). `--enrollment-token` enrolls it; it sends its
+  facts with every poll, rotates when a poll says `rotate`, keeps one owner-only
+  folder per lease under `<state>/leases/<id>/work`, and with `--protect ecs`
+  or `--protect kubernetes` keeps the platform from removing it while it holds
+  a lease (ECS task scale-in protection; the pod's deletion cost). The first
+  SIGTERM drains it (it exits once its leases end), a second exits at once.
+  `--ephemeral` keeps the runner token in memory only and exits after its one
+  lease; the server marks an ephemeral runner draining the moment it places a
+  lease there and the sweep removes its row once it is quiet. `--engine none`
+  holds leases only: the server places no Crew on a runner reporting it.
 - **Demand.** `GET /runner/v1/pools/{id}/scale` with the pool's scale token
   answers `model.demand`: `desired_runners = clamp(ceil((active + held + waiting
   + spare) / slots_per_runner), min, max)`, and `protected_runners`, the runners
-  holding a lease, which an autoscaler must not remove.
+  holding a lease, which an autoscaler must not remove. `kirocrew private-crews
+  scaler` (`pools.scaler`) reads it and sets an ECS service's desired count with
+  the `aws` command line, or prints each answer as a JSON line.
 - **What a member sees.** `GET /api/v1/pools` lists the pools they may use with
   their targets (distinct fact sets online), free slots, waiting count and typical
   wait, never the settings; `POST /api/v1/pools/preview` answers the plan a
@@ -1519,7 +1546,11 @@ the Kiro Crew image running `join`) and the server image (`Dockerfile.server`), 
 Compose file with the server and a process-isolated runner for one Crew, and
 Kubernetes manifests for the server alone (its namespace, a service account with
 no API access and no mounted token, the server, and an ingress for the portal and
-the wildcard Crew names).
+the wildcard Crew names). `deploy/private-crews/runner-pools/` carries runner
+pools: `eks/` (a KEDA `ScaledJob` of ephemeral runners reading the pool's demand
+with its scale token, and a `Deployment` + `ScaledObject` alternative whose
+runners protect themselves with their pod deletion cost) and `ecs/` (a Fargate
+runner task with `--protect ecs`, and the scaler's task, policy and image).
 
 Tests: `test/test_private_crews_*.py`.
 
@@ -1663,7 +1694,7 @@ indexes the hot lookups need), then the tables of `store_settings` (`settings`,
 `vault`), `store_accounts` (`local_accounts`, `password_links`) and
 `store_credentials` (`member_credentials`). Step 2 is runner pools
 (`pools.store_pools.POOLS_SCHEMA`: pools, their members and tokens, runner
-leases, lease waits, and the runner columns `pool_id`, `facts`, `token_id`,
+leases, lease waits, lease snapshots, and the runner columns `pool_id`, `facts`, `token_id`,
 `draining`, `ephemeral` and the rotation overlap). A new table or column is a new step
 at the end, never an edit to a released one. A database from a newer server
 (more steps than this one knows) is refused.

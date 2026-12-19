@@ -56,6 +56,7 @@ from kiro_crew.owner_only_files import mkdirs_owner_only, restrict_file_to_owner
 from kiro_crew.private_crews import ids
 from kiro_crew.private_crews.config import RUN_AS_OWNER, group_key
 from kiro_crew.private_crews.pools.store_pools import POOLS_SCHEMA, PoolRecords
+from kiro_crew.private_crews.pools.store_snapshots import SnapshotRecords
 from kiro_crew.private_crews.store_accounts import ACCOUNTS_SCHEMA, AccountRecords
 from kiro_crew.private_crews.store_checkpoint import Checkpointer
 from kiro_crew.private_crews.store_credentials import CREDENTIALS_SCHEMA, CredentialRecords
@@ -552,7 +553,13 @@ def _share(row: sqlite3.Row) -> Share:
 
 
 class Store(
-    SettingsRecords, AccountRecords, CredentialRecords, ShareRecords, RunnerRecords, PoolRecords
+    SettingsRecords,
+    AccountRecords,
+    CredentialRecords,
+    ShareRecords,
+    RunnerRecords,
+    PoolRecords,
+    SnapshotRecords,
 ):
     """The server's database. Thread-safe; see the module docstring."""
 

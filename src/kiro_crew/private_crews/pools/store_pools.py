@@ -95,7 +95,9 @@ CREATE TABLE IF NOT EXISTS runner_leases (
     started_at REAL NOT NULL DEFAULT 0,
     last_active_at REAL NOT NULL DEFAULT 0,
     ended_at REAL NOT NULL DEFAULT 0,
-    end_reason TEXT NOT NULL DEFAULT ''
+    end_reason TEXT NOT NULL DEFAULT '',
+    snapshot_id TEXT NOT NULL DEFAULT '',
+    parked_until REAL NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS runner_leases_state ON runner_leases (state, pool_id);
 CREATE INDEX IF NOT EXISTS runner_leases_owner ON runner_leases (owner_id, state);
@@ -110,6 +112,17 @@ CREATE TABLE IF NOT EXISTS lease_waits (
     at REAL NOT NULL
 );
 CREATE INDEX IF NOT EXISTS lease_waits_at ON lease_waits (pool_id, at);
+CREATE TABLE IF NOT EXISTS lease_snapshots (
+    id TEXT PRIMARY KEY,
+    lease_id TEXT NOT NULL,
+    state TEXT NOT NULL,
+    key_sealed TEXT NOT NULL,
+    size INTEGER NOT NULL DEFAULT 0,
+    sha256 TEXT NOT NULL DEFAULT '',
+    created_at REAL NOT NULL,
+    ready_at REAL NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS lease_snapshots_lease ON lease_snapshots (lease_id);
 """
 
 TOKEN_ENROLL = "enroll"
@@ -127,6 +140,10 @@ LEASE_WAITING = "waiting"
 LEASE_STARTING = "starting"
 LEASE_ACTIVE = "active"
 LEASE_HELD = "held"
+#: Its runner is packing the workspace into a snapshot.
+LEASE_SAVING = "saving"
+#: On no runner: only its snapshot, restored when it resumes.
+LEASE_PARKED = "parked"
 LEASE_ENDED = "ended"
 LEASE_FAILED = "failed"
 LEASE_STATES = (
@@ -134,13 +151,22 @@ LEASE_STATES = (
     LEASE_STARTING,
     LEASE_ACTIVE,
     LEASE_HELD,
+    LEASE_SAVING,
+    LEASE_PARKED,
     LEASE_ENDED,
     LEASE_FAILED,
 )
-#: States that hold (or wait for) a runner slot.
-LEASE_LIVE = (LEASE_WAITING, LEASE_STARTING, LEASE_ACTIVE, LEASE_HELD)
+#: States not over yet: waiting for, on, or parked off a runner.
+LEASE_LIVE = (
+    LEASE_WAITING,
+    LEASE_STARTING,
+    LEASE_ACTIVE,
+    LEASE_HELD,
+    LEASE_SAVING,
+    LEASE_PARKED,
+)
 #: States placed on a runner.
-LEASE_PLACED = (LEASE_STARTING, LEASE_ACTIVE, LEASE_HELD)
+LEASE_PLACED = (LEASE_STARTING, LEASE_ACTIVE, LEASE_HELD, LEASE_SAVING)
 
 _LEASE_FIELDS = {
     "pool_id",
@@ -156,6 +182,9 @@ _LEASE_FIELDS = {
     "ended_at",
     "end_reason",
     "label",
+    "snapshot_id",
+    "parked_until",
+    "requested_at",
 }
 #: Waits kept for the typical-wait figure and the metrics: a day of them.
 WAIT_KEEP_SECONDS = 86400.0
@@ -243,6 +272,9 @@ class RunnerLease:
     last_active_at: float = 0
     ended_at: float = 0
     end_reason: str = ""
+    snapshot_id: str = ""
+    #: While ``parked``, when its snapshot is deleted and the lease ends.
+    parked_until: float = 0
 
     @property
     def live(self) -> bool:
@@ -270,6 +302,8 @@ class RunnerLease:
             "last_active_at": self.last_active_at or None,
             "ended_at": self.ended_at or None,
             "end_reason": self.end_reason or None,
+            "has_snapshot": bool(self.snapshot_id),
+            "parked_until": self.parked_until or None,
         }
 
 
@@ -325,6 +359,8 @@ def _lease(row: sqlite3.Row) -> RunnerLease:
         last_active_at=row["last_active_at"],
         ended_at=row["ended_at"],
         end_reason=row["end_reason"],
+        snapshot_id=row["snapshot_id"],
+        parked_until=row["parked_until"],
     )
 
 

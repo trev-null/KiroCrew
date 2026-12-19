@@ -1,0 +1,23 @@
+# Runner pool on EKS: ephemeral runners as KEDA jobs, one lease each.
+#
+#   1. Install KEDA (https://keda.sh) in the cluster.
+#   2. In the portal, make the pool with isolation "ephemeral" and autoscale
+#      bounds, then make an enrollment token and a scale token for it.
+#   3. kubectl create namespace kirocrew-runners
+#      kubectl -n kirocrew-runners create secret generic runner-pool \
+#        --from-literal=enrollment-token=pcs_pool_... \
+#        --from-literal=scale-token=pcs_scale_...
+#   4. Put your server URL and pool id in scaledjob.yaml, then
+#      kubectl apply -k deploy/private-crews/runner-pools/eks
+#
+# KEDA reads the pool's demand from the server and starts a job per runner it
+# wants; each job enrolls, serves one lease, and exits when that lease ends, so
+# a scale-in never removes a runner that holds one. For long-lived runners that
+# hold several leases each, use deployment.yaml + scaledobject.yaml + rbac.yaml
+# instead (they protect a busy pod with its deletion cost).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: kirocrew-runners
+resources:
+  - trigger-auth.yaml
+  - scaledjob.yaml

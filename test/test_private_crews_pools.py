@@ -5,20 +5,16 @@ Spec: ``docs/system-specs/modules/private-crews.md`` section 4, Runner pools.
 
 from __future__ import annotations
 
-from contextlib import asynccontextmanager
-from dataclasses import dataclass, replace
+from dataclasses import replace
 from pathlib import Path
-from typing import Any, AsyncIterator
+from typing import Any
 
 import pytest
-from aiohttp.test_utils import TestClient
-from private_crews_helpers import Browser, Clock, make_ctx, raw_config, running
+from private_crews_helpers import raw_config
+from private_crews_pool_helpers import ADMIN, LINUX, MAC, enroll_token, pool_of, world
 
 from kiro_crew.private_crews.config import ConfigError, parse_config
-from kiro_crew.private_crews.context import ServerContext
 from kiro_crew.private_crews.pools import model
-from kiro_crew.private_crews.pools.api import LEASES_KEY
-from kiro_crew.private_crews.pools.leases import LeaseService
 from kiro_crew.private_crews.pools.placement import (
     STEP_FULL,
     STEP_PLACED,
@@ -29,11 +25,6 @@ from kiro_crew.private_crews.pools.placement import (
     plan,
 )
 from kiro_crew.private_crews.sandboxes.runners import RunnerBackend, RunnerQueue
-
-ADMIN = "boss@corp.example"
-LINUX = {"os": "linux", "arch": "x86_64", "cpu": 8, "memory_gb": 32}
-MAC = {"os": "darwin", "arch": "aarch64", "os_version": "15.1", "cpu": 10}
-
 
 # -- the model -----------------------------------------------------------------------------
 
@@ -135,73 +126,11 @@ def test_a_draining_or_offline_runner_takes_nothing() -> None:
 # -- the server --------------------------------------------------------------------------------
 
 
-@dataclass
-class World:
-    ctx: ServerContext
-    client: TestClient
-    clock: Clock
-    admin: Browser
-    ada: Browser
-
-    @property
-    def leases(self) -> LeaseService:
-        service = self.ctx.extras[LEASES_KEY]
-        assert isinstance(service, LeaseService)
-        return service
-
-    async def runner_call(self, path: str, token: str, body: Any = None) -> tuple[int, Any]:
-        async with self.client.post(
-            path, json=body or {}, headers={"Authorization": f"Bearer {token}"}
-        ) as response:
-            return response.status, await response.json()
-
-    async def enroll(self, secret: str, name: str, facts: Any, **extra: Any) -> dict[str, Any]:
-        async with self.client.post(
-            "/runner/v1/register",
-            json={"enrollment_token": secret, "name": name, "capacity": 2, "facts": facts, **extra},
-        ) as response:
-            body = await response.json()
-            assert response.status == 200, body
-            return dict(body)
-
-    async def poll(self, token: str) -> dict[str, Any]:
-        status, body = await self.runner_call("/runner/v1/poll", token, {"wait": 0})
-        assert status == 200, body
-        return dict(body)
-
-
-@asynccontextmanager
-async def world(tmp_path: Path) -> AsyncIterator[World]:
-    clock = Clock()
-    ctx = make_ctx(tmp_path, clock)
-    async with running(ctx) as client:
-        admin, ada = Browser(client), Browser(client)
-        await admin.dev_login(ADMIN)
-        await ada.dev_login("ada@corp.example", "Ada")
-        yield World(ctx, client, clock, admin, ada)
-
-
-async def _pool(w: World, **settings: Any) -> dict[str, Any]:
-    status, body, _ = await w.admin.post(
-        "/api/v1/admin/pools", {"name": "Build", "settings": settings}
-    )
-    assert status == 201, body
-    return dict(body["pool"])
-
-
-async def _enroll_token(w: World, pool_id: str, **extra: Any) -> dict[str, Any]:
-    status, body, _ = await w.admin.post(
-        f"/api/v1/admin/pools/{pool_id}/tokens", {"kind": "enroll", **extra}
-    )
-    assert status == 201, body
-    return dict(body)
-
-
 @pytest.mark.asyncio
 async def test_a_lease_is_placed_started_held_resumed_and_ended(tmp_path: Path) -> None:
     async with world(tmp_path) as w:
-        pool = await _pool(w, hold={"minutes": 30, "max_minutes": 120})
-        token = await _enroll_token(w, pool["id"])
+        pool = await pool_of(w, hold={"minutes": 30, "max_minutes": 120})
+        token = await enroll_token(w, pool["id"])
         assert token["command"].startswith("kirocrew private-crews runner --server")
         assert "--enrollment-token" in token["command"]
         runner = await w.enroll(token["secret"], "linux-1", LINUX)
@@ -268,8 +197,8 @@ async def test_a_lease_is_placed_started_held_resumed_and_ended(tmp_path: Path) 
 @pytest.mark.asyncio
 async def test_a_lease_waits_for_a_runner_and_an_impossible_one_is_refused(tmp_path: Path) -> None:
     async with world(tmp_path) as w:
-        pool = await _pool(w, everyone=True)
-        token = await _enroll_token(w, pool["id"])
+        pool = await pool_of(w, everyone=True)
+        token = await enroll_token(w, pool["id"])
         await w.enroll(token["secret"], "linux-1", LINUX)
         status, body, _ = await w.ada.post(
             "/api/v1/leases",
@@ -298,8 +227,8 @@ async def test_a_lease_waits_for_a_runner_and_an_impossible_one_is_refused(tmp_p
 @pytest.mark.asyncio
 async def test_a_hold_past_the_persons_cap_ends_the_lease(tmp_path: Path) -> None:
     async with world(tmp_path) as w:
-        pool = await _pool(w, everyone=True, hold={"per_person": 1})
-        token = await _enroll_token(w, pool["id"])
+        pool = await pool_of(w, everyone=True, hold={"per_person": 1})
+        token = await enroll_token(w, pool["id"])
         runner = await w.enroll(token["secret"], "linux-1", LINUX)
         ids = []
         for _ in range(2):
@@ -321,14 +250,14 @@ async def test_a_hold_past_the_persons_cap_ends_the_lease(tmp_path: Path) -> Non
 @pytest.mark.asyncio
 async def test_a_borrowed_runner_ends_with_its_thread(tmp_path: Path) -> None:
     async with world(tmp_path) as w:
-        linux = await _pool(w, everyone=True)
+        linux = await pool_of(w, everyone=True)
         status, body, _ = await w.admin.post(
             "/api/v1/admin/pools",
             {"name": "Macs", "settings": {"everyone": True, "aux": {"per_person": 1}}},
         )
         macs = body["pool"]
-        await w.enroll((await _enroll_token(w, linux["id"]))["secret"], "linux-1", LINUX)
-        await w.enroll((await _enroll_token(w, macs["id"]))["secret"], "mini-1", MAC)
+        await w.enroll((await enroll_token(w, linux["id"]))["secret"], "linux-1", LINUX)
+        await w.enroll((await enroll_token(w, macs["id"]))["secret"], "mini-1", MAC)
         _s, body, _ = await w.ada.post(
             "/api/v1/leases", {"kind": "workspace", "pools": [linux["id"]]}
         )
@@ -365,8 +294,8 @@ async def test_a_borrowed_runner_ends_with_its_thread(tmp_path: Path) -> None:
 @pytest.mark.asyncio
 async def test_rotation_overlap_revocation_and_the_scale_endpoint(tmp_path: Path) -> None:
     async with world(tmp_path) as w:
-        pool = await _pool(w, everyone=True, autoscale={"max": 5, "spare": 1})
-        token = await _enroll_token(w, pool["id"])
+        pool = await pool_of(w, everyone=True, autoscale={"max": 5, "spare": 1})
+        token = await enroll_token(w, pool["id"])
         runner = await w.enroll(token["secret"], "linux-1", LINUX)
         old = runner["runner_token"]
         _s, scale, _ = await w.admin.post(
@@ -420,8 +349,8 @@ async def test_rotation_overlap_revocation_and_the_scale_endpoint(tmp_path: Path
 @pytest.mark.asyncio
 async def test_a_draining_runner_takes_nothing_and_a_pool_in_use_stays(tmp_path: Path) -> None:
     async with world(tmp_path) as w:
-        pool = await _pool(w, everyone=True)
-        token = await _enroll_token(w, pool["id"])
+        pool = await pool_of(w, everyone=True)
+        token = await enroll_token(w, pool["id"])
         runner = await w.enroll(token["secret"], "linux-1", LINUX)
         status, body = await w.runner_call("/runner/v1/drain", runner["runner_token"])
         assert status == 200 and body["draining"] is True
@@ -442,7 +371,7 @@ async def test_pool_routes_are_for_admins_and_settings_are_checked(tmp_path: Pat
             "/api/v1/admin/pools", {"name": "Bad", "settings": {"strategy": "random"}}
         )
         assert status == 400 and body["error"]["code"] == "invalid_settings"
-        await _pool(w)
+        await pool_of(w)
         status, body, _ = await w.admin.post("/api/v1/admin/pools", {"name": "Build"})
         assert status == 400 and body["error"]["code"] == "name_taken"
 
@@ -462,8 +391,8 @@ async def test_a_crew_places_only_on_its_profiles_pool_and_that_pool_stays(
     tmp_path: Path,
 ) -> None:
     async with world(tmp_path) as w:
-        pool = await _pool(w, everyone=True)
-        await w.enroll((await _enroll_token(w, pool["id"]))["secret"], "pooled-1", LINUX)
+        pool = await pool_of(w, everyone=True)
+        await w.enroll((await enroll_token(w, pool["id"]))["secret"], "pooled-1", LINUX)
         store = w.ctx.store
         me = store.members_by_email("ada@corp.example")[0]
         profile = w.ctx.config.profiles[0]
@@ -475,6 +404,6 @@ async def test_a_crew_places_only_on_its_profiles_pool_and_that_pool_stays(
         assert picked is not None and picked.name == "pooled-1"
 
         w.ctx.apply_config(replace(w.ctx.config, profiles=(pooled, *w.ctx.config.profiles[1:])))
-        await w.enroll((await _enroll_token(w, pool["id"]))["secret"], "pooled-2", LINUX)
+        await w.enroll((await enroll_token(w, pool["id"]))["secret"], "pooled-2", LINUX)
         status, body, _ = await w.admin.request("DELETE", f"/api/v1/admin/pools/{pool['id']}")
         assert status == 409 and "places Crews in this pool" in body["error"]["message"]

@@ -287,7 +287,16 @@ LEASE = _obj(
         "runner_facts": {"type": ["object", "null"]},
         "state": {
             "type": "string",
-            "enum": ["waiting", "starting", "active", "held", "ended", "failed"],
+            "enum": [
+                "waiting",
+                "starting",
+                "active",
+                "held",
+                "saving",
+                "parked",
+                "ended",
+                "failed",
+            ],
         },
         "detail": _STR,
         "hold_minutes": _INT,
@@ -296,6 +305,8 @@ LEASE = _obj(
         "started_at": _NULL_NUM,
         "ended_at": _NULL_NUM,
         "end_reason": _NULL_STR,
+        "has_snapshot": {"type": "boolean"},
+        "parked_until": _NULL_NUM,
     },
     ("id", "kind", "state"),
 )

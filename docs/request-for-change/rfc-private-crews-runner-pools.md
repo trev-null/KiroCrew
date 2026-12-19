@@ -156,17 +156,24 @@ which the lease's detail says), and its active ones are marked
 
 ### 4.4 Snapshots
 
-A snapshot is a gzip tar of the lease's workspace (a Crew's data home, a
-workspace's folder), encrypted on the runner with a per-snapshot key (AES-256-GCM
-in 1 MiB frames) that the server mints, wraps with its secret box and hands to
-the runner in the `save` work item. The server stores the ciphertext under
-`<data>/snapshots/` (`snapshots.store: server`, the default) or in S3 through a
-presigned URL it mints per upload (`snapshots.store: s3`, the server's own
-credentials, never the runner's). The runner uploads through
-`PUT /runner/v1/snapshots/{id}` (bounded by `snapshots.max_bytes`, default 20 GiB)
-or the presigned URL, then reports its size and SHA-256. Restore is the reverse,
-in the `start` work item. A snapshot never holds the runner token; a Crew's
-vault keeps its own encryption.
+A snapshot is a gzip tar of the lease's workspace folder, encrypted on the
+runner with a per-snapshot key (AES-256-GCM in 1 MiB frames, each frame's
+nonce its index and its associated data the snapshot id, the index and a "last"
+flag, so frames cannot be reordered, moved or cut off) that the server mints,
+seals with its secret box and hands to the runner only in the claimed
+`lease_save` work item's secrets. The runner uploads the ciphertext through
+`PUT /runner/v1/snapshots/{id}` (only the runner the lease is saving on, while the
+snapshot is pending, at most 20 GiB); the server hashes it as it stores it under
+`<server home>/snapshots/`, owner-only, and never holds the plain text. Restore
+is the reverse: `GET` by the runner a resumed lease is starting on, with the key
+in that `lease_start`'s secrets, extracted with the tar `data` filter.
+
+In a pool with `snapshots.enabled`, an expired hold saves instead of ending: the
+lease is `saving`, then `parked` on no runner until `snapshots.retention_days`
+pass (`snapshot_expired`). Resume puts a parked lease back in line, and the
+runner it lands on restores it. A restored lease whose runner is lost parks from
+that snapshot again instead of failing. A snapshot never holds the runner token.
+Storing snapshots in S3 through presigned URLs is a later step.
 
 ### 4.5 Autoscaling
 

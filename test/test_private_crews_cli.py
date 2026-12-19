@@ -211,13 +211,14 @@ def test_rotate_keys_keeps_the_old_key_published(tmp_path: Path) -> None:
     assert {k["kid"] for k in after.key_set()["keys"]} == {before.kid, after.kid}
 
 
-def test_runner_and_join_pass_the_rest_of_the_line_through(
+def test_runner_join_and_scaler_pass_the_rest_of_the_line_through(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     calls: list[tuple[str, list[str]]] = []
     for verb, module in (
         ("runner", cli_private_crews.RUNNER_MODULE),
         ("join", cli_private_crews.JOIN_MODULE),
+        ("scaler", cli_private_crews.SCALER_MODULE),
     ):
         fake = types.ModuleType(module)
 
@@ -229,9 +230,11 @@ def test_runner_and_join_pass_the_rest_of_the_line_through(
         monkeypatch.setitem(sys.modules, module, fake)
     assert run("runner", "--server", "https://crews.example.com", "--token", "pcreg_x") == 7
     assert run("join", "--help") == 7
+    assert run("scaler", "--once") == 7
     assert calls == [
         ("runner", ["--server", "https://crews.example.com", "--token", "pcreg_x"]),
         ("join", ["--help"]),
+        ("scaler", ["--once"]),
     ]
 
 

@@ -45,6 +45,7 @@ from kiro_crew.private_crews.config import ConfigError, SandboxProfile
 from kiro_crew.private_crews.context import ServerContext
 from kiro_crew.private_crews.pools import model
 from kiro_crew.private_crews.pools import runner_routes as pool_routes
+from kiro_crew.private_crews.pools import snapshots as pool_snapshots
 from kiro_crew.private_crews.pools.leases import LEASE_ACTIONS, LeaseService
 from kiro_crew.private_crews.sandboxes.base import (
     SANDBOX_FAILED,
@@ -61,6 +62,7 @@ from kiro_crew.private_crews.sandboxes.base import (
     secret_launch_env,
     short_detail,
 )
+from kiro_crew.private_crews.sandboxes.runner_pool_agent import LEASES_ONLY_ENGINE
 from kiro_crew.private_crews.store import (
     RUNNER_PROCESS_CREW,
     Crew,
@@ -174,6 +176,8 @@ class RunnerBackend:
             if dedicated and dedicated != crew.id:
                 continue
             agent = runner.info.get("agent")
+            if isinstance(agent, dict) and agent.get("engine") == LEASES_ONLY_ENGINE:
+                continue
             reported = agent.get("isolation") if isinstance(agent, dict) else None
             if reported and reported != isolation:
                 continue
@@ -635,6 +639,13 @@ class RunnerApi:
             "action": work.action,
             "payload": work.payload,
         }
+        if work.action in LEASE_ACTIONS:
+            # A snapshot's key rides in the claimed item only, like a crew key.
+            store = self.ctx.store
+            keys = await store.call(pool_snapshots.secrets_for, self.ctx, dict(work.payload))
+            if keys:
+                item["secrets"] = keys
+            return item
         if work.action != ACTION_START:
             return item
         store = self.ctx.store

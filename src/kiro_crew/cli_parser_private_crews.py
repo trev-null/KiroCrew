@@ -112,6 +112,7 @@ def register_private_crews_parser(sub: _Commands) -> None:
     for name, text in (
         ("runner", "Run a registered runner that starts Crews on this machine"),
         ("join", "Run a hosted Crew inside its sandbox (the sandbox's start command)"),
+        ("scaler", "Set an ECS service's runner count from a runner pool's demand"),
     ):
         # Their own parsers read every argument after the verb; with `-` not a prefix
         # character here, `runner --server URL` is not read as options this parser lacks.

@@ -1,0 +1,63 @@
+# Long-lived runners that each hold up to --capacity leases, as folders on the
+# pod's disk. Pair with scaledobject.yaml and rbac.yaml. Set the pool's
+# autoscale.slots_per_runner to the same capacity.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: kirocrew-runner
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: kirocrew-runner}
+  template:
+    metadata:
+      labels: {app: kirocrew-runner}
+    spec:
+      serviceAccountName: kirocrew-runner
+      # Time for the runner to drain on SIGTERM; it exits once its leases end.
+      terminationGracePeriodSeconds: 300
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: runner
+          image: ghcr.io/kirodotdev/kirocrew:stable
+          command: ["tini", "--", "kirocrew", "private-crews", "runner"]
+          args:
+            - --server=https://crews.example.com
+            - --engine=none
+            - --capacity=4
+            - --protect=kubernetes
+            - --name=$(POD_NAME)
+            - --state-dir=/work/runner
+          env:
+            - name: POD_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+            - name: KIROCREW_PRIVATE_CREWS_ENROLLMENT_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: runner-pool
+                  key: enrollment-token
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests: {cpu: "4", memory: 16Gi}
+          volumeMounts:
+            - name: work
+              mountPath: /work
+      volumes:
+        - name: work
+          ephemeral:
+            volumeClaimTemplate:
+              spec:
+                accessModes: ["ReadWriteOnce"]
+                resources:
+                  requests:
+                    storage: 200Gi

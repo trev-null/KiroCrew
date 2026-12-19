@@ -19,6 +19,7 @@ from kiro_crew.private_crews.context import ServerContext
 from kiro_crew.private_crews.pools import api as pools_api
 from kiro_crew.private_crews.pools.leases import LeaseService
 from kiro_crew.private_crews.pools.runner_routes import PoolRunnerApi
+from kiro_crew.private_crews.pools.snapshots import SnapshotRunnerApi
 from kiro_crew.private_crews.sandboxes.base import SandboxBackend
 from kiro_crew.private_crews.sandboxes.orchestrator import SandboxOrchestrator
 from kiro_crew.private_crews.sandboxes.runners import RunnerApi, RunnerBackend, RunnerQueue
@@ -53,6 +54,7 @@ def install(app: web.Application, ctx: ServerContext) -> None:
     ctx.extras[LEASES_KEY] = leases
     RunnerApi(ctx, queue, leases).install(app)
     PoolRunnerApi(ctx, leases.wake).install(app)
+    SnapshotRunnerApi(ctx).install(app)
 
     async def on_startup(_app: web.Application) -> None:
         if ctx.orchestrator is orchestrator:

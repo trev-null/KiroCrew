@@ -17,6 +17,13 @@ into its hold; a lease on a runner gone longer than :data:`RUNNER_LOST_SECONDS`
 fails (``runner_lost``). Ending queues ``lease_end``. An ``aux`` lease ends with
 the lease it hangs off.
 
+In a pool with ``snapshots.enabled`` an expired hold saves instead of ending:
+the lease is ``saving`` while its runner packs the folder into an encrypted
+snapshot (:mod:`.snapshots`), then ``parked`` on no runner for the pool's
+``snapshots.retention_days``. Resuming a parked lease places it again with its
+snapshot restored; a lease that had been restored and loses its runner parks
+from that snapshot instead of failing.
+
 The loop runs as the database's leader (one server process of several), like the
 Crews' reconciler. Contract: ``docs/system-specs/modules/private-crews.md``
 section 4, Runner pools.
@@ -33,7 +40,7 @@ from typing import Any, Optional, Sequence
 
 from kiro_crew.private_crews import ids
 from kiro_crew.private_crews.context import ServerContext
-from kiro_crew.private_crews.pools import model
+from kiro_crew.private_crews.pools import model, snapshots
 from kiro_crew.private_crews.pools.placement import Candidate, Plan, PoolView, plan
 from kiro_crew.private_crews.pools.store_pools import (
     LEASE_ACTIVE,
@@ -43,7 +50,9 @@ from kiro_crew.private_crews.pools.store_pools import (
     LEASE_HELD,
     LEASE_KINDS,
     LEASE_LIVE,
+    LEASE_PARKED,
     LEASE_PLACED,
+    LEASE_SAVING,
     LEASE_STARTING,
     LEASE_WAITING,
     LEASE_WORKSPACE,
@@ -65,7 +74,8 @@ LEADER_TTL_SECONDS = 30.0
 
 ACTION_LEASE_START = "lease_start"
 ACTION_LEASE_END = "lease_end"
-LEASE_ACTIONS = (ACTION_LEASE_START, ACTION_LEASE_END)
+ACTION_LEASE_SAVE = "lease_save"
+LEASE_ACTIONS = (ACTION_LEASE_START, ACTION_LEASE_END, ACTION_LEASE_SAVE)
 
 END_RELEASED = "released"
 END_HOLD_EXPIRED = "hold_expired"
@@ -74,6 +84,10 @@ END_PARENT_ENDED = "parent_ended"
 END_START_FAILED = "start_failed"
 END_CANCELLED = "cancelled"
 END_POOL_REMOVED = "pool_removed"
+END_SNAPSHOT_FAILED = "snapshot_failed"
+END_SNAPSHOT_EXPIRED = "snapshot_expired"
+DAY_SECONDS = 86400.0
+PARKED_LOST_DETAIL = "Its runner was lost; it resumes from its last snapshot."
 MAX_LABEL = 120
 
 
@@ -299,13 +313,15 @@ class LeaseService:
         if result.cursor is not None:
             store.set_pool_cursor(result.pool, result.cursor)
         store.record_wait(result.pool, lease.class_key, lease.kind, now - lease.requested_at)
-        store.enqueue_work(
-            result.runner,
-            lease.id,
-            ACTION_LEASE_START,
-            {"lease_id": lease.id, "kind": lease.kind, "owner": member.id},
-        )
+        payload: dict[str, Any] = {"lease_id": lease.id, "kind": lease.kind, "owner": member.id}
+        if lease.snapshot_id and snapshots.ready(self.ctx, lease.snapshot_id):
+            payload["restore"] = lease.snapshot_id
+        store.enqueue_work(result.runner, lease.id, ACTION_LEASE_START, payload)
         self.queue.notify(result.runner)
+        runner = store.runner(result.runner)
+        if runner is not None and runner.ephemeral:
+            # An ephemeral runner serves one lease: it is spent the moment it has one.
+            store.set_runner_draining(runner.id, True)
         self.ctx.audit("leases", "lease.placed", lease.id, pool=result.pool, runner=result.runner)
         return placed
 
@@ -374,6 +390,8 @@ class LeaseService:
         lease = store.runner_lease(lease_id)
         if lease is None or not lease.live:
             raise LeaseError(404, "not_found", "No such live lease.")
+        if lease.state == LEASE_PARKED:
+            return self._unpark(lease, actor)
         if lease.state != LEASE_HELD:
             return lease
         resumed = store.update_lease(
@@ -385,6 +403,77 @@ class LeaseService:
         )
         self.ctx.audit(actor, "lease.resume", lease.id)
         return resumed or lease
+
+    def _unpark(self, lease: RunnerLease, actor: Member | str) -> RunnerLease:
+        """Put a parked lease back in line; placed, it starts from its snapshot."""
+        store = self.ctx.store
+        now = self.ctx.clock()
+        waiting = store.update_lease(
+            lease.id,
+            expect=(LEASE_PARKED,),
+            state=LEASE_WAITING,
+            parked_until=0,
+            requested_at=now,
+            last_active_at=now,
+            detail="",
+        )
+        self.ctx.audit(actor, "lease.resume", lease.id)
+        if waiting is None:
+            return store.runner_lease(lease.id) or lease
+        member = store.member(lease.owner_id)
+        if member is not None:
+            self._try_place(waiting, member)
+        self.wake()
+        return store.runner_lease(lease.id) or waiting
+
+    def _try_place(self, lease: RunnerLease, member: Member) -> Plan:
+        try:
+            need = model.parse_requires(lease.requires)
+        except model.PoolError:
+            need = model.Requires()
+        result = plan(self.views(member, lease.pools), need)
+        if result.placed:
+            self._place(lease, member, result)
+        return result
+
+    # -- snapshots -------------------------------------------------------------------------
+    def _snapshots_on(self, lease: RunnerLease) -> Optional[model.PoolSettings]:
+        pool = self.ctx.store.pool(lease.pool_id) if lease.pool_id else None
+        settings = pool_settings(pool) if pool else None
+        return settings if settings is not None and settings.snapshots else None
+
+    def _save(self, lease: RunnerLease) -> None:
+        """Ask the lease's runner to snapshot its folder before the runner lets it go."""
+        store = self.ctx.store
+        payload = snapshots.begin(self.ctx, lease)
+        moved = store.update_lease(
+            lease.id, expect=(LEASE_HELD,), state=LEASE_SAVING, hold_until=0, detail=""
+        )
+        if moved is None:
+            snapshots.remove(self.ctx, payload["snapshot_id"])
+            return
+        store.enqueue_work(lease.runner_id, lease.id, ACTION_LEASE_SAVE, payload)
+        self.queue.notify(lease.runner_id)
+
+    def _park(self, lease: RunnerLease, snapshot_id: str, detail: str) -> Optional[RunnerLease]:
+        """Take ``lease`` off its runner, keeping only ``snapshot_id``."""
+        store = self.ctx.store
+        pool = store.pool(lease.pool_id) if lease.pool_id else None
+        days = (pool_settings(pool) if pool else model.PoolSettings()).snapshot_retention_days
+        parked = store.update_lease(
+            lease.id,
+            expect=LEASE_PLACED,
+            state=LEASE_PARKED,
+            runner_id="",
+            snapshot_id=snapshot_id,
+            parked_until=self.ctx.clock() + days * DAY_SECONDS,
+            hold_until=0,
+            detail=detail,
+        )
+        if parked is not None:
+            snapshots.remove_for_lease(self.ctx, lease.id, keep=snapshot_id)
+            self.wake()
+        return parked
 
     async def touch(self, lease: RunnerLease) -> None:
         store = self.ctx.store
@@ -424,6 +513,7 @@ class LeaseService:
             self.ctx.audit(actor, "lease.failed", lease.id, reason=reason)
         else:
             self.ctx.audit(actor, "lease.end", lease.id, reason=reason)
+        snapshots.remove_for_lease(self.ctx, lease.id)
         for child in store.runner_leases(parent_id=lease.id):
             self._end(child, END_PARENT_ENDED, actor)
         self.wake()
@@ -435,6 +525,22 @@ class LeaseService:
         store = self.ctx.store
         lease = store.runner_lease(lease_id)
         if lease is None or lease.runner_id != runner_id:
+            return
+        if action == ACTION_LEASE_SAVE:
+            saved = store.lease_snapshots(lease.id)
+            newest = saved[-1].id if saved else ""
+            if ok and lease.state == LEASE_SAVING and snapshots.ready(self.ctx, newest):
+                # The folder goes with the runner's slot; the snapshot is what stays.
+                store.enqueue_work(runner_id, lease.id, ACTION_LEASE_END, {"lease_id": lease.id})
+                self.queue.notify(runner_id)
+                self._park(lease, newest, "")
+            elif lease.state == LEASE_SAVING:
+                self._end(
+                    store.update_lease(lease.id, detail=detail) or lease,
+                    END_SNAPSHOT_FAILED,
+                    "runner:" + runner_id,
+                    failed=True,
+                )
             return
         if action == ACTION_LEASE_START:
             if ok:
@@ -458,11 +564,13 @@ class LeaseService:
     def sweep(self) -> dict[str, int]:
         """End expired holds, hold idle leases, fail lost ones, place waiting ones.
 
+        Also removes spent ephemeral runners once they have gone quiet.
+
         Runs under the store. What it did, by kind, for the caller's log and tests.
         """
         store = self.ctx.store
         now = self.ctx.clock()
-        did = {"expired": 0, "idled": 0, "lost": 0, "placed": 0}
+        did = {"expired": 0, "idled": 0, "lost": 0, "placed": 0, "retired": 0}
         runners = {r.id: r for r in store.runners()}
         for lease in store.runner_leases(states=LEASE_PLACED, limit=10000):
             runner = runners.get(lease.runner_id)
@@ -470,10 +578,20 @@ class LeaseService:
             if not gone and runner is not None:
                 gone = now - runner.last_seen_at > RUNNER_LOST_SECONDS
             if gone:
-                self._end(lease, END_RUNNER_LOST, "leases", failed=True)
+                restorable = (
+                    lease.state in (LEASE_ACTIVE, LEASE_HELD)
+                    and lease.snapshot_id
+                    and snapshots.ready(self.ctx, lease.snapshot_id)
+                )
+                parked = restorable and self._park(lease, lease.snapshot_id, PARKED_LOST_DETAIL)
+                if not parked:
+                    self._end(lease, END_RUNNER_LOST, "leases", failed=True)
                 did["lost"] += 1
             elif lease.state == LEASE_HELD and lease.hold_until and lease.hold_until <= now:
-                self._end(lease, END_HOLD_EXPIRED, "leases")
+                if self._snapshots_on(lease) is not None:
+                    self._save(lease)
+                else:
+                    self._end(lease, END_HOLD_EXPIRED, "leases")
                 did["expired"] += 1
             elif (
                 lease.state == LEASE_ACTIVE
@@ -482,6 +600,21 @@ class LeaseService:
             ):
                 self._release(lease.id, "leases", True)
                 did["idled"] += 1
+        for lease in store.runner_leases(states=(LEASE_PARKED,), limit=10000):
+            if lease.parked_until and lease.parked_until <= now:
+                self._end(lease, END_SNAPSHOT_EXPIRED, "leases")
+                did["expired"] += 1
+        busy = store.runner_lease_load()
+        for runner in runners.values():
+            # A spent ephemeral runner exits after its lease; its row goes once it is quiet.
+            if (
+                runner.ephemeral
+                and runner.draining
+                and not busy.get(runner.id)
+                and now - runner.last_seen_at > ONLINE_SECONDS
+            ):
+                store.delete_runner(runner.id)
+                did["retired"] += 1
         for lease in store.runner_leases(states=(LEASE_WAITING,), limit=1000):
             member = store.member(lease.owner_id)
             if member is None or not member.is_active:
@@ -490,12 +623,8 @@ class LeaseService:
             if any(store.pool(p) is None for p in lease.pools):
                 self._end(lease, END_POOL_REMOVED, "leases")
                 continue
-            try:
-                need = model.parse_requires(lease.requires)
-            except model.PoolError:
-                need = model.Requires()
-            result = plan(self.views(member, lease.pools), need)
-            if result.placed and self._place(lease, member, result) is not None:
+            result = self._try_place(lease, member)
+            if result.placed:
                 did["placed"] += 1
             elif result.unsatisfiable:
                 self._end(lease, "unsatisfiable", "leases", failed=True)
@@ -554,6 +683,7 @@ def _weight(runner: Runner) -> int:
 
 __all__ = [
     "ACTION_LEASE_END",
+    "ACTION_LEASE_SAVE",
     "ACTION_LEASE_START",
     "LEASE_ACTIONS",
     "LeaseError",
