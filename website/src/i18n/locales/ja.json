@@ -23518,6 +23518,7 @@
       "scale_max_hint": "0 で自動スケーリングをオフにします。",
       "scale_min": "最小ランナー数",
       "scale_url": "スケール用アドレス",
+      "scaler_command": "ECS の場合",
       "secret": "シークレット",
       "secret_once": "表示は 1 回だけです。トークンは {{when}} まで有効です。",
       "spare": "予備スロット",

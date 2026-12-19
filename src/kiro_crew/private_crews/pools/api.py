@@ -381,6 +381,15 @@ def enroll_command(public_url: str, token: str, pool: Pool) -> str:
     return " ".join(parts)
 
 
+def scaler_command(public_url: str, token: str, pool: Pool) -> str:
+    """The command that scales an ECS service of ``pool``'s runners; the two ECS names are placeholders."""
+    return (
+        f"kirocrew private-crews scaler --server {shlex.quote(public_url)}"
+        f" --pool {shlex.quote(pool.id)} --token {shlex.quote(token)}"
+        " --ecs-cluster CLUSTER --ecs-service SERVICE"
+    )
+
+
 async def list_tokens(request: web.Request) -> web.Response:
     ctx = ctx_of(request)
     pool = await _pool(request)
@@ -416,6 +425,7 @@ async def create_token(request: web.Request) -> web.Response:
         answer["command"] = enroll_command(ctx.config.public_url, secret, pool)
     else:
         answer["scale_url"] = f"{ctx.config.public_url.rstrip('/')}/runner/v1/pools/{pool.id}/scale"
+        answer["scaler_command"] = scaler_command(ctx.config.public_url, secret, pool)
     return json_ok(answer, created=True)
 
 
@@ -720,6 +730,7 @@ ROUTES: list[Route] = [
                 "secret": {"type": "string"},
                 "command": {"type": "string"},
                 "scale_url": {"type": "string"},
+                "scaler_command": {"type": "string"},
             },
             "required": ["token", "secret"],
         },

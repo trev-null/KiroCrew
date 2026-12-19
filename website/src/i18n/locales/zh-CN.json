@@ -23518,6 +23518,7 @@
       "scale_max_hint": "设为 0 关闭自动扩缩。",
       "scale_min": "最少运行器",
       "scale_url": "扩缩地址",
+      "scaler_command": "在 ECS 上",
       "secret": "密钥",
       "secret_once": "只显示一次。令牌有效期至 {{when}}。",
       "spare": "备用槽位",

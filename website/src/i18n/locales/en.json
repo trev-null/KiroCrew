@@ -11066,6 +11066,7 @@
       "scale_max_hint": "0 turns autoscaling off.",
       "scale_min": "Fewest runners",
       "scale_url": "Scale address",
+      "scaler_command": "On ECS",
       "secret": "Secret",
       "secret_once": "Shown once. The token works until {{when}}.",
       "spare": "Spare slots",

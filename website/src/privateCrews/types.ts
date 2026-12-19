@@ -249,7 +249,7 @@ export interface PoolToken {
 }
 
 /** A new pool token: its secret is shown once, with the command or scale address that uses it. */
-export interface NewPoolToken { token: PoolToken; secret: string; command?: string; scale_url?: string }
+export interface NewPoolToken { token: PoolToken; secret: string; command?: string; scale_url?: string; scaler_command?: string }
 
 export type LeaseState = 'waiting' | 'starting' | 'active' | 'held' | 'saving' | 'parked' | 'ended' | 'failed'
 

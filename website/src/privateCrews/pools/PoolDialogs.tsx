@@ -183,6 +183,11 @@ export function TokenDialog({ pool, onClose, onCreated }: { pool: Pool | null; o
               <SettingsField label={i18nT('privateCrews.pools.secret')}>
                 <CopyCommand><code>{created.secret}</code></CopyCommand>
               </SettingsField>
+              {created.scaler_command && (
+                <SettingsField label={i18nT('privateCrews.pools.scaler_command')}>
+                  <CopyCommand><code>{created.scaler_command}</code></CopyCommand>
+                </SettingsField>
+              )}
             </>
           )}
           <StatusNotice message={i18nT('privateCrews.pools.secret_once', { when: when(created.token.expires_at) })} />

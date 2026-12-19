@@ -24572,6 +24572,7 @@
       "scale_max_hint": "0 disattiva la scalabilità automatica.",
       "scale_min": "Runner minimi",
       "scale_url": "Indirizzo di scalabilità",
+      "scaler_command": "Su ECS",
       "secret": "Segreto",
       "secret_once": "Mostrato una sola volta. Il token funziona fino a {{when}}.",
       "spare": "Posti di scorta",

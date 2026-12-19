@@ -24045,6 +24045,7 @@
       "scale_max_hint": "0 schaltet die automatische Skalierung aus.",
       "scale_min": "Mindestens Runner",
       "scale_url": "Skalierungsadresse",
+      "scaler_command": "Auf ECS",
       "secret": "Geheimnis",
       "secret_once": "Wird nur einmal angezeigt. Das Token gilt bis {{when}}.",
       "spare": "Reserveplätze",

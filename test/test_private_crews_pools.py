@@ -312,6 +312,8 @@ async def test_rotation_overlap_revocation_and_the_scale_endpoint(tmp_path: Path
         )
         assert _s == 201, scale
         assert scale["scale_url"].endswith(f"/runner/v1/pools/{pool['id']}/scale")
+        assert scale["scaler_command"].startswith("kirocrew private-crews scaler --server ")
+        assert f"--pool {pool['id']} --token {scale['secret']}" in scale["scaler_command"]
         member = w.ctx.store.members_by_email("ada@corp.example")[0]
 
         w.clock.now += 25 * 3600

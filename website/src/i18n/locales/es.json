@@ -24572,6 +24572,7 @@
       "scale_max_hint": "0 desactiva el escalado automático.",
       "scale_min": "Mínimo de runners",
       "scale_url": "Dirección de escalado",
+      "scaler_command": "En ECS",
       "secret": "Secreto",
       "secret_once": "Se muestra una sola vez. El token funciona hasta {{when}}.",
       "spare": "Plazas de reserva",

@@ -1835,7 +1835,7 @@ its runners with *Drain* / take back, and its tokens with *Revoke*. *Add pool*
 and *Edit* set the name, `everyone`, the hold (`minutes`, `max_minutes`,
 `per_person`) and `autoscale` (`min`, `max`, `spare`) over the pool's other
 settings; a new pool goes straight to *Add runners*, which mints an `enroll`
-token (its one-time command) or a `scale` token (its secret and scale address).
+token (its one-time command) or a `scale` token (its secret, scale address and the `kirocrew private-crews scaler` command for ECS, `scaler_command`, with the cluster and service left as placeholders).
 *Monitoring* (`/admin/monitoring`) reads `GET /api/v1/metrics` every 10 s: how
 many leases wait and the oldest wait, the worst p95 wait in the last hour, the
 snapshot bytes stored, a row per pool (waiting, oldest wait, p50 and p95, runners

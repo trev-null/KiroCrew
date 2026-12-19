@@ -24572,6 +24572,7 @@
       "scale_max_hint": "0 désactive la mise à l’échelle automatique.",
       "scale_min": "Runners minimum",
       "scale_url": "Adresse de mise à l’échelle",
+      "scaler_command": "Sur ECS",
       "secret": "Secret",
       "secret_once": "Affiché une seule fois. Le jeton fonctionne jusqu’à {{when}}.",
       "spare": "Emplacements de réserve",

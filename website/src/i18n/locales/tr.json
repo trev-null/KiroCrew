@@ -24045,6 +24045,7 @@
       "scale_max_hint": "0 otomatik ölçeklendirmeyi kapatır.",
       "scale_min": "En az çalıştırıcı",
       "scale_url": "Ölçek adresi",
+      "scaler_command": "ECS üzerinde",
       "secret": "Gizli anahtar",
       "secret_once": "Yalnızca bir kez gösterilir. Token {{when}} tarihine kadar geçerlidir.",
       "spare": "Yedek yuvalar",

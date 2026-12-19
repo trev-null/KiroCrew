@@ -23518,6 +23518,7 @@
       "scale_max_hint": "0이면 자동 확장을 끕니다.",
       "scale_min": "최소 러너 수",
       "scale_url": "확장 주소",
+      "scaler_command": "ECS에서",
       "secret": "시크릿",
       "secret_once": "한 번만 표시됩니다. 토큰은 {{when}}까지 유효합니다.",
       "spare": "예비 슬롯",
