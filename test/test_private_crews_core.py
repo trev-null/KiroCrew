@@ -66,7 +66,7 @@ def test_minimal_config_takes_its_defaults(tmp_path: Path) -> None:
     assert cfg.default_profile == "std"
     assert cfg.hosted_ui is True
     assert cfg.crew_url("a" * 26) == "https://" + "a" * 26 + ".crews.example.com"
-    assert cfg.profile("std").settings == {"labels": (), "isolation": "container"}
+    assert cfg.profile("std").settings == {"labels": (), "isolation": "container", "pool": ""}
 
 
 @pytest.mark.parametrize(

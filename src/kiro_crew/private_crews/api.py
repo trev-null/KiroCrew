@@ -40,6 +40,7 @@ from kiro_crew.private_crews.api_common import (
 )
 from kiro_crew.private_crews.api_openapi import document, list_of, ref, wrap
 from kiro_crew.private_crews.context import ServerContext
+from kiro_crew.private_crews.pools import api as pools_api
 
 _CREW = wrap("crew", ref("Crew"))
 _PATH_ID = "/crews/{crew_id}"
@@ -424,6 +425,7 @@ ROUTES: list[Route] = [
 ROUTES += api_settings.ROUTES
 ROUTES += api_run_as.ROUTES
 ROUTES += connect.ROUTES
+ROUTES += pools_api.ROUTES
 
 
 def install(app: web.Application, ctx: ServerContext) -> None:

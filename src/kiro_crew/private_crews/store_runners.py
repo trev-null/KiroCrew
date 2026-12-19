@@ -45,6 +45,16 @@ class Runner:
     info: dict[str, Any] = field(compare=False)
     created_at: float
     last_seen_at: float
+    #: The pool it enrolled into (``""`` for a runner registered with a one-time
+    #: token, outside any pool), what it reports it is, and the enrollment token.
+    pool_id: str = ""
+    facts: dict[str, Any] = field(default_factory=dict, compare=False)
+    token_id: str = ""
+    #: Takes no new lease; its live ones finish (a scale-in or a SIGTERM).
+    draining: bool = False
+    #: Holds one lease, keeps its token in memory and exits when it ends.
+    ephemeral: bool = False
+    rotated_at: float = 0
 
     def to_public(self) -> dict[str, Any]:
         return {
@@ -56,6 +66,11 @@ class Runner:
             "info": self.info,
             "created_at": self.created_at,
             "last_seen_at": self.last_seen_at or None,
+            "pool_id": self.pool_id or None,
+            "facts": self.facts,
+            "draining": self.draining,
+            "ephemeral": self.ephemeral,
+            "rotated_at": self.rotated_at or None,
         }
 
 
@@ -84,6 +99,12 @@ def _runner(row: sqlite3.Row) -> Runner:
         info=_loads(row["info_json"], {}),
         created_at=row["created_at"],
         last_seen_at=row["last_seen_at"],
+        pool_id=row["pool_id"],
+        facts=_loads(row["facts_json"], {}),
+        token_id=row["token_id"],
+        draining=bool(row["draining"]),
+        ephemeral=bool(row["ephemeral"]),
+        rotated_at=row["rotated_at"],
     )
 
 
@@ -184,9 +205,13 @@ class RunnerRecords:
         return _runner(created), secret
 
     def runner_for_token(self, secret: str) -> Optional[Runner]:
+        """The active runner ``secret`` names: its current token, or the one before it
+        while a rotation's overlap lasts."""
+        digest = ids.secret_digest(secret)
         row = self._one(
-            "SELECT * FROM runners WHERE digest = ? AND status = 'active'",
-            (ids.secret_digest(secret),),
+            "SELECT * FROM runners WHERE status = 'active' AND (digest = ?"
+            " OR (prev_digest = ? AND prev_until > ?))",
+            (digest, digest, self.clock()),
         )
         return _runner(row) if row else None
 

@@ -20,7 +20,7 @@ AUDIT_PAGE = ROOT / "website" / "src" / "privateCrews" / "pages" / "AuditPage.ts
 CATALOG = ROOT / "website" / "src" / "i18n" / "locales" / "en.json"
 
 _ACTION_RE = re.compile(
-    r"(auth|account|connect|crew|share|member|runner|settings|setup|token)\.[a-z_]+(\.[a-z_]+)*"
+    r"(auth|account|connect|crew|lease|pool|share|member|runner|settings|setup|token)\.[a-z_]+(\.[a-z_]+)*"
 )
 _ROW_RE = re.compile(r"^\s*'([a-z_.]+)': '(privateCrews\.auditAction\.[a-z_]+)',$", re.M)
 

@@ -35,6 +35,7 @@ from kiro_crew.config.sections_white_label import (
     validate_white_label_patch,
 )
 from kiro_crew.embedding.origins import OriginError, normalize_origin_list
+from kiro_crew.private_crews.ids import POOL_ID_RE
 from kiro_crew.relay_client.protocol import is_loopback_host
 
 CONFIG_VERSION = 1
@@ -679,7 +680,7 @@ def _env(raw: object, name: str) -> dict[str, str]:
     return out
 
 
-_BACKEND_KEYS: dict[str, tuple[str, ...]] = {"runner": ("labels", "isolation")}
+_BACKEND_KEYS: dict[str, tuple[str, ...]] = {"runner": ("labels", "isolation", "pool")}
 
 
 def _backend_settings(backend: str, raw: object, name: str) -> dict[str, Any]:
@@ -691,6 +692,11 @@ def _backend_settings(backend: str, raw: object, name: str) -> dict[str, Any]:
     if isolation not in RUNNER_ISOLATION:
         raise ConfigError(f"{section}.isolation must be one of {', '.join(RUNNER_ISOLATION)}")
     data["isolation"] = isolation
+    # The runner pool this profile's Crews place in; empty means the runners in no pool.
+    pool = _text(data, "pool", section, limit=40)
+    if pool and not POOL_ID_RE.fullmatch(pool):
+        raise ConfigError(f"{section}.pool must be a pool id such as p-bxpwtxo5hrcm7wln")
+    data["pool"] = pool
     return data
 
 

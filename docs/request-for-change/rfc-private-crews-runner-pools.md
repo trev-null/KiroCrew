@@ -71,7 +71,7 @@ its disk. When the hold ends, or the runner is lost, the workspace is saved as a
 
 ### 4.1 Pools
 
-A pool (`p-` + 20 base32) is an admin's record: name, description, isolation,
+A pool (`p-` + 16 base32) is an admin's record: name, description, isolation,
 image, resources, members, limits, hold and snapshot policy, and autoscale
 bounds. Members use the share shape (a person, a group, or everyone signed in),
 picked by name from the directory. Only members place work on a pool; admins
@@ -79,15 +79,24 @@ always may.
 
 | Setting | Meaning | Default |
 |---|---|---|
-| `isolation` | `ephemeral` (one lease per runner process, the runner exits after it: pods and tasks), `container` (Docker or Podman, many leases per machine) | `ephemeral` |
+| `isolation` | `ephemeral` (one lease per runner process, the runner exits after it: pods and tasks), `container` (Docker or Podman, many leases per machine) | `container` |
+| `strategy` | How a runner is picked: `least_loaded`, `first_free`, `round_robin`, `weighted` (a `weight=N` label) | `least_loaded` |
+| `spill_at` | Percent of the pool's slots in use above which a placement tries the next pool it was given | 100 |
+| `requires` | What every lease here needs (`arch`, `os`, `cpu`, `memory_gb`, `gpu`, `labels`) | none |
+| `everyone` | Every active member may use it; otherwise only its members | off |
 | `hold.minutes` | How long a quiet lease keeps its runner | 60 |
 | `hold.max_minutes` | The longest a person may ask a hold for | 480 |
 | `hold.per_person` | Held leases one person may keep in the pool at once (0 = no cap) | 3 |
-| `snapshots.enabled` | Save a workspace when its hold ends or its runner goes | on |
-| `snapshots.retention_days` | How long a snapshot of an ended lease is kept | 14 |
-| `limits.per_person` | Active plus held leases one person may have (0 = no cap) | 0 |
-| `autoscale.min` / `max` | Runner count bounds the demand reports | 0 / 20 |
-| `autoscale.spare` | Idle runners kept warm beyond demand | 1 |
+| `idle_minutes` | How long an active lease may go untouched before it is held | 30 |
+| `per_person` | Active plus held leases one person may have (0 = no cap) | 0 |
+| `snapshots.enabled` / `retention_days` | Save a workspace when its hold ends or its runner goes; how long an ended lease's snapshot is kept | off / 14 |
+| `aux.enabled` / `per_person` | Whether a thread's agent may borrow a runner here for a step; how many at once | on / 2 |
+| `autoscale.min` / `max` | Runner count bounds the demand reports (`max` 0: not autoscaled) | 0 / 0 |
+| `autoscale.spare` | Idle slots kept warm beyond demand | 0 |
+| `autoscale.slots_per_runner` | Leases one runner holds, for turning demand into runners | 1 |
+
+A sandbox profile places its Crews in a pool with `runner.pool` (a pool id); a
+profile with none places on the runners in no pool, as before.
 
 ### 4.2 Runners and enrollment
 
@@ -117,9 +126,9 @@ mounts another lease's volume.
 
 | Field | Meaning |
 |---|---|
-| `id` | `l-` + 20 base32 |
+| `id` | `l-` + 16 base32 |
 | `pool_id`, `runner_id` | Where it is; `runner_id` empty while it waits |
-| `kind` | `crew` (a hosted Crew, shared folders included) or `workspace` (a gateway chat) |
+| `kind` | `crew` (a hosted Crew, shared folders included), `workspace` (a gateway chat) or `aux` (a runner a thread borrows for a step, ended with its parent) |
 | `member_id` | Whose lease it is (the Crew's owner for a Crew) |
 | `state` | `waiting`, `starting`, `active`, `held`, `saving`, `parked` (only a snapshot), `ended`, `failed` |
 | `hold_until` | While `held`, when the hold ends |
@@ -161,17 +170,20 @@ vault keeps its own encryption.
 
 ### 4.5 Autoscaling
 
-`GET /api/v1/pools/{id}/scale` answers, for a pool scaler token (`pcs_scale_`,
-read-only, per pool) or an admin:
+`GET /runner/v1/pools/{id}/scale` answers, for that pool's scaler token
+(`pcs_scale_`, read-only, made in the portal with the URL beside it):
 
 ```json
-{"pool": "p-...", "desired": 7, "min": 0, "max": 20, "runners": 6,
- "idle": 1, "active": 3, "held": 2, "waiting": 1, "spare": 1}
+{"pool": "p-...", "active": 3, "held": 2, "waiting": 1, "online_runners": 6,
+ "desired_slots": 7, "desired_runners": 7, "protected_runners": ["r-..."]}
 ```
 
-`desired = clamp(active + held + waiting + spare, min, max)` for ephemeral
-pools; container pools divide by capacity. KEDA's `metrics-api` scaler reads
-`desired` on EKS (`deploy/private-crews/runner-pools/eks/`). On ECS,
+`desired_runners = clamp(ceil((active + held + waiting + spare) / slots_per_runner),
+min, max)`; a pool whose `autoscale.max` is 0 is not autoscaled and asks for the
+runners it has. `protected_runners` lists the runners holding a lease or a hold.
+It lives beside the other runner routes so a scaler inside the cluster needs no
+portal session. KEDA's `metrics-api` scaler reads `desired_runners` on EKS
+(`deploy/private-crews/runner-pools/eks/`). On ECS,
 `kirocrew private-crews scaler --ecs` sets the service's desired count
 (`deploy/private-crews/runner-pools/ecs/`).
 

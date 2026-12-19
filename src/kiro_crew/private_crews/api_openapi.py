@@ -139,6 +139,11 @@ RUNNER = _obj(
         "online": _BOOL,
         "created_at": _NUM,
         "last_seen_at": _NULL_NUM,
+        "pool_id": _NULL_STR,
+        "facts": {"type": "object", "description": "What the runner reports it is: arch, os, cpu."},
+        "draining": _BOOL,
+        "ephemeral": _BOOL,
+        "rotated_at": _NULL_NUM,
     },
     ("id", "name", "labels", "load", "online"),
 )
@@ -226,6 +231,75 @@ ERROR = _obj(
     ("error",),
 )
 
+POOL = _obj(
+    {
+        "id": _STR,
+        "name": _STR,
+        "runners_online": _INT,
+        "capacity": _INT,
+        "in_use": _INT,
+        "free": _INT,
+        "waiting": _INT,
+        "held": _INT,
+        "typical_wait_seconds": _NULL_NUM,
+        "targets": {
+            "type": "array",
+            "items": {"type": "object"},
+            "description": "Online runners grouped by what they are (arm64 · macOS 15), with free slots.",
+        },
+        "hold": {"type": "object"},
+        "requires": {"type": "object"},
+        "aux": {"type": "object"},
+        "settings": {"type": "object", "description": "Administrators only."},
+        "members": {"type": "array", "items": {"type": "object"}},
+        "runners": {"type": "array", "items": {"type": "object"}},
+        "demand": {"type": ["object", "null"]},
+    },
+    ("id", "name", "free", "waiting"),
+)
+POOL_TOKEN = _obj(
+    {
+        "id": _STR,
+        "pool_id": _STR,
+        "kind": {"type": "string", "enum": ["enroll", "scale"]},
+        "name": _STR,
+        "labels": {"type": "array", "items": _STR},
+        "created_at": _NUM,
+        "expires_at": _NUM,
+        "revoked_at": _NULL_NUM,
+        "last_used_at": _NULL_NUM,
+        "uses": _INT,
+        "live": _BOOL,
+    },
+    ("id", "pool_id", "kind", "live"),
+)
+LEASE = _obj(
+    {
+        "id": _STR,
+        "kind": {"type": "string", "enum": ["crew", "workspace", "aux"]},
+        "owner_id": _STR,
+        "pool_id": _NULL_STR,
+        "pool_name": _NULL_STR,
+        "pools": {"type": "array", "items": _STR},
+        "requires": {"type": "object"},
+        "runner_id": _NULL_STR,
+        "runner_name": _NULL_STR,
+        "runner_facts": {"type": ["object", "null"]},
+        "state": {
+            "type": "string",
+            "enum": ["waiting", "starting", "active", "held", "ended", "failed"],
+        },
+        "detail": _STR,
+        "hold_minutes": _INT,
+        "hold_until": _NULL_NUM,
+        "requested_at": _NUM,
+        "started_at": _NULL_NUM,
+        "ended_at": _NULL_NUM,
+        "end_reason": _NULL_STR,
+    },
+    ("id", "kind", "state"),
+)
+
 COMPONENTS: dict[str, Any] = {
     "Person": PERSON,
     "Member": MEMBER,
@@ -233,6 +307,9 @@ COMPONENTS: dict[str, Any] = {
     "Share": SHARE,
     "Token": TOKEN,
     "Runner": RUNNER,
+    "Pool": POOL,
+    "PoolToken": POOL_TOKEN,
+    "Lease": LEASE,
     "AuditEntry": AUDIT_ENTRY,
     "Profile": PROFILE,
     "LocalAccount": LOCAL_ACCOUNT,

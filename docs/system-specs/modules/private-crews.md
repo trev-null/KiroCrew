@@ -620,7 +620,10 @@ reaches a connected Crew.
 since its runner runs `join` itself), resources,
 `env` (extra environment for the Crew, values from `env:`/`file:`/`vault:`
 references, never inline secrets, and never `KIRO_API_KEY`: that is the Crew's
-`run_as`), and `idle_stop_minutes`. `sandboxes.default_profile` names the one
+`run_as`), and `idle_stop_minutes`. A runner profile's `runner` section holds
+`labels`, `isolation` and `pool`: a pool id puts its Crews on that pool's
+runners only, and none puts them on the runners in no pool (a pooled, draining
+or ephemeral runner never takes one). `sandboxes.default_profile` names the one
 a new Crew takes.
 
 Kubernetes and E2B hosting were removed
@@ -759,6 +762,61 @@ Crew's own work, which hands them only what the Crew's agent can read already. U
 container isolation, or a machine or operating system user per Crew, where that is
 not acceptable.
 
+### Runner pools (`private_crews.pools`)
+
+Design and phases: [rfc-private-crews-runner-pools](../../request-for-change/rfc-private-crews-runner-pools.md).
+The package is `model` (settings, runner facts, requirements, demand: pure),
+`placement` (which runner, pure, seeded), `store_pools` (the `PoolRecords`
+mixin and schema step 2), `leases` (`LeaseService`), `runner_routes` (enrollment
+and the runner-side routes) and `api` (the HTTP routes).
+
+- **A pool** (`p-` id) is an admin's record: name, members (people and groups;
+  `everyone` lets every active member in) and a settings document checked whole
+  by `model.parse_settings`, which names the bad field (`invalid_settings`).
+  Deleting one is refused `pool_in_use` while it has runners, live leases, or a
+  sandbox profile naming it.
+- **Enrollment.** A pool token is `enroll` (`pcs_pool_`, reusable, expiring,
+  at most 16 live per kind) or `scale` (`pcs_scale_`, reads demand only). Only
+  digests are stored. `POST /runner/v1/register` with `enrollment_token` joins
+  the runner to the token's pool with the token's labels; a runner may not ask
+  for labels the token does not grant (`labels_not_allowed`). Revoking a token
+  with `?runners=true` also revokes every runner it enrolled.
+- **Runner facts** (`os`, `arch`, `os_version`, `cpu`, `memory_gb`, `gpu`) come
+  at registration and on each poll, folded to canonical names (`darwin` is
+  `macos`, `aarch64` is `arm64`), bounded, unknown keys dropped. A lease's
+  `requires` is matched against them; `facts_label` is what a picker shows.
+- **Rotation.** `POST /runner/v1/rotate` answers a new runner token; the old one
+  keeps working for `ROTATE_OVERLAP_SECONDS` (60) so a request in flight lands.
+  A poll answers `rotate: true` once the token is `ROTATE_AFTER_SECONDS` (24 h) old.
+- **Drain.** `POST /runner/v1/drain` (the runner, on SIGTERM) or
+  `POST /api/v1/admin/runners/{id}/drain` stops new placements on a runner; its
+  leases stay. A poll answers `draining`. Audit `runner.drain` / `runner.undrain`.
+- **Leases** (`l-` id; kinds `workspace` and `aux`; states `waiting`,
+  `starting`, `active`, `held`, `ended`, `failed`). `POST /api/v1/leases` plans
+  across the pools given in order: a plan no pool can ever meet is refused
+  `unsatisfiable` (409) with the missing fact, a person outside every pool gets
+  `not_member` (403), and a plan with no free runner leaves the lease `waiting`.
+  A placed lease queues `lease_start` work (the work row's `crew_id` is the lease
+  id) and answers an exec secret (`pcs_lx_`) once. The runner's report turns it
+  `active`. `release` holds it for the pool's `hold.minutes` (or ends it past
+  `hold.per_person`), `resume` makes it active on the same runner, `DELETE` ends
+  it, queueing `lease_end`. An `aux` lease names a live parent lease of the same
+  person, is capped by `aux.per_person`, and ends with its parent
+  (`parent_ended`).
+- **The sweep** (`LeaseService.sweep`, run by the `lease-sweeper` leader every
+  `SWEEP_SECONDS` and on every change) ends expired holds, holds leases idle past
+  `idle_minutes`, fails leases whose runner is revoked or unseen for
+  `RUNNER_LOST_SECONDS` (`runner_lost`), and places waiting leases, recording
+  each wait for the typical-wait figure `GET /api/v1/pools` shows.
+- **Demand.** `GET /runner/v1/pools/{id}/scale` with the pool's scale token
+  answers `model.demand`: `desired_runners = clamp(ceil((active + held + waiting
+  + spare) / slots_per_runner), min, max)`, and `protected_runners`, the runners
+  holding a lease, which an autoscaler must not remove.
+- **What a member sees.** `GET /api/v1/pools` lists the pools they may use with
+  their targets (distinct fact sets online), free slots, waiting count and typical
+  wait, never the settings; `POST /api/v1/pools/preview` answers the plan a
+  request would get without placing it.
+
 ### Network isolation
 
 A container Crew runs on a bridge network of its own, so it does not reach another
@@ -773,9 +831,6 @@ Crew's container ports. What stays the operator's to close:
 - **The runner host's own services.** A service listening on all addresses of the
   runner host is reachable from its Crews through the bridge's gateway. Bind such
   services to loopback or firewall the bridge ranges.
-- **Other Pods and internal ranges in the cluster.** Add the cluster's Pod and
-  Service ranges, and any internal network the Crews must not reach, to the
-  policy's `except` list; a CNI without NetworkPolicy support ignores the policy.
 - **A process Crew** shares the runner host's network entirely.
 
 ### Reconciler (`private_crews.sandboxes.orchestrator`)
@@ -1606,7 +1661,10 @@ records (members, Crews with their `run_as`, shares, keys, leases, tokens,
 sessions, tickets, runners and their work, audit, each member's `email_verified`, `leader_leases`, and the
 indexes the hot lookups need), then the tables of `store_settings` (`settings`,
 `vault`), `store_accounts` (`local_accounts`, `password_links`) and
-`store_credentials` (`member_credentials`). A new table or column is a new step
+`store_credentials` (`member_credentials`). Step 2 is runner pools
+(`pools.store_pools.POOLS_SCHEMA`: pools, their members and tokens, runner
+leases, lease waits, and the runner columns `pool_id`, `facts`, `token_id`,
+`draining`, `ephemeral` and the rotation overlap). A new table or column is a new step
 at the end, never an edit to a released one. A database from a newer server
 (more steps than this one knows) is refused.
 

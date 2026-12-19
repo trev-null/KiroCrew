@@ -16,11 +16,16 @@ from typing import Any
 from aiohttp import web
 
 from kiro_crew.private_crews.context import ServerContext
+from kiro_crew.private_crews.pools import api as pools_api
+from kiro_crew.private_crews.pools.leases import LeaseService
+from kiro_crew.private_crews.pools.runner_routes import PoolRunnerApi
 from kiro_crew.private_crews.sandboxes.base import SandboxBackend
 from kiro_crew.private_crews.sandboxes.orchestrator import SandboxOrchestrator
 from kiro_crew.private_crews.sandboxes.runners import RunnerApi, RunnerBackend, RunnerQueue
 
 ORCHESTRATOR_KEY: web.AppKey[SandboxOrchestrator] = web.AppKey("private_crews_orchestrator")
+#: Where the lease service lives in ``ctx.extras``, for the pools API.
+LEASES_KEY = pools_api.LEASES_KEY
 
 
 def build_backends(ctx: ServerContext, queue: RunnerQueue) -> dict[str, SandboxBackend]:
@@ -44,13 +49,18 @@ def install(app: web.Application, ctx: ServerContext) -> None:
         ctx.orchestrator = orchestrator
     ctx.extras[__name__] = {"queue": queue, "backends": backends}
     app[ORCHESTRATOR_KEY] = orchestrator
-    RunnerApi(ctx, queue).install(app)
+    leases = LeaseService(ctx, queue)
+    ctx.extras[LEASES_KEY] = leases
+    RunnerApi(ctx, queue, leases).install(app)
+    PoolRunnerApi(ctx, leases.wake).install(app)
 
     async def on_startup(_app: web.Application) -> None:
         if ctx.orchestrator is orchestrator:
             orchestrator.begin()
+        leases.begin()
 
     async def on_cleanup(_app: web.Application) -> None:
+        await leases.close()
         await orchestrator.close()
         for backend in backends.values():
             close: Any = getattr(backend, "close", None)

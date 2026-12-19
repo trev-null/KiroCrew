@@ -210,6 +210,12 @@ def _label_of(store: Store, value: str, cache: dict[str, str]) -> Optional[str]:
     elif ids.RUNNER_ID_RE.fullmatch(value.removeprefix("runner:")):
         runner = store.runner(value.removeprefix("runner:"))
         label = runner.name if runner is not None else None
+    elif ids.POOL_ID_RE.fullmatch(value):
+        pool = store.pool(value)
+        label = pool.name if pool is not None else None
+    elif ids.LEASE_ID_RE.fullmatch(value):
+        lease = store.runner_lease(value)
+        label = (lease.label or None) if lease is not None else None
     if label is not None:
         cache[value] = label
     return label

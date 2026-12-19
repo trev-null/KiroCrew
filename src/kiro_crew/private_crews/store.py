@@ -55,6 +55,7 @@ from typing import Any, Callable, Optional, TypeVar
 from kiro_crew.owner_only_files import mkdirs_owner_only, restrict_file_to_owner_soft
 from kiro_crew.private_crews import ids
 from kiro_crew.private_crews.config import RUN_AS_OWNER, group_key
+from kiro_crew.private_crews.pools.store_pools import POOLS_SCHEMA, PoolRecords
 from kiro_crew.private_crews.store_accounts import ACCOUNTS_SCHEMA, AccountRecords
 from kiro_crew.private_crews.store_checkpoint import Checkpointer
 from kiro_crew.private_crews.store_credentials import CREDENTIALS_SCHEMA, CredentialRecords
@@ -269,7 +270,12 @@ CREATE TABLE IF NOT EXISTS leader_leases (
 #: Every schema step, in order; a database at version N has taken the first N.
 #: The first step is the whole schema: the core records, then the tables each
 #: mixed-in records module owns.
-MIGRATIONS: tuple[str, ...] = (_SCHEMA + SETTINGS_SCHEMA + ACCOUNTS_SCHEMA + CREDENTIALS_SCHEMA,)
+MIGRATIONS: tuple[str, ...] = (
+    _SCHEMA + SETTINGS_SCHEMA + ACCOUNTS_SCHEMA + CREDENTIALS_SCHEMA,
+    # Runner pools: pools, their members and tokens, leases, and the runner
+    # columns they add (``pools.store_pools``).
+    POOLS_SCHEMA,
+)
 SCHEMA_VERSION = len(MIGRATIONS)
 
 
@@ -545,7 +551,9 @@ def _share(row: sqlite3.Row) -> Share:
     )
 
 
-class Store(SettingsRecords, AccountRecords, CredentialRecords, ShareRecords, RunnerRecords):
+class Store(
+    SettingsRecords, AccountRecords, CredentialRecords, ShareRecords, RunnerRecords, PoolRecords
+):
     """The server's database. Thread-safe; see the module docstring."""
 
     def __init__(

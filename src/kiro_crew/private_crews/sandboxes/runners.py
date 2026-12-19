@@ -43,6 +43,9 @@ from aiohttp import web
 from kiro_crew.private_crews import run_as as run_as_identity
 from kiro_crew.private_crews.config import ConfigError, SandboxProfile
 from kiro_crew.private_crews.context import ServerContext
+from kiro_crew.private_crews.pools import model
+from kiro_crew.private_crews.pools import runner_routes as pool_routes
+from kiro_crew.private_crews.pools.leases import LEASE_ACTIONS, LeaseService
 from kiro_crew.private_crews.sandboxes.base import (
     SANDBOX_FAILED,
     SANDBOX_MISSING,
@@ -158,8 +161,14 @@ class RunnerBackend:
         load = store.runner_load()
         placed = store.runner_crews() if isolation == ISOLATION_PROCESS else {}
         best: Optional[tuple[float, str, Runner]] = None
+        pool_id = str(profile.settings.get("pool") or "")
+        lease_load = store.runner_lease_load()
         for runner in store.runners():
             if not self._online(runner) or not wanted <= set(runner.labels):
+                continue
+            # A pooled runner takes a Crew only for a profile naming its pool, and
+            # never while it drains; an ephemeral one never takes a Crew.
+            if runner.pool_id != pool_id or runner.draining or runner.ephemeral:
                 continue
             dedicated = runner.info.get(RUNNER_PROCESS_CREW)
             if dedicated and dedicated != crew.id:
@@ -170,7 +179,7 @@ class RunnerBackend:
                 continue
             if isolation == ISOLATION_PROCESS and placed.get(runner.id, set()) - {crew.id}:
                 continue
-            held = load.get(runner.id, 0)
+            held = load.get(runner.id, 0) + lease_load.get(runner.id, 0)
             if held >= runner.capacity:
                 continue
             rank = (held / runner.capacity, runner.name, runner)
@@ -418,9 +427,12 @@ def _observed_crews(raw: object) -> dict[str, dict[str, str]]:
 class RunnerApi:
     """The three runner routes; see the module docstring."""
 
-    def __init__(self, ctx: ServerContext, queue: RunnerQueue) -> None:
+    def __init__(
+        self, ctx: ServerContext, queue: RunnerQueue, leases: Optional[LeaseService] = None
+    ) -> None:
         self.ctx = ctx
         self.queue = queue
+        self.leases = leases
         self.long_poll_seconds = LONG_POLL_SECONDS
 
     def install(self, app: web.Application) -> None:
@@ -440,10 +452,18 @@ class RunnerApi:
         try:
             body = await _body(request)
             token = body.get("registration_token")
+            enrollment = body.get("enrollment_token")
             name = body.get("name")
             capacity = body.get("capacity", 1)
-            if not isinstance(token, str) or not token:
-                raise _Refused(400, "invalid_request", "registration_token is required")
+            if isinstance(enrollment, str) and enrollment:
+                token = enrollment
+            elif not isinstance(token, str) or not token:
+                raise _Refused(
+                    400, "invalid_request", "registration_token or enrollment_token is required"
+                )
+            ephemeral = body.get("ephemeral", False)
+            if not isinstance(ephemeral, bool):
+                raise _Refused(400, "invalid_request", "ephemeral is true or false")
             if not isinstance(name, str) or not _RUNNER_NAME_RE.fullmatch(name):
                 raise _Refused(
                     400, "invalid_name", "name is letters, digits, '.', '_' or '-' (64 at most)"
@@ -461,6 +481,23 @@ class RunnerApi:
         except _Refused as refused:
             return refused.response
         store = self.ctx.store
+        if isinstance(enrollment, str) and enrollment:
+            try:
+                answer = await store.call(
+                    pool_routes.enroll,
+                    self.ctx,
+                    enrollment,
+                    name=name,
+                    labels=labels,
+                    capacity=capacity,
+                    info={"agent": info, "crews": {}},
+                    facts=body.get("facts"),
+                    ephemeral=ephemeral,
+                )
+            except StoreError as exc:
+                self.ctx.audit("runner", "runner.register_refused", "", name=name)
+                return _error(403, exc.code, str(exc))
+            return web.json_response(answer, headers={"Cache-Control": "no-store"})
         try:
             runner, secret = await store.call(
                 store.register_runner,
@@ -508,7 +545,11 @@ class RunnerApi:
             item = await self._deliver(runner, work)
             if item is not None:
                 items.append(item)
-        return web.json_response({"work": items}, headers={"Cache-Control": "no-store"})
+        fresh = await store.call(store.runner, runner.id) or runner
+        return web.json_response(
+            {"work": items, **pool_routes.poll_hints(self.ctx, fresh)},
+            headers={"Cache-Control": "no-store"},
+        )
 
     async def report(self, request: web.Request) -> web.StreamResponse:
         try:
@@ -533,6 +574,13 @@ class RunnerApi:
             detail = short_detail(result.get("detail") or "")
             outcome = {"detail": detail} if detail else {}
             done = await store.call(store.finish_work, runner.id, work_id, ok, outcome)
+            if done is not None and done.action in LEASE_ACTIONS:
+                finished += 1
+                if self.leases is not None:
+                    await store.call(
+                        self.leases.on_report, runner.id, done.crew_id, done.action, ok, detail
+                    )
+                continue
             if done is not None:
                 finished += 1
                 woken.append(done.crew_id)
@@ -574,6 +622,10 @@ class RunnerApi:
         if isinstance(body.get("info"), dict):
             info["agent"] = _plain(body["info"])
         await store.call(store.runner_seen, runner.id, info)
+        if runner.pool_id and isinstance(body.get("facts"), dict):
+            facts = model.runner_facts(body["facts"])
+            if facts != runner.facts:
+                await store.call(store.set_runner_facts, runner.id, facts)
 
     async def _deliver(self, runner: Runner, work: RunnerWork) -> Optional[dict[str, Any]]:
         """The poll answer for one claimed item; a ``start`` gets its secrets now."""
