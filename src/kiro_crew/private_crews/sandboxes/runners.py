@@ -77,7 +77,8 @@ ONLINE_SECONDS = 90.0
 #: The longest one poll waits for work before answering with none.
 LONG_POLL_SECONDS = 25.0
 #: The largest request body the runner API reads.
-BODY_MAX_BYTES = 256 * 1024
+#: A report carries a lease command's output tail (64 KiB) for a few commands at once.
+BODY_MAX_BYTES = 1024 * 1024
 #: Crews one runner may report on in one call.
 OBSERVED_MAX = 1000
 #: Crews whose status one store call reads in a batch.
@@ -88,6 +89,10 @@ MAX_WORK_CLAIMS = 3
 ISOLATION_CONTAINER = "container"
 ISOLATION_PROCESS = "process"
 
+#: Work ids one poll may say are still running.
+MAX_WORKING = 64
+#: The longest output tail a runner may report for one lease command.
+MAX_EXEC_OUTPUT = 65536
 ACTION_START = "start"
 ACTION_STOP = "stop"
 ACTION_DELETE = "delete"
@@ -139,6 +144,28 @@ def _latest(work: list[RunnerWork]) -> Optional[RunnerWork]:
             continue
         return item
     return None
+
+
+def _working(body: dict[str, Any]) -> list[int]:
+    """The work ids a poll says are still running on the runner (a lease's commands)."""
+    raw = body.get("working")
+    if not isinstance(raw, list):
+        return []
+    return [i for i in raw[:MAX_WORKING] if isinstance(i, int) and not isinstance(i, bool)]
+
+
+def _exec_outcome(payload: dict[str, Any], result: dict[str, Any]) -> dict[str, Any]:
+    """A ``lease_exec`` report's exit code and output, bounded; ``{}`` for other work."""
+    exec_id = payload.get("exec_id")
+    if not isinstance(exec_id, str):
+        return {}
+    code = result.get("exit_code")
+    output = result.get("output")
+    return {
+        "exec_id": exec_id,
+        "exit_code": code if isinstance(code, int) and not isinstance(code, bool) else None,
+        "output": output[-MAX_EXEC_OUTPUT:] if isinstance(output, str) else "",
+    }
 
 
 class RunnerBackend:
@@ -533,7 +560,7 @@ class RunnerApi:
         except _Refused as refused:
             return refused.response
         await self._seen(runner, body)
-        await self._reclaim(runner, started)
+        await self._reclaim(runner, started, _working(body))
         wait = body.get("wait", self.long_poll_seconds)
         if isinstance(wait, bool) or not isinstance(wait, (int, float)):
             wait = self.long_poll_seconds
@@ -582,7 +609,13 @@ class RunnerApi:
                 finished += 1
                 if self.leases is not None:
                     await store.call(
-                        self.leases.on_report, runner.id, done.crew_id, done.action, ok, detail
+                        self.leases.on_report,
+                        runner.id,
+                        done.crew_id,
+                        done.action,
+                        ok,
+                        detail,
+                        _exec_outcome(done.payload, result),
                     )
                 continue
             if done is not None:
@@ -602,7 +635,7 @@ class RunnerApi:
                 self.ctx.orchestrator.wake(crew_id)
         return web.json_response({"finished": finished})
 
-    async def _reclaim(self, runner: Runner, started: float) -> None:
+    async def _reclaim(self, runner: Runner, started: float, working: list[int]) -> None:
         """Requeue what the runner claimed before this poll and never reported.
 
         The runner agent reports every item of a poll before it polls again, so
@@ -610,7 +643,9 @@ class RunnerApi:
         answer; left claimed, its Crew would wait on it forever.
         """
         store = self.ctx.store
-        failed = await store.call(store.reclaim_lost_work, runner.id, started, MAX_WORK_CLAIMS)
+        failed = await store.call(
+            store.reclaim_lost_work, runner.id, started, MAX_WORK_CLAIMS, working
+        )
         for work in failed:
             self.ctx.audit(
                 "runner:" + runner.id, "runner.work_lost", work.crew_id, work=work.action

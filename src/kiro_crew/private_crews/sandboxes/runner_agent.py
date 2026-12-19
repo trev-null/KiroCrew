@@ -41,8 +41,10 @@ import aiohttp
 
 from kiro_crew.atomic_write import atomic_write
 from kiro_crew.owner_only_files import mkdirs_owner_only, owner_only_opener
+from kiro_crew.platform_compat import make_process_undumpable
 from kiro_crew.private_crews import ids
 from kiro_crew.private_crews.pools.leases import (
+    ACTION_LEASE_EXEC,
     ACTION_LEASE_SAVE,
     ACTION_LEASE_START,
     LEASE_ACTIONS,
@@ -67,6 +69,7 @@ from kiro_crew.private_crews.sandboxes.runner_pool_agent import (
     Protection,
     detect_facts,
     protection_for,
+    run_lease_command,
 )
 from kiro_crew.private_crews.sandboxes.runners import (
     ACTION_DELETE,
@@ -86,6 +89,8 @@ STATE_FILE = "runner.json"
 TOKEN_ENV = "KIROCREW_PRIVATE_CREWS_RUNNER_TOKEN"
 ENROLLMENT_TOKEN_ENV = "KIROCREW_PRIVATE_CREWS_ENROLLMENT_TOKEN"
 SNAPSHOT_SCRATCH = "snapshots"
+#: The long poll while a lease command runs, so its result is reported promptly.
+EXEC_POLL_SECONDS = 1.0
 #: The longest one snapshot upload or download may take.
 SNAPSHOT_TRANSFER_SECONDS = 3600.0
 #: Crews a container runner runs at once unless ``--capacity`` says otherwise.
@@ -171,6 +176,7 @@ class RunnerAgent:
         ephemeral: bool = False,
         facts: Optional[dict[str, Any]] = None,
         protection: Optional[Protection] = None,
+        lease_image: str = "",
     ) -> None:
         problem = server_url_problem(server)
         if problem:
@@ -199,6 +205,9 @@ class RunnerAgent:
         self._drain_told = False
         self._served_lease = False
         self._protected: Optional[bool] = None
+        self.lease_image = lease_image
+        #: Lease commands running in the background, by work id, with their lease.
+        self._running: dict[int, tuple[str, asyncio.Task[dict[str, Any]]]] = {}
 
     def __repr__(self) -> str:
         return f"RunnerAgent(server={self.server!r}, name={self.name!r})"
@@ -304,6 +313,10 @@ class RunnerAgent:
     async def cycle(self, http: aiohttp.ClientSession, *, wait: Optional[float] = None) -> int:
         """Report what is done, poll once, do the work it brings; the items done."""
         long_poll = self.long_poll if wait is None else wait
+        if self._running:
+            # A command finishing is reported within a second, not at the next long poll.
+            long_poll = min(long_poll, EXEC_POLL_SECONDS)
+        self._harvest()
         if self._results:
             await self._post(
                 http,
@@ -322,6 +335,7 @@ class RunnerAgent:
                 "crews": await self._observe(),
                 "info": self.info(),
                 "facts": self.facts,
+                "working": sorted(self._running),
             },
             bearer=self._runner_token,
             timeout=long_poll + REQUEST_SLACK,
@@ -333,8 +347,12 @@ class RunnerAgent:
         work = answer.get("work")
         items = work if isinstance(work, list) else []
         for item in items:
-            if isinstance(item, dict):
-                self._results.append(await self.do(item, http))
+            if not isinstance(item, dict):
+                continue
+            if item.get("action") == ACTION_LEASE_EXEC and isinstance(item.get("id"), int):
+                self._start_exec(item)
+                continue
+            self._results.append(await self.do(item, http))
         if self._results:
             await self._post(
                 http,
@@ -379,6 +397,62 @@ class RunnerAgent:
             return {"id": work_id, "ok": False, "detail": short_detail(exc)}
         return {"id": work_id, "ok": True, "detail": short_detail(detail)}
 
+    # -- lease commands ----------------------------------------------------------------
+    def _start_exec(self, item: dict[str, Any]) -> None:
+        """Run a lease's command in the background; its result goes in a later report."""
+        work_id = int(item["id"])
+        raw = item.get("payload")
+        payload: dict[str, Any] = raw if isinstance(raw, dict) else {}
+        lease_id = str(payload.get("lease_id", ""))
+        task = asyncio.ensure_future(self._exec(work_id, item, payload))
+        self._running[work_id] = (lease_id, task)
+
+    async def _exec(
+        self, work_id: int, item: dict[str, Any], payload: dict[str, Any]
+    ) -> dict[str, Any]:
+        lease_id = str(payload.get("lease_id", ""))
+        command = payload.get("command")
+        timeout = payload.get("timeout")
+        try:
+            if lease_id != item.get("crew_id") or not isinstance(command, str):
+                raise SandboxError("the work names another lease")
+            if isinstance(timeout, bool) or not isinstance(timeout, (int, float)):
+                raise SandboxError("the command has no timeout")
+            engine = getattr(self.engine, "binary", None)
+            code, output, detail = await run_lease_command(
+                command,
+                self.workspaces.path(lease_id),
+                timeout=float(timeout),
+                lease_id=lease_id,
+                engine=engine if self.lease_image else None,
+                image=self.lease_image,
+            )
+        except (SandboxError, OSError) as exc:
+            return {"id": work_id, "ok": False, "detail": short_detail(exc)}
+        return {
+            "id": work_id,
+            "ok": code is not None,
+            "detail": detail,
+            "exit_code": code,
+            "output": output,
+        }
+
+    def _harvest(self) -> None:
+        """Move finished lease commands' results into the next report."""
+        for work_id, (_lease, task) in list(self._running.items()):
+            if not task.done():
+                continue
+            del self._running[work_id]
+            if task.cancelled():
+                self._results.append({"id": work_id, "ok": False, "detail": "the lease ended"})
+            else:
+                self._results.append(task.result())
+
+    def _stop_execs(self, lease_id: str) -> None:
+        for _work_id, (lease, task) in self._running.items():
+            if lease == lease_id:
+                task.cancel()
+
     async def _lease_work(
         self,
         work_id: Any,
@@ -403,6 +477,7 @@ class RunnerAgent:
             elif action == ACTION_LEASE_SAVE:
                 detail = await self._save(http, lease_id, str(payload.get("snapshot_id")), key)
             else:
+                self._stop_execs(lease_id)
                 detail = await self.workspaces.end(lease_id)
         except (SandboxError, OSError, aiohttp.ClientError, asyncio.TimeoutError) as exc:
             logger.warning("work %s (%s) failed: %s", work_id, action, exc)
@@ -562,6 +637,8 @@ class RunnerAgent:
                     backoff = min(backoff * 2, BACKOFF_MAX)
             return EXIT_OK
         finally:
+            for _lease, task in self._running.values():
+                task.cancel()
             if owned:
                 await session.close()
             await self.engine.close()
@@ -603,6 +680,17 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--gpu", type=int, default=None, help="GPUs this machine offers leases (a placement fact)"
+    )
+    parser.add_argument(
+        "--lease-image",
+        default="",
+        help="run each lease's commands in a fresh container of this image (docker or podman)",
+    )
+    parser.add_argument(
+        "--unisolated-leases",
+        action="store_true",
+        help="run lease commands as this runner's own user without --ephemeral: anyone who"
+        " may use the pool can then read this runner's token",
     )
     parser.add_argument(
         "--protect",
@@ -670,6 +758,16 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             )
         if args.ephemeral and not token.startswith(ids.POOL_ENROLL_TOKEN_PREFIX):
             raise AgentError("--ephemeral needs a pool enrollment token (pcs_pool_...)")
+        problem = lease_isolation_problem(
+            pooled=token.startswith(ids.POOL_ENROLL_TOKEN_PREFIX),
+            ephemeral=args.ephemeral,
+            lease_image=args.lease_image,
+            engine=args.engine,
+            isolation=args.isolation,
+            unisolated=args.unisolated_leases,
+        )
+        if problem:
+            raise AgentError(problem)
         agent = RunnerAgent(
             server=args.server,
             token=token,
@@ -682,6 +780,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             ephemeral=args.ephemeral,
             facts=detect_facts(engine.name, gpu=args.gpu),
             protection=protection_for(args.protect),
+            lease_image=args.lease_image,
         )
     except (AgentError, SandboxError, OSError) as exc:
         print(f"kirocrew private-crews runner: {short_detail(exc)}", file=sys.stderr)
@@ -689,7 +788,36 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     return asyncio.run(_serve(agent))
 
 
+def lease_isolation_problem(
+    *,
+    pooled: bool,
+    ephemeral: bool,
+    lease_image: str,
+    engine: str,
+    isolation: str,
+    unisolated: bool,
+) -> str:
+    """Why this runner may not hold leases as set up; ``""`` when it may.
+
+    A lease's command runs either in a container of ``--lease-image`` (it sees only
+    its folder) or as this runner's own user, who can read the runner's token file.
+    The second needs a runner that keeps no token on disk (``--ephemeral``), or the
+    operator's ``--unisolated-leases``.
+    """
+    if lease_image and (engine == LEASES_ONLY_ENGINE or isolation == "process"):
+        return "--lease-image needs a container engine (--engine docker or podman)"
+    if pooled and not (lease_image or ephemeral or unisolated):
+        return (
+            "a pool runner runs lease commands in containers (--lease-image), or as this"
+            " user only with --ephemeral; --unisolated-leases accepts that the pool's"
+            " members can read this runner's token"
+        )
+    return ""
+
+
 async def _serve(agent: RunnerAgent) -> int:
+    # A lease command runs as this user: keep it out of this process's memory and environ.
+    make_process_undumpable()
     loop = asyncio.get_running_loop()
     for signum in (signal.SIGINT, signal.SIGTERM):
         with contextlib.suppress(NotImplementedError, RuntimeError, ValueError):

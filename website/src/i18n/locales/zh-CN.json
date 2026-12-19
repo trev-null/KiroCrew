@@ -23032,6 +23032,7 @@
       "crew_stopping": "开始停止 Crew",
       "crew_viewer_open": "通过中继打开了 Crew",
       "lease_end": "结束了一个运行器租约",
+      "lease_exec": "在运行器上运行了命令",
       "lease_failed": "失去了一个运行器租约",
       "lease_hold": "为已释放的租约保留了运行器",
       "lease_hold_set": "更改了运行器的保留时长",

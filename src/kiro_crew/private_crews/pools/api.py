@@ -26,6 +26,7 @@ from kiro_crew.private_crews.api_common import (
     json_ok,
     member_of,
     not_found,
+    query_int,
     query_text,
     read_body,
 )
@@ -34,6 +35,8 @@ from kiro_crew.private_crews.context import ServerContext
 from kiro_crew.private_crews.pools import model
 from kiro_crew.private_crews.pools.leases import (
     END_CANCELLED,
+    MAX_COMMAND_CHARS,
+    MAX_EXEC_SECONDS,
     ONLINE_SECONDS,
     LeaseError,
     LeaseService,
@@ -58,6 +61,9 @@ DEFAULT_TOKEN_DAYS = 90
 MAX_TOKEN_DAYS = 365
 #: How far back the typical wait a pool shows reads.
 TYPICAL_WAIT_SECONDS = 3600.0
+DEFAULT_EXEC_SECONDS = 600
+#: The longest one exec call holds the request open; past it, poll.
+MAX_EXEC_WAIT = 55
 _POOL_PATH = "/admin/pools/{pool_id}"
 _LEASE_PATH = "/leases/{lease_id}"
 
@@ -146,6 +152,26 @@ RELEASE_BODY: dict[str, Any] = {
             "type": "boolean",
             "description": "Keep the runner for the lease's hold (default true).",
         }
+    },
+}
+EXEC_BODY: dict[str, Any] = {
+    "type": "object",
+    "additionalProperties": False,
+    "required": ["command"],
+    "properties": {
+        "command": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": MAX_COMMAND_CHARS,
+            "description": "A shell command, run in the lease's folder on its runner.",
+        },
+        "timeout_seconds": {"type": "integer", "minimum": 1, "maximum": MAX_EXEC_SECONDS},
+        "wait_seconds": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": MAX_EXEC_WAIT,
+            "description": "How long to wait for it to finish before answering 202.",
+        },
     },
 }
 HOLD_BODY: dict[str, Any] = {
@@ -537,6 +563,45 @@ async def _change(request: web.Request, op: str) -> web.Response:
     return json_ok({"lease": await call(ctx, _lease_view, ctx, lease)})
 
 
+async def exec_in_lease(request: web.Request) -> web.Response:
+    ctx = ctx_of(request)
+    member = member_of(request)
+    lease = await _lease(request)
+    body = await read_body(request, EXEC_BODY)
+    service = leases_of(ctx)
+    try:
+        made = await service.exec(
+            lease,
+            member,
+            body["command"],
+            float(body.get("timeout_seconds", DEFAULT_EXEC_SECONDS)),
+        )
+    except LeaseError as exc:
+        raise _from_lease_error(exc) from None
+    found = await service.wait_exec(made.id, float(body.get("wait_seconds", MAX_EXEC_WAIT)))
+    done = found or made
+    if done.finished:
+        return json_ok({"exec": done.to_public()})
+    return web.json_response(
+        {"exec": done.to_public()}, status=202, headers={"Cache-Control": "no-store"}
+    )
+
+
+async def get_exec(request: web.Request) -> web.Response:
+    ctx = ctx_of(request)
+    lease = await _lease(request)
+    exec_id = request.match_info["exec_id"]
+    wait = query_int(request, "wait", 0, 0, MAX_EXEC_WAIT)
+    found = (
+        await leases_of(ctx).wait_exec(exec_id, float(wait))
+        if ids.EXEC_ID_RE.fullmatch(exec_id)
+        else None
+    )
+    if found is None or found.lease_id != lease.id:
+        raise not_found("command")
+    return json_ok({"exec": found.to_public()})
+
+
 async def release_lease(request: web.Request) -> web.Response:
     return await _change(request, "release")
 
@@ -555,6 +620,7 @@ async def end_lease(request: web.Request) -> web.Response:
 
 _POOL = wrap("pool", ref("Pool"))
 _LEASE = wrap("lease", ref("Lease"))
+_EXEC = wrap("exec", ref("LeaseExec"))
 
 ROUTES: list[Route] = [
     Route(
@@ -766,6 +832,27 @@ ROUTES: list[Route] = [
         "Take a held lease back on the runner that kept it",
         tag="pools",
         response=_LEASE,
+    ),
+    Route(
+        "POST",
+        _LEASE_PATH + "/exec",
+        exec_in_lease,
+        "execInLease",
+        "Run a command in the lease's folder on its runner",
+        tag="pools",
+        body=EXEC_BODY,
+        response=_EXEC,
+        description="Answers 200 once it finishes within wait_seconds, else 202; then poll.",
+    ),
+    Route(
+        "GET",
+        _LEASE_PATH + "/exec/{exec_id}",
+        get_exec,
+        "getLeaseExec",
+        "A command's state, exit code and output",
+        tag="pools",
+        response=_EXEC,
+        query=(("wait", "integer", "Seconds to wait for it to finish (0-55)."),),
     ),
     Route(
         "DELETE",

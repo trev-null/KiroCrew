@@ -180,6 +180,7 @@ _MOVED: dict[str, tuple[str, ...]] = {
     "kiro_crew.platform_compat_runtime": tuple("""
         _UTF8_PROCESS_ENV _ensure_utf8_process_environment _KEPT_FOR_REEXEC keep_for_reexec
         kept_for_reexec _WHEEL_APPLY_MODULE cancel_wheel_applies_in_flight hard_exit
+        make_process_undumpable _PR_SET_DUMPABLE
         _disarm_process_alarm_before_exec _rearm_process_alarm_after_failed_exec
         REEXEC_CHILDREN_ENV _publish_children_for_successor _withdraw_children_for_successor
         _drop_workspace_fallback_for_successor _restore_workspace_fallback

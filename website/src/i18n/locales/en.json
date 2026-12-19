@@ -10657,6 +10657,7 @@
       "crew_stopping": "began stopping a Crew",
       "crew_viewer_open": "opened a Crew through the relay",
       "lease_end": "ended a runner lease",
+      "lease_exec": "ran a command on a runner",
       "lease_failed": "lost a runner lease",
       "lease_hold": "kept a runner for a released lease",
       "lease_hold_set": "changed how long a runner is kept",

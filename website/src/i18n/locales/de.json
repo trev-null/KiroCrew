@@ -23559,6 +23559,7 @@
       "crew_stopping": "hat begonnen, eine Crew zu stoppen",
       "crew_viewer_open": "hat eine Crew über das Relay geöffnet",
       "lease_end": "hat eine Runner-Lease beendet",
+      "lease_exec": "hat einen Befehl auf einem Runner ausgeführt",
       "lease_failed": "hat eine Runner-Lease verloren",
       "lease_hold": "hat einen Runner für eine freigegebene Lease behalten",
       "lease_hold_set": "hat geändert, wie lange ein Runner behalten wird",

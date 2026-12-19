@@ -311,6 +311,22 @@ LEASE = _obj(
     ("id", "kind", "state"),
 )
 
+LEASE_EXEC = _obj(
+    {
+        "id": _STR,
+        "lease_id": _STR,
+        "command": _STR,
+        "timeout_seconds": _NUM,
+        "state": {"type": "string", "enum": ["queued", "done", "failed"]},
+        "exit_code": {"type": ["integer", "null"]},
+        "output": {"type": "string", "description": "The last 64 KiB of its output."},
+        "detail": _STR,
+        "created_at": _NUM,
+        "finished_at": _NULL_NUM,
+    },
+    ("id", "lease_id", "state"),
+)
+
 COMPONENTS: dict[str, Any] = {
     "Person": PERSON,
     "Member": MEMBER,
@@ -321,6 +337,7 @@ COMPONENTS: dict[str, Any] = {
     "Pool": POOL,
     "PoolToken": POOL_TOKEN,
     "Lease": LEASE,
+    "LeaseExec": LEASE_EXEC,
     "AuditEntry": AUDIT_ENTRY,
     "Profile": PROFILE,
     "LocalAccount": LOCAL_ACCOUNT,

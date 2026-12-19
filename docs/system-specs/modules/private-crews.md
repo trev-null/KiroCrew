@@ -822,6 +822,23 @@ and the runner-side routes) and `api` (the HTTP routes).
   A restored lease whose runner is lost parks again from its snapshot. Ending a
   lease deletes its snapshots; the sweep ends a lease parked past its retention
   (`snapshot_expired`).
+- **Commands on a lease** (`pools.store_execs`, `LeaseService.exec`).
+  `POST /api/v1/leases/{id}/exec` (the lease's owner only, admins included in
+  that rule) queues `lease_exec` beside the lease's other work
+  (`enqueue_work(supersede=False)`), wakes a held lease, audits `lease.exec`, and
+  answers 200 once it finishes within `wait_seconds` (at most 55) or 202 to poll
+  with `GET .../exec/{exec_id}?wait=`. The runner runs it in the background,
+  lists it in each poll's `working` so the server does not reclaim it, and
+  reports its exit code and the last 64 KiB of output; a timeout kills its
+  process tree. Ending the lease fails its open commands and stops them.
+  Where it runs is the tenant boundary: in a fresh container of the runner's
+  `--lease-image` (only the folder mounted at `/workspace`, every capability
+  dropped, no new privileges), or as the runner's own user with a scrubbed
+  environment. The second can read what that user can, so the agent refuses a
+  pool runner that has neither a lease image nor `--ephemeral` (its token only
+  in memory) unless the operator passes `--unisolated-leases`, and every runner
+  makes itself non-dumpable (`platform_compat.make_process_undumpable`) so a
+  command cannot read its memory or environment.
 - **The runner agent in a pool** (`sandboxes.runner_agent`,
   `sandboxes.runner_pool_agent`). `--enrollment-token` enrolls it; it sends its
   facts with every poll, rotates when a poll says `rotate`, keeps one owner-only
@@ -1694,7 +1711,7 @@ indexes the hot lookups need), then the tables of `store_settings` (`settings`,
 `vault`), `store_accounts` (`local_accounts`, `password_links`) and
 `store_credentials` (`member_credentials`). Step 2 is runner pools
 (`pools.store_pools.POOLS_SCHEMA`: pools, their members and tokens, runner
-leases, lease waits, lease snapshots, and the runner columns `pool_id`, `facts`, `token_id`,
+leases, lease waits, lease snapshots, lease commands, and the runner columns `pool_id`, `facts`, `token_id`,
 `draining`, `ephemeral` and the rotation overlap). A new table or column is a new step
 at the end, never an edit to a released one. A database from a newer server
 (more steps than this one knows) is refused.

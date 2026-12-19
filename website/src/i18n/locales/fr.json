@@ -24086,6 +24086,7 @@
       "crew_stopping": "a commencé à arrêter un Crew",
       "crew_viewer_open": "a ouvert un Crew via le relais",
       "lease_end": "a terminé un bail de runner",
+      "lease_exec": "a exécuté une commande sur un runner",
       "lease_failed": "a perdu un bail de runner",
       "lease_hold": "a gardé un runner pour un bail libéré",
       "lease_hold_set": "a changé la durée de garde d’un runner",

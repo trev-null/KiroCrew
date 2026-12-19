@@ -30,6 +30,7 @@ TOKEN_ID_RE = re.compile(r"t-[a-z2-7]{%d}" % SHORT_ID_CHARS)
 POOL_ID_RE = re.compile(r"p-[a-z2-7]{%d}" % SHORT_ID_CHARS)
 LEASE_ID_RE = re.compile(r"l-[a-z2-7]{%d}" % SHORT_ID_CHARS)
 SNAPSHOT_ID_RE = re.compile(r"w-[a-z2-7]{%d}" % SHORT_ID_CHARS)
+EXEC_ID_RE = re.compile(r"x-[a-z2-7]{%d}" % SHORT_ID_CHARS)
 INSTANCE_ID_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}")
 
 #: Secret prefixes, so a leaked value names what it is (and secret scanners can).
@@ -86,6 +87,10 @@ def new_lease_id() -> str:
 
 def new_snapshot_id() -> str:
     return "w-" + random_b32(SHORT_ID_CHARS)
+
+
+def new_exec_id() -> str:
+    return "x-" + random_b32(SHORT_ID_CHARS)
 
 
 def member_id_for(provider: str, issuer: str, subject: str) -> str:

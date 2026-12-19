@@ -11,6 +11,13 @@
 * :class:`LeasesOnlyEngine` (``--engine none``) is the engine of a runner that
   holds leases and never a Crew: a pod or task with no container engine inside.
   The server places no Crew on a runner reporting it.
+* :func:`run_lease_command` runs a lease's command (``lease_exec``) in its
+  folder: inside a fresh container of ``--lease-image`` when the runner has one
+  (only the folder mounted, every capability dropped), else as the runner's own
+  user with a scrubbed environment. The second is safe only where the runner
+  keeps no secret on disk (``--ephemeral``) or the operator accepts that the
+  pool's members can read the runner's token (``--unisolated-leases``); the
+  agent refuses to start otherwise.
 * A protection tells the platform not to remove this runner while it holds a
   lease: :class:`EcsProtection` sets ECS task scale-in protection through the
   task's agent endpoint, :class:`KubernetesProtection` raises the pod's
@@ -23,7 +30,6 @@ from __future__ import annotations
 import asyncio
 import os
 import platform
-import shutil
 import ssl
 import sys
 from pathlib import Path
@@ -36,6 +42,12 @@ from kiro_crew.private_crews import ids
 from kiro_crew.private_crews.sandboxes.base import SandboxError
 
 LEASES_DIR = "leases"
+#: The tail of a lease command's output the runner keeps and reports.
+EXEC_OUTPUT_KEEP = 65536
+#: Where a lease's folder is mounted in its command's container.
+CONTAINER_WORKDIR = "/workspace"
+#: Environment a lease command keeps from the runner's; nothing else passes.
+_PASSED_ENV = ("PATH", "LANG", "LC_ALL", "TZ", "SYSTEMROOT", "COMSPEC", "PATHEXT")
 WORK_DIR = "work"
 #: ECS caps one protection at 48 hours; the runner renews it while busy.
 ECS_PROTECTION_MINUTES = 2880
@@ -104,11 +116,12 @@ class LeaseWorkspaces:
         return "workspace ready"
 
     async def end(self, lease_id: str) -> str:
+        from kiro_crew import platform_compat
+
         home = self.path(lease_id).parent
         if not home.exists():
             return "workspace already gone"
-        await asyncio.to_thread(shutil.rmtree, home, True)
-        if home.exists():
+        if not await asyncio.to_thread(platform_compat.rmtree_force, home):
             raise SandboxError("the workspace could not be removed")
         return "workspace removed"
 
@@ -131,6 +144,99 @@ class LeasesOnlyEngine:
 
     async def close(self) -> None:
         return None
+
+
+def lease_command_env(folder: Path, lease_id: str) -> dict[str, str]:
+    """The environment a lease's command runs with: no token, no credential of the runner."""
+    env = {k: os.environ[k] for k in _PASSED_ENV if k in os.environ}
+    env.setdefault("PATH", os.defpath)
+    env.update(HOME=str(folder), TMPDIR=str(folder), KIROCREW_LEASE_ID=lease_id)
+    return env
+
+
+def lease_command_argv(
+    command: str, folder: Path, *, engine: Optional[str], image: str, lease_id: str
+) -> list[str]:
+    """The argv that runs ``command`` for a lease: in a container of ``image`` when given."""
+    if image and engine:
+        user = []
+        if hasattr(os, "getuid"):
+            user = ["--user", f"{os.getuid()}:{os.getgid()}"]
+        return [
+            engine,
+            "run",
+            "--rm",
+            "--name",
+            f"kcl-{lease_id[2:]}-{os.urandom(3).hex()}",
+            *user,
+            "--cap-drop",
+            "ALL",
+            "--security-opt",
+            "no-new-privileges",
+            "-e",
+            f"HOME={CONTAINER_WORKDIR}",
+            "-e",
+            f"KIROCREW_LEASE_ID={lease_id}",
+            "-v",
+            f"{folder}:{CONTAINER_WORKDIR}",
+            "-w",
+            CONTAINER_WORKDIR,
+            image,
+            "/bin/sh",
+            "-c",
+            command,
+        ]
+    if sys.platform == "win32":
+        return [os.environ.get("COMSPEC", "cmd.exe"), "/d", "/s", "/c", command]
+    return ["/bin/sh", "-c", command]
+
+
+async def run_lease_command(
+    command: str,
+    folder: Path,
+    *,
+    timeout: float,
+    lease_id: str,
+    engine: Optional[str] = None,
+    image: str = "",
+) -> tuple[Optional[int], str, str]:
+    """Run a lease's command; its exit code (``None`` if it never finished), output tail, detail."""
+    from kiro_crew import platform_compat
+
+    if not folder.is_dir():
+        raise SandboxError("the lease has no workspace on this runner")
+    argv = lease_command_argv(command, folder, engine=engine, image=image, lease_id=lease_id)
+    proc = await asyncio.create_subprocess_exec(
+        *argv,
+        cwd=str(folder),
+        env=lease_command_env(folder, lease_id) if not image else None,
+        stdin=asyncio.subprocess.DEVNULL,
+        stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.STDOUT,
+        start_new_session=sys.platform != "win32",
+    )
+    tail = bytearray()
+
+    async def drain() -> None:
+        assert proc.stdout is not None
+        while chunk := await proc.stdout.read(EXEC_OUTPUT_KEEP):
+            tail.extend(chunk)
+            del tail[:-EXEC_OUTPUT_KEEP]
+
+    detail = ""
+    try:
+        await asyncio.wait_for(asyncio.gather(drain(), proc.wait()), timeout=timeout)
+    except asyncio.CancelledError:
+        # The lease ended under it: nothing of the command outlives its folder.
+        await asyncio.to_thread(platform_compat.kill_process_tree, proc.pid)
+        await platform_compat.kill_and_reap(proc)
+        raise
+    except asyncio.TimeoutError:
+        await asyncio.to_thread(platform_compat.kill_process_tree, proc.pid)
+        await platform_compat.kill_and_reap(proc)
+        detail = f"stopped after {int(timeout)} seconds"
+        return None, tail.decode("utf-8", errors="replace"), detail
+    return proc.returncode, tail.decode("utf-8", errors="replace"), detail
 
 
 class Protection(Protocol):
@@ -217,5 +323,8 @@ __all__ = [
     "PROTECTIONS",
     "Protection",
     "detect_facts",
+    "lease_command_argv",
+    "lease_command_env",
     "protection_for",
+    "run_lease_command",
 ]

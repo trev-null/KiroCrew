@@ -21,6 +21,7 @@ from kiro_crew.private_crews.context import ServerContext
 from kiro_crew.private_crews.sandboxes import base
 from kiro_crew.private_crews.sandboxes.base import LaunchSpec
 from kiro_crew.private_crews.sandboxes.runners import (
+    BODY_MAX_BYTES,
     MAX_WORK_CLAIMS,
     ONLINE_SECONDS,
     POLL_PATH,
@@ -231,7 +232,8 @@ async def test_a_malformed_registration_is_refused(tmp_path: Path, change: dict,
 async def test_bodies_are_bounded_and_the_poll_needs_a_runner_token(tmp_path: Path) -> None:
     async with World(tmp_path) as world:
         assert world.http is not None
-        async with world.http.post(world.url(REGISTER_PATH), data=b"x" * (300 * 1024)) as resp:
+        too_big = b"x" * (BODY_MAX_BYTES + 1)
+        async with world.http.post(world.url(REGISTER_PATH), data=too_big) as resp:
             assert resp.status == 413
         status, answer = await world.post(POLL_PATH, {"wait": 0}, token="pcr_nope")
         assert status == 401

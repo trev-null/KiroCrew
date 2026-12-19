@@ -1,6 +1,9 @@
-# Long-lived runners that each hold up to --capacity leases, as folders on the
-# pod's disk. Pair with scaledobject.yaml and rbac.yaml. Set the pool's
-# autoscale.slots_per_runner to the same capacity.
+# Runners kept warm by a Deployment: each pod serves one lease, exits, and its
+# container restarts as a fresh runner. A busy pod raises its deletion cost so a
+# scale-in removes idle pods first. Pair with scaledobject.yaml and rbac.yaml.
+# Each lease's commands run as the pod's user, which is why the runner is
+# ephemeral (its token is never on disk); to run several leases per pod, give
+# the runner a container engine and --lease-image instead.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -29,7 +32,7 @@ spec:
           args:
             - --server=https://crews.example.com
             - --engine=none
-            - --capacity=4
+            - --ephemeral
             - --protect=kubernetes
             - --name=$(POD_NAME)
             - --state-dir=/work/runner

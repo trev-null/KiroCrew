@@ -20,14 +20,22 @@ from kiro_crew.private_crews.pools.leases import PARKED_LOST_DETAIL
 from kiro_crew.private_crews.pools.scaler import Scaler, ScalerError
 from kiro_crew.private_crews.pools.scaler import main as scaler_main
 from kiro_crew.private_crews.sandboxes.base import SandboxError
-from kiro_crew.private_crews.sandboxes.runner_agent import RunnerAgent, RunnerState, main
+from kiro_crew.private_crews.sandboxes.runner_agent import (
+    RunnerAgent,
+    RunnerState,
+    lease_isolation_problem,
+    main,
+)
 from kiro_crew.private_crews.sandboxes.runner_pool_agent import (
     DELETION_COST_ANNOTATION,
     EcsProtection,
     LeasesOnlyEngine,
     LeaseWorkspaces,
     detect_facts,
+    lease_command_argv,
+    lease_command_env,
     protection_for,
+    run_lease_command,
 )
 from kiro_crew.private_crews.sandboxes.runners import RunnerBackend, RunnerQueue
 
@@ -335,3 +343,108 @@ async def test_only_the_saving_runner_may_upload_a_snapshot(tmp_path: Path) -> N
             assert response.status == 404
         async with w.client.put("/runner/v1/snapshots/w-bxpwtxo5hrcm7wln", data=b"x") as response:
             assert response.status == 401
+
+
+@pytest.mark.asyncio
+@pytest.mark.skipif(sys.platform == "win32", reason="the command is a POSIX shell line")
+async def test_a_command_runs_in_the_lease_folder_and_reports_its_output(
+    tmp_path: Path,
+) -> None:
+    async with world(tmp_path) as w:
+        pool = await pool_of(w, everyone=True)
+        token = await enroll_token(w, pool["id"])
+        agent = _agent(w, tmp_path / "state", token["secret"])
+        async with aiohttp.ClientSession() as http:
+            await agent.register(http)
+            lease = await _lease(w, pool["id"])
+            await agent.cycle(http, wait=0)
+            path = f"/api/v1/leases/{lease['id']}/exec"
+
+            status, body, _ = await w.ada.post(
+                path,
+                {
+                    "command": "echo hi > made.txt; pwd; echo ${KIROCREW_PRIVATE_CREWS_RUNNER_TOKEN:-none}; exit 3",
+                    "wait_seconds": 0,
+                },
+            )
+            assert status == 202 and body["exec"]["state"] == "queued"
+            exec_id = body["exec"]["id"]
+            await agent.cycle(http, wait=0)  # claims it; it runs in the background
+            for _ in range(50):
+                await agent.cycle(http, wait=0)
+                _s, got, _ = await w.ada.get(f"{path}/{exec_id}")
+                if got["exec"]["state"] != "queued":
+                    break
+            done = got["exec"]
+            folder = agent.workspaces.path(lease["id"])
+            assert done["state"] == "done" and done["exit_code"] == 3
+            assert done["output"].splitlines() == [str(folder), "none"]
+            assert (folder / "made.txt").read_text(encoding="utf-8") == "hi\n"
+
+            # A held lease wakes for a command; an ended one takes none.
+            await w.ada.post(f"/api/v1/leases/{lease['id']}/release", {})
+            status, body, _ = await w.ada.post(path, {"command": "true", "wait_seconds": 0})
+            assert status == 202
+            await w.ada.request("DELETE", f"/api/v1/leases/{lease['id']}")
+            _s, got, _ = await w.ada.get(f"{path}/{body['exec']['id']}")
+            assert got["exec"]["state"] == "failed"
+            status, body, _ = await w.ada.post(path, {"command": "true"})
+            assert status == 409 and body["error"]["code"] == "lease_not_running"
+
+
+@pytest.mark.asyncio
+async def test_a_command_times_out_and_another_persons_lease_is_not_found(
+    tmp_path: Path,
+) -> None:
+    async with world(tmp_path) as w:
+        pool = await pool_of(w, everyone=True)
+        token = await enroll_token(w, pool["id"])
+        agent = _agent(w, tmp_path / "state", token["secret"])
+        async with aiohttp.ClientSession() as http:
+            await agent.register(http)
+            lease = await _lease(w, pool["id"])
+            await agent.cycle(http, wait=0)
+        # An admin may read any lease, but a command runs only as the lease's owner.
+        status, body, _ = await w.admin.post(
+            f"/api/v1/leases/{lease['id']}/exec", {"command": "true"}
+        )
+        assert status == 404 and body["error"]["code"] == "not_found"
+        folder = tmp_path / "f"
+        folder.mkdir()
+        code, _out, detail = await run_lease_command(
+            f'"{sys.executable}" -c "import time; time.sleep(30)"',
+            folder,
+            timeout=0.5,
+            lease_id="l-bxpwtxo5hrcm7wln",
+        )
+        assert code is None and detail == "stopped after 0 seconds"
+
+
+def test_a_pool_runner_must_isolate_lease_commands() -> None:
+    base = {"pooled": True, "engine": "docker", "isolation": "container"}
+    assert "--lease-image" in lease_isolation_problem(
+        ephemeral=False, lease_image="", unisolated=False, **base
+    )
+    assert not lease_isolation_problem(ephemeral=True, lease_image="", unisolated=False, **base)
+    assert not lease_isolation_problem(ephemeral=False, lease_image="img", unisolated=False, **base)
+    assert not lease_isolation_problem(ephemeral=False, lease_image="", unisolated=True, **base)
+    assert "container engine" in lease_isolation_problem(
+        pooled=True,
+        engine="none",
+        isolation="container",
+        ephemeral=True,
+        lease_image="img",
+        unisolated=False,
+    )
+
+
+def test_a_contained_command_mounts_only_its_folder(tmp_path: Path) -> None:
+    argv = lease_command_argv(
+        "make", tmp_path, engine="/usr/bin/docker", image="builder:1", lease_id="l-abc"
+    )
+    assert argv[:3] == ["/usr/bin/docker", "run", "--rm"]
+    assert ["-v", f"{tmp_path}:/workspace"] == argv[argv.index("-v") : argv.index("-v") + 2]
+    assert "--cap-drop" in argv and argv[-4:] == ["builder:1", "/bin/sh", "-c", "make"]
+    env = lease_command_env(tmp_path, "l-abc")
+    assert env["HOME"] == str(tmp_path) and env["KIROCREW_LEASE_ID"] == "l-abc"
+    assert not any("TOKEN" in k for k in env)

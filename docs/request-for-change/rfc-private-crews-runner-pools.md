@@ -218,6 +218,15 @@ on the runner; the gateway's link dials it through
 own `/runner/v1/exec/{channel}` WebSocket. Every byte crosses the server; no
 inbound port opens on a runner or a gateway.
 
+One-shot commands come first and need no stream: `POST /api/v1/leases/{id}/exec`
+runs a command to completion through the runner's own work queue (the runner
+reports the exit code and the output tail; the caller waits up to 55 s, then
+polls). It is what `runner_run` (4.9) uses. Each command runs in a fresh
+container of the runner's `--lease-image`, or as the runner's user only on an
+`--ephemeral` runner or one whose operator passed `--unisolated-leases`, since a
+command running as that user can read the runner's token file. The interactive
+splice above is what a whole chat on a lease needs, and follows it.
+
 Runner profiles (PR 4's ordered rules: pool, strategy, spill threshold, when
 full) move to the server: an admin defines them, the planner and its strategies
 (`least_loaded`, `first_free`, `round_robin`, `weighted`) run there under the

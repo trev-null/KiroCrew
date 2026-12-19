@@ -16,7 +16,7 @@
       "command": [
         "--server=https://crews.example.com",
         "--engine=none",
-        "--capacity=4",
+        "--ephemeral",
         "--protect=ecs",
         "--state-dir=/home/kirocrew/runner"
       ],

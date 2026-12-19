@@ -24086,6 +24086,7 @@
       "crew_stopping": "começou a parar um Crew",
       "crew_viewer_open": "abriu um Crew pelo relay",
       "lease_end": "encerrou uma concessão de runner",
+      "lease_exec": "executou um comando em um runner",
       "lease_failed": "perdeu uma concessão de runner",
       "lease_hold": "manteve um runner para uma concessão liberada",
       "lease_hold_set": "mudou por quanto tempo um runner é mantido",

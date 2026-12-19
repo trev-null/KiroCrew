@@ -55,6 +55,7 @@ from typing import Any, Callable, Optional, TypeVar
 from kiro_crew.owner_only_files import mkdirs_owner_only, restrict_file_to_owner_soft
 from kiro_crew.private_crews import ids
 from kiro_crew.private_crews.config import RUN_AS_OWNER, group_key
+from kiro_crew.private_crews.pools.store_execs import ExecRecords
 from kiro_crew.private_crews.pools.store_pools import POOLS_SCHEMA, PoolRecords
 from kiro_crew.private_crews.pools.store_snapshots import SnapshotRecords
 from kiro_crew.private_crews.store_accounts import ACCOUNTS_SCHEMA, AccountRecords
@@ -560,6 +561,7 @@ class Store(
     RunnerRecords,
     PoolRecords,
     SnapshotRecords,
+    ExecRecords,
 ):
     """The server's database. Thread-safe; see the module docstring."""
 

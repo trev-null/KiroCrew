@@ -123,6 +123,21 @@ CREATE TABLE IF NOT EXISTS lease_snapshots (
     ready_at REAL NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS lease_snapshots_lease ON lease_snapshots (lease_id);
+CREATE TABLE IF NOT EXISTS lease_execs (
+    id TEXT PRIMARY KEY,
+    lease_id TEXT NOT NULL,
+    owner_id TEXT NOT NULL,
+    command TEXT NOT NULL,
+    timeout REAL NOT NULL,
+    work_id INTEGER NOT NULL DEFAULT 0,
+    state TEXT NOT NULL,
+    exit_code INTEGER,
+    output TEXT NOT NULL DEFAULT '',
+    detail TEXT NOT NULL DEFAULT '',
+    created_at REAL NOT NULL,
+    finished_at REAL NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS lease_execs_lease ON lease_execs (lease_id, created_at);
 """
 
 TOKEN_ENROLL = "enroll"

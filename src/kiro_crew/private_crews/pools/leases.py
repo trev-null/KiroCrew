@@ -42,6 +42,7 @@ from kiro_crew.private_crews import ids
 from kiro_crew.private_crews.context import ServerContext
 from kiro_crew.private_crews.pools import model, snapshots
 from kiro_crew.private_crews.pools.placement import Candidate, Plan, PoolView, plan
+from kiro_crew.private_crews.pools.store_execs import LeaseExec
 from kiro_crew.private_crews.pools.store_pools import (
     LEASE_ACTIVE,
     LEASE_AUX,
@@ -75,7 +76,12 @@ LEADER_TTL_SECONDS = 30.0
 ACTION_LEASE_START = "lease_start"
 ACTION_LEASE_END = "lease_end"
 ACTION_LEASE_SAVE = "lease_save"
-LEASE_ACTIONS = (ACTION_LEASE_START, ACTION_LEASE_END, ACTION_LEASE_SAVE)
+ACTION_LEASE_EXEC = "lease_exec"
+LEASE_ACTIONS = (ACTION_LEASE_START, ACTION_LEASE_END, ACTION_LEASE_SAVE, ACTION_LEASE_EXEC)
+#: Bounds of one command run in a lease's folder.
+MAX_EXEC_SECONDS = 1800
+MAX_COMMAND_CHARS = 16384
+EXEC_RECHECK_SECONDS = 1.0
 
 END_RELEASED = "released"
 END_HOLD_EXPIRED = "hold_expired"
@@ -141,6 +147,8 @@ class LeaseService:
         self._wake = asyncio.Event()
         self._task: Optional[asyncio.Task[None]] = None
         self._closing = False
+        #: Commands someone is waiting on, by exec id; set when the runner reports.
+        self._exec_waiters: dict[str, asyncio.Event] = {}
 
     # -- reading ---------------------------------------------------------------------------
     def _online(self, runner: Runner) -> bool:
@@ -436,6 +444,97 @@ class LeaseService:
             self._place(lease, member, result)
         return result
 
+    # -- commands ----------------------------------------------------------------------------
+    async def exec(
+        self, lease: RunnerLease, member: Member, command: str, timeout: float
+    ) -> LeaseExec:
+        return await self.ctx.store.call(self._exec, lease.id, member, command, timeout)
+
+    def _exec(self, lease_id: str, member: Member, command: str, timeout: float) -> LeaseExec:
+        """Queue ``command`` in the lease's folder on its runner (runs under the store)."""
+        store = self.ctx.store
+        lease = store.runner_lease(lease_id)
+        if lease is None or lease.owner_id != member.id:
+            raise LeaseError(404, "not_found", "No such lease.")
+        if lease.state not in (LEASE_ACTIVE, LEASE_HELD):
+            raise LeaseError(
+                409,
+                "lease_not_running",
+                "The lease is not on a runner yet; wait until it is active.",
+            )
+        if lease.state == LEASE_HELD:
+            self._resume(lease.id, member)
+        if not command.strip() or len(command) > MAX_COMMAND_CHARS:
+            raise LeaseError(
+                400, "invalid_command", f"A command is 1 to {MAX_COMMAND_CHARS} characters."
+            )
+        if not 1 <= timeout <= MAX_EXEC_SECONDS:
+            raise LeaseError(
+                400, "invalid_timeout", f"A timeout is 1 to {MAX_EXEC_SECONDS} seconds."
+            )
+        made = store.create_exec(lease.id, member.id, command, timeout)
+        work_id = store.enqueue_work(
+            lease.runner_id,
+            lease.id,
+            ACTION_LEASE_EXEC,
+            {"lease_id": lease.id, "exec_id": made.id, "command": command, "timeout": timeout},
+            supersede=False,
+        )
+        store.set_exec_work(made.id, work_id)
+        store.update_lease(lease.id, expect=(LEASE_ACTIVE,), last_active_at=self.ctx.clock())
+        self.queue.notify(lease.runner_id)
+        self.ctx.audit(member, "lease.exec", lease.id, exec_id=made.id, command=command[:200])
+        return store.lease_exec(made.id) or made
+
+    def _exec_reported(
+        self,
+        lease: Optional[RunnerLease],
+        runner_id: str,
+        ok: bool,
+        detail: str,
+        outcome: dict[str, Any],
+    ) -> None:
+        exec_id = str(outcome.get("exec_id") or "")
+        if not exec_id or lease is None or lease.runner_id != runner_id:
+            return
+        self.ctx.store.finish_exec(
+            exec_id,
+            ok=ok,
+            exit_code=outcome.get("exit_code"),
+            output=str(outcome.get("output") or ""),
+            detail=detail,
+        )
+        self.ctx.store.update_lease(
+            lease.id, expect=(LEASE_ACTIVE,), last_active_at=self.ctx.clock()
+        )
+        self._exec_finished(exec_id)
+
+    def _exec_finished(self, exec_id: str) -> None:
+        waiter = self._exec_waiters.get(exec_id)
+        if waiter is not None:
+            waiter.set()
+
+    async def wait_exec(self, exec_id: str, seconds: float) -> Optional[LeaseExec]:
+        """The exec once it finishes or ``seconds`` pass, whichever is first.
+
+        The report may land on another server process, so the store is read again
+        every :data:`EXEC_RECHECK_SECONDS` as well as when this process hears it.
+        """
+        store = self.ctx.store
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + max(0.0, seconds)
+        waiter = self._exec_waiters.setdefault(exec_id, asyncio.Event())
+        try:
+            while True:
+                found = await store.call(store.lease_exec, exec_id)
+                left = deadline - loop.time()
+                if found is None or found.finished or left <= 0:
+                    return found
+                with contextlib.suppress(asyncio.TimeoutError):
+                    await asyncio.wait_for(waiter.wait(), timeout=min(left, EXEC_RECHECK_SECONDS))
+        finally:
+            self._exec_waiters.pop(exec_id, None)
+
     # -- snapshots -------------------------------------------------------------------------
     def _snapshots_on(self, lease: RunnerLease) -> Optional[model.PoolSettings]:
         pool = self.ctx.store.pool(lease.pool_id) if lease.pool_id else None
@@ -514,16 +613,29 @@ class LeaseService:
         else:
             self.ctx.audit(actor, "lease.end", lease.id, reason=reason)
         snapshots.remove_for_lease(self.ctx, lease.id)
+        for exec_id in store.fail_open_execs(lease.id, "The lease ended before the command did."):
+            self._exec_finished(exec_id)
         for child in store.runner_leases(parent_id=lease.id):
             self._end(child, END_PARENT_ENDED, actor)
         self.wake()
         return ended
 
     # -- the runner's side -------------------------------------------------------------------
-    def on_report(self, runner_id: str, lease_id: str, action: str, ok: bool, detail: str) -> None:
+    def on_report(
+        self,
+        runner_id: str,
+        lease_id: str,
+        action: str,
+        ok: bool,
+        detail: str,
+        outcome: Optional[dict[str, Any]] = None,
+    ) -> None:
         """A runner reported ``action`` for ``lease_id`` (runs under the store)."""
         store = self.ctx.store
         lease = store.runner_lease(lease_id)
+        if action == ACTION_LEASE_EXEC:
+            self._exec_reported(lease, runner_id, ok, detail, outcome or {})
+            return
         if lease is None or lease.runner_id != runner_id:
             return
         if action == ACTION_LEASE_SAVE:
@@ -683,6 +795,7 @@ def _weight(runner: Runner) -> int:
 
 __all__ = [
     "ACTION_LEASE_END",
+    "ACTION_LEASE_EXEC",
     "ACTION_LEASE_SAVE",
     "ACTION_LEASE_START",
     "LEASE_ACTIONS",
