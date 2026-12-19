@@ -72,6 +72,17 @@ export const PREVIEW_SESSION_ENVIRONMENTS = `${PREVIEW_FLAG_PREFIX}session-envir
  */
 export const PREVIEW_CONNECTED_COMPUTERS = `${PREVIEW_FLAG_PREFIX}connected-computers`
 
+/**
+ * Runner pools: chats placed on shared, balanced pools of Session Environments,
+ * by runner profiles that fall back from one pool to the next.
+ *
+ * Has SERVER behavior: the gateway reads it per call (`kiro_crew.runner_pools.flag`),
+ * and while it is off it places no chat on a runner, offers no runner profile in
+ * the chat picker and refuses every `/api/runners` route. Needs Session
+ * Environments too, so its card shows only while both are on. Default OFF.
+ */
+export const PREVIEW_RUNNER_POOLS = `${PREVIEW_FLAG_PREFIX}runner-pools`
+
 /** App tools in a Bot's chat (`bot_chat_app_tools`): lets a ticked Bot use an
  *  app's servers in its own chat. Gateway-side toggle; per-app tick on the app page. */
 export const PREVIEW_BOT_CHAT_APP_TOOLS = `${PREVIEW_FLAG_PREFIX}bot-chat-app-tools`
@@ -422,6 +433,7 @@ export const PREVIEW_FLAGS: readonly string[] = [
   PREVIEW_REMOTE_CREW_CHAT,
   PREVIEW_FOLDER_CONDUCTOR,
   PREVIEW_SESSION_ENVIRONMENTS,
+  PREVIEW_RUNNER_POOLS,
   PREVIEW_EXPLORE,
   PREVIEW_CREW_OAUTH,
   PREVIEW_DASHBOARD_STALE_FIELDS,

@@ -208,6 +208,19 @@ describe('SessionEnvironmentChip', () => {
     expect(item(/Older gateway/).querySelector('[data-testid^="provider-mark-"]')).toBeNull()
   })
 
+  it('shows a runner profile with the pools mark and its live load, or that every runner is busy', async () => {
+    const team = { id: 'team', name: 'Team runners', provider: 'runner_profile', workdir: '', capacity: 12, load: 3, next: { placed: true, pool: 'p', runner: 'a' } }
+    const full = { id: 'full', name: 'Full runners', provider: 'runner_profile', workdir: '', capacity: 2, load: 2, next: { placed: false, pool: '', runner: '' } }
+    mockEnv(envResponse('dev', [DEV, team, full]))
+    const u = userEvent.setup()
+    chip()
+    await u.click(await button('Runs on Coder MicroVM'))
+    const row = await radio(/Team runners/)
+    expect(row).toHaveTextContent('Shared runners · 3 of 12 in use')
+    expect(row.querySelector('.lucide-layers')).not.toBeNull()
+    expect(await radio(/Full runners/)).toHaveTextContent('Shared runners · all busy now')
+  })
+
   it('unbinds back to this machine with null, and re-picking the current one sends nothing', async () => {
     devEnv()
     const put = vi.spyOn(api, 'setChatSlotEnvironment').mockResolvedValue({ profile: null, applies: 'next_start' })
