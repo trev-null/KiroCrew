@@ -74,6 +74,10 @@ CREW = _obj(
             "type": "string",
             "description": "What it runs on, for a person: the owner's name or the account's.",
         },
+        "folder": {
+            **_NULL_STR,
+            "description": "A shared folder's name: the Crew works in that folder.",
+        },
         "profile_retired": {
             **_BOOL,
             "description": (

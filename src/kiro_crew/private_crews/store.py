@@ -377,6 +377,9 @@ class Crew:
     #: :mod:`.share_credentials`), and when; ``0`` until it first reports.
     credentials: tuple[str, ...] = ()
     credentials_at: float = 0.0
+    #: A shared folder's name: the Crew's workspace is that folder
+    #: (``<data home>/folders/<name>``), and it is listed by it. ``""`` for a Crew.
+    folder: str = ""
 
     def to_public(self) -> dict[str, Any]:
         return {
@@ -389,6 +392,7 @@ class Crew:
             "state": self.state,
             "state_detail": self.state_detail,
             "run_as": self.run_as,
+            "folder": self.folder or None,
             "created_at": self.created_at,
             "updated_at": self.updated_at,
             "last_activity_at": self.last_activity_at,
@@ -539,6 +543,7 @@ def _crew(row: sqlite3.Row) -> Crew:
         run_as=row["run_as"],
         credentials=tuple(str(c) for c in _loads(row["credentials_json"], [])),
         credentials_at=row["credentials_at"],
+        folder=row["folder"],
     )
 
 
@@ -833,6 +838,7 @@ class Store(
         profile_id: str,
         max_per_owner: int,
         run_as: str = RUN_AS_OWNER,
+        folder: str = "",
     ) -> Crew:
         now = self.clock()
         crew_id = ids.new_crew_id()
@@ -844,8 +850,8 @@ class Store(
                 raise StoreError("crew_limit", f"each person may own at most {max_per_owner} Crews")
             db.execute(
                 "INSERT INTO crews (id, endpoint_id, name, owner_id, profile_id, run_as,"
-                " desired, state, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, 'stopped',"
-                " 'stopped', ?, ?)",
+                " desired, state, created_at, updated_at, folder) VALUES (?, ?, ?, ?, ?, ?,"
+                " 'stopped', 'stopped', ?, ?, ?)",
                 (
                     crew_id,
                     ids.new_endpoint_id(),
@@ -855,6 +861,7 @@ class Store(
                     run_as,
                     now,
                     now,
+                    folder,
                 ),
             )
             row = db.execute("SELECT * FROM crews WHERE id = ?", (crew_id,)).fetchone()

@@ -243,6 +243,11 @@ with Take over), first-submit-wins and attribution are Shared Crew's own,
 unchanged. Its owner, or an admin, grants access. Its lease is held and
 snapshotted like any Crew's, so a folder survives its runner.
 
+Built: `POST /api/v1/crews` takes `folder`, the launch points the Crew's
+`KIROCREW_WORKSPACE` at `<data home>/folders/<name>`, and the views carry it.
+Not built yet: a Crew does not take a `crew` lease, so its folder lives on its
+runner's volume and does not move with a snapshot.
+
 ### 4.8 Metrics and alerting
 
 The server exports Prometheus text at `GET /metrics`, gated by a `pcs_metrics_`

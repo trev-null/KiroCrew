@@ -101,6 +101,8 @@ def _row(
         "connected": connected,
         "current": crew.id == current.id,
     }
+    if crew.folder:
+        row["folder"] = crew.folder
     if not mine:
         # A name only, as the portal's share list shows it: never an email.
         row["ownerName"] = owner_name[:128]

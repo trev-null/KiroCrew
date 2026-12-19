@@ -107,6 +107,15 @@ CREATE_CREW_BODY: dict[str, Any] = {
             "description": "A sandbox profile id; the server's default when left out.",
         },
         "run_as": RUN_AS_SCHEMA,
+        "folder": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63,
+            "description": (
+                "Make it a shared folder: the Crew works in a folder of this name, which"
+                " everyone it is shared with opens as a teammate."
+            ),
+        },
     },
 }
 UPDATE_CREW_BODY: dict[str, Any] = {
@@ -319,6 +328,14 @@ async def create_crew(request: web.Request) -> web.Response:
     if profile.retired:
         raise ApiError(400, "backend_removed", retired_problem(profile))
     run_as = checked_run_as(ctx, member, member.id, body.get("run_as") or ctx.config.run_as.default)
+    folder = str(body.get("folder") or "").strip()
+    if folder and (not ids.FOLDER_NAME_RE.fullmatch(folder) or folder.strip(".") == ""):
+        raise ApiError(
+            400,
+            "invalid_folder",
+            "A folder name is letters, digits, spaces, '.', '_' or '-', starting with a"
+            " letter or digit.",
+        )
     crew = await call(
         ctx,
         ctx.store.create_crew,
@@ -327,6 +344,7 @@ async def create_crew(request: web.Request) -> web.Response:
         profile_id=profile_id,
         max_per_owner=ctx.config.crews_per_member,
         run_as=run_as,
+        folder=folder,
     )
     await call(
         ctx,
@@ -336,6 +354,7 @@ async def create_crew(request: web.Request) -> web.Response:
         crew.id,
         profile=profile_id,
         run_as=run_as,
+        **({"folder": folder} if folder else {}),
     )
     return json_ok({"crew": await crew_view(ctx, member, crew)}, created=True)
 

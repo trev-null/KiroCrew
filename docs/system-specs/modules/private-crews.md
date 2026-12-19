@@ -400,6 +400,19 @@ and the harness picker words each one:
 | `service_account_lacks_key` | a Crew on a service account that carries none of the harness's credentials | an admin can add that credential to the service account the Crew runs on |
 | `server_managed` | a service-account Crew, for a harness whose only remote sign-in is Kiro's (none today) | the server manages the Crew's Kiro account |
 
+### Shared folders
+
+A shared folder is a Crew created with `folder` (`POST /api/v1/crews`; one path
+component, `ids.FOLDER_NAME_RE`, refused `invalid_folder`): its launch sets
+`KIROCREW_WORKSPACE` to `<data home>/folders/<name>` (`sandboxes.base.launch_env`),
+so the Crew works in that folder, on the Crew's own volume. Its views carry
+`folder` (the API's Crew, the relay switcher's row). Sharing it is a share like
+any other, and everyone it is shared with opens it as a teammate, so the typing
+lease (one person types at a time, the others read along, with Take over),
+first-submit-wins and attribution are Shared Crew's own, unchanged
+([shared-crew](shared-crew.md)). The folder lives as long as the Crew's volume
+on its runner; carrying it across runners with a lease snapshot is not built.
+
 ### Shares
 
 A share grants a Crew to a member or a group. Everyone a Crew is shared with
@@ -1029,7 +1042,7 @@ nested one for clients written to the dashboard's error contract.
 | `GET /api/v1/info` | anyone | branding, sign-in providers, `hosted_ui` |
 | `GET /api/v1/me` | member | the member, their role and the CSRF value |
 | `GET /api/v1/crews` | member | Crews they own and Crews shared with them |
-| `POST /api/v1/crews` | member | create (`name`, `profile_id`, `run_as`) |
+| `POST /api/v1/crews` | member | create (`name`, `profile_id`, `run_as`, `folder` for a shared folder) |
 | `GET/PATCH/DELETE /api/v1/crews/{id}` | owner, admin | read, rename or change `run_as` (`{crew, restart_needed}`), delete |
 | `POST /api/v1/crews/{id}/restart` | owner, admin | stop the sandbox and start it again with the Crew's current settings |
 | `GET /api/v1/run-as` | member | the `run_as` choices the caller may make for a Crew of their own and the default; whether they stored a Kiro key |
