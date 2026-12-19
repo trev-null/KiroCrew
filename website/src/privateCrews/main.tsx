@@ -17,6 +17,7 @@ import { store } from '../store'
 import { ThemeProvider } from '../hooks/useTheme'
 import { LanguageProvider } from '../i18n/LanguageProvider'
 import { ensureCatalog, i18next, initI18n } from '../i18n/lazy'
+import { loadEnglishRest } from '../i18n/enRest'
 import { DEFAULT_LANGUAGE } from '../i18n/languages'
 import { AppMotionConfig } from '../AppMotionConfig'
 import ErrorBoundary from '../components/ErrorBoundary'
@@ -29,9 +30,15 @@ import { legacyHashRoute } from './routes'
 import '../index.css'
 
 initI18n()
-const catalogReady = ensureCatalog(i18next.language).then(async (loaded) => {
-  if (!loaded && i18next.language !== DEFAULT_LANGUAGE) await i18next.changeLanguage(DEFAULT_LANGUAGE)
-})
+// A build keeps in the first-load English only the keys the dashboard's first
+// screen names (scripts/lib/enCatalogSplit.mjs walks from src/main.tsx, not this
+// entry), so the portal's own English, every language's fallback, is in the rest.
+const catalogReady = Promise.all([
+  ensureCatalog(i18next.language).then(async (loaded) => {
+    if (!loaded && i18next.language !== DEFAULT_LANGUAGE) await i18next.changeLanguage(DEFAULT_LANGUAGE)
+  }),
+  loadEnglishRest(),
+])
 
 // The portal is a set of pages, not the chat app: pinch-zoom stays on (WCAG
 // 1.4.4), so the dashboard's page-zoom suppression is not installed here.
