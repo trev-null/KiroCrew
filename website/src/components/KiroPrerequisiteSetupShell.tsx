@@ -43,7 +43,7 @@ export function SetupShell({
 }) {
   const label = cardLabel || i18nT('components.kiroPrerequisiteGate.your_crew_is_almost_ready')
   // A hosted Crew has no gateway host its people know of: its server runs it.
-  const hosted = !!useHostedCrew()
+  const hosted = !!useHostedCrew({ fetch: false })
   // A scroll cue on the internally-scrolling column: the panel height is fixed,
   // so the tallest states clip below the footer divider, and that divider then
   // reads as the end of the content rather than a fold. `attachContent` follows

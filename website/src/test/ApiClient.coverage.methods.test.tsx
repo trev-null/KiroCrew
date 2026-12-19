@@ -710,6 +710,8 @@ describe('every api method issues one well-formed /api request', () => {
     removeMcpBodyField: [{ server: 'sw-1', tool: 'sw-2', field: 'sw-3' }],
     // `setSlackSharedPerson(userId, change)`: the body is the change, a role or a name.
     setSlackSharedPerson: ['sw-1', { name: 'sw-2' }],
+    // `saveRunnerProfile(profile, shared)`: the path is the profile's id.
+    saveRunnerProfile: [{ id: 'sw-1', name: 'sw-2' }, true],
   }
 
   it('covers the whole surface (guards against the table silently shrinking)', () => {
@@ -737,8 +739,12 @@ describe('every api method issues one well-formed /api request', () => {
     expect(fetchMock, `${name} issued the wrong request count`).toHaveBeenCalledTimes(expectedRequests)
     const { url, init } = call(expectedRequests - 1)
     expect(typeof url, `${name} did not pass a string URL`).toBe('string')
-    // The Crew API Owner routes (`/v1/crew/owner/...`) are the one other gateway prefix.
-    expect(url.startsWith('/api/') || url.startsWith('/v1/crew/owner/'), `${name} escaped the /api prefix: ${url}`).toBe(true)
+    // The other gateway prefixes: the Crew API Owner routes (`/v1/crew/owner/...`)
+    // and the Private Shared Crews relay a hosted Crew is served behind (`/_kiro/relay/`).
+    expect(
+      url.startsWith('/api/') || url.startsWith('/v1/crew/owner/') || url.startsWith('/_kiro/relay/'),
+      `${name} escaped the /api prefix: ${url}`,
+    ).toBe(true)
     for (const junk of ['undefined', '[object Object]', 'NaN', '/null']) {
       expect(url.includes(junk), `${name} leaked ${junk} into ${url}`).toBe(false)
     }
