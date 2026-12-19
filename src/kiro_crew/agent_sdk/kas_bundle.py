@@ -310,6 +310,16 @@ def route_chosen_by_sharing_preview(route: Any) -> bool:
     )
 
 
+def route_chosen_by_build_default(route: Any) -> bool:
+    """Whether *route* (a :func:`kas_route` answer) is the build's own preference
+    for the bundle, with ``agent.kas_bundle`` unset. No IO."""
+    from kiro_crew.acp.kas_route import REASON_BUILD_DEFAULT
+
+    return bool(getattr(route, "bundle", False)) and (
+        getattr(route, "reason", "") == REASON_BUILD_DEFAULT
+    )
+
+
 def bundle_route_lacks_sign_in(pin: str = "") -> bool:
     """Whether the next KAS spawn takes the bundle route with no usable Crew sign-in.
 
@@ -321,15 +331,15 @@ def bundle_route_lacks_sign_in(pin: str = "") -> bool:
     return lacks(pin=pin)
 
 
-def crew_sign_in_lapsed() -> bool:
+def crew_sign_in_lapsed(pin: str = "") -> bool:
     """Whether the stored Kiro Crew sign-in a KAS spawn takes does not resolve.
 
-    ``acp.kas_route.crew_sign_in_lapsed``, for the dashboard. Blocking; never
-    raises, and False when it cannot be worked out.
+    ``acp.kas_route.crew_sign_in_lapsed``, for the dashboard; *pin* is a Bot's own
+    pin. Blocking; never raises, and False when it cannot be worked out.
     """
     from kiro_crew.acp.kas_route import crew_sign_in_lapsed as lapsed
 
-    return lapsed()
+    return lapsed(pin=pin)
 
 
 def crew_sign_in_moves_to_bundle() -> bool:

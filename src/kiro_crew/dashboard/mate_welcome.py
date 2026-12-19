@@ -54,7 +54,7 @@ from typing import Any
 
 from kiro_crew import crewmate_prompts
 from kiro_crew import members as members_mod
-from kiro_crew.agent_files import ASSISTANT_DEFAULT_DISPLAY_NAME, ASSISTANT_MEMBER_NAME
+from kiro_crew.agent_files import ASSISTANT_DEFAULT_DISPLAY_NAME
 from kiro_crew.member_folder import open_member_folder
 
 logger = logging.getLogger(__name__)
@@ -82,8 +82,7 @@ _WELCOME_OFFER = _WELCOME_ASK_NAME + crewmate_prompts.text("welcome.offer_tools"
 #: (``member_mate_tools``): the user saves the name on its crewmate page.
 _WELCOME_OFFER_NO_TOOLS = _WELCOME_ASK_NAME + crewmate_prompts.text("welcome.offer_no_tools")
 
-#: Mate's welcome for a user with no other crewmate. ``{name}`` is its label,
-#: ``{key}`` its short name.
+#: Mate's welcome for a user with no other crewmate. ``{name}`` is its label.
 FIRST_WELCOME = _KICKOFF_PREAMBLE + _WELCOME_INTRO + _FIRST_OF_CREW + _WELCOME_OFFER
 
 #: Mate's welcome for a user who already has other crewmates.
@@ -130,7 +129,7 @@ _LANGUAGE_FIRST = crewmate_prompts.text("hidden_turn.language_first")
 _LANGUAGE_THREAD_OR_TAG = crewmate_prompts.text("hidden_turn.language_thread_or_tag")
 
 
-def hidden_turn_language(ui_lang: object = "") -> str:
+def hidden_turn_language(ui_lang: object = "", stored: str = "") -> str:
     """The language a hidden gateway turn writes in, as a BCP-47 tag, or ``""``.
 
     A hidden turn has no user text to follow, and the ``[UI LANGUAGE]`` block
@@ -143,13 +142,20 @@ def hidden_turn_language(ui_lang: object = "") -> str:
     gate, so client text never reaches the prompt. ``en`` reads as ``""``: the
     preamble's own sentence already ends in English.
 
+    *stored* is the thread's own judged language (``_ChatSlot.reply_language``).
+    While ``dashboard.preferred_language`` is Auto, a named one wins over both,
+    so a thread the user wrote Chinese in gets its wakes in Chinese instead of
+    "else English" (``reply_language.hidden_turn_tag``).
+
     Total and blocking (a config read): an unreadable config only means no tag.
     """
     from kiro_crew.config.loader import KiroCrewConfig
     from kiro_crew.context import normalize_ui_language_tag, ui_language_tag
+    from kiro_crew.reply_language import hidden_turn_tag
 
     try:
-        tag = ui_language_tag(KiroCrewConfig.load())
+        cfg = KiroCrewConfig.load()
+        tag = hidden_turn_tag(stored, cfg) or ui_language_tag(cfg)
     except Exception:
         logger.debug("dashboard.language unreadable for a hidden turn", exc_info=True)
         tag = ""
@@ -232,7 +238,7 @@ def welcome_kickoff(
         template = (
             FIRST_WELCOME_WITH_CREW_NO_TOOLS if has_other_crewmates else FIRST_WELCOME_NO_TOOLS
         )
-    return template.format(name=label or ASSISTANT_DEFAULT_DISPLAY_NAME, key=ASSISTANT_MEMBER_NAME)
+    return template.format(name=label or ASSISTANT_DEFAULT_DISPLAY_NAME)
 
 
 #: One-time claim under the member's directory (``members/<slug>/``).

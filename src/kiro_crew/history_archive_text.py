@@ -6,9 +6,11 @@ Size rotation moves a transcript's oldest rows into ``sessions/archive/`` as
 moved rows hold still ranks its chat (:func:`iter_rotated_texts`).
 
 Every search cache is keyed on the LIVE file, which rotation rewrites, so a
-rotation already invalidates them. Retention is the one writer that removes a
-segment without touching the live file, so it tells search to forget that
-text (:func:`remove_expired_segments`).
+rotation already invalidates them. Two writers change a chat's archive text
+without touching the live file, so each tells search to forget the chat
+first: retention removing a segment (:func:`remove_expired_segments`), and the
+same sweep putting back the staged segments of a chat delete that stopped
+before the transcript went (:func:`finish_staged_archives`).
 """
 
 from __future__ import annotations
@@ -18,15 +20,30 @@ import hashlib
 import json
 import logging
 import os
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from collections.abc import Set as AbstractSet
+from datetime import datetime
 from pathlib import Path
+from typing import TYPE_CHECKING
 
-from kiro_crew.atomic_write import atomic_write
+from kiro_crew.atomic_write import atomic_write, rename_with_retry
 from kiro_crew.history_cache import _LRUCache
+from kiro_crew.history_files import (
+    STAGED_ARCHIVE_OWNER,
+    STAGED_ARCHIVE_PREFIX,
+    STAGED_PURGE_HINT,
+    path_present,
+)
+from kiro_crew.history_metadata_line import METADATA_LINE_TRANSIENT, read_metadata_state
 from kiro_crew.jsonl_util import RECORD_CAP, bounded_records
 from kiro_crew.owner_only_files import OWNER_ONLY_FILE_MODE, mkdirs_owner_only
+from kiro_crew.platform_compat import is_link_or_junction, remove_with_retry
 from kiro_crew.transcript_count import message_row
+
+if TYPE_CHECKING:
+    from kiro_crew.history import ConversationLog
+    from kiro_crew.history_index import SessionSearchIndex
+    from kiro_crew.history_vectors import SessionVectorStore
 
 _LOGGER = logging.getLogger("kiro_crew.history")
 
@@ -37,11 +54,13 @@ _SEGMENT_RECORD_CAP = RECORD_CAP
 def rotated_segment_paths(base_dir: Path, key: str) -> list[Path]:
     """*key*'s archive segments under *base_dir*, oldest first, of every reason.
 
-    Through :func:`~kiro_crew.history_files.archive_segments_of`: another chat
+    Through :func:`~kiro_crew.history_files.archive_segments_listed`: another chat
     whose stem extends *key*'s with ``__`` shares the prefix.
 
     Raises ``OSError`` when the archive directory cannot be listed: an empty
-    answer would claim the transcript never rotated.
+    answer would claim the transcript never rotated. ``Path.glob`` would yield
+    nothing there, so the listing is ``os.listdir``, where only an absent
+    directory is empty.
     """
     from kiro_crew import history as facade
 
@@ -66,7 +85,7 @@ def rotated_segment_paths(base_dir: Path, key: str) -> list[Path]:
         return (stamp, n)
 
     try:
-        return sorted(facade.archive_segments_of(adir, facade._safe_key(key)), key=_seg_order)
+        return sorted(facade.archive_segments_listed(adir, facade._safe_key(key)), key=_seg_order)
     except OSError as exc:
         raise OSError(f"rotated archive for {key} could not be enumerated") from exc
 
@@ -190,7 +209,10 @@ def _discarded_segment(path: Path) -> bool:
 
 
 def rotated_row_count(base_dir: Path, key: str, live: Path) -> int | None:
-    """How many rows ``read_rotated_messages(key)`` returns, from the chat's record.
+    """How many rows size rotation archived from the transcript at *live*, from its record.
+
+    The count ``read_rotated_messages(key)`` returns for the *key* whose live
+    file is *live*; segments and record are found by ``live.stem``.
 
     Opens no ``rotate`` segment. The record is trusted only while it describes
     the files as they are: every segment on disk is in it with the same size and
@@ -205,10 +227,13 @@ def rotated_row_count(base_dir: Path, key: str, live: Path) -> int | None:
 
     Raises ``OSError`` when the archive directory cannot be listed.
     """
-    segments = rotated_segment_paths(base_dir, key)
+    # The live file's stem names its segments and record (rotation writes both
+    # under ``path.stem``), which for a pre-migration Slack thread is not *key*'s.
+    stem = live.stem
+    segments = rotated_segment_paths(base_dir, stem)
     if not segments:
         return 0
-    record = _record_file(base_dir, key)
+    record = _record_file(base_dir, stem)
     head, known = _load_record(record)
     total = 0
     learned: dict[str, list[int]] = {}
@@ -294,6 +319,185 @@ def row_identity(row: dict, line: str) -> str | bytes:
     if isinstance(mid, str) and mid:
         return mid
     return hashlib.blake2b(line.strip().encode("utf-8"), digest_size=16).digest()
+
+
+def _whole_row_digest(row: dict) -> bytes:
+    """A digest of every field of *row*, so two rows match only when nothing differs."""
+    text = json.dumps(row, sort_keys=True, ensure_ascii=False, default=str)
+    # A persisted row can hold an escaped lone surrogate; strict UTF-8 would raise on it.
+    return hashlib.blake2b(text.encode("utf-8", "surrogatepass"), digest_size=16).digest()
+
+
+def _line_row(line: str) -> dict | None:
+    """The message row a transcript or segment *line* holds, else ``None``."""
+    if not line.strip():
+        return None
+    try:
+        row = json.loads(line)
+    except (ValueError, RecursionError):
+        return None
+    return row if isinstance(row, dict) and "_type" not in row else None
+
+
+def _instant(ts: object) -> float | None:
+    """*ts* as a POSIX instant (a naive stamp read as local time), or ``None``."""
+    if not isinstance(ts, str) or not ts:
+        return None
+    try:
+        return datetime.fromisoformat(ts).astimezone().timestamp()
+    except (ValueError, OverflowError, OSError):
+        return None
+
+
+#: The first row's instant and the whole-row digests of each ``rotate`` segment a
+#: rotation compared against, held by the segment's stat like ``_segment_memo``, so a
+#: chat that rotates on every append reads each of its segments once. Bounded by memory
+#: (a 16-byte digest and its set slot, about 80 bytes a row); a segment that does not fit is read again next time.
+_DIGEST_MEMO_MAX_BYTES = 16 * 1024 * 1024
+_DigestEntry = tuple["float | None", frozenset]
+_digest_memo: "_LRUCache[_DigestEntry]" = _LRUCache(
+    maxsize=0,
+    max_weight=_DIGEST_MEMO_MAX_BYTES,
+    weigh=lambda entry: _SEGMENT_ENTRY_OVERHEAD + 80 * len(entry[1]),
+)
+
+
+def _digest_lines(lines: Iterable[str]) -> _DigestEntry:
+    """The first row's instant and every row's whole-row digest, for *lines*."""
+    first: float | None = None
+    seen_row = False
+    digests: set[bytes] = set()
+    for line in lines:
+        row = _line_row(line)
+        if row is None:
+            continue
+        if not seen_row:
+            first, seen_row = _instant(row.get("ts")), True
+        digests.add(_whole_row_digest(row))
+    return first, frozenset(digests)
+
+
+def _segment_digests(path: Path) -> _DigestEntry | None:
+    """:func:`_digest_lines` of a ``rotate`` segment, from the memo; ``None`` for another reason."""
+    key = _segment_key(path)
+    if key is not None and (hit := _digest_memo.get(key)) is not None:
+        return hit
+    with open(path, "rb") as handle:
+        records = bounded_records(
+            handle, path, cap=_SEGMENT_RECORD_CAP, label="history_archive_text"
+        )
+        header = json.loads(next(records, "") or "null")
+        # Only ``rotate`` rows are read back as the chat's older rows.
+        if not isinstance(header, dict) or header.get("reason") != "rotate":
+            return None
+        entry = _digest_lines(records)
+    if key is not None and _segment_key(path) == key:
+        _digest_memo[key] = entry
+    return entry
+
+
+def remember_segment(path: Path | None, lines: Sequence[str]) -> None:
+    """Hold the digests of the segment a rotation just wrote, so no later one reads it back."""
+    if path is not None and (key := _segment_key(path)) is not None:
+        _digest_memo[key] = _digest_lines(lines)
+
+
+def already_archived(base_dir: Path, key: str, dropped: Sequence[str]) -> set[int]:
+    """Indexes of the leading *dropped* lines whose rows a ``rotate`` segment of *key* holds.
+
+    A dashboard tab that stays open saves its whole window back into the live
+    file after a rotation took the older part of it, so the next rotation would
+    archive those rows a second time (and again on every later append). A row
+    matches only when it carries a ``meta.mid`` and every field is equal, so an
+    edited row is archived again, and so is an id-less row: two real id-less rows
+    can be equal in every field, and the one still live would be lost. Only the
+    leading run of matches counts: the full read folds a segment whose head
+    repeats the archive's tail, and a gap inside that head would break the fold.
+    When the row after that run has no id and the newest segment holds it, the
+    run is cut back to where the newest segment's rows start (or to nothing): the
+    fold matches an id-less row only by that identical head. Segments are read newest first. The walk stops once every dropped row is
+    found, or after the first segment whose first row is not newer than the
+    oldest dropped row: a segment older than that one ends before it. A row not
+    found is archived as before, so a miss costs disk, never a row. Raises
+    ``OSError`` when the archive directory cannot be listed.
+    """
+    wanted: dict[bytes, list[int]] = {}
+    oldest: float | None = None
+    for index, line in enumerate(dropped):
+        row = _line_row(line)
+        if row is None or not _has_mid(row):
+            break
+        wanted.setdefault(_whole_row_digest(row), []).append(index)
+        at = _instant(row.get("ts"))
+        if at is not None and (oldest is None or at < oldest):
+            oldest = at
+    found: set[int] = set()
+    for path in reversed(rotated_segment_paths(base_dir, key) if wanted else []):
+        try:
+            entry = _segment_digests(path)
+        except (OSError, ValueError, RecursionError):
+            continue
+        if entry is None:
+            continue
+        first, digests = entry
+        for digest in [d for d in wanted if d in digests]:
+            found.update(wanted.pop(digest))
+        if not wanted or (first is not None and oldest is not None and first <= oldest):
+            break
+    leading = 0
+    while leading in found:
+        leading += 1
+    if 0 < leading < len(dropped) and not _has_mid(row := _line_row(dropped[leading])):
+        # The read folds an id-less row only when the new segment opens with the
+        # newest segment's rows, the copy a crash before the live rewrite leaves.
+        return set(range(_newest_segment_start(base_dir, key, dropped, leading, row)))
+    return set(range(leading))
+
+
+def _newest_segment_start(
+    base_dir: Path, key: str, dropped: Sequence[str], leading: int, row: dict | None
+) -> int:
+    """How many leading *dropped* lines to leave out when the line at *leading* has no id.
+
+    *leading* when the newest ``rotate`` segment does not hold that *row*: it is
+    then a new row. Else the last index at or before *leading* where the newest
+    segment's rows start, so the read folds the new segment by its identical
+    head; ``0`` when there is none, the rotation's behaviour before any skip.
+    """
+    try:
+        newest = _newest_rotate_digests(base_dir, key)
+    except (OSError, ValueError, RecursionError):
+        return 0
+    if row is not None and _whole_row_digest(row) not in newest:
+        return leading
+    rows = [(i, _whole_row_digest(r)) for i, line in enumerate(dropped) if (r := _line_row(line))]
+    digests = [digest for _, digest in rows]
+    for at in range(len(rows) - 1, -1, -1):
+        start = rows[at][0]
+        window = digests[at : at + len(newest)]
+        if 0 < start <= leading and window == newest[: len(window)]:
+            return start
+    return 0
+
+
+def _newest_rotate_digests(base_dir: Path, key: str) -> list[bytes]:
+    """The whole-row digests of the newest ``rotate`` segment of *key*, in order."""
+    for path in reversed(rotated_segment_paths(base_dir, key)):
+        with open(path, "rb") as handle:
+            records = bounded_records(
+                handle, path, cap=_SEGMENT_RECORD_CAP, label="history_archive_text"
+            )
+            header = json.loads(next(records, "") or "null")
+            if not isinstance(header, dict) or header.get("reason") != "rotate":
+                continue
+            return [_whole_row_digest(r) for line in records if (r := _line_row(line))]
+    return []
+
+
+def _has_mid(row: dict | None) -> bool:
+    """Whether *row* carries a ``meta.mid``."""
+    meta = row.get("meta") if row is not None else None
+    return isinstance(meta, dict) and bool(meta.get("mid"))
 
 
 #: A published ``rotate`` segment is never rewritten, so its parsed rows are held by the
@@ -449,8 +653,8 @@ def remove_expired_segments(
     """Delete *expired* segments, one chat at a time under that chat's lock.
 
     *expired* maps a transcript stem to its segments older than *cutoff*. For
-    each stem, under ``_locked(stem)`` (the lock ``index_session`` and
-    ``chunk_session`` hold from stat to sync), the chat's search index rows,
+    each stem, under ``_locked(stem)`` (the lock under which ``index_session``
+    and ``chunk_session`` write their rows), the chat's search index rows,
     semantic chunk rows and history search cache (``chat_search_cache``, with
     every cache whose tab chain reads the chat) are dropped FIRST, under every
     spelling the chat's caches know it by (as ``delete_session`` drops them),
@@ -469,18 +673,11 @@ def remove_expired_segments(
     shortcut: a long-lived second process keeps its own warm fold memo of a
     purged chat until its next write to that chat.
     """
-    from kiro_crew import chat_search_cache
     from kiro_crew.history import ConversationLog, HistoryLockTimeout
-    from kiro_crew.history_index import INDEX_FILENAME, SessionSearchIndex
-    from kiro_crew.history_vectors_index import vector_store_for
 
     removed = 0
     log = ConversationLog(sessions_dir)
-    db_path = sessions_dir / ".index" / INDEX_FILENAME
-    # Opening an index that is not there would create it.
-    index = SessionSearchIndex(db_path) if db_path.exists() else None
-    vectors = vector_store_for(sessions_dir)
-    try:
+    with _search_stores(sessions_dir) as (index, vectors):
         for stem, paths in sorted(expired.items()):
             if not stem:
                 # Not a segment of any chat: no derived row names it.
@@ -491,29 +688,160 @@ def remove_expired_segments(
                     due = _still_older(paths, cutoff)
                     if not due:
                         continue
-                    names = sorted(set(log._cache_key_identities(stem)) | {stem})
-                    if not vectors.drop(names):
-                        _LOGGER.warning("Expired archive of %s kept: chunk rows not dropped", stem)
-                        continue
-                    if index is not None and not index.drop(names):
-                        _LOGGER.warning("Expired archive of %s kept: index row not dropped", stem)
-                        continue
-                    # A cache built before a rotation still holds the rows the
-                    # rotation moved into these segments.
-                    if not chat_search_cache.drop(sessions_dir, names):
-                        _LOGGER.warning(
-                            "Expired archive of %s kept: search cache not dropped", stem
-                        )
+                    kept = _search_rows_kept(log, stem, index, vectors)
+                    if kept is not None:
+                        _LOGGER.warning("Expired archive of %s kept: %s not dropped", stem, kept)
                         continue
                     removed += _unlink_all(due)
                     log._invalidate_cache(stem)
             except HistoryLockTimeout:
                 _LOGGER.info("Expired archive of %s kept until the next sweep: chat busy", stem)
+    return removed
+
+
+#: Age past which :func:`finish_staged_archives` takes a staged folder over. The
+#: delete that made one holds the chat's lock and removes it, or moves it back,
+#: within the same call, so an older folder is one that delete left behind.
+STAGED_ARCHIVE_GRACE_SECONDS = 3600
+
+
+def finish_staged_archives(adir: Path, now: float) -> None:
+    """Finish the deletes that left a ``stage_archive_removal`` folder behind.
+
+    Takes over each such folder in *adir* older than
+    :data:`STAGED_ARCHIVE_GRACE_SECONDS`. While the transcript it names is
+    there with the ``created_at`` the folder recorded (or with none), its delete
+    stopped before the transcript went, or was refused and could not move every
+    segment back: under the lock the delete held, the chat's search rows are
+    dropped as :func:`remove_expired_segments` drops them, then the segments go
+    back under their own names, as a refused delete leaves them; a drop that
+    fails leaves the folder for the next pass. Otherwise the folder is
+    removed: its transcript is gone, or a new chat under the same key holds the
+    name with its own ``created_at``, and a new chat never reads the deleted
+    one's text. A folder that recorded no ``created_at`` while the transcript
+    now has one is left as it is, since that chat may be the one kept. A bare
+    ``.deleting-*`` file, which names no chat, is removed. A folder that cannot
+    be finished waits for the next pass. A linked *adir* is left alone, as
+    ``delete_session`` leaves it.
+
+    The caller must hold no transcript lock, as for :func:`remove_expired_segments`.
+    """
+    from kiro_crew.history import ConversationLog
+
+    # Never followed: a link would carry the removal outside the store.
+    if is_link_or_junction(adir):
+        return
+    try:
+        with os.scandir(adir) as entries:
+            asides = [Path(e.path) for e in entries if e.name.startswith(STAGED_ARCHIVE_PREFIX)]
+    except FileNotFoundError:
+        return
+    except OSError:
+        _LOGGER.warning("Staged archive folders in %s could not be listed", adir, exc_info=True)
+        return
+    log = ConversationLog(adir.parent)
+    for aside in asides:
+        try:
+            if is_link_or_junction(aside):
+                continue
+            if now - aside.stat().st_mtime < STAGED_ARCHIVE_GRACE_SECONDS:
+                continue
+            if aside.is_dir() and not _put_back_when_kept(log, aside):
+                continue
+            remove_with_retry(aside, retry_hint=STAGED_PURGE_HINT)
+        except OSError:
+            # HistoryLockTimeout is an OSError too: a busy chat waits for the next pass.
+            _LOGGER.warning("Staged archive folder %s left for the next pass", aside, exc_info=True)
+
+
+def _put_back_when_kept(log: ConversationLog, aside: Path) -> bool:
+    """Move *aside*'s segments back when its chat was kept; ``False`` while that is unknown.
+
+    ``True`` means what is left in *aside* can be removed. The chat's search
+    rows go first: built while the segments were away, they still match the live
+    file's stat, which the put-back leaves as it is. A drop that fails moves
+    nothing back and answers ``False``.
+    """
+    try:
+        owner = json.loads((aside / STAGED_ARCHIVE_OWNER).read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return True
+    except ValueError:
+        # Cut short by an exit while it was written, before any segment moved.
+        return True
+    name = owner.get("transcript") if isinstance(owner, dict) else None
+    if not isinstance(name, str) or Path(name).name != name or not name.endswith(".jsonl"):
+        return True
+    transcript = log._dir / name
+    with log._locked(transcript.stem):
+        if not path_present(transcript):
+            return True
+        metadata, state = read_metadata_state(log._dir, [transcript.stem])
+        if state == METADATA_LINE_TRANSIENT:
+            return False
+        created = metadata.get("created_at")
+        created = created if isinstance(created, str) and created else None
+        recorded = owner.get("created_at")
+        if created is not None and created != recorded:
+            # Every new chat mints its own, so another one is not the chat the
+            # delete was for. Unless none was recorded: a kept chat may have
+            # been given one since, so the folder stays as it is.
+            return recorded is not None
+        # Looked for under the lock, so an index an indexer just made is not missed.
+        with _search_stores(log._dir) as (index, vectors):
+            kept = _search_rows_kept(log, transcript.stem, index, vectors)
+        if kept is not None:
+            _LOGGER.warning("Staged archive of %s kept: %s not dropped", transcript.stem, kept)
+            return False
+        for staged in aside.iterdir():
+            if staged.name != STAGED_ARCHIVE_OWNER:
+                rename_with_retry(staged, aside.parent / staged.name)
+        log._invalidate_cache(transcript.stem)
+    return True
+
+
+@contextlib.contextmanager
+def _search_stores(
+    sessions_dir: Path,
+) -> Iterator[tuple[SessionSearchIndex | None, SessionVectorStore]]:
+    """The search index (``None`` when not on disk) and chunk store, closed after."""
+    from kiro_crew.history_index import INDEX_FILENAME, SessionSearchIndex
+    from kiro_crew.history_vectors_index import vector_store_for
+
+    db_path = sessions_dir / ".index" / INDEX_FILENAME
+    # Opening an index that is not there would create it.
+    index = SessionSearchIndex(db_path) if db_path.exists() else None
+    vectors = vector_store_for(sessions_dir)
+    try:
+        yield index, vectors
     finally:
         vectors.close()
         if index is not None:
             index.close()
-    return removed
+
+
+def _search_rows_kept(
+    log: ConversationLog,
+    stem: str,
+    index: SessionSearchIndex | None,
+    vectors: SessionVectorStore,
+) -> str | None:
+    """Drop *stem*'s chunk rows, index rows and search cache; what was kept, else ``None``.
+
+    Under every spelling the chat's caches know it by, as ``delete_session``
+    drops them. The caller holds *stem*'s lock.
+    """
+    from kiro_crew import chat_search_cache
+
+    names = sorted(set(log._cache_key_identities(stem)) | {stem})
+    if not vectors.drop(names):
+        return "chunk rows"
+    if index is not None and not index.drop(names):
+        return "index row"
+    # A cache built before a size rotation still holds the rows it moved into the archive.
+    if not chat_search_cache.drop(log._dir, names):
+        return "search cache"
+    return None
 
 
 def _still_older(paths: Sequence[Path], cutoff: float) -> list[Path]:

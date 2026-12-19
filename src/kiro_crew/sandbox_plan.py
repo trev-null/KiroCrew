@@ -168,6 +168,9 @@ class PlanHost:
     cc_files: tuple[str, ...] = ()
     #: ``$HOME``-relative files the cc tier re-exposes read-only inside a masked tree.
     cc_expose_files: tuple[str, ...] = ()
+    #: Seatbelt only: ``$HOME``-relative tier entries whose masks take no unlink deny,
+    #: because a tool there replaces a file by renaming a temp file over it.
+    unlink_exempt_dirs: tuple[str, ...] = ()
     #: ``$HOME``-relative crew-home ceilings, sealed read-only.
     crew_readonly_targets: tuple[str, ...] = ()
     #: ``$HOME``-relative crew-home leaves the sandbox hides.
@@ -211,8 +214,9 @@ class PlanHost:
     #: registry (``settings/mcp.json``), the user's hooks directory and every installed
     #: app's ``app.json``.
     kiro_agents_targets: tuple[str, ...] = ()
-    #: The project MCP files of :attr:`SandboxRequest.project_folder`, sealed
-    #: read-only. Two FILES in the person's own folder, so unlike the other seals they
+    #: The project MCP files of :attr:`SandboxRequest.project_folder`, and the files and
+    #: folders a hook link reaches outside the hooks folder, sealed read-only. Names in
+    #: the person's own folders, so unlike the other seals they
     #: never refuse a writable exception, window or carve-out that holds the folder:
     #: the seal is applied after those and lands on top of them.
     project_mcp_targets: tuple[str, ...] = ()
@@ -251,6 +255,10 @@ class PlanHost:
     git_control_readonly: tuple[str, ...] = ()
     #: The probes for each absolute ``extra_writable_dirs`` candidate.
     carveout_probes: tuple[CarveoutProbe, ...] = ()
+    #: The canonical spellings of the sealed ``app-sources`` roots that differ from the
+    #: ones the plan seals (a data home reached through a symlink), so an installer
+    #: carve-out's canonical spelling still lies inside a carveable parent.
+    installer_canonical_parents: tuple[str, ...] = ()
     #: The operator's ``agent.sandbox_readonly_paths``, one probe per configured entry
     #: (``~`` already expanded). Empty when the key is unset, which plans exactly what
     #: it planned before the key existed.
@@ -266,6 +274,10 @@ class PlanHost:
     gid: int = 0
     #: Whether the host's ssh accepts ``StrictHostKeyChecking=accept-new``.
     ssh_accept_new: bool = False
+    #: Namespace only: the data home's ``config.json`` as an operator would type it, for
+    #: the launcher's own refusals to name. Empty for the default home: the launcher
+    #: already names ``~/.kiro/crew/config.json``.
+    config_file_display: str = ""
     #: Seatbelt only: regexes (POSIX ERE, matched against the whole path) naming host
     #: UNIX sockets the agent must not ``connect()`` to. Each is a socket an unconfined
     #: host process listens on and trusts its caller's uid alone, so a same-uid agent
@@ -283,6 +295,23 @@ class PlanHost:
     #: :func:`namespace_payload`. Default False so a host built from literals, and
     #: every non-namespace backend, takes the durable order.
     runtime_dir_durable: bool = False
+    #: Namespace only: the per-user service manager's and the session buses' endpoints a
+    #: sandboxed process must not reach. A same-uid caller on either can ask a host
+    #: process to start a program, and that program runs outside the sandbox.
+    #: :attr:`session_service_dirs` are masked as directories (the manager's
+    #: ``systemd`` directory, the accessibility bus directory), so a socket the manager
+    #: re-creates inside one stays hidden; :attr:`session_bus_sockets` are single socket
+    #: names masked as files (the session bus socket and any socket a bus address
+    #: names). Both list only what exists when the plan is built.
+    session_service_dirs: tuple[str, ...] = ()
+    session_bus_sockets: tuple[str, ...] = ()
+    #: Namespace only: this spawn leaves the user manager and the buses reachable and
+    #: keeps the caller's bus address (a pod unit call whose call site asked for it).
+    #: Both lists above are empty then.
+    session_services_kept: bool = False
+    #: Namespace only: the per-uid directory the launcher hands tmux as ``TMUX_TMPDIR``
+    #: (``sandbox_tmux._tmux_socket_dir``), or "" when it could not be made or verified.
+    tmux_tmpdir: str = ""
 
 
 @dataclass(frozen=True)
@@ -327,6 +356,10 @@ class Mask:
     write_sealed: bool = False
     #: Seatbelt only: the tree may be a plain file, so it also takes a literal write deny.
     literal_write_sealed: bool = False
+    #: Seatbelt only: a tier credential tree that is not write-sealed. Its root and its
+    #: entries cannot be moved or deleted, because the read deny is a path rule that a
+    #: moved entry would leave behind; writing in place and creating files stay allowed.
+    unlink_sealed: bool = False
 
 
 @dataclass(frozen=True)
@@ -434,6 +467,8 @@ class ConfinementPlan:
     refusals: tuple[Refusal, ...]
     #: :attr:`SandboxRequest.exec_cwd`, carried to the namespace launcher.
     exec_cwd: str = ""
+    #: :attr:`PlanHost.config_file_display`. Always empty on the Seatbelt plan.
+    config_file_display: str = ""
     #: :attr:`PlanHost.denied_socket_patterns`, which Seatbelt renders as
     #: ``network-outbound`` denies. Always empty on the namespace plan.
     denied_socket_patterns: tuple[str, ...] = ()
@@ -458,6 +493,13 @@ class ConfinementPlan:
     #: the namespace launcher remounts each one ``MS_RDONLY`` after binding it, and
     #: Seatbelt carves each one out of its mask's read deny only.
     readonly_windows: tuple[str, ...] = ()
+    #: :attr:`PlanHost.session_bus_sockets`: socket names the namespace launcher masks
+    #: as files. Always empty on the Seatbelt plan.
+    bus_sockets: tuple[str, ...] = ()
+    #: :attr:`PlanHost.session_services_kept`.
+    session_services_kept: bool = False
+    #: :attr:`PlanHost.tmux_tmpdir`. Always empty on the Seatbelt plan.
+    tmux_tmpdir: str = ""
 
     @property
     def sensitive_dirs(self) -> tuple[str, ...]:
@@ -835,7 +877,9 @@ def writable_carveouts(
 
     ``extra_writable_dirs`` is NOT general-purpose: it exists for a caller that hands a
     child its OWN self-derived directory INSIDE the sealed runtime parent
-    (``<data home>/run``) and needs that one directory writable. The uses are:
+    (``<data home>/run``) and needs that one directory writable, or, for the registry
+    installer, the ONE app checkout directly under the sealed ``app-sources`` root
+    (:func:`installer_carveable_parents`). The uses are:
 
     * ``run/t/<probe>`` -- the MCP probe's private ``TMPDIR``;
     * the npm resolver's private install prefix (``mcp_gateway.resolve_once``);
@@ -853,7 +897,8 @@ def writable_carveouts(
     and canonical spelling against every seal the plan emits:
 
     * it must lie inside a ``carveable_parents`` entry -- the runtime parent's write
-      seal is the ONLY seal this parameter may punch through;
+      seal and the installer's ``app-sources`` root are the ONLY seals this parameter
+      may punch through;
     * no guard (``subtree_guards`` -- read-hidden trees, read-only ceilings, the voice
       runtime -- or ``literal_guards`` -- sealed single files, rename guards) may equal
       the carve-out or live inside it, since the override would re-open that guard;
@@ -914,6 +959,25 @@ def writable_carveouts(
             continue
         approved.extend(spellings)
     return list(dict.fromkeys(approved)), refusals
+
+
+#: The sealed crew-home leaf the registry installer writes into: the one read-only
+#: entry that may hold a write carve-out for a single checkout (see
+#: :func:`writable_carveouts`).
+INSTALLER_CARVEABLE_LEAF = "app-sources"
+
+
+def installer_carveable_parents(readonly: Iterable[str]) -> list[str]:
+    """The sealed app-checkout roots among *readonly*, at every spelling it holds.
+
+    The registry installer's sandboxed git, build and install-script steps write ONE
+    checkout under it, so that checkout may be re-opened read-write while the others
+    stay sealed. The root itself is a guard, so it is never re-opened, and every other
+    read-only entry stays a hard seal.
+    """
+    return [
+        p for p in readonly if os.path.basename(os.path.normpath(p)) == INSTALLER_CARVEABLE_LEAF
+    ]
 
 
 def stand_in_roots(uid: int) -> list[str]:
@@ -1214,7 +1278,9 @@ def _namespace_plan(
     expose_files = list(host.cc_expose_files) if tier == "cc" else []
     env_prefixes = _env_scrub_prefixes(request, host)
     hide_ssh = tier == "strict"
-    sources = _mask_sources(dirs, host)
+    # The service-manager directories join the tier's masks on every tier: the endpoint
+    # they hold starts programs outside the sandbox whatever the tier hides.
+    sources = _mask_sources(dirs, host) + list(host.session_service_dirs)
     hidden = sources + [absolute(p, host.cwd) for p in request.extra_hidden_dirs]
     origins = ["tier"] * len(sources) + ["caller"] * len(request.extra_hidden_dirs)
     # One name per directory: every path under a ``$HOME`` spelling of the data home
@@ -1318,7 +1384,9 @@ def _namespace_plan(
         + [path for path in readonly if path not in set(runtime_parents)]
         + ([os.path.join(home, ".ssh")] if hide_ssh else []),
         literal_guards=[fold(os.path.join(home, f)) for f in files],
-        carveable_parents=runtime_parents,
+        carveable_parents=runtime_parents
+        + installer_carveable_parents(readonly)
+        + list(host.installer_canonical_parents),
     )
     # The operator's layer, checked against every crew rule this plan emits. The
     # launcher applies it before them all, so each crew rule lands on top of it.
@@ -1427,9 +1495,13 @@ def _namespace_plan(
         cancellations=cancellations,
         refusals=tuple(window_refusals + carveout_refusals + operator_refusals),
         exec_cwd=request.exec_cwd,
+        config_file_display=host.config_file_display,
         operator_readonly=tuple(operator_readonly),
         operator_writable=tuple(operator_writable),
         mask_parent_pins=host.mask_parent_pins,
+        bus_sockets=tuple(dict.fromkeys(host.session_bus_sockets)),
+        session_services_kept=host.session_services_kept,
+        tmux_tmpdir=host.tmux_tmpdir,
     )
 
 
@@ -1460,6 +1532,24 @@ def _seatbelt_plan(
     crew_hidden.update(host.relocated_crew_hidden)
     visible = request.extra_visible_dirs
     masked_targets = _mask_sources(dirs, host)
+    # The tier list's credential trees that also take an unlink deny, in each spelling
+    # their read deny uses (``$HOME`` and a pod's remapped home): every entry but the
+    # exempt ones and the crew-home leaves (``crew_hidden_dirs``), which have their own seals.
+    held_dirs = tuple(
+        d
+        for d in dirs
+        if d not in host.unlink_exempt_dirs and os.path.join(home, d) not in crew_hidden
+    )
+    unlink_held = {os.path.join(home, d) for d in held_dirs}
+    unlink_held.update(
+        pod_home_targets(
+            held_dirs,
+            home,
+            host.pod_os_home,
+            host.pod_grant_store_leaves,
+            host.pod_masked_subleaves,
+        )
+    )
     # Seatbelt cannot re-apply a mask nested inside a private window -- its rules cannot
     # be ordered that way -- so a window holding a masked leaf is refused.
     windows_for, window_refusals = private_windows(
@@ -1494,16 +1584,16 @@ def _seatbelt_plan(
             continue
         is_crew_secret = target in crew_hidden
         exposed = sorted(f for f in expose_abs if f.startswith(target + "/"))
+        write_sealed = is_policy_cache_dir(target) or is_voice_runtime_dir(target) or is_crew_secret
         masks.append(
             Mask(
                 path=target,
                 origin="tier",
                 exposed=tuple(exposed),
                 exposed_ancestors=tuple(window_ancestors(target, exposed)) if exposed else (),
-                write_sealed=is_policy_cache_dir(target)
-                or is_voice_runtime_dir(target)
-                or is_crew_secret,
+                write_sealed=write_sealed,
                 literal_write_sealed=is_crew_secret,
+                unlink_sealed=target in unlink_held and not write_sealed,
             )
         )
     # The seals an operator's write exception is refused for holding; the git control
@@ -1593,7 +1683,9 @@ def _seatbelt_plan(
         {probe.raw: probe for probe in host.carveout_probes},
         subtree_guards=masked_targets + readonly + caller_targets + ([ssh_dir] if hide_ssh else []),
         literal_guards=ancestor_guards + home_files,
-        carveable_parents=runtime_parents,
+        carveable_parents=list(runtime_parents)
+        + installer_carveable_parents(readonly)
+        + list(host.installer_canonical_parents),
     )
     # The operator's layer is rendered FIRST and the crew rules after it, so on every
     # path both match, the later crew rule decides. Its exceptions are still checked
@@ -1747,10 +1839,23 @@ def namespace_payload(plan: ConfinementPlan) -> dict[str, Any]:
     # Only when a spawn asked for one, so every other spawn renders the same launcher.
     if plan.readonly_windows:
         payload["readonly_windows"] = list(plan.readonly_windows)
+    # Only under a data home other than the default one, so the default home renders the
+    # launcher it rendered before, byte for byte.
+    if plan.config_file_display:
+        payload["config_file_display"] = plan.config_file_display
     # Only when the operator configured the layer, so an unset key renders the launcher
     # it rendered before the layer existed, byte for byte.
     if plan.operator_readonly:
         payload["operator_readonly_dirs"] = list(plan.operator_readonly)
     if plan.operator_writable:
         payload["operator_writable_dirs"] = list(plan.operator_writable)
+    # Only on a host with a session bus to hide, so a host without one renders the
+    # launcher it rendered before, byte for byte.
+    if plan.bus_sockets:
+        payload["bus_sockets"] = list(plan.bus_sockets)
+    if plan.session_services_kept:
+        payload["keep_session_bus"] = 1
+    # Absent when the directory is unusable: the launcher then sets no TMUX_TMPDIR.
+    if plan.tmux_tmpdir:
+        payload["tmux_tmpdir"] = plan.tmux_tmpdir
     return payload

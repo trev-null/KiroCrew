@@ -2,7 +2,10 @@
  * ChatEmbed — embeddable chat widget using KiroCrew's native rendering.
  *
  * Uses ChatMessageList (shared with ChatPage) for message rendering.
- * Manages its own state via useAppApi() + React Query. No Redux store: the
+ * Manages its own state via React Query. Every request goes through one
+ * `ChatTransport` (chat-core/transport/chatTransport.ts); the embed builds the
+ * app-kit one, the dashboard `/api` routes over the app's scoped client
+ * (`useAppApi()`, see appKitTransport.ts). No Redux store: the
  * only chat-state imports are the pure queue-hydration helpers, so a queued
  * send renders here exactly as the dashboard's QueueStack shows it.
  *
@@ -53,7 +56,7 @@
  */
 import { useRef, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useQuery, useMutation, useQueryClient, focusManager } from '@tanstack/react-query'
-import { Info, Loader2, Paperclip } from 'lucide-react'
+import { Info, Loader2, Paperclip, X } from 'lucide-react'
 import ChatMessageList, { type VirtualTranscriptHandle } from './ChatMessageList'
 import { announcementTail, pendingApprovalsOf, useTranscriptAnnouncement } from '../hooks/useTranscriptAnnouncement'
 import { useUserRowSpeaker } from '../pages/chat/shared-crew/MessageByline'
@@ -79,14 +82,14 @@ import EmbedQuestionCard, { useEmbedPendingQuestion } from './EmbedQuestionCard'
 import ChatFooter from '../pages/chat/ChatFooter'
 import { deriveFollowUpOptions } from './protocol'
 import { useComposerDraft } from './useComposerDraft'
+import { useEmbedDraftPresence } from './draftReport'
 import { useStopPress, type StopPhase } from '../chat-core/stop/useStopPress'
-import { sendEmbedStop } from './embedStopTransport'
 import { StopControls } from '../components/chat-input/StopControls'
 import { useStopEscapeHatch } from '../hooks/useStopEscapeHatch'
 import { useAppApi, useAppInfo } from './index'
 import { permissionRowTarget } from '../types/approvalTarget'
 import { noPendingApprovalError } from '../api/apiError'
-import { appApiSendWire } from './appSendWire'
+import { useAppKitTransport } from './appKitTransport'
 import { sendTurn, mintSendId } from '../chat-core/transport/sendTurn'
 import { Composer, type ComposerCapabilities } from '../chat-core/composer/Composer'
 import { ComposerEditor, ComposerSend } from '../chat-core/composer/atoms'
@@ -101,9 +104,9 @@ import { isMissingSlotError } from '../utils/thunkError'
 import { sendFailureCopy, deliveryUnconfirmedCopy } from '../chat-core/transport/receiptCopy'
 import { mergeRecoveredDraft } from '../utils/chatDrafts'
 import { drainEmbedRecovery, stashEmbedRecovery, subscribeEmbedRecovery, type PendingEmbedRecovery } from './embedSendRecovery'
-import { retireSendTail, sendTailProof, hostProofBaseline, calmLineHolds, isOwnUserRow, rowKey, type HostSendProof, type SendTail } from './embedSendTails'
+import { retireSendTail, sendTailProof, hostProofBaseline, calmLineHolds, isPendingAcked, rowKey, type HostSendProof, type SendTail } from './embedSendTails'
 import { readEmbedSendTails, writeEmbedSendTails } from './embedSendTailStore'
-import { embedReadPath, isEmbedCursor, mergeEmbedRead, type EmbedCursor } from './embedIncrementalRead'
+import type { EmbedCursor } from './embedIncrementalRead'
 import { useSlotPush } from './slotPush'
 import { readSlotDraft, useEmbedSlotDraft, type SlotDraft } from './embedSlotDraft'
 import { useEmbedSlotRead } from './embedSlotRead'
@@ -112,6 +115,7 @@ import type { ChatEmbedHideKey } from './chatEmbedHide'
 import type { MessageRenderer } from './messageRenderers'
 import { ProseFencesContext, proseFenceSet } from '../components/codeBlockProse'
 import { loadChatConfig } from '../pages/chat/ChatSettings'
+import { RowDisclosureProvider } from '../pages/chat/rowDisclosure'
 import QueueStack, { SubagentDeliveryProgress, splitPaneMessages } from '../components/QueueStack'
 import { hydrateQueuedBubbles, normalizeQueueEntries } from '../store/chatSlice'
 
@@ -314,19 +318,15 @@ interface ChatSlotData {
   /** Present when this read carried only the rows after the echoed cursor. */
   delta?: { from: number; since: number }
   /** The session waits on something only the full chat shows or answers: a
-   *  change card, a guide offer or a browser ask (the slot list's flag). */
+   *  change card, a guide offer, a browser ask or an MCP question (the slot list's flag). */
   needs_full_chat?: boolean
+  /** Present and true when that wait is only an open MCP question. */
+  full_chat_question_only?: boolean
+  /** The running turn's reasoning so far; present only while it runs and has some. */
+  thinking?: string
   /** Messages waiting for the running turn: sent from this embed while busy,
    *  or from another surface. Rendered read-only above the composer. */
   queue?: unknown[]
-}
-
-/** Whether the raw slot queue holds the entry with this `queue_id` -- the id a
- *  `queued` receipt names. The wire form of a queue entry carries no
- *  `sendId`, so the receipt's id is how the embed recognises its own entry. */
-function queueHasEntry(raw: unknown, queueId: string | undefined): boolean {
-  if (!queueId || !Array.isArray(raw)) return false
-  return raw.some(q => typeof q === 'object' && q != null && (q as { id?: unknown }).id === queueId)
 }
 
 /** One optimistic send: shown at once and held until the poll shows the
@@ -365,24 +365,6 @@ interface EmbedSendVars {
    *  `steer`). Decided when the send is made, so a turn that ends while it is
    *  in flight does not change what the person pressed. */
   steer: boolean
-}
-
-/** Whether the poll shows THIS optimistic send. The default path stamps
- *  `sendId` on the wire, so identity is the proof. A host `onSend` posts on
- *  its own endpoint and gets the same id proof only if it forwards
- *  `meta.sendId` (#22061); otherwise its fallback is a user row
- *  with the same text, ignoring surrounding whitespace, that was not in the
- *  transcript when the send went out. */
-function isPendingAcked(
-  p: { sendId: string; queueId?: string; viaHost: boolean; text: string; before: ReadonlySet<string> },
-  messages: ChatMessage[],
-  queue: unknown,
-): boolean {
-  if (messages.some(m => isOwnUserRow(m, p.sendId)) || queueHasEntry(queue, p.queueId)) return true
-  // Compared trimmed: a host endpoint may strip the text it stores, and an
-  // expanded paste can end in whitespace the composer text never had.
-  const sent = p.text.trim()
-  return p.viaHost && messages.some(m => m.role === 'user' && m.content.trim() === sent && !p.before.has(rowKey(m)))
 }
 
 /** Rows per page of the bounded poll — the slot-detail handler's own default,
@@ -538,6 +520,10 @@ function ChatEmbed({
   const appName = appInfo.name
   // A host that predates the flag leaves it unset: visible.
   const hostActive = appInfo.active !== false
+  // Every request this embed makes goes through its transport: today the
+  // dashboard `/api` routes over the app's scoped client (`appKitTransport`).
+  const transport = useAppKitTransport<ChatSlotData>(api, appName, agent)
+  const { stop: stopSlot, approve: approveSlot } = transport
   const fileInputRef = useRef<HTMLInputElement | null>(null)
   const lastHashRef = useRef('')
   // The transcript is ChatMessageList's virtualized mount: it owns the scroller
@@ -596,15 +582,11 @@ function ChatEmbed({
   const [, setPushLive] = useState(() => slotPush?.connected(slotKey) ?? false)
   const { data: slotData, refetch, isPlaceholderData, isError, isFetching, isFetchedAfterMount, status, dataUpdatedAt, errorUpdatedAt } = useQuery({
     queryKey: ['app-sdk-embed', slotKey, limit],
-    // Incremental: the held page's cursor is echoed, and only the rows after
-    // it come back while the rest still render the same (see
-    // embedIncrementalRead). A delta that does not fit is read again whole.
-    queryFn: async ({ queryKey }) => {
+    // Incremental: the transport folds the read onto the page held (see
+    // embedIncrementalRead), so only the rows after it come back.
+    queryFn: ({ queryKey }) => {
       const [, key, lim] = queryKey as [string, string, number]
-      const held = queryClient.getQueryData<ChatSlotData>(queryKey)
-      const sent = isEmbedCursor(held?.cursor) ? held.cursor : null
-      const res = await api.get<ChatSlotData>(embedReadPath(key, lim, sent))
-      return mergeEmbedRead(held, sent, res) ?? api.get<ChatSlotData>(embedReadPath(key, lim, null))
+      return transport.readPage(key, lim, queryClient.getQueryData<ChatSlotData>(queryKey))
     },
     // A wider page replaces the narrower one on arrival; until then the rows
     // already on screen stay put instead of blinking through an empty list.
@@ -773,8 +755,11 @@ function ChatEmbed({
   }, [serverMessages, stalled])
   // A wait only Sessions can answer: the read's flag (nothing drawn here), or
   // an MCP server's question still open, drawn read-only, while its turn runs.
-  const fullChatWait = !stalled && shown?.needs_full_chat === true
+  // The flag counts that question too; when it is the only wait and it is drawn
+  // here, the question's own copy is kept.
   const questionWait = running && serverMessages.some(m => m.role === 'elicitation' && !m.meta?.resolved)
+  const fullChatWait = !stalled && shown?.needs_full_chat === true
+    && !(questionWait && shown?.full_chat_question_only === true)
   const title = shown?.title ?? ''
   // No page yet for this slot and no failure: the title is still unknown.
   const titlePending = shown == null && !isError
@@ -878,13 +863,13 @@ function ChatEmbed({
   /** The slot's pending ask_question card, read through the slot's own question
    *  route (see EmbedQuestionCard). While one is up the follow-up chips stand
    *  down, as on every other surface. */
-  const { pending: pendingQuestion, loadFailed: questionLoadFailed } = useEmbedPendingQuestion(api, slotKey, running)
+  const { pending: pendingQuestion, loadFailed: questionLoadFailed } = useEmbedPendingQuestion(transport.questions, slotKey, running)
   const { followUpOptions: offeredOptions, followUpMulti, followUpSourceKey, followUpNotes: offeredNotes } = useMemo(
     () => deriveFollowUpOptions(messages, running, !!pendingQuestion),
     [messages, running, pendingQuestion]
   )
   // A note chip's pick spends the whole offer, as a sent reply does.
-  const noteChips = useEmbedNoteChips(api, slotKey, followUpSourceKey)
+  const noteChips = useEmbedNoteChips(transport.note, slotKey, followUpSourceKey)
   const followUpOptions = noteChips.spent ? NO_FOLLOW_UPS : offeredOptions
   const followUpNotes = noteChips.spent ? NO_FOLLOW_UPS : offeredNotes
 
@@ -960,16 +945,19 @@ function ChatEmbed({
       tailSnapshotsRef.current.set(scope, snapshot)
     }
   }, [appName, slotKey, sendTails])
-  const attachments = useEmbedAttachments(api, slotKey, hidden('attach'))
+  const attachments = useEmbedAttachments(transport.upload, slotKey, hidden('attach'))
   const { restore: restoreFiles, removeFile } = attachments
   /** Set before every change the user makes to the draft (typing, a chip
    *  delete or expand, a picker insert), so the undo history records it even
    *  as the first edit after a slot switch, which it would otherwise take for
    *  the parent restoring that slot's draft (`useUndoHistory`). */
   const draftFromUserRef = useRef(false)
-  const setDraftFromUser = useCallback((value: string) => { draftFromUserRef.current = true; setDraft(value) }, [setDraft])
+  // Only the person's own edits (this, the editor's `onEdit` and a recovered
+  // send) say they are drafting: a slot switch restores a draft too.
+  const [noteDraftEdit, draftHoldRefused] = useEmbedDraftPresence(slotKey, hostActive, draft)
+  const setDraftFromUser = useCallback((value: string) => { draftFromUserRef.current = true; noteDraftEdit(); setDraft(value) }, [setDraft, noteDraftEdit])
   const { pickers, onFileSelect: onPickedFile, removeFile: removeChip, anchorRef: pickerAnchorRef } = useEmbedPickers({
-    api, appName, slotKey, agent, draft, setDraft: setDraftFromUser, textareaRef, stage: attachments.stage, removeFile,
+    source: transport.pickers, slotKey, agent, draft, setDraft: setDraftFromUser, textareaRef, stage: attachments.stage, removeFile,
   })
   const { closePickers, openPickersForText } = pickers
   // A menu open on one session's text must not stay open over the next one's.
@@ -1071,9 +1059,10 @@ function ChatEmbed({
       setSelection: (start, end = start, options) => { if (options?.focus) el.focus(); el.setSelectionRange(start, end) },
     }
   }, [textareaRef])
+  const setDraftFromUndo = useCallback((value: string) => { noteDraftEdit(); setDraft(value) }, [setDraft, noteDraftEdit])
   const undo = useUndoHistory({
     value: draft, pasteBlocks: pastes.blocks, autoFocusKey: slotKey, composerControl: embedControl, pasteBlocksRef,
-    valueFromUserRef: draftFromUserRef, optimizingRef: notOptimizingRef, onChange: setDraft, onPasteBlocksChange: pastes.set,
+    valueFromUserRef: draftFromUserRef, optimizingRef: notOptimizingRef, onChange: setDraftFromUndo, onPasteBlocksChange: pastes.set,
     inputRef: textareaRef as React.RefObject<HTMLTextAreaElement>, ime,
   })
   /** Markdown list continuation, the main composer's own: a new line on a
@@ -1214,8 +1203,9 @@ function ChatEmbed({
     // render that would refresh the ref has not happened yet.
     draftRef.current = after
     setDraft(after)
+    noteDraftEdit()
     return { text: carried ? carried.text : text, before, after }
-  }, [setDraft, carryPastes])
+  }, [setDraft, carryPastes, noteDraftEdit])
 
   /** Show a receipt's outcome on THIS embed: its own tail record appended
    *  (never replacing another send's), and the handed-back text merged into
@@ -1268,7 +1258,7 @@ function ChatEmbed({
     return subscribeEmbedRecovery({ app: appName, slot: slotKey }, drain)
   }, [appName, slotKey, applyRecovery])
 
-  const wire = useMemo(() => appApiSendWire(api, agent, appName), [api, agent, appName])
+  const wire = transport.send
 
   // Receipt semantics live in the chat-core transport: `sendTurn` owns the
   // abort deadline and the shared classification, reached here through the
@@ -1487,18 +1477,22 @@ function ChatEmbed({
   // embed's scoped API. The embed learns turns from a poll, so it scopes the
   // press state to the turn, and it reads the backend's compaction decline.
   const sendStop = useCallback(
-    (force: boolean) => sendEmbedStop(api, slotKey, force).finally(refetchNow),
-    [api, slotKey, refetchNow],
+    (force: boolean) => stopSlot(slotKey, force).finally(refetchNow),
+    [stopSlot, slotKey, refetchNow],
   )
   const { stopState, onStop, stopError, stopErrorDetail, stopDeclined } = useStopPress({
     slotKey, busy: running, serverStopState: shown?.stop_state, sendStop,
     turnScoped: true, turnKey: serverTurn, serverStopDeclined: shown?.stop_declined === true,
   })
   // Staged files count as a draft, as in the main composer's
-  // `composerHasDraft`: Stop must not take the place of sending them.
+  // `composerHasDraft`: Stop must not take the place of sending them. A file
+  // still uploading counts too: it is staged only once it lands, and a press
+  // in that gap would stop the turn instead of sending it. The held Send
+  // stays disabled until the upload settles.
   // A hidden Stop leaves Send in place: an empty draft cannot send, and a
   // typed one steers or queues, exactly as it does beside a visible Stop.
-  const showStop = !hidden('stop') && running && !draft.trim() && attachments.files.length === 0
+  const showStop = !hidden('stop') && running && !draft.trim()
+    && attachments.files.length === 0 && !attachments.uploading
   // Says what Stop does now, not "again": the warning also shows to a reader
   // who opened or returned to the embed after someone else's press.
   const stopResetHint = (
@@ -1565,14 +1559,9 @@ function ChatEmbed({
     (decision: string, meta: Record<string, unknown> | undefined) => {
       const target = permissionRowTarget(meta, slotKey)
       if (!target || target.origin !== 'native') return Promise.reject(noPendingApprovalError())
-      return api.post(`/api/chat/slots/${encodeURIComponent(slotKey)}/approve`, {
-        action: decision,
-        origin: 'native',
-        request_id: target.id,
-        request_mid: target.mid,
-      })
+      return approveSlot(slotKey, decision, { id: target.id, mid: target.mid })
     },
-    [api, slotKey],
+    [approveSlot, slotKey],
   )
   const approveMutation = useMutation({
     mutationFn: ({ decision, meta }: { decision: string; meta?: Record<string, unknown> }) => decideRow(decision, meta),
@@ -1644,9 +1633,12 @@ function ChatEmbed({
           allowed to offer the tier (#5434). */}
       {/* A host's own prose fences wrap like the built-in ones (`proseFences`). */}
       <ProseFencesContext.Provider value={proseFenceTags}>
+        {/* A row's open state outlives its remount when a poll regroups the turn. */}
+        <RowDisclosureProvider resetKey={slotKey}>
         <ChatMessageList
           ref={listRef}
           messages={shownMessages}
+          liveThinking={running && !hidden('thinking') ? shown?.thinking : undefined}
           running={running}
           onApprove={approve}
           onApproveBatch={approveBatch}
@@ -1701,6 +1693,7 @@ function ChatEmbed({
             ),
           }}
         />
+        </RowDisclosureProvider>
       </ProseFencesContext.Provider>
       {/* The send-tail row is announced visually by the new-message scroll;
           a screen-reader user would otherwise only notice the button
@@ -1736,7 +1729,7 @@ function ChatEmbed({
 
       <EmbedQuestionCard
         key={slotKey}
-        api={api}
+        questions={transport.questions}
         slot={slotKey}
         pending={pendingQuestion}
         loadFailed={questionLoadFailed}
@@ -1780,7 +1773,7 @@ function ChatEmbed({
           <FollowUpBar
             options={followUpOptions}
             picked={picked}
-            onSelect={toggleOption}
+            onSelect={option => { noteDraftEdit(); toggleOption(option) }}
             onSend={text => send(text)}
             sourceKey={followUpSourceKey}
             actionScope={slotKey}
@@ -1802,6 +1795,13 @@ function ChatEmbed({
           />
         </div>
       )}
+      {draftHoldRefused && (
+        <div className={`shrink-0 px-3 pt-2 ${frameless ? '' : 'border-t border-border bg-bg-accent'}`}>
+          {/* No hand-off: the composer draft and staged attachments live only in
+              the embed, so the hand-off's navigation would discard them. */}
+          <ErrorNotice impact="partial" testId="chat-embed-draft-hold-refused" message={i18nT('appSdk.chatEmbed.draft_hold_refused')} />
+        </div>
+      )}
       {attachments.files.length > 0 && (
         <div className="shrink-0">
           <FilePreviewStrip files={attachments.files} resizedInfo={attachments.resizedInfo} onRemove={removeChip} />
@@ -1812,13 +1812,27 @@ function ChatEmbed({
           like nothing happened. */}
       {attachments.uploadingNames.length > 0 && (
         <div
-          role="status"
           data-testid="chat-embed-uploading"
           className="shrink-0 flex items-center gap-2 px-3 pt-2 text-[12px] text-muted min-w-0"
         >
-          <Loader2 size={14} className="animate-spin shrink-0" aria-hidden="true" />
-          <span className="shrink-0">{i18nT('appSdk.chatEmbed.uploading_files')}</span>
-          <span className="truncate" title={fmtList(attachments.uploadingNames)}>{fmtList(attachments.uploadingNames)}</span>
+          <span role="status" className="flex items-center gap-2 min-w-0">
+            <Loader2 size={14} className="animate-spin shrink-0" aria-hidden="true" />
+            <span className="shrink-0">{i18nT('appSdk.chatEmbed.uploading_files')}</span>
+            <span className="truncate" title={fmtList(attachments.uploadingNames)}>{fmtList(attachments.uploadingNames)}</span>
+          </span>
+          {/* The line unmounts with this button once the aborts settle, so a
+              keyboard user's focus moves to the draft first, not to <body>. */}
+          <button
+            type="button"
+            className="shrink-0 grid place-items-center size-5 rounded hover:bg-bg-hover"
+            aria-label={i18nT('components.chatInput.cancel_uploading_name', { name: fmtList(attachments.uploadingNames) })}
+            onClick={e => {
+              if (document.activeElement === e.currentTarget) textareaRef.current?.focus()
+              attachments.cancelUploads()
+            }}
+          >
+            <X size={14} aria-hidden="true" />
+          </button>
         </div>
       )}
 
@@ -1886,6 +1900,8 @@ function ChatEmbed({
             <PasteHighlightLayer ref={pasteEditor.mirrorRef} value={draft} blocks={pastes.blocks} typo={`${EMBED_EDITOR_TYPO} border-transparent rounded-md`} />
             <ComposerEditor
               ref={setEditorRef}
+              dir="auto"
+              style={{ unicodeBidi: 'plaintext', textAlign: 'start' }}
               rows={1}
               {...composition}
               onFocus={syncDraft}
@@ -1893,7 +1909,7 @@ function ChatEmbed({
               aria-label={i18nT('appSdk.chatEmbed.chat_message')}
               aria-describedby={pasteEditor.pastePreviewPanelId ?? undefined}
               className={`relative block w-full min-h-[38px] resize-none overflow-y-auto [scrollbar-gutter:stable] ${EMBED_EDITOR_TYPO} bg-transparent border-border rounded-md text-text outline-hidden focus-visible:border-accent transition-colors`}
-              onEdit={(value, caret) => { draftFromUserRef.current = true; openPickersForText(value, value.slice(0, caret)) }}
+              onEdit={(value, caret) => { draftFromUserRef.current = true; noteDraftEdit(); openPickersForText(value, value.slice(0, caret)) }}
               onKeyDown={e => {
                 // Tells the list continuation which keydown made the next line
                 // break, so an IME's commit Enter does not start a list item.

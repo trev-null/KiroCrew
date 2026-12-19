@@ -169,6 +169,28 @@ class TestDashboardLink:
         assert op["outcome"] == "ok"
 
     @pytest.mark.asyncio
+    async def test_the_local_fallback_names_the_held_loopback_literal(self, monkeypatch) -> None:
+        """No ``dashboard.url``: the link falls back to the local port, and while
+        another process holds the loopback family the gateway could not bind, it
+        names the literal the gateway holds. The whole token arrives: the literal
+        origin is the one the redactor treats differently from ``localhost``."""
+        from kiro_crew.dashboard.urls import parse_dashboard_url
+        from kiro_crew.instances import run_marker
+
+        monkeypatch.delenv("KIROCREW_PORT", raising=False)
+        _, port = parse_dashboard_url("")
+        # ``getattr``: prove.py runs this against the base, which has no writer.
+        getattr(run_marker, "write_login_host", lambda *_a: None)(port, "127.0.0.1")
+        d = _dispatcher(FakeSessions(FakeProvider([])), FakeCtx(), FakeClient())
+        d.cfg.dashboard = SimpleNamespace(url="")
+
+        with mock.patch("kiro_crew.dashboard.token_auth.generate_token", return_value=self.TOKEN):
+            with mock.patch.object(webex_dispatch, "sel"):
+                await d.handle_message(_inbound("/kirocrew dashboard"))
+
+        assert f"http://127.0.0.1:{port}/?token={self.TOKEN}" in d.client.sent[-1][1]
+
+    @pytest.mark.asyncio
     async def test_a_non_direct_room_is_refused(self) -> None:
         """A presigned link is a credential.
 
@@ -429,6 +451,11 @@ class ModelProvider(FakeProvider):
     def available_models(self) -> list[dict]:
         return list(self._models)
 
+    @property
+    def model_pin_refused(self) -> str:
+        # Delegates to the client, as the real ACP provider does.
+        return getattr(self.client, "model_pin_refused", "")
+
 
 class TestModelCommand:
     @pytest.mark.asyncio
@@ -555,6 +582,22 @@ class TestModelCommand:
         await d.handle_message(_inbound("/model 2"))
         body = d.client.sent[-1][1]
         assert "Couldn't switch" in body and "RuntimeError" in body
+
+    @pytest.mark.asyncio
+    async def test_a_refused_switch_that_raises_nothing_is_reported_honestly(self) -> None:
+        # The shared-runtime handle keeps its old model and records the refused
+        # id instead of raising; claiming "Now using" would be false.
+        provider = ModelProvider()
+
+        async def _refuse(model_id: str) -> None:
+            provider.client.model_pin_refused = model_id
+
+        provider.client.set_model = _refuse
+        d = _dispatcher(FakeSessions(provider), FakeCtx(), FakeClient())
+        await d.handle_message(_inbound("/model 2"))
+        body = d.client.sent[-1][1]
+        assert "Couldn't switch this conversation to **Model One**" in body
+        assert "Now using" not in body
 
     @pytest.mark.asyncio
     async def test_picking_auto_records_without_claiming_a_live_switch(self) -> None:

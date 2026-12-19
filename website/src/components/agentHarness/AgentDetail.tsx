@@ -3,6 +3,7 @@ import { Trans } from 'react-i18next'
 
 import type { AcpBackendProbe } from '../../api/client'
 import { Btn, SendBtn } from '../ui'
+import InfoTip from '../InfoTip'
 import { CopyCommand } from './CopyCommand'
 import { fmtList } from '../../i18n/format'
 import { i18nT } from '../../i18n/t'
@@ -25,6 +26,11 @@ const NODE_DOWNLOAD_URL = 'https://nodejs.org/en/download'
  * line says which release this host has instead of "Install it": the command
  * below replaces it with the verified one.
  *
+ * A harness whose own CLI resolves while its ACP adapter does not
+ * (`present_components`) is not "Install Codex": the first line names the
+ * adapter, and the next one says the CLI was found, so a reader who has the CLI
+ * does not go and reinstall it.
+ *
  * An `npm ...` command gets one more line naming Node.js and linking its
  * download page: npm ships with Node.js, so on a host without it the command
  * fails with "npm: command not found" and nothing else on the card says why.
@@ -37,6 +43,7 @@ const NODE_DOWNLOAD_URL = 'https://nodejs.org/en/download'
  * card says "Install it" and gives the reader nothing to install it with.
  */
 export function AgentInstallDetail({ name, probe, installGuideUrl }: { name: string; probe: AcpBackendProbe; installGuideUrl?: string }) {
+  const cliFound = (probe.present_components?.length ?? 0) > 0
   return (
     <>
       <p className="text-[13px] font-medium text-text">
@@ -45,8 +52,18 @@ export function AgentInstallDetail({ name, probe, installGuideUrl }: { name: str
               name,
               version: probe.found_version,
             })
-          : i18nT('components.kiroPrerequisiteGate.agent_install_on_host', { name })}
+          : cliFound
+            ? i18nT('components.kiroPrerequisiteGate.agent_install_adapter_on_host', {
+                name,
+                components: fmtList(probe.missing_components, { style: 'narrow' }),
+              })
+            : i18nT('components.kiroPrerequisiteGate.agent_install_on_host', { name })}
       </p>
+      {cliFound && (
+        <p className="text-[12px] text-muted">
+          {i18nT('components.kiroPrerequisiteGate.agent_cli_found', { name })}
+        </p>
+      )}
       {probe.install_command ? (
         <>
           <CopyCommand>
@@ -113,6 +130,7 @@ export function AgentDetailActions({
   onUse,
   useDisabled = false,
   useDescribedBy,
+  useHint,
   busy,
   switching,
   onRecheck,
@@ -124,6 +142,9 @@ export function AgentDetailActions({
   useDisabled?: boolean
   /** Id of the element stating WHY Use is dead, for `aria-describedby`. */
   useDescribedBy?: string
+  /** What pressing Use changes: an info tip right after the button, or one line
+   *  above the buttons when Check again shares the row. */
+  useHint?: string
   /** A switch or re-check is in flight anywhere on the picker: both buttons wait. */
   busy: boolean
   /** The switch is in flight for THIS harness: the label says so. */
@@ -135,10 +156,15 @@ export function AgentDetailActions({
   if (!onUse && !onRecheck) return null
   return (
     <div className="flex flex-wrap items-center gap-2 pt-1">
+      {/* A row holds at most two controls: beside Check again, what Use changes is
+          one line above the buttons instead of a third control. */}
+      {onUse && useHint && onRecheck && (
+        <p className="m-0 basis-full text-[12px] leading-relaxed text-muted">{useHint}</p>
+      )}
       {onUse && (
         <SendBtn
           type="button"
-          className="inline-flex items-center gap-1.5"
+          className="inline-flex items-center gap-1.5 whitespace-nowrap"
           disabled={busy || useDisabled}
           aria-describedby={useDescribedBy}
           onClick={onUse}
@@ -149,10 +175,11 @@ export function AgentDetailActions({
           <ArrowRight className="lucide-inline" />
         </SendBtn>
       )}
+      {onUse && useHint && !onRecheck && <InfoTip text={useHint} placement="top" />}
       {onRecheck && (
         <Btn
           type="button"
-          className="h-9 rounded-lg px-3"
+          className="h-9 rounded-lg px-3 whitespace-nowrap"
           disabled={busy || rechecking}
           onClick={onRecheck}
         >

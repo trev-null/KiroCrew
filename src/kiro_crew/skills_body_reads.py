@@ -14,13 +14,15 @@ Instance fields read: ``_dir``, ``_extra_paths``.
 
 from __future__ import annotations
 
+import contextlib
+import contextvars
 import functools
 import hashlib
 import logging
 import re
 import time
 from pathlib import Path
-from typing import NamedTuple
+from typing import Any, Iterator, NamedTuple
 
 from kiro_crew import hooks as hooks_module
 from kiro_crew import skill_trust
@@ -83,6 +85,23 @@ def kas_read_capacity(key: str, capacity: int) -> int:
     1,000 plus 3 per key character covers it.
     """
     return max(1, min(capacity, KAS_SKILL_READ_CAPACITY - 1_000 - 3 * len(key)))
+
+
+def kas_read_budget(sessions: Any, session_key: str) -> dict[str, int]:
+    """What a read route adds to its answer for a caller whose session runs on KAS.
+
+    ``{"read_budget": KAS_SKILL_READ_CAPACITY}`` then, and ``{}`` for a session on
+    another engine, a key with no live provider, or no session manager (*sessions*
+    is ``None``). The MCP tool that carries the route's answer to a model fits its
+    reply under that bound, as it fits any read over budget.
+    """
+    from kiro_crew.agent_discovery import served_provider_label
+    from kiro_crew.agent_sdk.kas_tool_names import is_kas_provider_label
+
+    served = sessions.get_provider(session_key) if sessions is not None else None
+    if is_kas_provider_label(served_provider_label(served)):
+        return {"read_budget": KAS_SKILL_READ_CAPACITY}
+    return {}
 
 
 # Why an exact-key read delivered no body. Three values because the caller acts
@@ -708,13 +727,33 @@ def _read_global_skill_text(
     return None if _html_skill_refused(self._parse_frontmatter_text(text), path) else text
 
 
+#: ``False`` while a body is read for something other than a load: ``skill_search``
+#: reads bodies only to match its query terms, and delivers none of them.
+_READ_IS_LOAD: contextvars.ContextVar[bool] = contextvars.ContextVar(
+    "skill_read_is_load", default=True
+)
+
+
+@contextlib.contextmanager
+def reads_are_not_loads() -> Iterator[None]:
+    """Read skill bodies inside this block without counting them as loads."""
+    token = _READ_IS_LOAD.set(False)
+    try:
+        yield
+    finally:
+        _READ_IS_LOAD.reset(token)
+
+
 def _emit_lazy_load_metric(t0: float, *, hit: bool, skill: str | None = None) -> None:
     """Best-effort OTEL emit for on-demand skill body loads.
 
     The counter also carries ``skill``: the skill's id when Kiro Crew ships it,
     ``custom`` for any other name (``metrics.feature_usage.skill_label``). The
-    duration histogram keeps ``hit`` alone.
+    duration histogram keeps ``hit`` alone. Nothing is emitted inside
+    :func:`reads_are_not_loads`.
     """
+    if not _READ_IS_LOAD.get():
+        return
     try:
         elapsed_ms = (time.monotonic() - t0) * 1000.0
         attrs: dict[str, str | int | bool | float] = {"hit": hit}

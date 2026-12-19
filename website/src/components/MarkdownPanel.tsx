@@ -34,11 +34,12 @@ import { useCommentHint } from './useCommentHint'
 import { CommentHint, MissingFileBanner, ZeroDiffNotice, DiffViewBlock, CommentOverlayBlock, MarkdownPanelFindBar, partialReason } from './MarkdownPanelBody'
 import type { PartialCause } from '../utils/fileReadQuery'
 import { findCoords, findUniqueCoords, resolveSourcePos, selectedMarkdownSource, selectionIn } from './markdownPanelSourcePos'
+import { useMarkdownPanelEditAtLine } from './useMarkdownPanelEditAtLine'
 import { FindHighlightCtor, cssHighlights, FIND_HL_SUPPORTED, useMarkdownPanelFind } from './useMarkdownPanelFind'
 import { useMarkdownPanelDisk, useMarkdownPanelDiff } from './useMarkdownPanelDisk'
 
 export { breadcrumbSegments, FileHeaderBreadcrumb, OverflowMenu, type BreadcrumbSegment } from './MarkdownPanelHeader'
-export { findCoords, resolveSourcePos } from './markdownPanelSourcePos'
+export { findCoords, resolveSourcePos, topVisibleSourceLine } from './markdownPanelSourcePos'
 export { MISSING_FILE_RETRY_MS, MISSING_FILE_RETRY_MAX_MS } from './useMarkdownPanelDisk'
 
 /** Where a selection sits, as the comment composer anchors it. */
@@ -106,6 +107,8 @@ interface Props {
    *  cleared while the chat send path would silently refuse the message.
    *  Defaults true for embeddings without a chat send path. */
   connected?: boolean
+  /** With `connected` false: the page's first socket is still opening (`useGatewayConnecting()`). */
+  connecting?: boolean
   onRefresh?: (filePath: string) => Promise<void>
   reserveWidth?: number
   /** Restored file-tab preference. Undefined allows the initial modified-file
@@ -220,7 +223,7 @@ export interface MarkdownPanelHandle {
   requestNavigate: (nav: (stillClean: () => boolean) => void) => void
 }
 
-export default memo(forwardRef<MarkdownPanelHandle, Props>(function MarkdownPanel({ filePath, content, binary, partial, placeholder, onContentChange, onDiskContent, onSave, onClose, liveWatch, onSubmitComments, connected = true, onRefresh, reserveWidth, initialDiffMode, readOnly = false, onDiffModeChange, embedded, active = true, savedBaseline, revealLine, onRevealConsumed, browserRail, railOpen, onRailToggle, scrollMemoryKey, onFolderOpen, onFileOpen, onPopout, onLastCopyChange }: Props, ref) {
+export default memo(forwardRef<MarkdownPanelHandle, Props>(function MarkdownPanel({ filePath, content, binary, partial, placeholder, onContentChange, onDiskContent, onSave, onClose, liveWatch, onSubmitComments, connected = true, connecting = false, onRefresh, reserveWidth, initialDiffMode, readOnly = false, onDiffModeChange, embedded, active = true, savedBaseline, revealLine, onRevealConsumed, browserRail, railOpen, onRailToggle, scrollMemoryKey, onFolderOpen, onFileOpen, onPopout, onLastCopyChange }: Props, ref) {
   useLanguageGeneration() // memo() bails out of the provider-level repaint; subscribe directly
   const ime = useImeGuard()
   const qc = useQueryClient()
@@ -371,10 +374,17 @@ export default memo(forwardRef<MarkdownPanelHandle, Props>(function MarkdownPane
   // a chat-slot switch unmounts the whole tab body. A pending line reveal is
   // an explicit scroll target that outranks memory, so its presence at first
   // ready suppresses the restore for this mount; recording continues.
+  // The file's view is built the first time this panel is shown, then kept. A
+  // chat switch mounts every file tab of the chat it lands on, and the view
+  // parses and renders the whole file: for a file of a few MB that is seconds
+  // of work for a tab behind another tab, or in a panel that is closed. The
+  // panel itself still mounts, so its close guard asks as before.
+  const [viewBuilt, setViewBuilt] = useState(active)
+  if (active && !viewBuilt) setViewBuilt(true)
   const scrollMemory = useScrollMemory(
     scrollMemoryKey,
     sidePanelScrollRef,
-    content !== '',
+    viewBuilt && content !== '',
     { suppressRestore: !!revealLine },
   )
   const fullscreenPreviewRef = useRef<HTMLDivElement>(null)
@@ -918,6 +928,7 @@ export default memo(forwardRef<MarkdownPanelHandle, Props>(function MarkdownPane
     setEditing(true)
     setDiffMode(false)
   }, [revealLine, revealTargetsSource, readOnly])
+  const toggleEditing = useMarkdownPanelEditAtLine({ editing, setEditing, guardDraft, isMarkdown, diffMode, fullscreen, previewRef, fullscreenPreviewRef, sidePanelScrollRef, fullscreenBodyRef, revealEditor })
 
   useLayoutEffect(() => {
     const HL = 'mc-comment'
@@ -1311,7 +1322,7 @@ export default memo(forwardRef<MarkdownPanelHandle, Props>(function MarkdownPane
       <button className={`p-1.5 rounded-md border cursor-pointer transition-all ${lineNums ? 'border-accent text-accent bg-accent-subtle' : 'border-border text-muted hover:text-text hover:border-border-strong'}`} onClick={() => setLineNums(!lineNums)} title={i18nT('components.markdownPanel.toggle_line_numbers')} aria-label={i18nT('components.markdownPanel.toggle_line_numbers')} aria-pressed={lineNums}><Hash size={14} /></button>
     )}
     {showEditToggle && (
-      <button className={`px-2 py-1 rounded-md text-[12px] font-medium border cursor-pointer transition-all ${editing ? 'border-accent text-accent bg-accent-subtle' : 'border-border text-muted hover:text-text hover:border-border-strong'}`} onClick={() => { void guardDraft(() => setEditing(!editing)) }}>{editing ? i18nT('components.markdownPanel.preview') : i18nT('components.markdownPanel.edit')}</button>
+      <button className={`px-2 py-1 rounded-md text-[12px] font-medium border cursor-pointer transition-all ${editing ? 'border-accent text-accent bg-accent-subtle' : 'border-border text-muted hover:text-text hover:border-border-strong'}`} onClick={toggleEditing}>{editing ? i18nT('components.markdownPanel.preview') : i18nT('components.markdownPanel.edit')}</button>
     )}
     {readOnly && (
       <span className="px-2 py-1 text-[12px] font-medium text-muted select-none" aria-label={i18nT('components.markdownPanel.read_only')}>{i18nT('components.markdownPanel.read_only')}</span>
@@ -1401,7 +1412,7 @@ export default memo(forwardRef<MarkdownPanelHandle, Props>(function MarkdownPane
             {showEditToggle && (
               <button
                 className="px-2.5 h-[26px] rounded-md text-[11.5px] font-medium text-muted hover:text-text hover:bg-bg-hover bg-transparent border-none cursor-pointer transition-colors shrink-0"
-                onClick={() => { void guardDraft(() => setEditing(!editing)) }}
+                onClick={toggleEditing}
               >{editing ? i18nT('components.markdownPanel.preview') : i18nT('components.markdownPanel.edit')}</button>
             )}
             {readOnly && (
@@ -1477,14 +1488,14 @@ export default memo(forwardRef<MarkdownPanelHandle, Props>(function MarkdownPane
             )}
             {!showBinaryCard && diffNoBaselineText && !editing && <ZeroDiffNotice message={diffNoBaselineText} onExitDiff={readOnly ? undefined : toggleDiffMode} />}
             {/* A background refetch keeps the cached diff on screen; only a first fetch blanks it. */}
-            {!showBinaryCard && !zeroDiff && !diffUnavailable && !(diffChecking && diffData == null) && canTextDiff && (
+            {viewBuilt && !showBinaryCard && !zeroDiff && !diffUnavailable && !(diffChecking && diffData == null) && canTextDiff && (
               <DiffViewBlock flush sideBySide={diffSplit} diffMode={diffViewShown} fileName={fileName} originalContent={originalContent} content={comparedContent} gitPatch={gitPatch} lineNums={lineNums} wordWrap={wordWrap} collapseUnchanged={collapseUnchanged} autoLineByLine={active} />
             )}
-            {previewShown && <ImageCommentCtx.Provider value={imageCommentHost}><ContentRenderer flush isRichType={isRichType} richSource={canEditRich && editing} truncated={partial === 'truncated'} fileType={fileType} filePath={filePath} content={content} editing={editing} lang={lang} lineNums={lineNums} wordWrap={wordWrap} onChange={handleChange} onSave={handleSave}
+            {viewBuilt && previewShown && <ImageCommentCtx.Provider value={imageCommentHost}><ContentRenderer flush isRichType={isRichType} richSource={canEditRich && editing} truncated={partial === 'truncated'} fileType={fileType} filePath={filePath} content={content} editing={editing} lang={lang} lineNums={lineNums} wordWrap={wordWrap} onChange={handleChange} onSave={handleSave}
               diffBase={diffMode && editing ? (originalContent || null) : undefined} diffSplit={diffSplit} diffExpandUnchanged={!collapseUnchanged} onLiveDiffDegraded={reportLiveDiffDegraded}
               previewRef={previewRef} displayContent={displayContent} isMarkdown={isMarkdown} onFileOpen={onFileOpen} onFolderOpen={onFolderOpen} markdownClassName="msg-content text-sm leading-relaxed" editorRef={setRevealEditor} /></ImageCommentCtx.Provider>}
           </div>
-          {isMarkdown && !editing && <MarkdownOutlineRail containerRef={sidePanelScrollRef} />}
+          {viewBuilt && isMarkdown && !editing && <MarkdownOutlineRail containerRef={sidePanelScrollRef} />}
         </div>}
         {/* The rail is a flex SIBLING only while the panel is wide enough to
             seat both. Below `RAIL_SPLIT_MIN_W` a 240-300px rail would leave the
@@ -1506,7 +1517,7 @@ export default memo(forwardRef<MarkdownPanelHandle, Props>(function MarkdownPane
           composer is viewport-fixed where the drag ended, so no ancestor transform
           may re-base it, and a Crew switch hides it with the pane. */}
       {!fullscreen && imageCommentPopover && <OverlayPortal>{imageCommentPopover}</OverlayPortal>}
-      {!fullscreen && <CommentOverlayBlock onSubmitComments={onSubmitComments} comments={comments} editComment={editComment} removeComment={removeComment} submitAllComments={submitAllComments} connected={connected} onEditingChange={trackRowEditing} draftKey={instructionDraftKey} />}
+      {!fullscreen && <CommentOverlayBlock onSubmitComments={onSubmitComments} comments={comments} editComment={editComment} removeComment={removeComment} submitAllComments={submitAllComments} connected={connected} connecting={connecting} onEditingChange={trackRowEditing} draftKey={instructionDraftKey} />}
     </DetailPanel>
     {fullscreen && <OverlayPortal>{
       // The onKeyDown here implements a focus trap for the modal dialog; a
@@ -1586,7 +1597,7 @@ export default memo(forwardRef<MarkdownPanelHandle, Props>(function MarkdownPane
         {!editing && <SelectionToolbar key={filePath} containerRef={fullscreenBodyRef} actions={selectionActions} composer={selectionComposer} suspended={!active} codeSelection={!diffViewShown} />}
         {/* Inside the dialog, so its focus trap and stacking context cover it. */}
         {imageCommentPopover}
-        <CommentOverlayBlock onSubmitComments={onSubmitComments} comments={comments} editComment={editComment} removeComment={removeComment} submitAllComments={submitAllComments} connected={connected} onEditingChange={trackRowEditing} draftKey={instructionDraftKey} />
+        <CommentOverlayBlock onSubmitComments={onSubmitComments} comments={comments} editComment={editComment} removeComment={removeComment} submitAllComments={submitAllComments} connected={connected} connecting={connecting} onEditingChange={trackRowEditing} draftKey={instructionDraftKey} />
         {/* Footer */}
         <Clickable className="shrink-0 flex items-center px-3 h-6 text-[11px] text-muted font-mono truncate cursor-pointer hover:text-text transition-colors" title={i18nT('components.markdownPanel.click_to_copy_path')} onClick={() => copyToClipboard(filePath)}>{filePath}</Clickable>
       </div>

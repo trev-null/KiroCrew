@@ -34,11 +34,26 @@ EXTERNAL_TERMINAL_APPS: tuple[str, ...] = (
     "xfce4-terminal",
 )
 
-# The values ``dashboard.default_approval_mode`` takes: the mode a plain chat the
-# owner starts from the dashboard opens on (``dashboard.chat_default_mode``).
-# ``trust`` is deliberately absent (rfc-default-approval-mode section 6), and
-# ``yolo`` is process-wide, never one chat's start mode.
-DEFAULT_APPROVAL_MODES: tuple[str, ...] = ("normal", "trust_reads")
+# The values ``dashboard.default_approval_mode`` takes: the picker's "All chats"
+# mode, which a plain chat the owner starts from the dashboard opens on
+# (``dashboard.chat_default_mode``) and which every open chat with no pick of its
+# own takes when it is set (``dashboard.mode_scope``). ``yolo`` is set in
+# Settings > Security, never as All chats.
+DEFAULT_APPROVAL_MODES: tuple[str, ...] = ("normal", "trust_reads", "approve_for_me", "trust")
+
+# Feature previews that run only while each preview they name is on too. The
+# stored switches are never changed for it: a dependent whose prerequisite is off
+# stays saved and reads as off (``edition_locks.preview_on``) until the person
+# turns the prerequisite on. ``PREVIEW_REQUIRES`` in
+# ``website/src/utils/previewFlags.ts`` is the dashboard's copy, and
+# test_feature_previews_config.py pins the two equal.
+#: A renamed Feature Preview: a config that saved the old name reads as the new one
+#: (``loader_builders._feature_previews``), so the person's switch survives.
+LEGACY_FEATURE_PREVIEW_ALIASES: dict[str, str] = {"channel_servers": "slack_v2"}
+
+FEATURE_PREVIEW_REQUIRES: dict[str, tuple[str, ...]] = {
+    "slack_v2": ("mcp_events",),
+}
 
 # The local editors the Markdown panel's "Open in <editor>" row can target
 # (``dashboard.remote_editor.editor``). Each id is the URL scheme of an editor
@@ -51,11 +66,11 @@ REMOTE_EDITOR_IDS: tuple[str, ...] = ("vscode", "kiro")
 # grammar the desktop app's editor-link check takes (``HOSTNAME_RE`` in
 # ``website/electron/validation.js``). Nothing that adds URL structure after
 # ``ssh-remote+``, and no leading ``-`` the editor's ssh could read as an option.
-# One DNS label, then any number of `.label`; written out so the module defines
-# no private helper name the `sections` facade would have to re-export.
+# One label (an alias may hold `_`), then any number of `.label`; written out so
+# the module defines no private helper name the `sections` facade must re-export.
 REMOTE_EDITOR_HOST_PATTERN = (
-    r"^(?:[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?"
-    r"(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)*)?$"
+    r"^(?:[A-Za-z0-9_](?:[A-Za-z0-9_-]*[A-Za-z0-9_])?"
+    r"(?:\.[A-Za-z0-9_](?:[A-Za-z0-9_-]*[A-Za-z0-9_])?)*)?$"
 )
 
 # The dashboard's feature-preview switches (Settings > Developer > Feature
@@ -72,9 +87,13 @@ FEATURE_PREVIEW_FLAGS: tuple[str, ...] = (
     "bot_chat_app_tools",
     "bridge_approvals",
     "chat_runtime_sharing",
+    # Has server behavior: kiro_crew.worker_guidance.enabled gates every guidance
+    # file read, conductor.md, work_dispatch(guidance=) and the chat's guidance route.
+    "conductor_worker_guidance",
     # Has server behavior: kiro_crew.connected_computers.flag gates enrollment,
     # the connector socket, the chat choice and every start on it.
     "connected_computers",
+    "crew_api_data",
     # Has server behavior: kiro_crew.auth.login.endpoints asks the edition for its
     # IAM Identity Center sign-in profiles only while it is on.
     "crew_client",
@@ -84,15 +103,37 @@ FEATURE_PREVIEW_FLAGS: tuple[str, ...] = (
     "dashboard_stale_wake",
     "explore",
     "folder_conductor",
+    # Has server behavior: edition_locks.preview_on(crew_api_grant.PREVIEW_NAME) gates an
+    # installed App's Crew API grant: making it, its token exchange and every use of its
+    # token.
+    "installed_app_crew_api",
+    # Has server behavior: kiro_crew.agent_sdk.background_tasks.preview_on turns KAS's
+    # own background jobs on for a person's plain dashboard chats at session start.
+    "kas_background_jobs",
     # Has server behavior: kiro_crew.acp.kas_engine_subagents.kas_subagents_preview_on
     # mounts the engine's sub-agent tool on a KAS chat's default agent.
     "kas_subagents",
+    # Has server behavior: the base of every native MCP integration. At gateway
+    # start, kiro_crew.channel_host.auto_boot runs an events shim for a Bot whose
+    # harness has no MCP events; the previews FEATURE_PREVIEW_REQUIRES names run
+    # only while it is on.
+    "mcp_events",
     # Has server behavior: kiro_crew.pod_host_sign_in lends a pod's bundled KAS
     # engine this host's Crew sign-in (access tokens only) while it is on.
     "pod_host_sign_in",
     "remote_crew_chat",
     "session_environments",
     "session_harness",
+    # Has server behavior: kiro_crew.channel_host.boot starts the Slack v2 servers
+    # (channel_servers.servers) at gateway start only while it and mcp_events are on.
+    "slack_v2",
+    # Has server behavior: kiro_crew.acp.usage_limit_window reads it, through
+    # usage_limit_contract.usage_limit_windows_on, when a Kiro limit error is raised.
+    "usage_limit_windows",
+    # Has server behavior: kiro_crew.usage_limit_pause.usage_limit_pause_on makes a
+    # spent usage limit that names its reset hold sub-agents, crons and background
+    # passes until then.
+    "usage_limit_pause",
     "visual_refresh",
     "webhooks",
     # Has server behavior: kiro_crew.widgets_preview gates `widgets` on
@@ -216,6 +257,7 @@ PREFERRED_LANGUAGES: dict[str, str] = {
     "ru": "Russian",
     "de": "German",
     "ja": "Japanese",
+    "tr": "Turkish",
     "ko": "Korean",
     "it": "Italian",
 }
@@ -514,6 +556,17 @@ class DashboardConfig:
             "Concatenate follow-up messages while the agent is busy instead of queueing them separately.",
         ),
     )
+    title_refresh_enabled: bool = field(
+        default=True,
+        metadata=_meta(
+            "Refresh Auto Titles",
+            "Re-examine a session's auto-generated title as the conversation "
+            "goes on, on the schedule set by title_refresh_every_turns. Off keeps "
+            "the first auto title: the only refresh left is the one after the "
+            "first turn for a title that began as a bare link, a ticket key or "
+            "the truncated first message. Takes effect on the next turn; no restart.",
+        ),
+    )
     title_refresh_every_turns: int = field(
         default=0,
         metadata=_meta(
@@ -589,6 +642,19 @@ class DashboardConfig:
             "over 8 MiB is skipped; each prompt shows at most 3 files, 20 columns "
             "each, with cells cut to 40 characters. Off by default: the agent then "
             "gets the path alone. Takes effect on the next message; no restart.",
+        ),
+    )
+    import_agent_files: bool = field(
+        default=False,
+        metadata=_meta(
+            "Import Agent Definition Files As Bots",
+            "When on, the Bot import card also takes one agent definition file "
+            "(Markdown with a front matter block, then the prompt): its name, "
+            "description and model hint fill the card and its body, at most 4,000 "
+            "characters, becomes the Bot's rules. A tool list, hooks and MCP servers "
+            "are never carried. Off by default: the file picker does not offer such "
+            "a file and one that is sent anyway is refused as before. Takes effect "
+            "on the next import; no restart.",
         ),
     )
     mcp_probe_timeout_secs: int = field(
@@ -669,10 +735,14 @@ class DashboardConfig:
     default_approval_mode: str = field(
         default="normal",
         metadata=_meta(
-            "New chats start on",
-            "Approval mode a plain chat you start from the dashboard opens on: "
-            "'normal' asks before each tool; 'trust_reads' runs read-only tools "
-            "and read-only shell commands without asking. Crewmates, channels, "
+            "All chats mode",
+            "The approval mode the chat picker's All chats pill sets: plain chats you "
+            "start from the dashboard open on it, and open chats with no pick of their "
+            "own take it when it is set. 'normal' asks before each tool; 'trust_reads' "
+            "runs read-only tools and read-only shell commands without asking; "
+            "'approve_for_me' lets the engine approve the calls it judges safe, where the "
+            "chat can hold it, and is 'normal' elsewhere; 'trust' runs tools without "
+            "asking, as picking Trust in the chat does. Crewmates, channels, "
             "schedules and agents keep their own settings, and the approval-modes "
             "policy can hold a chat on 'normal'.",
             enum=list(DEFAULT_APPROVAL_MODES),
@@ -949,7 +1019,8 @@ class DashboardConfig:
                         "label": "Default shell",
                         "help": (
                             "Shell the built-in terminal launches — an absolute path or a "
-                            "command on PATH. Empty = the system default ($SHELL)."
+                            "command on PATH. Empty = $SHELL on macOS and Linux, Windows "
+                            "PowerShell on Windows."
                         ),
                     },
                 },
@@ -987,7 +1058,7 @@ class DashboardConfig:
                         "label": "Default working directory",
                         "help": (
                             "Directory a terminal opens in when the chat passes no project "
-                            "directory of its own. Empty = $HOME."
+                            "directory of its own. Empty = your home folder."
                         ),
                     },
                 },
@@ -1276,6 +1347,24 @@ class DashboardConfig:
             "and the Channels page itself are kept.",
         ),
     )
+    schedule_enabled: bool = field(
+        default=True,
+        metadata=_meta(
+            "Schedule Enabled",
+            "Show Schedule in the sidebar and in Search Everywhere. Off only hides "
+            "the sidebar row and the search result: scheduled jobs still run and the "
+            "Schedule page still opens from a link.",
+        ),
+    )
+    bots_enabled: bool = field(
+        default=True,
+        metadata=_meta(
+            "Bots Enabled",
+            "Show Bots in the sidebar and in Search Everywhere. Off only hides the "
+            "sidebar row and the search result: your Bots keep working and the Bots "
+            "page still opens from a link.",
+        ),
+    )
     # Literal enum rather than FOLDER_SORT_MODES: that constant lives in
     # sections_limits with the other write/load bounds, and this field spells the
     # same list. test_config_patch.py::TestFolderSortRoundTrip::
@@ -1305,7 +1394,8 @@ class DashboardConfig:
             "How the chat sidebar orders sessions: 'date-desc' / 'date-asc' by last "
             "activity, 'created-desc' / 'created-asc' by creation time, 'name-asc' / "
             "'name-desc' by title, 'manual' in the order the user drags them into, "
-            "'active-then-date' with running sessions first and then the rest, each "
+            "'active-then-date' with running sessions first and then the rest, "
+            "'unread-then-date' with unread sessions first and then the rest, each "
             "part by last activity, newest first. A view preference only; pinned "
             "sessions keep their own order. Stored here (not only in the browser) so "
             "the choice follows the user across browsers and the desktop app.",
@@ -1318,6 +1408,7 @@ class DashboardConfig:
                 "name-desc",
                 "manual",
                 "active-then-date",
+                "unread-then-date",
             ],
         ),
     )
@@ -1346,6 +1437,19 @@ class DashboardConfig:
             "version stays in skipped_versions. Validated as one "
             "atomic record by the PATCH allowlist (dashboard.update_nudge); "
             "no Settings control reads it, so it carries no schema properties.",
+        ),
+    )
+    # Default TRUE: every install has shown these reminders. A config that never
+    # mentions the key must keep showing them.
+    update_reminders: bool = field(
+        default=True,
+        metadata=_meta(
+            "Remind Me About Updates",
+            "Show update reminders in the dashboard and the desktop app: the update "
+            "popup, the desktop app's system notification and the update pill in the "
+            "top bar. Off hides all three; Settings > About still shows that an update "
+            "exists and every update action. An update the install requires (it is "
+            "below the minimum version) is shown either way.",
         ),
     )
     translucent_panels: str = field(
@@ -1556,6 +1660,14 @@ class DashboardConfig:
             "Probability of picking a random catalog tip instead of personalized (0-1). Higher = more general discovery.",
         ),
     )
+    tips_contextual: bool = field(
+        default=False,
+        metadata=_meta(
+            "Contextual Tips",
+            "Pick the feature tip from what you just did instead of at random. "
+            "Never reads your messages. No effect while tips are off.",
+        ),
+    )
     github_hosts: list[str] = field(
         default_factory=list,
         metadata=_meta(
@@ -1586,6 +1698,9 @@ class DashboardConfig:
             "only sent to the glab CLI if its host is an exact member of this "
             "list, so a pasted link cannot aim the credential-bearing CLI at an "
             "arbitrary or internal host. Suffixes and wildcards are not matched. "
+            "An instance served under a relative URL root lists it after the "
+            "host (gitlab.example.com/gitlab); Issue Radar does not use such an "
+            "entry. "
             "Adding an entry authorizes the local glab CLI, with its token, to "
             "reach that host, including hosts only resolvable on your network.",
         ),

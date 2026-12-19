@@ -41,6 +41,7 @@ if TYPE_CHECKING:  # every owner-defined name in _EXPORTS, for type checkers and
     from kiro_crew.dashboard.handlers.updates_apply import WHEN_CANCEL  # noqa: F401
     from kiro_crew.dashboard.handlers.updates_apply import WHEN_NEXT_START  # noqa: F401
     from kiro_crew.dashboard.handlers.updates_apply import _audit_restart_denied  # noqa: F401
+    from kiro_crew.dashboard.handlers.updates_apply import _busy_census  # noqa: F401
     from kiro_crew.dashboard.handlers.updates_apply import _quiescence_of  # noqa: F401
     from kiro_crew.dashboard.handlers.updates_apply import _read_force_flag  # noqa: F401
     from kiro_crew.dashboard.handlers.updates_apply import _read_update_request  # noqa: F401
@@ -50,10 +51,16 @@ if TYPE_CHECKING:  # every owner-defined name in _EXPORTS, for type checkers and
     from kiro_crew.dashboard.handlers.updates_apply import _restart_running  # noqa: F401
     from kiro_crew.dashboard.handlers.updates_apply import _start_gateway_restart  # noqa: F401
     from kiro_crew.dashboard.handlers.updates_apply import _update_record_busy  # noqa: F401
+    from kiro_crew.dashboard.handlers.updates_apply import _work_in_flight_response  # noqa: F401
     from kiro_crew.dashboard.handlers.updates_apply import api_gateway_restart  # noqa: F401
+    from kiro_crew.dashboard.handlers.updates_apply import api_gateway_restart_census  # noqa: F401
     from kiro_crew.dashboard.handlers.updates_apply import api_update_apply  # noqa: F401
     from kiro_crew.dashboard.handlers.updates_apply import api_update_cancel  # noqa: F401
     from kiro_crew.dashboard.handlers.updates_apply import api_update_simulate  # noqa: F401
+    from kiro_crew.dashboard.handlers.updates_apply import restart_can_run  # noqa: F401
+    from kiro_crew.dashboard.handlers.updates_apply import (  # noqa: F401
+        _RESTART_TARGET_TIMEOUT_SECS,
+    )
     from kiro_crew.dashboard.handlers.updates_channel import _changelog_cache  # noqa: F401
     from kiro_crew.dashboard.handlers.updates_channel import _changelog_path  # noqa: F401
     from kiro_crew.dashboard.handlers.updates_channel import _overlay_refusal  # noqa: F401
@@ -135,6 +142,7 @@ if TYPE_CHECKING:  # every owner-defined name in _EXPORTS, for type checkers and
     from kiro_crew.dashboard.handlers.updates_step_up import api_update_arm  # noqa: F401
     from kiro_crew.dashboard.handlers.updates_step_up import api_update_arm_status  # noqa: F401
     from kiro_crew.dashboard.handlers.updates_step_up import api_update_disarm  # noqa: F401
+    from kiro_crew.dashboard.handlers.updates_streams import _LOG_KEEPALIVE_SECS  # noqa: F401
     from kiro_crew.dashboard.handlers.updates_streams import _LOG_LEVELS  # noqa: F401
     from kiro_crew.dashboard.handlers.updates_streams import _LOG_RING_SIZE  # noqa: F401
     from kiro_crew.dashboard.handlers.updates_streams import _REDACTING  # noqa: F401
@@ -195,6 +203,7 @@ if TYPE_CHECKING:  # names it serves from outside the family, from their homes
     from kiro_crew import shutdown_event  # noqa: F401
     from kiro_crew import update_boot_apply  # noqa: F401
     from kiro_crew import update_next_start  # noqa: F401
+    from kiro_crew import update_overnight  # noqa: F401
     from kiro_crew import update_ownership  # noqa: F401
     from kiro_crew import update_restart_ready  # noqa: F401
     from kiro_crew.changelog import Release  # noqa: F401
@@ -213,6 +222,7 @@ if TYPE_CHECKING:  # names it serves from outside the family, from their homes
     from kiro_crew.config.overlay_owners import overlay_pin  # noqa: F401
     from kiro_crew.cron import stop_cron_before_restart  # noqa: F401
     from kiro_crew.dashboard import restart_resume  # noqa: F401
+    from kiro_crew.dashboard.app_credential_cutoff import app_credential_issued_at  # noqa: F401
     from kiro_crew.dashboard.chat_utils import run_config_write  # noqa: F401
     from kiro_crew.dashboard.handlers import _update_image  # noqa: F401
     from kiro_crew.dashboard.handlers._shared import require_owner_dashboard_request  # noqa: F401
@@ -220,6 +230,7 @@ if TYPE_CHECKING:  # names it serves from outside the family, from their homes
     from kiro_crew.dashboard.sse_event_scope import _audit_allow_quietly  # noqa: F401
     from kiro_crew.dashboard.sse_event_scope import log_reader_refusal  # noqa: F401
     from kiro_crew.dashboard.sse_event_scope import log_scope_granted  # noqa: F401
+    from kiro_crew.dashboard.sse_event_scope import reader_credential_lapsed  # noqa: F401
     from kiro_crew.dashboard.sse_event_scope import scope_note_for_app  # noqa: F401
     from kiro_crew.dashboard.sse_event_scope import status_frame_for_reader  # noqa: F401
     from kiro_crew.dashboard.sse_event_scope import stream_app  # noqa: F401
@@ -255,6 +266,7 @@ if TYPE_CHECKING:  # names it serves from outside the family, from their homes
     from kiro_crew.platform.update_capability import MANAGED_BY_GIT  # noqa: F401
     from kiro_crew.platform.update_capability import MODE_NONE  # noqa: F401
     from kiro_crew.platform.update_capability import MODE_NOTIFY  # noqa: F401
+    from kiro_crew.platform.update_capability import UNAVAILABLE_COMMANDS_UNSUPPORTED  # noqa: F401
     from kiro_crew.platform.update_capability import AutoUpdateEffect  # noqa: F401
     from kiro_crew.platform.update_capability import UpdateCapability  # noqa: F401
     from kiro_crew.platform.update_capability import auto_update_effect  # noqa: F401
@@ -274,11 +286,13 @@ if TYPE_CHECKING:  # names it serves from outside the family, from their homes
     from kiro_crew.platform.update_layout import wheel_update_command  # noqa: F401
     from kiro_crew.platform.update_layout import cdn_bases as _cdn_bases  # noqa: F401
     from kiro_crew.platform.update_layout import release_channel as _release_channel  # noqa: F401
+    from kiro_crew.platform.update_provider import ERR_REFUSED_ON_PLATFORM  # noqa: F401
     from kiro_crew.platform.update_provider import CommandProvider  # noqa: F401
     from kiro_crew.platform.update_provider import resolve_provider  # noqa: F401
     from kiro_crew.platform_compat import exit_after_failed_restart_exec  # noqa: F401
     from kiro_crew.platform_compat import reexec_launcher  # noqa: F401
     from kiro_crew.platform_compat import reexec_python_module  # noqa: F401
+    from kiro_crew.pre_exec_stops import drain_queued_writes  # noqa: F401
     from kiro_crew.pre_exec_stops import run_pre_exec_stops  # noqa: F401
     from kiro_crew.restart_admission import REASON_PAUSE_HELD  # noqa: F401
     from kiro_crew.restart_session_close import close_sessions_for_restart  # noqa: F401

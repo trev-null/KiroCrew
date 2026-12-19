@@ -577,6 +577,7 @@ async def app_agent_turn_backend(sessions: Any, session_key: str, cfg: Any = Non
         cfg.agent.acp_backend,
         backend_override=pick,
         crew_backend=crewmate_backend_pin(cfg, session_key) if pick is None else None,
+        required_pick=None,
     )
 
 
@@ -726,6 +727,12 @@ def unbind_session_app_agent(session_key: str) -> None:
         return
     with _KAS_BINDING_LOCK:
         _KAS_BINDINGS.pop(session_key, None)
+
+
+def session_is_app_bound(session_key: str) -> bool:
+    """Whether *session_key* is bound to an app's agent (:func:`bind_session_app_agent`)."""
+    with _KAS_BINDING_LOCK:
+        return bool(session_key) and session_key in _KAS_BINDINGS
 
 
 def read_bound_app_spec(session_key: str, agent: str) -> dict[str, Any] | None:

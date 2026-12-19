@@ -67,6 +67,7 @@ from kiro_crew.dashboard import (  # noqa: F401
     slot_retention,
     tailnet,
     tailnet_serve,
+    watchdog_reasons,
 )
 from kiro_crew.dashboard.agent_ipc import (  # noqa: F401
     AGENT_SOCKET_HOLDER_KEY,
@@ -90,6 +91,7 @@ from kiro_crew.dashboard.crash_dump_store import (  # noqa: F401
     rotate_dumps,
     sweep_stale_dumps,
 )
+from kiro_crew.dashboard.crew_api_auth import bearer_without_session_cookie  # noqa: F401
 from kiro_crew.dashboard.dist_file_response import DistFileResponse  # noqa: F401
 from kiro_crew.dashboard.handlers.artifacts import (  # noqa: F401
     api_artifact_asset,
@@ -159,6 +161,7 @@ from kiro_crew.dashboard.kiro_relay.caller import published_relay_caller  # noqa
 from kiro_crew.dashboard.kiro_relay.ingress import (  # noqa: F401
     RELAY_INGRESS_APP_KEY,
     RelayIngress,
+    install_relay_ingress,
     relay_ingress_middleware,
 )
 from kiro_crew.dashboard.listener_guard import (  # noqa: F401
@@ -169,6 +172,7 @@ from kiro_crew.dashboard.listener_guard import (  # noqa: F401
 from kiro_crew.dashboard.loop_watchdog import LoopStallWatchdog  # noqa: F401
 from kiro_crew.dashboard.loop_watchdog import (  # noqa: F401
     PAGING_GRACE_MAX_SECS_MACOS,
+    host_memory_stalled,
     read_loop_pageins_under_pressure,
 )
 from kiro_crew.dashboard.origin import (  # noqa: F401
@@ -283,6 +287,7 @@ from kiro_crew.dashboard.server_runtime.heartbeat import (  # noqa: F401
     _open_loop_watchdog,
     _register_watchdog_shutdown,
     _report_prior_crash_dump,
+    _spawn_watchdog_reasons,
     _start_loop_heartbeat,
 )
 from kiro_crew.dashboard.server_runtime.inherited_trust import (  # noqa: F401
@@ -442,6 +447,7 @@ from kiro_crew.dashboard.server_runtime.tunnel import (  # noqa: F401
 )
 from kiro_crew.dashboard.server_runtime.workflow_startup import (  # noqa: F401
     _initialize_workflow_service,
+    _install_kas_workflow_hooks,
     _kick_workflow_initialization,
     _register_workflow_lifecycle,
 )
@@ -456,6 +462,8 @@ from kiro_crew.dashboard.token_auth import (  # noqa: F401
     _is_spa_shell_request,
     internal_path_matches,
     is_csrf_exempt,
+    is_pane_relay_bypass,
+    redact_capability_in_path,
     register_app_window_paths,
     token_auth_middleware,
     token_embed_parent_port,
@@ -467,7 +475,7 @@ from kiro_crew.executors import static_asset_executor  # noqa: F401
 from kiro_crew.executors import subprocess_executor
 from kiro_crew.hooks import ScriptHookStore, set_global_hook_store
 from kiro_crew.instances import run_marker  # noqa: F401
-from kiro_crew.instances.registry import InstancesRegistry  # noqa: F401
+from kiro_crew.instances.registry import InstanceDisabledError, InstancesRegistry  # noqa: F401
 from kiro_crew.instances.ssh_tunnel_manager import SshTunnelManager, TunnelState  # noqa: F401
 from kiro_crew.lesson_events import set_lessons_changed_hook  # noqa: F401
 from kiro_crew.mate_config_migration import migrate_existing_crewmates
@@ -496,6 +504,7 @@ from kiro_crew.security import redact_credentials, redact_exfiltration_urls  # n
 from kiro_crew.security.argv_floor import warm_own_host_names  # noqa: F401
 from kiro_crew.sel import sel, sel_is_warm, warm_sel_singleton  # noqa: F401
 from kiro_crew.sel_request_provenance import bind_request_forwarded  # noqa: F401
+from kiro_crew.session_memory_guard_hold import TreeHold  # noqa: F401
 from kiro_crew.skill_usage import register_skill_read_observer
 from kiro_crew.skills import (  # noqa: F401
     SkillsLoader,
@@ -504,6 +513,7 @@ from kiro_crew.skills import (  # noqa: F401
 )
 from kiro_crew.stall_attribution import attribute_dump, describe  # noqa: F401
 from kiro_crew.tunnel.setup import setup_tunnel  # noqa: F401
+from kiro_crew.update_boot_apply import hosted_by_desktop  # noqa: F401
 
 if TYPE_CHECKING:
     from kiro_crew.dashboard._types import (  # noqa: F401
@@ -711,7 +721,12 @@ _APP_WINDOWS_SUBDIR = "src/apps"
 _TIME_WAIT_BUDGET_SECS = 240
 
 
-SECONDARY_LOOPBACK_FOR = {"127.0.0.1": "::1", "::1": "127.0.0.1", "0.0.0.0": "::1"}
+SECONDARY_LOOPBACK_FOR = {
+    "127.0.0.1": "::1",
+    "::1": "127.0.0.1",
+    "0.0.0.0": "::1",
+    "::": "127.0.0.1",
+}
 
 #: Hostnames that name a SET of loopback listeners rather than one, so reaching
 #: them can land on either family. The client side keeps the same list
@@ -803,6 +818,10 @@ async def start_dashboard(
     # rebuilt the slot set, a list read here would be missing every tab it has
     # not reached yet.
     state.begin_slot_list_rebuild()
+    from kiro_crew.dashboard.chat_trust_restart import expect_record
+
+    # Likewise: until the restore arms the chats record, a widening pick is refused.
+    expect_record(state)
 
     # --- Pending-skill approval notifications ---
     _register_pending_skill_hooks(state)
@@ -1190,17 +1209,19 @@ async def start_dashboard(
         # with, for handlers the middleware bypasses (POST /api/auth/refresh must
         # re-bind a rotated access token to the same verified peer identity).
         app["tailnet_trust"] = _tailnet_trust
+        # The pane-relay capability store's slot (RFC rfc-remote-crew-pane-relay),
+        # reserved while the app is built so its typed AppKey is never written
+        # after aiohttp freezes the application. The store is created on first
+        # use, so a gateway with the relay off imports and builds none of it.
+        from kiro_crew.dashboard.instance_pane_store_slot import PANE_STORE_SLOT_KEY, PaneStoreSlot
+
+        app[PANE_STORE_SLOT_KEY] = PaneStoreSlot()
         # The relay client's door into this app (dashboard/kiro_relay). Built off
         # unless tunnel.relay_enabled is set, and always off in an LTS build,
         # which ignores that local switch with the rest of the tunnel control. Either
         # way the ingress middleware hands every request that is not a verified
         # handover on to the client-sent relay-header strip.
-        from kiro_crew.edition_locks import relay_selected
-
-        app[RELAY_INGRESS_APP_KEY] = RelayIngress(
-            enabled=relay_selected(_cfg),
-            handle_email_domains=_cfg.tunnel.relay_handle_email_domains,
-        )
+        install_relay_ingress(app, _cfg)
         app["allowed_origins"] = build_allowed_origins(
             port,
             local_only,
@@ -1228,7 +1249,11 @@ async def start_dashboard(
         host_validation_middleware = _make_host_validation_middleware("dashboard_user")
         # Same factory as the headless server's barrier, so the CSRF exemption set is
         # one decision rather than two (see _make_csrf_middleware).
-        csrf_middleware = _make_csrf_middleware("dashboard_user")
+        # The listener holders are the ones token auth gets: on those listeners a
+        # bearer is not what admits the request, so it keeps the Origin check.
+        csrf_middleware = _make_csrf_middleware(
+            "dashboard_user", tailnet_direct=_direct, ssm_gate=_ssm_ref
+        )
         # Audit boundary for refusals raised before sel_audit_middleware runs. Same
         # factory as the headless server's, so the guarantee cannot hold on one
         # entrypoint and not the other (see _make_deny_audit_middleware).
@@ -1330,10 +1355,10 @@ async def start_dashboard(
         # ``_register_instances_hooks`` for why ordering matters.
         _register_instances_hooks(app, state, _dashboard_sock.getsockname()[1])
         _register_browser_harness_lifecycle(app, state)
-        # The computer-use driver child stops with the gateway and before a restart.
-        from kiro_crew.computer_use.driver_runtime import lifecycle as _cu_driver_lifecycle
+        # Computer Use's driver child and private desktop stop with the gateway.
+        from kiro_crew.computer_use import lifecycle_hooks as _cu_lifecycle_hooks
 
-        _cu_driver_lifecycle.register(app)
+        _cu_lifecycle_hooks.register(app)
         _register_connections_warm_lifecycle(app, state)
         _register_workflow_lifecycle(app, state)
         _register_crewmate_prune_gate(app, state)
@@ -1654,7 +1679,6 @@ async def start_dashboard(
     _reaper.add_done_callback(lambda t: t.result() if not t.cancelled() else None)
     state._terminal_reaper = _reaper  # prevent GC
 
-    # Start terminal title poller (pushes live foreground-command / cwd titles)
     _title_poller = asyncio.create_task(handlers.poll_terminal_titles(app))
     _title_poller.add_done_callback(lambda t: t.result() if not t.cancelled() else None)
     state._terminal_title_poller = _title_poller  # prevent GC
@@ -1683,6 +1707,10 @@ async def start_dashboard(
         idempotent, so the two paths need no branch between them.
         """
         _clear_override_derived_trust(state, source)
+        # A background job that ran under the grant that just ended stops too.
+        from kiro_crew.dashboard.background_tasks import on_timed_grant_expired
+
+        on_timed_grant_expired(state)
         state.broadcast_ws("yolo_expired", {"source": source})
         state.push_slots_update()
         # Slack notification (prevent GC with background_tasks set)
@@ -1718,6 +1746,12 @@ async def start_dashboard(
     kas_model_catalog.on_hidden_models_changed(
         functools.partial(state.broadcast_ws, MODELS_CHANGED_EVENT, {})
     )
+    # A per-chat session's capture filled or changed a harness's list.
+    from kiro_crew import model_registry
+
+    model_registry.on_advertised_models_changed(
+        functools.partial(state.broadcast_ws, MODELS_CHANGED_EVENT, {})
+    )
 
     await _notify_restart_dropped_grant(state)
 
@@ -1750,6 +1784,9 @@ async def start_dashboard(
         state.memory_startup_task = schedule_memory_preparation(state)
 
     await _restore_dashboard_sessions(state, cfg)
+    # Tell, once, why the loop watchdog held or ended the previous gateway: after the
+    # restore, so the chats the records name have their slots again.
+    _spawn_watchdog_reasons(state)
 
     # Crew Mode's start pass (learn closed roots, move roots onto a conductor an
     # update changed) and its retry of busy roots, now that the restore has rebuilt

@@ -20,7 +20,12 @@ import sys as _sys
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from kiro_crew import _facade_mirror, mcp_apps_render, session_directive  # noqa: F401
+from kiro_crew import (  # noqa: F401
+    _facade_mirror,
+    mcp_apps_render,
+    session_directive,
+    spawn_call_receipts,
+)
 from kiro_crew.acp import kas_mcp_apps, kas_memory  # noqa: F401
 from kiro_crew.acp.elicitation import is_elicitation_request
 from kiro_crew.acp.engine_fallback import is_v2_model_fallback
@@ -82,6 +87,7 @@ from kiro_crew.acp_backends import (  # noqa: F401
     ACP_BACKEND_PI,
     ACP_BACKEND_STRANDS,
     ACP_BACKENDS_META_IDENTITY,
+    ACP_BACKENDS_SPAWN_CALL_RECEIPTS,
 )
 from kiro_crew.agent_files import kas_wire_agent_id
 from kiro_crew.agent_sdk.tool_search import with_client_meta_settings
@@ -214,15 +220,21 @@ def attach_kas_custom_agents(
     """
     if not agents:
         return
+    from kiro_crew.acp.kas_gate_only_asks import batch_limited_capabilities, with_gate_only_asks
     from kiro_crew.acp.kas_parent_limits import CREW_PARENT_LIMITS_KEY
     from kiro_crew.acp.kas_settings_mcp import finish_settings_mcp
     from kiro_crew.acp.kas_subagent_targets import on_legacy_negotiation
 
     crew_only = CREW_ONLY_ENTRY_KEYS | {CREW_PARENT_LIMITS_KEY}
+    # A limit only the gate applies needs its call to come back as a request. Any
+    # entry's limits may judge any entry's call (a mode switch, a native sub-agent),
+    # so every entry asks for all of them (``kas_gate_only_asks``).
+    batch_limited = batch_limited_capabilities(agents)
 
     def wire_entry(entry: Any) -> Any:
         if not isinstance(entry, dict) or not isinstance(entry.get("id"), str):
             return entry
+        entry = with_gate_only_asks(entry, batch_limited)
         out = {k: v for k, v in finish_settings_mcp(entry).items() if k not in crew_only}
         out["id"] = kas_wire_agent_id(entry["id"])
         if "tools" in out:
@@ -678,6 +690,8 @@ if TYPE_CHECKING:  # every owner-defined name in _EXPORTS, for type checkers and
         _KAS_REMOTE_WRAPPER_SERVER,
         _LEGACY_OPTION_KIND,
         _PI_MCP_NAME_UNSAFE,
+        _POSIX_SCRIPT_FLAGS,
+        _POSIX_SHELLS,
         _POWERSHELL_WRAPPER_FLAGS,
         _SPEC_OPTION_KINDS,
         _WORKSPACE_PATH_ARGUMENTS,
@@ -695,6 +709,7 @@ if TYPE_CHECKING:  # every owner-defined name in _EXPORTS, for type checkers and
         _is_cached_command,
         _is_kas_remote_builtin,
         _pi_connection_identity,
+        _posix_wrapped_script,
         _shell_words,
         _workspace_call_arguments,
         asks_allow_always,
@@ -812,14 +827,19 @@ if TYPE_CHECKING:  # every owner-defined name in _EXPORTS, for type checkers and
         _KNOWN_TOOL_CONTENT_TYPES,
         _MAX_SHAPE_DIAGNOSTIC,
         _MAX_SHAPE_KEYS,
+        _SPAWN_SUB_AGENTS_NAMES,
         _build_tool_result_event,
+        _image_only_envelope,
         _mcp_content_text,
+        _mcp_result_text,
         _measure_tool_output,
         _rendered_key_names,
         _rendered_shape_type,
         _todo_payload,
         log_unrenderable_content,
+        note_spawn_call_receipt,
         parse_todo_snapshot,
+        settles_on_arrival,
         tool_call_content_text,
         unrenderable_content_shapes,
     )
@@ -851,6 +871,7 @@ if TYPE_CHECKING:  # names it serves from outside the family, from their homes
     )
     from urllib.request import url2pathname  # noqa: F401
 
+    from kiro_crew.agent_sdk.backends import ACP_BACKENDS_SETTLED_TOOL_CALL  # noqa: F401
     from kiro_crew.hook_output import SPEC_HOOK_OUTPUT_CHAR_CAP  # noqa: F401
     from kiro_crew.platform.tool_paths import _TARGET_PATH_MAX_NODES  # noqa: F401
 

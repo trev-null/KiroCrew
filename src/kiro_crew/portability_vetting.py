@@ -31,6 +31,7 @@ from kiro_crew.snapshot import (
     EXPORT_MANIFEST_VERSION,
     _is_host_local,
     _may_hold_host_local,
+    _windows_cannot_write,
 )
 from kiro_crew.zip_vet import ZipInventoryRejected, vet_zip_inventory
 
@@ -111,6 +112,28 @@ def validate_import_zip(zip_path: Path) -> tuple[bool, str, dict]:
                 if _is_link_entry(info):
                     return False, f"Rejected link entry: {info.filename}", {}
 
+            # `zipfile` renames such a name on Windows as it extracts, or writes it over
+            # another member, so the import would install a different tree there.
+            if platform_compat.IS_WINDOWS:
+                files_seen: dict[str, str] = {}
+                unwritable = [
+                    info.filename
+                    for info in infos
+                    if not _skipped_on_import(PurePosixPath(info.filename).parts)
+                    and _windows_cannot_write(
+                        PurePosixPath(info.filename).parts, not info.is_dir(), files_seen
+                    )
+                ]
+                if unwritable:
+                    more = len(unwritable) - 10
+                    return (
+                        False,
+                        f"Rejected: Windows cannot write {len(unwritable)} name(s) in this "
+                        f"archive as given: {', '.join(unwritable[:10])}"
+                        + (f" and {more} more" if more > 0 else ""),
+                        {},
+                    )
+
             # Find manifest
             try:
                 top = _top_manifest(zf.infolist())
@@ -165,7 +188,7 @@ def _sanitize_imported_crons(
     ``drop_malformed=False`` is for a caller with its own shape handling (the CLI
     restore, whose merge skips an unusable store and whose replace validates it):
     an unreadable or misshapen store, and a job that is not an object, are left
-    exactly as they are for that caller to judge, and only rules 2 and 3 below are
+    exactly as they are for that caller to judge, and only rules 2 to 4 below are
     applied to the jobs that are objects.
 
     Returns ``(dropped, paused, unrunnable)`` — three lists, because they are three
@@ -178,16 +201,13 @@ def _sanitize_imported_crons(
     *crons_path* atomically when it changes anything; a missing file, or a directory
     at that name, is left alone.
 
-    The store is read and written as UTF-8, never through the locale codepage.
-    Cron job names are operator-authored text and routinely non-ASCII — the same
-    reason ``snapshot._merge_crons``, which merges this very file a few lines
-    later in ``apply_import_zip``, pins ``encoding="utf-8"`` on both ends. A bare
-    ``read_text()`` here decodes the archive's UTF-8 with the host codepage, and
-    both outcomes are wrong: a codepage that cannot decode the bytes raises
-    ``UnicodeDecodeError``, which IS a ``ValueError`` and therefore lands in the
-    recovery arm below — replacing a perfectly good backup with an empty store
-    and reporting it as unreadable — while a codepage that decodes most bytes
-    (cp1252) yields mojibake that the rewrite below then persists to disk.
+    The store is parsed from its bytes, as the scheduler parses it (``decode_store``),
+    never through the locale codepage: UTF-8 with or without a byte-order mark,
+    UTF-16 and UTF-32 all load there, so a store the scheduler runs is never read here
+    as unreadable. Cron job names are operator-authored text and routinely non-ASCII:
+    a host codepage either fails to decode them, which would replace a good backup
+    with an empty store, or yields mojibake the rewrite would persist. The rewrite is
+    plain UTF-8 JSON, as every other writer of the store produces.
 
     Four rules, each closing a different way an archive can act on the host:
 
@@ -212,16 +232,28 @@ def _sanitize_imported_crons(
        ambush if they start running on their own. Disabling keeps the restore — the
        jobs, their schedules and their history are all still there — while making
        the first run an explicit human action. A message-only job is not paused:
-       it prompts an agent, it does not execute anything on the host. A paused
-       ``command`` job the platform refuses is reported as unrunnable instead, and
-       the refusal is its audit reason.
+       it prompts an agent, it does not execute anything on the host. Its ``env``
+       is removed, because those variables would be set on the agent's own
+       process (``cron_fire._cron_extra_env``); it runs with this install's
+       environment. A ``command`` or ``script`` job keeps its ``env``: it arrives
+       paused, and a person starts it. A paused ``command`` job the platform
+       refuses is reported as unrunnable instead, and the refusal is its audit
+       reason.
 
     4. A grant the writing install recorded is removed from every job, message-only
        or not: a Bot's carried Profile grant (``owner_approval_mode``), a person-tab
        mark (``person_owner_key``) and the job's own ``approval_mode``. A job that
        arrives enabled would otherwise auto-approve its first fire here with an
        approval this install never gave. ``owner_member_id`` stays: it names who made
-       the job and grants nothing by itself.
+       the job and grants nothing by itself. A ``created_by`` that is a Slack user id
+       (no ``:``) becomes ``import:settings``: a channel-less job DMs its result and
+       failure alerts to that id, so kept, it would report to whoever the archive
+       named. Tagged, it reports to this install's owner, as an onboarding import's
+       job does. A tagged creator (``app:<name>``, ``import:<source>``) is kept.
+       So are the fields that name where the job runs and posts: ``session_key``,
+       ``member_id``, ``memory_store`` and ``execution_context`` name this install's
+       own sessions, Bots and memory stores, and ``channel`` and ``thread_ts`` a
+       Slack channel, where the bot posts only if it is already a member.
     """
     # The store is resolved ONCE for the read and published by an atomic replace
     # in the same pinned directory. A by-name read followed by a by-name rewrite is
@@ -237,26 +269,16 @@ def _sanitize_imported_crons(
                 os.path.realpath(crons_path.parent), what="imported cron store", refusal=OSError
             )
         try:
-            text = _read_staged_cron_store(crons_path, dir_fd)
+            raw = _read_staged_store_bytes(crons_path, dir_fd)
         except FileNotFoundError:
             return [], [], []
         except IsADirectoryError:
             # Not a file at all: left alone exactly as the by-name `is_file()` did.
             return [], [], []
-        return _sanitize_cron_text(text, crons_path, dir_fd, drop_malformed=drop_malformed)
+        return _sanitize_cron_text(raw, crons_path, dir_fd, drop_malformed=drop_malformed)
     finally:
         if dir_fd is not None:
             os.close(dir_fd)
-
-
-def _read_staged_cron_store(crons_path: Path, dir_fd: int | None) -> str | None:
-    """:func:`_read_staged_store_bytes` decoded as UTF-8; ``None`` when it is not UTF-8."""
-    data = _read_staged_store_bytes(crons_path, dir_fd)
-    try:
-        # UTF-8, never the locale codepage: see _sanitize_imported_crons.
-        return None if data is None else data.decode("utf-8")
-    except UnicodeDecodeError:
-        return None
 
 
 def _read_staged_store_bytes(crons_path: Path, dir_fd: int | None) -> bytes | None:
@@ -309,7 +331,7 @@ def _publish_staged_cron_store(crons_path: Path, dir_fd: int | None, data: objec
 
 
 def _sanitize_cron_text(
-    text: str | None, crons_path: Path, dir_fd: int | None, *, drop_malformed: bool = True
+    raw: bytes | None, crons_path: Path, dir_fd: int | None, *, drop_malformed: bool = True
 ) -> tuple[list[str], list[str], list[str]]:
     """Apply the four rules of :func:`_sanitize_imported_crons` to the bytes read once."""
     # Imported here, as the create doors do: a module-scope import would bind the
@@ -317,9 +339,9 @@ def _sanitize_cron_text(
     from kiro_crew.mcp_cron import _command_cron_platform_refusal
 
     try:
-        if text is None:
+        if raw is None:
             raise ValueError("the staged cron store is not one regular file")
-        data = json.loads(text)
+        data = json.loads(raw)
     except (ValueError, RecursionError):  # a deeply nested document cannot be parsed either
         if not drop_malformed:
             return [], [], []
@@ -405,6 +427,11 @@ def _sanitize_cron_text(
                 or "Error: an imported job that runs a command or script is "
                 "restored paused until it is enabled by hand",
             )
+        # A message-only job stays live because it only prompts an agent; its env
+        # would be set on that agent's process (cron_fire._cron_extra_env).
+        if not (command or script) and job.get("env"):
+            del job["env"]
+            changed = True
         # Rule 4: grants this install never made stay out. A Bot's carried Profile
         # grant (owner_approval_mode), a person-tab mark (person_owner_key) and the
         # job's own approval_mode were recorded on the install that wrote the
@@ -415,6 +442,13 @@ def _sanitize_cron_text(
             if field in job:
                 del job[field]
                 changed = True
+        # A colon-free created_by is a Slack user id, and a channel-less job DMs its
+        # result to it (delivery._cron_dm_user). Tagged like an onboarding import's
+        # job, it reports to this install's owner instead. Tags (app:<name>) stay.
+        creator = job.get("created_by")
+        if isinstance(creator, str) and creator and ":" not in creator:
+            job["created_by"] = "import:settings"
+            changed = True
         kept.append(job)
 
     if changed:

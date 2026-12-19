@@ -29,7 +29,9 @@ memory: the owner does that with ``PUT /api/memory/provider``.
 State lives in :func:`kiro_crew.config.loader_locations.memory_provider_migrations_dir`:
 ``<job>.json`` and ``<job>.ledger.jsonl``, holding counts, ids and text hashes only,
 never memory text. The last 20 jobs are kept. A job found ``running`` when the
-gateway starts was interrupted, and reads as ``paused``.
+gateway starts was interrupted: a real move reads as ``paused`` and resumes from its
+checkpoint, while a dry-run plan or a file import reads as ``cancelled`` (plan again,
+or import the file again), since the resume route refuses both.
 
 The export format is JSONL ``kirocrew-memory/1``: a header line, one item per line
 in the contract's wire form (``revisions`` added when asked for), and a trailer line
@@ -178,6 +180,11 @@ class MigrationJob:
     def from_file(self) -> bool:
         return self.source.startswith("file:")
 
+    @property
+    def resumable(self) -> bool:
+        """What the resume route accepts. A plan and a file import run again instead."""
+        return self.state in RESUMABLE_STATES and not self.dry_run and not self.from_file
+
     def to_record(self) -> dict[str, Any]:
         """The persisted form: no samples, no memory text."""
         return {
@@ -253,7 +260,7 @@ class MigrationJob:
             )
         except (KeyError, TypeError, ValueError):
             return None
-        if job.state not in STATES or not _JOB_ID.match(job.id):
+        if job.state not in STATES or not _JOB_ID.fullmatch(job.id):
             return None
         return job
 
@@ -347,7 +354,7 @@ def _append_ledger(job_id: str, lines: Iterable[dict[str, Any]]) -> None:
 def read_ledger(job_id: str) -> list[dict[str, Any]]:
     """The job's ledger. Only a missing file is empty: a damaged or unreadable one
     raises, so verify and undo never read "nothing written" from it."""
-    if not _JOB_ID.match(job_id):
+    if not _JOB_ID.fullmatch(job_id):
         return []
     try:
         raw = (_dir() / f"{job_id}.ledger.jsonl").read_text(encoding="utf-8")
@@ -376,6 +383,15 @@ def _load(job_id: str) -> MigrationJob | None:
         if job.state == "rolling_back":
             job.state = "rollback_failed"
             job.notes.append("the undo was interrupted by a restart; undo again to finish it")
+        elif job.dry_run:
+            # A plan keeps no checkpoint worth resuming (its samples live in memory and
+            # are gone), and resume refuses it: it reads as stopped, to plan again.
+            job.state = "cancelled"
+            job.notes.append("interrupted by a restart; plan again")
+        elif job.from_file:
+            # The file is not kept, so resume refuses an import: it reads as stopped too.
+            job.state = "cancelled"
+            job.notes.append("interrupted by a restart; import the file again")
         else:
             job.state = "paused"
             job.notes.append("interrupted by a restart; resume to continue")
@@ -383,7 +399,7 @@ def _load(job_id: str) -> MigrationJob | None:
 
 
 def get_job(job_id: str) -> MigrationJob | None:
-    if not _JOB_ID.match(job_id):
+    if not _JOB_ID.fullmatch(job_id):
         return None
     with _live_lock:
         live = _live.get(job_id)
@@ -399,7 +415,7 @@ def get_job(job_id: str) -> MigrationJob | None:
 def list_jobs() -> list[MigrationJob]:
     """Every kept job, newest first."""
     try:
-        names = [p.stem for p in _dir().glob("*.json") if _JOB_ID.match(p.stem)]
+        names = [p.stem for p in _dir().glob("*.json") if _JOB_ID.fullmatch(p.stem)]
     except OSError:
         return []
     jobs = [job for job in (get_job(name) for name in names) if job is not None]

@@ -21,7 +21,7 @@ import logging
 import random
 import time
 from collections import deque
-from typing import Any, Awaitable, Callable, Dict, Optional, Set
+from typing import Any, Awaitable, Callable, Dict, Optional, Set, Tuple
 
 import aiohttp
 
@@ -101,9 +101,12 @@ class RelayClient:
         monotonic: Callable[[], float] = time.monotonic,
         backoff_reset_after: float = BACKOFF_RESET_AFTER_SECONDS,
         drain: Optional[DrainHandler] = None,
+        services: Tuple[str, ...] = (),
     ) -> None:
         self._host_url = host_url
         self._drain_handler = drain
+        #: Service sources every connection offers (``relay_client.services``).
+        self._services = services
         self._crew_url_for = crew_url_for
         self._tokens = token_source
         self._ingress = ingress
@@ -265,6 +268,7 @@ class RelayClient:
             timings=self._timings,
             monotonic=self._monotonic,
             drain=self._drain_handler,
+            services=self._services,
         )
         self._live.add(conn)
         return conn

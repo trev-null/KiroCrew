@@ -22,7 +22,18 @@ function clearParentStopped(state: ChatState, slot: string) {
   }
 }
 
+/** *list* without *key*, or *list* itself when it does not hold *key*.
+ *
+ *  Components select these lists by reference, so a filter that removes
+ *  nothing must not hand them a new array: a slot closing elsewhere would then
+ *  re-render every reader of the navigation MRU for no change. */
+export function withoutKey<T extends string>(list: T[], key: string): T[] {
+  return list.includes(key as T) ? list.filter(k => k !== key) : list
+}
+
 export function pushHistory(history: string[], key: string): string[] {
+  // Already the newest entry and listed once: the MRU is unchanged.
+  if (history[history.length - 1] === key && history.indexOf(key) === history.length - 1) return history
   const deduped = history.filter(k => k !== key)
   deduped.push(key)
   return deduped.length > 50 ? deduped.slice(-50) : deduped
@@ -315,7 +326,7 @@ export const runStateReducers = {
   },
   forkOpenSettled(state: ChatState) { state.pendingForkOpens = Math.max(0, (state.pendingForkOpens ?? 0) - 1) },
   clearSlotState(state: ChatState) {
-    state.messages = []; state.toolLog = []; state.subagents = {}; state.activityTab = 'changes'; state.slotRunning = false; state.slotStopping = false; state.slotState = 'idle'; setPagingCursor(state, false, 0); state.loadingOlder = false; state.lastChunkSeq = undefined; state.lastChunkGen = undefined; state._wsChunkedDuringFetch = false; if (state.activeSlot) delete state.slotStatusDetail[state.activeSlot]; state.voicePlaying = false; state.voiceAudio = null; if (state.activeSlot) delete state.pendingQuestions?.[state.activeSlot]
+    state.messages = []; state.toolLog = []; state.subagents = {}; state.activityTab = 'changes'; state.slotRunning = false; state.slotStopping = false; state.slotState = 'idle'; setPagingCursor(state, false, 0); state.loadingOlder = false; state.lastChunkSeq = undefined; state.lastChunkGen = undefined; state._wsChunkedDuringFetch = false; if (state.activeSlot) delete state.slotStatusDetail[state.activeSlot]; state.voicePlaying = false; state.voiceAudio = null; if (state.activeSlot) { delete state.pendingQuestions?.[state.activeSlot]; delete state.displacedQuestions?.[state.activeSlot] }
     // Only the active slot's status line goes: another slot's line is set by
     // its `chat_phase` and `tool_status` frames, sent once per change, so
     // wiping it would leave that sidebar row blank until its next transition.

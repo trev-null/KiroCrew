@@ -80,10 +80,10 @@ describe('RemoteControlCard', () => {
     // sign-in it rechecks on its own, and only some waits need a restart.
     const line = await screen.findByRole('status')
     expect(line).toHaveTextContent(
-      'Remote Control is on but not connected. If Remote Control was turned on or set up since Kiro Crew last started, restart Kiro Crew. If the Tunnel tile on Overview shows an error, that error says why.',
+      'Remote Control is on but not connected. If you set it up since Kiro Crew last started, restart Kiro Crew.',
     )
     expect(line).toHaveTextContent(
-      "If Remote Control uses this Crew's Kiro sign-in and that isn't a current company SSO sign-in, sign in with your company SSO from Settings → Kiro account.",
+      "If Remote Control uses this Crew’s Kiro sign-in, it needs a current company SSO sign-in. Sign in with your company SSO from Settings → Kiro account.",
     )
     expect(screen.queryByText(/Restart Kiro Crew to connect/)).toBeNull()
     expect(screen.queryByText(/Remote Control is on\./)).toBeNull()
@@ -147,11 +147,32 @@ describe('RemoteControlCard', () => {
     expect(screen.queryByText(/Remote Control is on\./)).toBeNull()
   })
 
+  it('shows why the relay stopped, and only the restart once a fixed setting waits for one', async () => {
+    const stopReason = 'A stand-in stop reason: tunnel.relay_lease_token_type must be API_KEY.'
+    get.mockResolvedValue(state({ requested: true, running: false, stop_reason: stopReason }))
+    const { unmount } = renderWithProviders(<RemoteControlCard />)
+    expect(await screen.findByRole('alert')).toHaveTextContent(stopReason)
+    expect(screen.getByText(/on but not connected/)).toBeInTheDocument()
+    expect(screen.queryByTestId('remote-control-restart-gateway')).toBeNull()
+    unmount()
+
+    get.mockResolvedValue(state({ requested: true, running: false, stop_reason: stopReason, restart_needed: true }))
+    renderWithProviders(<RemoteControlCard />)
+    const restart = await screen.findByTestId('remote-control-restart-gateway')
+    expect(screen.getByRole('status')).toHaveTextContent('Remote Control is on and connects after Kiro Crew restarts.')
+    // A changed lease setting waits for the restart, so no reason sits in red beside the offer.
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(screen.queryByText(stopReason)).toBeNull()
+    // One name for the restart: "Restart it below" points at "Restart now", not a gateway.
+    expect(restart).toHaveTextContent('Restart now')
+    expect(restart).not.toHaveTextContent(/Restart gateway/)
+  })
+
   it('says it is connecting, not the not-connected line, while the relay connects on its own (Bug Bash row 51)', async () => {
     get.mockResolvedValue(state({ requested: true, running: false, connecting: true }))
     renderWithProviders(<RemoteControlCard />)
     expect(await screen.findByRole('status')).toHaveTextContent(
-      "Remote Control is on and connecting. It connects on its own, so you don't need to restart.",
+      'Remote Control is on and connecting. No restart is needed.',
     )
     expect(screen.queryByText(/Restart Kiro Crew to connect/)).toBeNull()
     expect(screen.queryByText(/on but not connected/)).toBeNull()

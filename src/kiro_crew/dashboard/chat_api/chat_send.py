@@ -50,6 +50,7 @@ if TYPE_CHECKING:
         _record_explicit_agent_selection,
         _redact_meta,
         _run_chat,
+        _send_binds_agent,
         _send_id_of,
         _send_writes_persona,
         _settle_send_race,
@@ -61,6 +62,7 @@ if TYPE_CHECKING:
         chat_message_frame,
         crew_steer_discarded,
         cron_creator_admission,
+        cron_creator_stamp,
         cron_slot_creator,
         decided_message_handling,
         deny_app_session_control,
@@ -147,11 +149,6 @@ def _sweep_stale_permissions(slot: "_ChatSlot") -> None:
             source="turn_start_sweep",
             resources=cls.get("request_id", ""),
         )
-
-
-def _send_binds_agent(agent: str, slot: Any) -> bool:
-    """Whether a ``POST /api/chat`` naming *agent* writes it onto *slot*."""
-    return bool(agent) and slot.agent in (None, "")
 
 
 async def _send_harness_command(message: str, state: DashboardState, slot: _ChatSlot) -> str:
@@ -369,6 +366,11 @@ async def _api_chat_send(request: web.Request) -> web.StreamResponse:
     if not isinstance(slot_name, str) and slot_name is not None:
         slot_name = None  # coerce non-string slot to auto-generate
     _requested_key = _normalize_slot_key(slot_name) if slot_name else ""
+    # A card claim is judged on its caller before anything below names, loads or
+    # reads the thread, so a refused caller learns nothing about that thread's state.
+    card_origin = card_send.claims_card_origin(body)
+    if card_origin and (card_caller_refused := card_send.card_caller_refusal(request)):
+        return card_caller_refused
     # Which of the owner's tabs is talking in this slot, so a live guide
     # observation asks that tab and no other (``guide_observe``), and which
     # language that tab's dashboard shows (``X-UI-Lang``), so ``find_ui`` quotes
@@ -382,10 +384,11 @@ async def _api_chat_send(request: web.Request) -> web.StreamResponse:
     # this send opens, steers or queues inherits it as ``_directive_owner_origin``
     # (on its ``_run_chat`` call or its queue entry) -- the one mark a crew-scoped
     # session read accepts. Decided once, here, so the three delivery paths below cannot
-    # disagree about it.
-    from kiro_crew.dashboard.handlers.source_providers import is_owner_dashboard_request
+    # disagree about it. The turn's mark is the machine owner's: a teammate passes the gate.
+    from kiro_crew.dashboard.handlers import source_providers as _sp
 
-    _owner_sent = _person_send and is_owner_dashboard_request(request)
+    _owner_sent = _person_send and _sp.is_owner_dashboard_request(request)
+    _host_owner_sent = _person_send and _sp.is_host_owner_dashboard_request(request)
     if _requested_key and (_guide_tab or _ui_lang) and _owner_sent:
         from kiro_crew.dashboard.guide_observe import note_chat_sender
 
@@ -420,7 +423,6 @@ async def _api_chat_send(request: web.Request) -> web.StreamResponse:
     # so a refused one leaves no trace, and then reduced to the text and the
     # thread. Whatever else the body carries (agent, theme, steer, meta, files) is
     # dropped: a card is words from a page, nothing more.
-    card_origin = card_send.claims_card_origin(body)
     if card_origin:
         card_refusal = await card_send.card_send_refusal(request, state, existing, message)
         if card_refusal is not None:
@@ -585,7 +587,7 @@ async def _api_chat_send(request: web.Request) -> web.StreamResponse:
         # Attribute the slot to the cron that opened it, inside the synchronous
         # window after the mint, as session_control.create_session does for an
         # agent cron's child. Never re-stamped on an existing slot a cron names.
-        slot._created_by = cron_creator
+        slot._created_by = cron_creator_stamp(state, cron_creator)
 
     # App ownership (App Kit §5.2): deny-by-default for app tokens, which keep their own slots; the
     # sessionApproval grant (verdict already read) sends one turn, a response option click too, into
@@ -1091,7 +1093,7 @@ async def _api_chat_send(request: web.Request) -> web.StreamResponse:
                 # earns a requeued entry the exemption from the drain's LINKED drop.
                 # Stated rather than defaulted, because the default fails closed.
                 user_origin=_person_send,
-                owner_origin=_owner_sent,
+                owner_origin=_host_owner_sent,
                 # Captured HERE, before the RPC suspends, for the same reason the peer
                 # path captures it: the requeue runs in the turn's teardown and a slot
                 # read there folds a mirror linked during the suspension into the
@@ -1115,6 +1117,9 @@ async def _api_chat_send(request: web.Request) -> web.StreamResponse:
                 # the teardown's requeue moves onto the entry (or the turn's read
                 # records, or a Stop drops); the RPC can return before either ran.
                 crew_steer_discarded(slot, message)
+            if outcome in (STEER_STEERED, STEER_REQUEUED):
+                # A person's text reached the session: end the loop's approval hold.
+                responsive_chat.note_person_steer(request, slot, person=_person_send)
             if outcome == STEER_STEERED:
                 _send_race.commit_request(request, message_id=_send_id_of(user_meta))
                 return web.json_response({"ok": True, "steered": True})
@@ -1178,7 +1183,7 @@ async def _api_chat_send(request: web.Request) -> web.StreamResponse:
             slot,
             message,
             directive_user_origin=_person_send,
-            directive_owner_origin=_owner_sent,
+            directive_owner_origin=_host_owner_sent,
             # A queued turn reaches the runner through the DRAIN, so the dispatch
             # keyword this handler passes for an IMMEDIATE send cannot carry the
             # actor here. It rides the entry's meta instead, which is what
@@ -1255,21 +1260,22 @@ async def _api_chat_send(request: web.Request) -> web.StreamResponse:
     )
     # A queued card's open editor holds the queue: a send joins it behind the
     # held entries, steer or not, rather than being answered first.
+    from kiro_crew.dashboard.chat_utils_injected_rows import signout_gate
     from kiro_crew.dashboard.queue_edit_hold import edit_hold_blocks_user_turn
 
     _edit_held = edit_hold_blocks_user_turn(slot)
+    _so_held = signout_gate(slot, message)
+    _signout_queued = _so_held and not slot.running
     # A card never queues or steers: any state that would queue this send instead of
     # running it now -- a hold, a behind-parked slot, a teardown hold (a pending
     # conversation discard deferred by a lingering child) or a queued card's edit
     # hold -- refuses it so the host falls back to the composer. A queued card entry
     # carries no cardOrigin marker, so it would drain later as a trusted owner turn
     # with the person's directive authority, losing every card-send restriction.
-    if card_origin and (_held or _behind_parked or _teardown_hold or _edit_held):
+    if card_origin and (_held or _behind_parked or _teardown_hold or _edit_held or _so_held):
         return card_send.busy_refusal(request, slot)
-    if (
-        (not (steer and not _agent_origin) and (_held or _behind_parked))
-        or _teardown_hold
-        or _edit_held
+    if (not (steer and not _agent_origin) and (_held or _behind_parked)) or (
+        _teardown_hold or _edit_held or _signout_queued
     ):
         # circular import: session_control imports this package's modules at module level.
         from kiro_crew.dashboard.session_control import containment_meta
@@ -1337,7 +1343,7 @@ async def _api_chat_send(request: web.Request) -> web.StreamResponse:
             message,
             meta=_hold_meta,
             directive_user_origin=_person_send,
-            directive_owner_origin=_owner_sent,
+            directive_owner_origin=_host_owner_sent,
         )
         _sc_entry.stamp_queued_work(slot, qid, _held_admission)
         _send_race.commit_request(request, message_id=qid)
@@ -1385,7 +1391,10 @@ async def _api_chat_send(request: web.Request) -> web.StreamResponse:
             # is what lands the discard and drains the queue this send joined.
             _arm_pending_reset_retry(state, slot)
             _wake_pending_reset_retry(state, slot)
-        if _behind_parked:
+        _signout_drain = _signout_queued and _from_composer and not (_edit_held or _teardown_hold)
+        if _signout_drain:
+            await _drain_parked_queues(state, [slot.key], signout_drain=True)
+        elif _behind_parked:
             await _start_next_queued_turn(state, slot)
         elif not subagents_hold_user_messages(state, _sub_key):
             # The admission await (a config refresh included, even when admission
@@ -1563,6 +1572,7 @@ async def _api_chat_send(request: web.Request) -> web.StreamResponse:
                                 assignment[0],
                                 cfg,
                                 memory_mode=slot.memory_mode,
+                                created_at=slot.created_at_for_new_record,
                             )
                         )
                         chosen = await asyncio.to_thread(
@@ -1580,6 +1590,7 @@ async def _api_chat_send(request: web.Request) -> web.StreamResponse:
                             config=cfg,
                             memory_mode=slot.memory_mode,
                             app=slot._app or "",
+                            created_at=slot.created_at_for_new_record,
                         )
                     except Exception as exc:
                         from kiro_crew.dashboard.handlers.memory import _store_unavailable_response
@@ -1779,7 +1790,7 @@ async def _api_chat_send(request: web.Request) -> web.StreamResponse:
         _turn_kwargs.update(channel_prompt.turn_kwargs(body))
         # The owner mark rides this dispatch's own call, so a turn that never
         # starts takes it with it (``turn_entry``).
-        _turn_kwargs["_directive_owner_origin"] = _owner_sent
+        _turn_kwargs["_directive_owner_origin"] = _host_owner_sent
         if card_origin:
             # A card's words come from a page, not from the person's keyboard, so they
             # do not carry the authority a typed turn has over session directives,

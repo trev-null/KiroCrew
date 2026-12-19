@@ -39,6 +39,14 @@ from kiro_crew import _facade_mirror, model_registry
 # literal.
 from kiro_crew.acp_backends import DEFAULT_ACP_BACKEND, resolve_selected_backend
 from kiro_crew.appearance_packs import safe_pack_id as _safe_pack_id
+from kiro_crew.computer_use.types import DEFAULT_ATTACH_SCREENSHOT as _CU_DEFAULT_ATTACH_SCREENSHOT
+from kiro_crew.computer_use.types import DEFAULT_MAX_TREE_DEPTH as _CU_DEFAULT_MAX_TREE_DEPTH
+from kiro_crew.computer_use.types import DEFAULT_MAX_TREE_NODES as _CU_DEFAULT_MAX_TREE_NODES
+from kiro_crew.computer_use.types import (
+    DEFAULT_SCREENSHOT_JPEG_QUALITY as _CU_DEFAULT_SCREENSHOT_JPEG_QUALITY,
+)
+from kiro_crew.computer_use.types import DEFAULT_SCREENSHOT_MAX_PX as _CU_DEFAULT_SCREENSHOT_MAX_PX
+from kiro_crew.computer_use.types import DEFAULT_TEXT_LIMIT as _CU_DEFAULT_TEXT_LIMIT
 from kiro_crew.config.fields import (  # noqa: F401
     _COLOR_HEX_RE,
     _coerce_int,
@@ -56,12 +64,6 @@ from kiro_crew.config.fields import (  # noqa: F401
 )
 from kiro_crew.config.integration_sections import (  # noqa: F401
     _CONNECT_TIMEOUT_CEILING,
-    _CU_DEFAULT_ATTACH_SCREENSHOT,
-    _CU_DEFAULT_MAX_TREE_DEPTH,
-    _CU_DEFAULT_MAX_TREE_NODES,
-    _CU_DEFAULT_SCREENSHOT_JPEG_QUALITY,
-    _CU_DEFAULT_SCREENSHOT_MAX_PX,
-    _CU_DEFAULT_TEXT_LIMIT,
     _DEFAULT_BACKOFF_MAX,
     _DEFAULT_MAX_RECOVERY,
     _DEFAULT_PROBE_FAILS,
@@ -77,7 +79,6 @@ from kiro_crew.config.integration_sections import (  # noqa: F401
     MANAGED_STUB_FOLLOWERS,
     AppSettingsConfig,
     AwsConfig,
-    ComputerUseConfig,
     ExternalRegistryConfig,
     InstancesConfig,
     McpConfig,
@@ -106,12 +107,12 @@ from kiro_crew.config.sections_agent import (  # noqa: F401
     _CREW_MODE_AGENT_DEFAULT,
     _YOLO_DURATION_DEFAULT,
     AgentConfig,
-    _chat_runtime_sharing_harness_defaults,
     _read_skip_permissions,
     coerce_fallback_model,
     yolo_duration_to_secs,
 )
 from kiro_crew.config.sections_agent_env import (  # noqa: F401
+    _PRIVATE_NETWORKS,
     AGENT_ENV_CREDENTIAL_CLASS,
     AGENT_ENV_DATA_ONLY_NAMES,
     AGENT_ENV_DENIED_NAMES,
@@ -123,12 +124,15 @@ from kiro_crew.config.sections_agent_env import (  # noqa: F401
     CHILD_ENV_DEFAULT_NAMES,
     DASHBOARD_KEYED_ENV_MAPS,
     DEEPSEEK_ENV_NAMES,
+    STRANDS_ENV_LAN_URL_NAMES,
     STRANDS_ENV_LITERAL_GUIDANCE,
     STRANDS_ENV_NAMES,
+    STRANDS_ENV_URL_NAMES,
     STRANDS_PROVIDER_CHOICES,
     _agent_env_denied,
     _agent_env_entry_refusal,
     _agent_env_home_override_names,
+    _is_loopback_host,
     _validate_env_patch,
     agent_env_refusal,
     agent_env_scrub_removes,
@@ -138,6 +142,8 @@ from kiro_crew.config.sections_agent_env import (  # noqa: F401
     coerce_deepseek_env,
     deepseek_env_plaintext_keys,
     merge_env_patch,
+    strands_base_url_issue,
+    strands_env_plaintext_keys,
     validate_deepseek_env_patch,
     validate_strands_env_patch,
 )
@@ -157,12 +163,16 @@ from kiro_crew.config.sections_agent_fields import (  # noqa: F401
     _BOT_NAME_SEPARATORS,
     _VALID_COMPLETION_KEEP,
     _VALID_JAIL_MODES,
+    _WARNED_AGENT_FIELDS,
     _YOLO_DURATION_SECS,
     BACKGROUND_WORKER_AGENTS,
+    BOT_BACKGROUND_ROLE,
+    CODEX_EXTERNAL_SANDBOX_HELP,
     DEFAULT_CWD_ALLOWED_ROOTS,
     JAIL_MODE_AUTO,
     JAIL_MODE_OFF,
     JAIL_MODE_ON,
+    KAS_API_KEY_HELP,
     KAS_AUTH_CALLBACK,
     KAS_AUTH_MACHINE,
     KAS_AUTH_MODES,
@@ -171,6 +181,7 @@ from kiro_crew.config.sections_agent_fields import (  # noqa: F401
     KAS_MACHINE_HELP,
     KAS_MACHINE_TOKEN_PATH_DEFAULT,
     KAS_REFUSE_PLAIN_HTTP_MCP_HEADERS_HELP,
+    KAS_WORKFLOWS_HELP,
     MEMBER_APPROVAL_MODE_UNSET_EFFECTIVE,
     MEMBER_APPROVAL_MODES,
     MODEL_CONTEXT_TOKENS_MAX,
@@ -178,9 +189,12 @@ from kiro_crew.config.sections_agent_fields import (  # noqa: F401
     MODEL_CONTEXT_TOKENS_MIN,
     OPTIMIZER_INSTRUCTIONS_HELP,
     OPTIMIZER_INSTRUCTIONS_MAX_CHARS,
+    PROVIDER_LIST_META,
     ROLE_MODEL_KEYS,
+    TASK_KINDS,
     YOLO_UNTIL_SHUTDOWN,
     _bot_name_char,
+    _chat_runtime_sharing_harness_defaults,
     _normalize_acp_backend,
     _normalize_jail,
     _normalize_yolo_duration,
@@ -191,6 +205,7 @@ from kiro_crew.config.sections_agent_fields import (  # noqa: F401
     _sanitize_bot_name,
     _unselectable_failover_names,
     _validated_completion_keep,
+    _warn_agent_field_once,
     coerce_effort,
     coerce_kas_bundle_url,
     coerce_member_approval_mode,
@@ -202,6 +217,7 @@ from kiro_crew.config.sections_agent_fields import (  # noqa: F401
     normalize_acp_failover,
     normalize_agent_model,
     safe_imported,
+    task_kind_role,
     validate_acp_failover,
     worker_session_defaults,
 )
@@ -225,11 +241,14 @@ from kiro_crew.config.sections_browser import (  # noqa: F401
     RUN_MAX_MINUTES_CAP,
     RUN_MAX_OPS_CAP,
     RUN_MAX_REPEATS_CAP,
+    WINDOWS_IDLE_MINUTES_CAP,
+    WINDOWS_MAX_OPEN_CAP,
     BrowserConfig,
     BrowserCredentialsConfig,
     BrowserLiveConfig,
     BrowserRecordingConfig,
     BrowserRunConfig,
+    BrowserWindowsConfig,
     _spelled_int,
     _validated_choice,
     _validated_isolation,
@@ -249,6 +268,7 @@ from kiro_crew.config.sections_channels import (  # noqa: F401
     SESSION_FOLDER_NAME_MAX,
     THRESHOLD_PCT_MAX,
     THRESHOLD_PCT_MIN,
+    ChannelServersConfig,
     DiscordConfig,
     FeishuConfig,
     IMessageConfig,
@@ -265,12 +285,23 @@ from kiro_crew.config.sections_channels import (  # noqa: F401
     _coerce_whatsapp_groups,
     _normalize_threshold_pair,
     _threshold_pct,
+    build_channel_servers_config,
+)
+from kiro_crew.config.sections_computer_use import (  # noqa: F401
+    COMPUTER_USE_LIVE_MAX_FPS_CHOICES,
+    COMPUTER_USE_LIVE_MAX_FPS_DEFAULT,
+    ComputerUseConfig,
+    ComputerUseDesktopAgentConfig,
+    ComputerUseLiveConfig,
+    computer_use_live_max_fps_resolution,
 )
 from kiro_crew.config.sections_dashboard import (  # noqa: F401
     _MANAGED_SERVICE_ENV,
     DEFAULT_APPROVAL_MODES,
     EXTERNAL_TERMINAL_APPS,
     FEATURE_PREVIEW_FLAGS,
+    FEATURE_PREVIEW_REQUIRES,
+    LEGACY_FEATURE_PREVIEW_ALIASES,
     LEGACY_VERBOSITY_ALIASES,
     LINK_PATTERN_PATTERN_MAX_LEN,
     LINK_PATTERN_URL_MAX_LEN,
@@ -291,18 +322,34 @@ from kiro_crew.config.sections_dashboard import (  # noqa: F401
 from kiro_crew.config.sections_dashboard_hosts import (  # noqa: F401
     _BITBUCKET_CLOUD_HOSTS,
     _BROWSER_LOCAL_HOSTS,
+    _BROWSER_LOCAL_NAME,
+    _BROWSER_LOCAL_NAME_RE,
+    _BROWSER_LOCAL_PRIVATE_IPV4,
+    _BROWSER_LOCAL_PRIVATE_IPV4_RE,
     _GITHUB_PUBLIC_HOSTS,
     _GITLAB_HOST_NAME_RE,
+    _GITLAB_PUBLIC_HOSTS,
+    _GITLAB_URL_ROOT_CHARS,
+    _GITLAB_URL_ROOT_MAX_SEGMENTS,
+    _OCTET,
+    _URL_ROOT_SEP,
+    BROWSER_LOCAL_ORIGIN_MAX_LEN,
     BROWSER_LOCAL_ORIGIN_PATTERN,
     BROWSER_LOCAL_ORIGINS_MAX,
     _coerce_bitbucket_server_hosts,
     _coerce_gerrit_hosts,
     _coerce_github_hosts,
     _coerce_gitlab_hosts,
+    _coerce_gitlab_url_root,
     _coerce_jira_hosts,
     _coerce_link_patterns,
+    browser_local_hostnames,
     coerce_browser_local_origins,
+    gitlab_host_authorities,
+    gitlab_url_root_segments,
+    is_private_ipv4_origin_host,
     link_pattern_url_ok,
+    split_gitlab_host_entry,
 )
 from kiro_crew.config.sections_decisions import (  # noqa: F401
     DECISION_BUCKET_MAX,
@@ -408,7 +455,6 @@ from kiro_crew.config.sections_limits import (  # noqa: F401
     SOFT_STOP_BUDGET_MAX,
     SOFT_STOP_BUDGET_MIN,
     SUBAGENT_AUTO_MAX_CEILING,
-    SUBAGENT_MAX_TURNS_CEILING,
     SWEEP_CHUNK_BUDGET_MAX,
     TITLE_INSTRUCTIONS_MAX_CHARS,
     TITLE_REFRESH_EVERY_TURNS_MAX,
@@ -494,6 +540,9 @@ from kiro_crew.config.sections_slack import (  # noqa: F401
     CODE_CHANNEL_APPROVAL_ASK,
     CODE_CHANNEL_APPROVAL_MODES,
     CODE_CHANNEL_DEFAULT_MAX,
+    SLACK_TRANSPORT_RELAY,
+    SLACK_TRANSPORT_SOCKET,
+    SLACK_TRANSPORTS,
     ChannelConfig,
     CodeChannelDefaultsConfig,
     SlackConfig,
@@ -589,6 +638,7 @@ from kiro_crew.config.service_sections import (  # noqa: F401
     DEFAULT_MAX_PARALLEL_STEPS,
     DEFAULT_RUNTIME_CEILING_SECS,
     MAX_RUNTIME_CEILING_SECS,
+    CronConfig,
     CronHistoryConfig,
     HeartbeatConfig,
     MessagingConfig,
@@ -600,13 +650,13 @@ from kiro_crew.config.service_sections import (  # noqa: F401
 )
 from kiro_crew.constants import DEFAULT_SPAWN_MIN_MEMORY_GB as _DEFAULT_SPAWN_MIN_MEMORY_GB
 from kiro_crew.constants import DEFAULT_SUBAGENT_COST_GB as _DEFAULT_SUBAGENT_COST_GB
+from kiro_crew.constants import DEFAULT_SUBAGENT_MAX_CREDITS as _DEFAULT_SUBAGENT_MAX_CREDITS
 from kiro_crew.constants import DEFAULT_SUBAGENT_MAX_TURNS as _DEFAULT_SUBAGENT_MAX_TURNS
 from kiro_crew.constants import (
     DEFAULT_SUBAGENT_QUEUE_MAX_WAIT_SECS as _DEFAULT_SUBAGENT_QUEUE_MAX_WAIT_SECS,
 )
-from kiro_crew.constants import SUBAGENT_TIMEOUT_MAX as _SUBAGENT_TIMEOUT_MAX
+from kiro_crew.constants import DEFAULT_SUBAGENT_TIMEOUT_SECS as _DEFAULT_SUBAGENT_TIMEOUT_SECS
 from kiro_crew.constants import SUBAGENT_TIMEOUT_MIN as _SUBAGENT_TIMEOUT_MIN
-from kiro_crew.constants import SUBAGENT_TIMEOUT_SECS as _SUBAGENT_TIMEOUT_SECS
 from kiro_crew.crewmate_worktree import BRANCH_PREFIX as _BRANCH_PREFIX
 from kiro_crew.effort import EFFORT_LEVELS, is_valid_effort
 from kiro_crew.mcp_gateway.secret_uri import SECRET_URI_PREFIX
@@ -658,6 +708,7 @@ _OWNERS = (
     "kiro_crew.config.sections_telegram",
     "kiro_crew.config.sections_stt",
     "kiro_crew.config.sections_browser",
+    "kiro_crew.config.sections_computer_use",
     "kiro_crew.config.sections_decisions",
     "kiro_crew.config.sections_telemetry",
     "kiro_crew.config.sections_private_servers",

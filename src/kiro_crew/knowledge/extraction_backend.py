@@ -2,8 +2,8 @@
 
 Only the gateway's extraction pool reads it: it builds its ``LLMPool`` with
 ``backend_key=KEY``, and a pool built without one keeps reading
-``agent.acp_backend``. An absent key and ``""`` are
-"no choice": the pool then runs exactly the ``agent.acp_backend`` path it ran
+``agent.acp_backend``. An absent key, a blank string and a non-string are
+"no choice" (:func:`stored_pick`): the pool then runs exactly the ``agent.acp_backend`` path it ran
 before the key existed. A pick is stored in that key's vocabulary (Kiro CLI is
 ``"kiro"``) and meets the same gate and zero-tool questions
 (``llm_pool._get_acp_backend``). ``llm_pool`` imports this module, so the functions
@@ -35,14 +35,15 @@ logger = logging.getLogger(__name__)
 KEY = "extraction_backend"
 
 
-def stored_pick(data: dict, key: Optional[str]) -> object:
+def stored_pick(data: dict, key: Optional[str]) -> Optional[str]:
     """The value stored under ``knowledge.<key>``, or ``None`` for no choice.
 
-    A pool bound to no key, an absent key and ``""`` are all no choice.
+    Read as the config view loads it: a string stripped, so a pool bound to no
+    key, an absent key, a blank string and a non-string are all no choice.
     """
     section = data.get("knowledge") if key else None
     value = section.get(key) if isinstance(section, dict) else None
-    return None if value == "" else value
+    return (value.strip() or None) if isinstance(value, str) else None
 
 
 def selection(pick: object, data: dict, sessions: Any) -> object:
@@ -56,7 +57,8 @@ def selection(pick: object, data: dict, sessions: Any) -> object:
     ``agent.acp_backend`` is itself stored as the Kiro CLI pick
     (``kas_route.automatic_switch_allowed``); a saved ``agent.kas_bundle`` keeps
     that runtime off KAS, so the last check answers it too. Anywhere else the
-    pick keeps the Kiro CLI launch.
+    pick keeps the Kiro CLI launch: the pool's own KAS process
+    (:func:`own_runtime_runs`) runs only a ``"kas"`` pick.
     """
     from kiro_crew.knowledge.llm_pool import _section, _session_path_serves
 
@@ -69,6 +71,21 @@ def selection(pick: object, data: dict, sessions: Any) -> object:
     ):
         return ACP_BACKEND_KAS
     return value
+
+
+def own_runtime_runs(pick: object, resolved: str, sessions: Any) -> bool:
+    """Whether the pool runs *resolved* on a KAS process of its own (``llm_pool_runtime``).
+
+    Only for an explicit ``"kas"`` *pick* that resolved to KAS, in the gateway
+    (*sessions* is its session manager): there the background runtime may run
+    another harness, and the pick still runs where the person chose. A pool with
+    no pick, a ``"kiro"`` pick and a CLI pool without a session manager answer False.
+    """
+    return (
+        sessions is not None
+        and resolved == ACP_BACKEND_KAS
+        and backend_from_stored(pick) == ACP_BACKEND_KAS
+    )
 
 
 def worker_model(key: Optional[str]) -> str | None:
@@ -128,18 +145,21 @@ def choices(sessions: Any) -> list[str]:
     """The stored ids a pick can run on in the extraction pool now, sorted.
 
     Asked of each selectable harness, never listed (harness-parity H4): it
-    honours the zero-tool ban, the pool spawns a client for it or the gateway's
-    background runtime runs it (KAS while chats run there), and the launch's
-    sandbox floor does not refuse it on this host (``sandbox_floor_refusal``, as
-    the Agent Harness rows ask). Blocking: that verdict can probe for a sandbox.
+    honours the zero-tool ban, the pool spawns a client for it, the gateway's
+    background runtime runs it, or the pool runs it on a process of its own (KAS
+    in the gateway, :func:`own_runtime_runs`), and the launch's sandbox floor does
+    not refuse it on this host (``sandbox_floor_refusal``, as the Agent Harness
+    rows ask). Blocking: that verdict can probe for a sandbox.
     """
     from kiro_crew.knowledge.llm_pool import _session_path_serves
 
     out = []
     for stored in selectable_stored_backend_values():
         backend = str(backend_from_stored(stored))
-        runs_in_pool = capabilities_for(backend).acp_client_spawnable or _session_path_serves(
-            backend, sessions
+        runs_in_pool = (
+            capabilities_for(backend).acp_client_spawnable
+            or _session_path_serves(backend, sessions)
+            or own_runtime_runs(stored, backend, sessions)
         )
         if (
             capabilities_for(backend).honors_zero_tool_ban
