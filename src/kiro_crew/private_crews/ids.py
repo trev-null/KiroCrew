@@ -27,6 +27,13 @@ MEMBER_ID_RE = re.compile(r"m-[a-z2-7]{%d}" % MEMBER_ID_CHARS)
 SHARE_ID_RE = re.compile(r"s-[a-z2-7]{%d}" % SHORT_ID_CHARS)
 RUNNER_ID_RE = re.compile(r"r-[a-z2-7]{%d}" % SHORT_ID_CHARS)
 TOKEN_ID_RE = re.compile(r"t-[a-z2-7]{%d}" % SHORT_ID_CHARS)
+POOL_ID_RE = re.compile(r"p-[a-z2-7]{%d}" % SHORT_ID_CHARS)
+LEASE_ID_RE = re.compile(r"l-[a-z2-7]{%d}" % SHORT_ID_CHARS)
+SNAPSHOT_ID_RE = re.compile(r"w-[a-z2-7]{%d}" % SHORT_ID_CHARS)
+EXEC_ID_RE = re.compile(r"x-[a-z2-7]{%d}" % SHORT_ID_CHARS)
+UPLOAD_ID_RE = re.compile(r"u-[a-z2-7]{%d}" % SHORT_ID_CHARS)
+#: A shared folder's name: one path component, so it is also its directory name.
+FOLDER_NAME_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._ -]{0,62}")
 INSTANCE_ID_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}")
 
 #: Secret prefixes, so a leaked value names what it is (and secret scanners can).
@@ -34,6 +41,11 @@ CREW_KEY_PREFIX = "pck_"
 API_TOKEN_PREFIX = "pcs_pat_"
 RUNNER_TOKEN_PREFIX = "pcr_"
 REGISTRATION_TOKEN_PREFIX = "pcreg_"
+#: A pool's reusable enrollment token, its autoscaler's scale token, and the
+#: secret a gateway attaches to one workspace lease with.
+POOL_ENROLL_TOKEN_PREFIX = "pcs_pool_"
+POOL_SCALE_TOKEN_PREFIX = "pcs_scale_"
+LEASE_EXEC_PREFIX = "pcs_lx_"
 SECRET_BYTES = 32
 
 
@@ -66,6 +78,26 @@ def new_runner_id() -> str:
 
 def new_token_id() -> str:
     return "t-" + random_b32(SHORT_ID_CHARS)
+
+
+def new_pool_id() -> str:
+    return "p-" + random_b32(SHORT_ID_CHARS)
+
+
+def new_lease_id() -> str:
+    return "l-" + random_b32(SHORT_ID_CHARS)
+
+
+def new_snapshot_id() -> str:
+    return "w-" + random_b32(SHORT_ID_CHARS)
+
+
+def new_exec_id() -> str:
+    return "x-" + random_b32(SHORT_ID_CHARS)
+
+
+def new_upload_id() -> str:
+    return "u-" + random_b32(SHORT_ID_CHARS)
 
 
 def member_id_for(provider: str, issuer: str, subject: str) -> str:

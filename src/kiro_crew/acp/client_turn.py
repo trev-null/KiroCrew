@@ -12,7 +12,7 @@ Instance fields written: ``_active_run_id``, ``_active_tool_calls``,
 ``_between_turn_credits``, ``_cancelled``, ``_codex_compaction_pending``,
 ``_compaction_failed_at``, ``_compaction_failed_turn``, ``_last_stop_reason``,
 ``_native_child_redactors``, ``_oauth_emitted_servers``, ``_observed_tool_calls``,
-``_permission_options``, ``_prompt_or_tool_seen``, ``_sent_images_req``,
+``_observed_tool_inputs``, ``_permission_options``, ``_prompt_or_tool_seen``, ``_sent_images_req``,
 ``_sent_images_staged``, ``_skill_reads``, ``_stale_eligible``, ``_stale_idle_secs``,
 ``_steers_awaiting_echo``, ``_tool_call_diff_path``, ``_tool_call_harness_tool_name``,
 ``_tool_call_identity_unreadable``, ``_tool_call_input_redacted``, ``_tool_call_inputs``,
@@ -23,7 +23,8 @@ Instance fields written: ``_active_run_id``, ``_active_tool_calls``,
 Instance fields read: ``_agent_accepts_image``, ``_batch_window``, ``_buffer``,
 ``_copilot_ambiguous_mcp_calls``, ``_copilot_unmatched_titles``, ``_engine_fallback``,
 ``_last_activity``, ``_liveness_oracle``, ``_model``, ``_permission_gate_events``, ``_pid``,
-``_process``, ``_registered_session``, ``_resolved_model_id``, ``_sel_settled_tool_calls``, ``_sent_images``, ``_session_id``,
+``_process``, ``_registered_session``, ``_resolved_model_id``, ``_retryable_stderr_line``,
+``_sel_settled_tool_calls``, ``_sent_images``, ``_session_id``,
 ``_session_key``, ``_steer_turn``, ``_turn_clock``, ``_turn_lock``.
 """
 
@@ -35,6 +36,7 @@ import time
 from contextlib import aclosing
 from typing import TYPE_CHECKING, AsyncGenerator, AsyncIterator, Callable
 
+from kiro_crew import platform_compat
 from kiro_crew.acp import (
     batch_guard,
     disposed_session,
@@ -120,6 +122,7 @@ from kiro_crew.acp.types import (
     TERMINAL_TOOL_STATUSES,
     AcpEvent,
     JsonRpcMessage,
+    claude_steer_runs,
 )
 from kiro_crew.agent_sdk.backends import (
     ACP_BACKEND_FORBIDDEN_MODES,
@@ -131,6 +134,7 @@ from kiro_crew.agent_sdk.backends import (
 )
 from kiro_crew.executors import subprocess_executor
 from kiro_crew.metrics.chat_runtime_share import record_turn_started
+from kiro_crew.platform.context import redact_log_via_context
 from kiro_crew.security import StreamRedactor, redact_credentials, redact_exfiltration_urls
 from kiro_crew.tracing import turn_anomalies
 from kiro_crew.tracing import turns as trace_turns
@@ -421,7 +425,12 @@ async def _prompt_loop(
         self._codex_compaction_pending = False
         deadline = time.monotonic() + timeout
         consecutive_empty = 0
-        last_data_ts = time.monotonic()
+        # The idle clocks below, and every stamp they measure from, are on
+        # platform_compat.awake_now(), which a host sleep does not advance: on
+        # Windows time.monotonic() counts a sleep, so a turn silent across one
+        # would be ended at wake. The consumer parks the budget subtracts are on
+        # it too, so a sleep inside a park is neither budget nor subtracted.
+        last_data_ts = platform_compat.awake_now()
         # Consumer park accounting (mirrors AcpSessionHandle._dispatch_events):
         # the interval between this generator's yield and its resume is
         # CONSUMER time — a human approval prompt parks the whole generator
@@ -462,7 +471,7 @@ async def _prompt_loop(
             if self._compaction_failed_at is not None and not self._tool_dispatched:
                 _compact_idle = max(
                     0.0,
-                    (time.monotonic() - max(self._compaction_failed_at, last_data_ts))
+                    (platform_compat.awake_now() - max(self._compaction_failed_at, last_data_ts))
                     - max(0.0, parked_total - parked_at_data),
                 )
                 if _compact_idle > _COMPACTION_FAILED_TURN_BUDGET:
@@ -515,7 +524,13 @@ async def _prompt_loop(
                 # reasoning step, burning ~_STALE_TURN_TIMEOUT s per turn and
                 # reaping long subagent runs at the timeout.
                 last_seen = max(last_data_ts, self._last_activity)
-                if self._stale_eligible:
+                # A retryable provider error the backend logged since the last
+                # frame arms the cutoff before any text too, and ends the turn
+                # with that error instead of an empty success.
+                provider_line = self._retryable_stderr_line
+                if provider_line is not None and provider_line[0] <= last_data_ts:
+                    provider_line = None
+                if self._stale_eligible or provider_line is not None:
                     # Consult the liveness oracle on EVERY silent read once
                     # text has streamed — not only at the timeout. The oracle
                     # needs a prior sample to compute a movement delta (its
@@ -538,7 +553,7 @@ async def _prompt_loop(
                     # silent read could cross the cutoff carrying the only
                     # verdict the oracle can give before it has a baseline,
                     # and reap a turn that was streaming a moment earlier.
-                    _idle_secs = time.monotonic() - last_seen
+                    _idle_secs = platform_compat.awake_now() - last_seen
                     verdict, evidence = await self._consult_liveness_model_wait()
                     if _idle_secs > _STALE_TURN_TIMEOUT:
                         # Past the cutoff: a backend still doing work (CPU/IO
@@ -606,6 +621,23 @@ async def _prompt_loop(
                                 evidence,
                             )
                         else:
+                            if provider_line is not None:
+                                logged = redact_log_via_context(provider_line[1])
+                                logger.warning(
+                                    "Stale turn for req %d on session %s — no data for %.0fs "
+                                    "after the backend logged a retryable provider error: %s. "
+                                    "Cancelling it and raising that error.",
+                                    req_id,
+                                    self._session_key,
+                                    _idle_secs,
+                                    logged,
+                                )
+                                await self.cancel_session()
+                                _raise_acp_error(
+                                    {"message": provider_line[1], "data": provider_line[1]},
+                                    self._advertised_model_ids(),
+                                    backend=self.backend,
+                                )
                             logger.warning(
                                 "Stale turn detected for req %d on session %s — no data for %.0fs "
                                 "after text was streamed (liveness=%s: %s). Treating as complete.",
@@ -640,12 +672,8 @@ async def _prompt_loop(
                 # which ping /api/session-keepalive (wait, spawn_sub_agents)
                 # keep the watchdog satisfied even though no JSON-RPC frames
                 # arrive on stdout during their execution.
-                _tool_last_seen = max(last_data_ts, self._last_activity)
-                if (
-                    self._tool_dispatched
-                    and (time.monotonic() - _tool_last_seen) > _TOOL_STALL_TIMEOUT
-                ):
-                    _stall_idle = time.monotonic() - _tool_last_seen
+                _stall_idle = platform_compat.awake_now() - max(last_data_ts, self._last_activity)
+                if self._tool_dispatched and _stall_idle > _TOOL_STALL_TIMEOUT:
                     logger.warning(
                         "Tool stall detected for req %d — tool dispatched but no data for %.0fs. "
                         "Killing agent to recover the slot.",
@@ -667,7 +695,7 @@ async def _prompt_loop(
                 continue
 
             consecutive_empty = 0
-            last_data_ts = time.monotonic()
+            last_data_ts = platform_compat.awake_now()
             parked_at_data = parked_total
             # NB: do NOT clear _tool_dispatched here.  The last_data_ts reset
             # above already prevents false positives for tools that stream
@@ -734,11 +762,11 @@ async def _prompt_loop(
             # this generator is suspended here, so the whole gap is
             # consumer time. `finally` so an abandoned generator's
             # GeneratorExit still closes the park.
-            _parked_since = time.monotonic()
+            _parked_since = platform_compat.awake_now()
             try:
                 yield action, msg
             finally:
-                parked_total += max(0.0, time.monotonic() - _parked_since)
+                parked_total += max(0.0, platform_compat.awake_now() - _parked_since)
     finally:
         self._turn_lock.release()
         # Nothing reads a steer's answer once this loop is gone, so the turn
@@ -1123,6 +1151,7 @@ async def _dispatch_events(
     getattr(self, "_copilot_unmatched_titles", {}).clear()
     # Reset the per-turn observed-tool-call bookkeeping (see __init__).
     self._observed_tool_calls.clear()
+    self._observed_tool_inputs.clear()
     getattr(self, "_sel_settled_tool_calls", set()).clear()
     # Clear stale permission options so an aborted/cancelled request from
     # a prior turn cannot leak into this one (memory + correctness).
@@ -1153,6 +1182,7 @@ async def _dispatch_events(
     # turn the agent started do not. Steers accepted into or held for an
     # earlier turn were settled or dropped there.
     self._steers_accepted = []
+    claude_steer_runs(self).reset()
     self._steers_held = []
     self._held_steers_unanswered = set()
     self._held_steers_unsent = set()
@@ -1332,6 +1362,9 @@ async def _dispatch_events(
                 yield _child_event
             if _child_consumed:
                 continue
+            # A cycle result or a running cycle's output of this session's own model
+            # moves the accepted steers on; a child's frame does not (``ClaudeSteerRuns``).
+            claude_steer_runs(self).observe(msg.params, self._session_id or "")
             self._track_usage_update(msg)
             self._note_background_launch(msg)
             if (_pi_failure := pi_steer_turn.model_error(self, msg)) is not None:
@@ -1402,6 +1435,7 @@ async def _dispatch_events(
                     yield AcpEvent(
                         kind=EVENT_COMPLETE,
                         usage=self.last_prompt_stats.to_turn_usage(),
+                        tool_interrupted=True,
                     )
                     return
             tool_event = self._extract_tool_event(msg)
@@ -1806,6 +1840,7 @@ async def _send_prompt(
 async def _read_prompt_response(self: AcpClient, req_id: int, timeout: float) -> str:
     output: list[str] = []
     self._observed_tool_calls.clear()
+    self._observed_tool_inputs.clear()
     getattr(self, "_sel_settled_tool_calls", set()).clear()
     self.last_prompt_stats = self.last_prompt_stats.carry_over()
     self._reset_native_child_turn()

@@ -55,6 +55,10 @@ from typing import Any, Callable, Optional, TypeVar
 from kiro_crew.owner_only_files import mkdirs_owner_only, restrict_file_to_owner_soft
 from kiro_crew.private_crews import ids
 from kiro_crew.private_crews.config import RUN_AS_OWNER, group_key
+from kiro_crew.private_crews.pools.store_execs import ExecRecords
+from kiro_crew.private_crews.pools.store_metrics import METRICS_SCHEMA, MetricRecords
+from kiro_crew.private_crews.pools.store_pools import POOLS_SCHEMA, PoolRecords
+from kiro_crew.private_crews.pools.store_snapshots import SnapshotRecords
 from kiro_crew.private_crews.store_accounts import ACCOUNTS_SCHEMA, AccountRecords
 from kiro_crew.private_crews.store_checkpoint import Checkpointer
 from kiro_crew.private_crews.store_credentials import CREDENTIALS_SCHEMA, CredentialRecords
@@ -269,7 +273,13 @@ CREATE TABLE IF NOT EXISTS leader_leases (
 #: Every schema step, in order; a database at version N has taken the first N.
 #: The first step is the whole schema: the core records, then the tables each
 #: mixed-in records module owns.
-MIGRATIONS: tuple[str, ...] = (_SCHEMA + SETTINGS_SCHEMA + ACCOUNTS_SCHEMA + CREDENTIALS_SCHEMA,)
+MIGRATIONS: tuple[str, ...] = (
+    _SCHEMA + SETTINGS_SCHEMA + ACCOUNTS_SCHEMA + CREDENTIALS_SCHEMA,
+    # Runner pools: pools, their members and tokens, leases, and the runner
+    # columns they add (``pools.store_pools``), and the metrics export's counters
+    # and tokens (``pools.store_metrics``).
+    POOLS_SCHEMA + METRICS_SCHEMA,
+)
 SCHEMA_VERSION = len(MIGRATIONS)
 
 
@@ -369,6 +379,9 @@ class Crew:
     #: :mod:`.share_credentials`), and when; ``0`` until it first reports.
     credentials: tuple[str, ...] = ()
     credentials_at: float = 0.0
+    #: A shared folder's name: the Crew's workspace is that folder
+    #: (``<data home>/folders/<name>``), and it is listed by it. ``""`` for a Crew.
+    folder: str = ""
 
     def to_public(self) -> dict[str, Any]:
         return {
@@ -381,6 +394,7 @@ class Crew:
             "state": self.state,
             "state_detail": self.state_detail,
             "run_as": self.run_as,
+            "folder": self.folder or None,
             "created_at": self.created_at,
             "updated_at": self.updated_at,
             "last_activity_at": self.last_activity_at,
@@ -531,6 +545,7 @@ def _crew(row: sqlite3.Row) -> Crew:
         run_as=row["run_as"],
         credentials=tuple(str(c) for c in _loads(row["credentials_json"], [])),
         credentials_at=row["credentials_at"],
+        folder=row["folder"],
     )
 
 
@@ -545,7 +560,17 @@ def _share(row: sqlite3.Row) -> Share:
     )
 
 
-class Store(SettingsRecords, AccountRecords, CredentialRecords, ShareRecords, RunnerRecords):
+class Store(
+    SettingsRecords,
+    AccountRecords,
+    CredentialRecords,
+    ShareRecords,
+    RunnerRecords,
+    PoolRecords,
+    SnapshotRecords,
+    ExecRecords,
+    MetricRecords,
+):
     """The server's database. Thread-safe; see the module docstring."""
 
     def __init__(
@@ -816,6 +841,7 @@ class Store(SettingsRecords, AccountRecords, CredentialRecords, ShareRecords, Ru
         profile_id: str,
         max_per_owner: int,
         run_as: str = RUN_AS_OWNER,
+        folder: str = "",
     ) -> Crew:
         now = self.clock()
         crew_id = ids.new_crew_id()
@@ -827,8 +853,8 @@ class Store(SettingsRecords, AccountRecords, CredentialRecords, ShareRecords, Ru
                 raise StoreError("crew_limit", f"each person may own at most {max_per_owner} Crews")
             db.execute(
                 "INSERT INTO crews (id, endpoint_id, name, owner_id, profile_id, run_as,"
-                " desired, state, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, 'stopped',"
-                " 'stopped', ?, ?)",
+                " desired, state, created_at, updated_at, folder) VALUES (?, ?, ?, ?, ?, ?,"
+                " 'stopped', 'stopped', ?, ?, ?)",
                 (
                     crew_id,
                     ids.new_endpoint_id(),
@@ -838,6 +864,7 @@ class Store(SettingsRecords, AccountRecords, CredentialRecords, ShareRecords, Ru
                     run_as,
                     now,
                     now,
+                    folder,
                 ),
             )
             row = db.execute("SELECT * FROM crews WHERE id = ?", (crew_id,)).fetchone()

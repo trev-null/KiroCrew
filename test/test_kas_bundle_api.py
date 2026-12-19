@@ -87,6 +87,9 @@ async def test_status_reports_the_pin_and_nothing_installed(cfg, monkeypatch):
         "route": None,
         "api_key_in_use": False,
         "api_key_ignored": False,
+        "api_key_source": "",
+        "api_key_first": False,
+        "api_key_can_take_priority": False,
         "chat_needs_sign_in": False,
         "engine_choice": "kiro_cli",
         "choice_saved": False,
@@ -213,6 +216,59 @@ async def test_status_says_when_a_new_chat_needs_crews_sign_in(
     assert body["chat_needs_sign_in"] is expected
 
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("lacks", "moves"), [(True, False), (False, True)], ids=["signed-out", "moves"]
+)
+async def test_a_teammate_reads_the_crews_sign_in_state_but_no_move_offer(
+    cfg, monkeypatch, lacks, moves
+):
+    """``chat_needs_sign_in`` is the Crew's state, so a Shared Crew teammate who
+    passes the owner gate reads the owner's answer; ``sign_in_moves_to_engine``
+    only offers a sign-in, which is the machine owner's, so a teammate reads false."""
+    from kiro_crew.shared_crew import teammate_access
+
+    monkeypatch.setattr(
+        teammate_access,
+        "teammate_passes_owner_gate",
+        lambda request: request.get("app") == "" and request.get("user") == "teammate",
+    )
+    cfg.acp_backend = "kas"
+    monkeypatch.setattr(kas_bundle, "installed_bundle", lambda **k: None)
+    monkeypatch.setattr(kas_bundle, "bundle_route_lacks_sign_in", lambda: lacks)
+    monkeypatch.setattr(kas_bundle, "crew_sign_in_moves_to_bundle", lambda: moves)
+    owner = _body(await handler.api_kas_bundle_status(_FakeRequest()))
+    teammate_request = _FakeRequest()
+    teammate_request._items["user"] = "teammate"
+    teammate = _body(await handler.api_kas_bundle_status(teammate_request))
+    assert (owner["chat_needs_sign_in"], owner["sign_in_moves_to_engine"]) == (lacks, moves)
+    assert (teammate["chat_needs_sign_in"], teammate["sign_in_moves_to_engine"]) == (lacks, False)
+
+
+@pytest.mark.asyncio
+async def test_only_the_host_owner_reads_saved_key_details(cfg, monkeypatch):
+    from kiro_crew.dashboard.handlers import kas_api_key
+    from kiro_crew.shared_crew import teammate_access
+
+    monkeypatch.setattr(
+        teammate_access,
+        "teammate_passes_owner_gate",
+        lambda request: request.get("user") == "teammate",
+    )
+    monkeypatch.setattr(handler, "_status_payload", lambda app: {})
+    details = {"api_key_source": "env_file", "api_key_first": True}
+    monkeypatch.setattr(kas_api_key, "key_status", lambda: details)
+    owner = _body(await handler.api_kas_bundle_status(_FakeRequest()))
+    assert {name: owner[name] for name in details} == details
+
+    teammate_request = _FakeRequest()
+    teammate_request._items["user"] = "teammate"
+    teammate = _body(await handler.api_kas_bundle_status(teammate_request))
+    assert details.keys().isdisjoint(teammate)
+    assert "api_key_in_use" in teammate
+    assert "api_key_ignored" in teammate
+
+
 #: A made-up value in the key's place: no test here holds a real key.
 _FAKE_KEY = "fake-key-for-tests-only"
 
@@ -274,6 +330,10 @@ async def test_status_says_what_a_set_api_key_does_on_crews_engine(
         body["api_key_ignored"],
         body["chat_needs_sign_in"],
     ) == expected
+    if owner:
+        assert body["api_key_source"] == ("launch" if key else "")
+    else:
+        assert "api_key_source" not in body
     assert _FAKE_KEY.encode() not in resp.body
     # The dashboard polls this reply: the check never logs at WARNING for it.
     assert True not in polled

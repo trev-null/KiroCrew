@@ -1,0 +1,893 @@
+"""The ``/api/v1`` routes for runner pools and leases.
+
+Admins create pools, say who may use them, mint enrollment and scale tokens and
+drain runners (``/admin/pools...``). A member lists the pools they may use, with
+what their runners are and how long a lease typically waits (``/pools``), asks
+where a lease would go (``/pools/preview``), and requests, holds, resumes and
+releases their own leases (``/leases``). Rows join :data:`ROUTES`, which
+:mod:`~kiro_crew.private_crews.api` registers with the rest.
+"""
+
+from __future__ import annotations
+
+import shlex
+import statistics
+from typing import Any, Optional
+
+from aiohttp import web
+
+from kiro_crew.private_crews import ids
+from kiro_crew.private_crews.api_common import (
+    ACCESS_ADMIN,
+    ApiError,
+    Route,
+    call,
+    ctx_of,
+    json_ok,
+    member_of,
+    not_found,
+    query_int,
+    query_text,
+    read_body,
+)
+from kiro_crew.private_crews.api_openapi import list_of, ref, wrap
+from kiro_crew.private_crews.context import ServerContext
+from kiro_crew.private_crews.pools import api_metrics, api_transfers, model
+from kiro_crew.private_crews.pools.leases import (
+    END_CANCELLED,
+    MAX_COMMAND_CHARS,
+    MAX_EXEC_SECONDS,
+    ONLINE_SECONDS,
+    LeaseError,
+    LeaseService,
+    admits,
+    pool_settings,
+)
+from kiro_crew.private_crews.pools.placement import plan
+from kiro_crew.private_crews.pools.runner_routes import demand_of
+from kiro_crew.private_crews.pools.store_pools import (
+    LEASE_LIVE,
+    LEASE_STATES,
+    LEASE_WAITING,
+    TOKEN_ENROLL,
+    TOKEN_KINDS,
+    Pool,
+    RunnerLease,
+)
+from kiro_crew.private_crews.pools.transfers import MAX_COLLECT_PATHS
+from kiro_crew.private_crews.store import GRANTEE_GROUP, GRANTEE_MEMBER, Member
+
+LEASES_KEY = "kiro_crew.private_crews.pools.leases"
+DEFAULT_TOKEN_DAYS = 90
+MAX_TOKEN_DAYS = 365
+#: How far back the typical wait a pool shows reads.
+TYPICAL_WAIT_SECONDS = 3600.0
+DEFAULT_EXEC_SECONDS = 600
+#: The longest one exec call holds the request open; past it, poll.
+MAX_EXEC_WAIT = 55
+_POOL_PATH = "/admin/pools/{pool_id}"
+_LEASE_PATH = "/leases/{lease_id}"
+
+_NAME = {"type": "string", "minLength": 1, "maxLength": 64, "pattern": r"^[^\x00-\x1f\x7f]+$"}
+_MEMBERS = {
+    "type": "array",
+    "maxItems": 500,
+    "items": {
+        "type": "object",
+        "additionalProperties": False,
+        "required": ["type", "id"],
+        "properties": {
+            "type": {"type": "string", "enum": [GRANTEE_MEMBER, GRANTEE_GROUP]},
+            "id": {"type": "string", "minLength": 1, "maxLength": 200},
+        },
+    },
+    "description": "Members by id and groups by key (provider:group) who may use the pool.",
+}
+POOL_BODY: dict[str, Any] = {
+    "type": "object",
+    "additionalProperties": False,
+    "required": ["name"],
+    "properties": {
+        "name": _NAME,
+        "settings": {
+            "type": "object",
+            "additionalProperties": True,
+            "description": "Pool settings; see the RFC.",
+        },
+        "members": _MEMBERS,
+    },
+}
+POOL_PATCH_BODY: dict[str, Any] = {**POOL_BODY, "required": []}
+TOKEN_BODY: dict[str, Any] = {
+    "type": "object",
+    "additionalProperties": False,
+    "required": ["kind"],
+    "properties": {
+        "kind": {"type": "string", "enum": list(TOKEN_KINDS)},
+        "name": {"type": "string", "maxLength": 64},
+        "labels": {"type": "array", "maxItems": 32, "items": {"type": "string", "maxLength": 63}},
+        "expires_in_days": {"type": "integer", "minimum": 1, "maximum": MAX_TOKEN_DAYS},
+    },
+}
+DRAIN_BODY: dict[str, Any] = {
+    "type": "object",
+    "additionalProperties": False,
+    "required": ["draining"],
+    "properties": {"draining": {"type": "boolean"}},
+}
+_REQUIRES = {
+    "type": "object",
+    "additionalProperties": True,
+    "description": "arch, os, cpu, memory_gb, gpu, labels.",
+}
+LEASE_BODY: dict[str, Any] = {
+    "type": "object",
+    "additionalProperties": False,
+    "required": ["kind", "pools"],
+    "properties": {
+        "kind": {"type": "string", "enum": ["workspace", "aux"]},
+        "pools": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 8,
+            "items": {"type": "string", "maxLength": 40},
+            "description": "Pools to try, in order.",
+        },
+        "requires": _REQUIRES,
+        "hold_minutes": {"type": "integer", "minimum": 0, "maximum": model.MAX_HOLD_MINUTES},
+        "label": {"type": "string", "maxLength": 120},
+        "parent_id": {"type": "string", "maxLength": 40},
+    },
+}
+PREVIEW_BODY: dict[str, Any] = {
+    "type": "object",
+    "additionalProperties": False,
+    "required": ["pools"],
+    "properties": {"pools": LEASE_BODY["properties"]["pools"], "requires": _REQUIRES},
+}
+RELEASE_BODY: dict[str, Any] = {
+    "type": "object",
+    "additionalProperties": False,
+    "properties": {
+        "hold": {
+            "type": "boolean",
+            "description": "Keep the runner for the lease's hold (default true).",
+        }
+    },
+}
+EXEC_BODY: dict[str, Any] = {
+    "type": "object",
+    "additionalProperties": False,
+    "required": ["command"],
+    "properties": {
+        "command": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": MAX_COMMAND_CHARS,
+            "description": "A shell command, run in the lease's folder on its runner.",
+        },
+        "timeout_seconds": {"type": "integer", "minimum": 1, "maximum": MAX_EXEC_SECONDS},
+        "wait_seconds": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": MAX_EXEC_WAIT,
+            "description": "How long to wait for it to finish before answering 202.",
+        },
+        "upload_id": {
+            "type": "string",
+            "maxLength": 40,
+            "description": "An upload of this lease to unpack into the folder first.",
+        },
+        "collect": {
+            "type": "array",
+            "maxItems": MAX_COLLECT_PATHS,
+            "items": {"type": "string", "minLength": 1, "maxLength": 512},
+            "description": "Paths in the folder to pack once it ends (GET .../collected).",
+        },
+    },
+}
+HOLD_BODY: dict[str, Any] = {
+    "type": "object",
+    "additionalProperties": False,
+    "required": ["hold_minutes"],
+    "properties": {
+        "hold_minutes": {"type": "integer", "minimum": 0, "maximum": model.MAX_HOLD_MINUTES}
+    },
+}
+
+
+def leases_of(ctx: ServerContext) -> LeaseService:
+    service = ctx.extras.get(LEASES_KEY)
+    if not isinstance(service, LeaseService):
+        raise ApiError(503, "unavailable", "Runner pools are not running on this server.")
+    return service
+
+
+def _from_lease_error(exc: LeaseError) -> ApiError:
+    return ApiError(exc.status, exc.code, str(exc), exc.extra)
+
+
+def _settings(raw: object) -> dict[str, Any]:
+    try:
+        return model.parse_settings(raw).to_public()
+    except model.PoolError as exc:
+        raise ApiError(400, "invalid_settings", str(exc)) from None
+
+
+def _members(raw: object) -> list[tuple[str, str]]:
+    return [(str(m["type"]), str(m["id"])) for m in raw] if isinstance(raw, list) else []
+
+
+# -- views --------------------------------------------------------------------------------
+
+
+def _pool_view(ctx: ServerContext, pool: Pool, *, admin: bool) -> dict[str, Any]:
+    """A pool for the portal (runs under the store)."""
+    store = ctx.store
+    settings = pool_settings(pool)
+    now = ctx.clock()
+    runners = [r for r in store.runners() if r.pool_id == pool.id and r.status == "active"]
+    load = store.runner_lease_load()
+    crews = store.runner_load()
+    online = [r for r in runners if now - r.last_seen_at <= ONLINE_SECONDS]
+    capacity = sum(r.capacity for r in online if not r.draining)
+    used = sum(load.get(r.id, 0) + crews.get(r.id, 0) for r in online)
+    counts = store.lease_counts().get(pool.id, {})
+    targets: dict[str, dict[str, Any]] = {}
+    for runner in online:
+        label = model.facts_label(runner.facts) or "unknown"
+        slot = targets.setdefault(
+            label, {"label": label, "facts": runner.facts, "runners": 0, "free": 0}
+        )
+        slot["runners"] += 1
+        if not runner.draining:
+            slot["free"] += max(
+                0, runner.capacity - load.get(runner.id, 0) - crews.get(runner.id, 0)
+            )
+    waits = [w for p, _c, _k, w in store.waits_since(now - TYPICAL_WAIT_SECONDS) if p == pool.id]
+    view: dict[str, Any] = {
+        "id": pool.id,
+        "name": pool.name,
+        "runners_online": len(online),
+        "capacity": capacity,
+        "in_use": used,
+        "free": max(0, capacity - used),
+        "waiting": counts.get(LEASE_WAITING, 0),
+        "held": counts.get("held", 0),
+        "typical_wait_seconds": round(statistics.median(waits), 1) if waits else None,
+        "targets": sorted(targets.values(), key=lambda t: str(t["label"])),
+        "hold": {
+            "minutes": settings.hold.minutes,
+            "max_minutes": settings.hold.max_minutes,
+            "per_person": settings.hold.per_person,
+        },
+        "requires": settings.requires.to_public(),
+        "aux": {"enabled": settings.aux_enabled, "per_person": settings.aux_per_person},
+    }
+    if admin:
+        view["settings"] = settings.to_public()
+        view["members"] = [
+            {"type": m.grantee_type, "id": m.grantee, "label": _grantee_label(ctx, m)}
+            for m in store.pool_members(pool.id)
+        ]
+        view["runners"] = [
+            {
+                **r.to_public(),
+                "online": r in online,
+                "load": load.get(r.id, 0) + crews.get(r.id, 0),
+            }
+            for r in runners
+        ]
+        found = demand_of(ctx, pool.id)
+        view["demand"] = found.to_public() if found else None
+        view["created_at"] = pool.created_at
+    return view
+
+
+def _grantee_label(ctx: ServerContext, grantee: Any) -> str:
+    if grantee.grantee_type == GRANTEE_MEMBER:
+        member = ctx.store.member(grantee.grantee)
+        return member.label if member else grantee.grantee
+    return str(grantee.grantee).split(":", 1)[-1]
+
+
+def _lease_view(ctx: ServerContext, lease: RunnerLease) -> dict[str, Any]:
+    store = ctx.store
+    view = lease.to_public()
+    pool = store.pool(lease.pool_id) if lease.pool_id else None
+    runner = store.runner(lease.runner_id) if lease.runner_id else None
+    view["pool_name"] = pool.name if pool else None
+    view["runner_name"] = runner.name if runner else None
+    view["runner_facts"] = runner.facts if runner else None
+    return view
+
+
+# -- admin --------------------------------------------------------------------------------
+
+
+async def list_pools_admin(request: web.Request) -> web.Response:
+    ctx = ctx_of(request)
+    pools = await call(ctx, ctx.store.pools)
+    return json_ok({"pools": [await call(ctx, _pool_view, ctx, p, admin=True) for p in pools]})
+
+
+async def create_pool(request: web.Request) -> web.Response:
+    ctx = ctx_of(request)
+    actor = member_of(request)
+    body = await read_body(request, POOL_BODY)
+    settings = _settings(body.get("settings"))
+    pool = await call(ctx, ctx.store.create_pool, body["name"].strip(), settings, actor.id)
+    if "members" in body:
+        await call(ctx, ctx.store.set_pool_members, pool.id, _members(body["members"]))
+    await call(ctx, ctx.audit, actor, "pool.create", pool.id, name=pool.name)
+    return json_ok({"pool": await call(ctx, _pool_view, ctx, pool, admin=True)}, created=True)
+
+
+async def _pool(request: web.Request) -> Pool:
+    ctx = ctx_of(request)
+    pool_id = request.match_info["pool_id"]
+    pool = await call(ctx, ctx.store.pool, pool_id) if ids.POOL_ID_RE.fullmatch(pool_id) else None
+    if pool is None:
+        raise not_found("pool")
+    return pool
+
+
+async def get_pool_admin(request: web.Request) -> web.Response:
+    ctx = ctx_of(request)
+    pool = await _pool(request)
+    return json_ok({"pool": await call(ctx, _pool_view, ctx, pool, admin=True)})
+
+
+async def update_pool(request: web.Request) -> web.Response:
+    ctx = ctx_of(request)
+    actor = member_of(request)
+    pool = await _pool(request)
+    body = await read_body(request, POOL_PATCH_BODY)
+    settings = _settings(body["settings"]) if "settings" in body else None
+    name = body["name"].strip() if "name" in body else None
+    updated = await call(ctx, ctx.store.update_pool, pool.id, name=name, settings=settings)
+    if "members" in body:
+        await call(ctx, ctx.store.set_pool_members, pool.id, _members(body["members"]))
+    await call(ctx, ctx.audit, actor, "pool.update", pool.id, keys=sorted(body))
+    leases_of(ctx).wake()
+    return json_ok({"pool": await call(ctx, _pool_view, ctx, updated or pool, admin=True)})
+
+
+async def delete_pool(request: web.Request) -> web.Response:
+    ctx = ctx_of(request)
+    actor = member_of(request)
+    pool = await _pool(request)
+    users = [p.name for p in ctx.config.profiles if p.settings.get("pool") == pool.id]
+    if users:
+        raise ApiError(
+            409,
+            "pool_in_use",
+            f"The sandbox profile {', '.join(users)} places Crews in this pool."
+            " Point it at another pool first.",
+        )
+    await call(ctx, ctx.store.delete_pool, pool.id)
+    await call(ctx, ctx.audit, actor, "pool.delete", pool.id, name=pool.name)
+    return web.Response(status=204)
+
+
+def enroll_command(public_url: str, token: str, pool: Pool) -> str:
+    """The ready-to-paste command that enrolls a runner into ``pool``."""
+    parts = [
+        f"kirocrew private-crews runner --server {shlex.quote(public_url)}",
+        f"--enrollment-token {shlex.quote(token)}",
+    ]
+    if pool_settings(pool).isolation == model.ISOLATION_EPHEMERAL:
+        parts.append("--ephemeral")
+    return " ".join(parts)
+
+
+def scaler_command(public_url: str, token: str, pool: Pool) -> str:
+    """The command that scales an ECS service of ``pool``'s runners; the two ECS names are placeholders."""
+    return (
+        f"kirocrew private-crews scaler --server {shlex.quote(public_url)}"
+        f" --pool {shlex.quote(pool.id)} --token {shlex.quote(token)}"
+        " --ecs-cluster CLUSTER --ecs-service SERVICE"
+    )
+
+
+async def list_tokens(request: web.Request) -> web.Response:
+    ctx = ctx_of(request)
+    pool = await _pool(request)
+    tokens = await call(ctx, ctx.store.pool_tokens, pool.id)
+    now = ctx.clock()
+    return json_ok({"tokens": [t.to_public(now) for t in tokens]})
+
+
+async def create_token(request: web.Request) -> web.Response:
+    ctx = ctx_of(request)
+    actor = member_of(request)
+    pool = await _pool(request)
+    body = await read_body(request, TOKEN_BODY)
+    labels = tuple(sorted({str(x).strip().lower() for x in body.get("labels", []) if x}))
+    try:
+        model.parse_requires({"labels": list(labels)})
+    except model.PoolError as exc:
+        raise ApiError(400, "invalid_labels", str(exc)) from None
+    days = body.get("expires_in_days", DEFAULT_TOKEN_DAYS)
+    token, secret = await call(
+        ctx,
+        ctx.store.create_pool_token,
+        pool.id,
+        body["kind"],
+        name=str(body.get("name") or "").strip(),
+        labels=labels,
+        ttl=days * 86400.0,
+        created_by=actor.id,
+    )
+    await call(ctx, ctx.audit, actor, "pool.token_create", pool.id, kind=token.kind, token=token.id)
+    answer: dict[str, Any] = {"token": token.to_public(ctx.clock()), "secret": secret}
+    if token.kind == TOKEN_ENROLL:
+        answer["command"] = enroll_command(ctx.config.public_url, secret, pool)
+    else:
+        answer["scale_url"] = f"{ctx.config.public_url.rstrip('/')}/runner/v1/pools/{pool.id}/scale"
+        answer["scaler_command"] = scaler_command(ctx.config.public_url, secret, pool)
+    return json_ok(answer, created=True)
+
+
+async def revoke_token(request: web.Request) -> web.Response:
+    ctx = ctx_of(request)
+    actor = member_of(request)
+    pool = await _pool(request)
+    token_id = request.match_info["token_id"]
+    token = (
+        await call(ctx, ctx.store.pool_token, token_id)
+        if ids.TOKEN_ID_RE.fullmatch(token_id)
+        else None
+    )
+    if token is None or token.pool_id != pool.id:
+        raise not_found("token")
+    runners = query_text(request, "runners") in ("1", "true")
+    cut = await call(ctx, ctx.store.revoke_pool_token, token.id, runners=runners)
+    await call(
+        ctx, ctx.audit, actor, "pool.token_revoke", pool.id, token=token.id, runners=bool(runners)
+    )
+    if runners:
+        leases_of(ctx).wake()
+    return json_ok({"revoked": True, "runners_revoked": cut if runners else 0})
+
+
+async def drain_runner(request: web.Request) -> web.Response:
+    ctx = ctx_of(request)
+    actor = member_of(request)
+    runner_id = request.match_info["runner_id"]
+    body = await read_body(request, DRAIN_BODY)
+    found = (
+        await call(ctx, ctx.store.set_runner_draining, runner_id, body["draining"])
+        if ids.RUNNER_ID_RE.fullmatch(runner_id)
+        else False
+    )
+    if not found:
+        raise not_found("runner")
+    if body["draining"]:
+        await call(ctx, ctx.audit, actor, "runner.drain", runner_id)
+    else:
+        await call(ctx, ctx.audit, actor, "runner.undrain", runner_id)
+    leases_of(ctx).wake()
+    return json_ok({"draining": body["draining"]})
+
+
+# -- members ------------------------------------------------------------------------------
+
+
+def _usable(ctx: ServerContext, member: Member) -> list[Pool]:
+    store = ctx.store
+    return [p for p in store.pools() if admits(store, p, pool_settings(p), member)]
+
+
+async def list_pools(request: web.Request) -> web.Response:
+    ctx = ctx_of(request)
+    member = member_of(request)
+    pools = await call(ctx, _usable, ctx, member)
+    return json_ok({"pools": [await call(ctx, _pool_view, ctx, p, admin=False) for p in pools]})
+
+
+async def preview(request: web.Request) -> web.Response:
+    ctx = ctx_of(request)
+    member = member_of(request)
+    body = await read_body(request, PREVIEW_BODY)
+    try:
+        need = model.parse_requires(body.get("requires"))
+    except model.PoolError as exc:
+        raise ApiError(400, "invalid_requires", str(exc)) from None
+    service = leases_of(ctx)
+    views = await call(ctx, service.views, member, tuple(body["pools"]))
+    if not views:
+        raise not_found("pool")
+    result = plan(views, need)
+    return json_ok(
+        {"plan": result.to_public(), "unsatisfiable": result.unsatisfiable, "class": need.key}
+    )
+
+
+async def list_leases(request: web.Request) -> web.Response:
+    ctx = ctx_of(request)
+    member = member_of(request)
+    scope = query_text(request, "scope") or "mine"
+    if scope == "all" and not member.is_admin:
+        raise ApiError(403, "forbidden", "Only an administrator lists everyone's leases.")
+    state = query_text(request, "state")
+    states = (state,) if state in LEASE_STATES else LEASE_LIVE
+    owner: Optional[str] = None if scope == "all" else member.id
+    leases = await call(ctx, ctx.store.runner_leases, owner_id=owner, states=states, limit=500)
+    return json_ok({"leases": [await call(ctx, _lease_view, ctx, lease) for lease in leases]})
+
+
+async def request_lease(request: web.Request) -> web.Response:
+    ctx = ctx_of(request)
+    member = member_of(request)
+    body = await read_body(request, LEASE_BODY)
+    service = leases_of(ctx)
+    try:
+        made = await service.request(
+            member,
+            kind=body["kind"],
+            pools=body["pools"],
+            requires=body.get("requires"),
+            hold_minutes=body.get("hold_minutes"),
+            label=str(body.get("label") or ""),
+            parent_id=str(body.get("parent_id") or ""),
+        )
+    except LeaseError as exc:
+        raise _from_lease_error(exc) from None
+    return json_ok(
+        {
+            "lease": await call(ctx, _lease_view, ctx, made.lease),
+            "exec_secret": made.exec_secret,
+            "plan": made.plan.to_public(),
+        },
+        created=True,
+    )
+
+
+async def _lease(request: web.Request) -> RunnerLease:
+    ctx = ctx_of(request)
+    member = member_of(request)
+    lease_id = request.match_info["lease_id"]
+    lease = (
+        await call(ctx, ctx.store.runner_lease, lease_id)
+        if ids.LEASE_ID_RE.fullmatch(lease_id)
+        else None
+    )
+    if lease is None or (lease.owner_id != member.id and not member.is_admin):
+        raise not_found("lease")
+    return lease
+
+
+async def get_lease(request: web.Request) -> web.Response:
+    ctx = ctx_of(request)
+    lease = await _lease(request)
+    return json_ok({"lease": await call(ctx, _lease_view, ctx, lease)})
+
+
+async def _change(request: web.Request, op: str) -> web.Response:
+    ctx = ctx_of(request)
+    member = member_of(request)
+    lease = await _lease(request)
+    service = leases_of(ctx)
+    try:
+        if op == "release":
+            body = await read_body(request, RELEASE_BODY)
+            lease = await service.release(lease, member, hold=body.get("hold", True))
+        elif op == "resume":
+            lease = await service.resume(lease, member)
+        elif op == "hold":
+            body = await read_body(request, HOLD_BODY)
+            lease = await service.set_hold(lease, body["hold_minutes"], member)
+        else:
+            lease = await service.end(lease, END_CANCELLED, member)
+    except LeaseError as exc:
+        raise _from_lease_error(exc) from None
+    return json_ok({"lease": await call(ctx, _lease_view, ctx, lease)})
+
+
+async def exec_in_lease(request: web.Request) -> web.Response:
+    ctx = ctx_of(request)
+    member = member_of(request)
+    lease = await _lease(request)
+    body = await read_body(request, EXEC_BODY)
+    service = leases_of(ctx)
+    try:
+        made = await service.exec(
+            lease,
+            member,
+            body["command"],
+            float(body.get("timeout_seconds", DEFAULT_EXEC_SECONDS)),
+            upload_id=str(body.get("upload_id") or ""),
+            collect=body.get("collect") or (),
+        )
+    except LeaseError as exc:
+        raise _from_lease_error(exc) from None
+    found = await service.wait_exec(made.id, float(body.get("wait_seconds", MAX_EXEC_WAIT)))
+    done = found or made
+    if done.finished:
+        return json_ok({"exec": done.to_public()})
+    return web.json_response(
+        {"exec": done.to_public()}, status=202, headers={"Cache-Control": "no-store"}
+    )
+
+
+async def get_exec(request: web.Request) -> web.Response:
+    ctx = ctx_of(request)
+    lease = await _lease(request)
+    exec_id = request.match_info["exec_id"]
+    wait = query_int(request, "wait", 0, 0, MAX_EXEC_WAIT)
+    found = (
+        await leases_of(ctx).wait_exec(exec_id, float(wait))
+        if ids.EXEC_ID_RE.fullmatch(exec_id)
+        else None
+    )
+    if found is None or found.lease_id != lease.id:
+        raise not_found("command")
+    return json_ok({"exec": found.to_public()})
+
+
+async def release_lease(request: web.Request) -> web.Response:
+    return await _change(request, "release")
+
+
+async def resume_lease(request: web.Request) -> web.Response:
+    return await _change(request, "resume")
+
+
+async def hold_lease(request: web.Request) -> web.Response:
+    return await _change(request, "hold")
+
+
+async def end_lease(request: web.Request) -> web.Response:
+    return await _change(request, "end")
+
+
+_POOL = wrap("pool", ref("Pool"))
+_LEASE = wrap("lease", ref("Lease"))
+_EXEC = wrap("exec", ref("LeaseExec"))
+
+ROUTES: list[Route] = [
+    Route(
+        "GET",
+        "/admin/pools",
+        list_pools_admin,
+        "listPoolsAdmin",
+        "Every runner pool, with its runners, members, settings and demand",
+        access=ACCESS_ADMIN,
+        tag="pools",
+        response=list_of("pools", "Pool"),
+    ),
+    Route(
+        "POST",
+        "/admin/pools",
+        create_pool,
+        "createPool",
+        "Create a runner pool",
+        access=ACCESS_ADMIN,
+        session_only=True,
+        tag="pools",
+        body=POOL_BODY,
+        response=_POOL,
+        status=201,
+    ),
+    Route(
+        "GET",
+        _POOL_PATH,
+        get_pool_admin,
+        "getPoolAdmin",
+        "One runner pool, as an administrator sees it",
+        access=ACCESS_ADMIN,
+        tag="pools",
+        response=_POOL,
+    ),
+    Route(
+        "PATCH",
+        _POOL_PATH,
+        update_pool,
+        "updatePool",
+        "Rename a pool, change its settings, or replace who may use it",
+        access=ACCESS_ADMIN,
+        session_only=True,
+        tag="pools",
+        body=POOL_PATCH_BODY,
+        response=_POOL,
+    ),
+    Route(
+        "DELETE",
+        _POOL_PATH,
+        delete_pool,
+        "deletePool",
+        "Remove a pool with no runners and no live leases",
+        access=ACCESS_ADMIN,
+        session_only=True,
+        tag="pools",
+        status=204,
+    ),
+    Route(
+        "GET",
+        _POOL_PATH + "/tokens",
+        list_tokens,
+        "listPoolTokens",
+        "A pool's enrollment and scale tokens (never their secrets)",
+        access=ACCESS_ADMIN,
+        tag="pools",
+        response=list_of("tokens", "PoolToken"),
+    ),
+    Route(
+        "POST",
+        _POOL_PATH + "/tokens",
+        create_token,
+        "createPoolToken",
+        "Mint an enrollment token (with the command that uses it) or a scale token",
+        access=ACCESS_ADMIN,
+        session_only=True,
+        tag="pools",
+        body=TOKEN_BODY,
+        response={
+            "type": "object",
+            "properties": {
+                "token": ref("PoolToken"),
+                "secret": {"type": "string"},
+                "command": {"type": "string"},
+                "scale_url": {"type": "string"},
+                "scaler_command": {"type": "string"},
+            },
+            "required": ["token", "secret"],
+        },
+        status=201,
+    ),
+    Route(
+        "DELETE",
+        _POOL_PATH + "/tokens/{token_id}",
+        revoke_token,
+        "revokePoolToken",
+        "Revoke a pool token; with runners=true, also cut off every runner it enrolled",
+        access=ACCESS_ADMIN,
+        session_only=True,
+        tag="pools",
+        query=(("runners", "string", "true to revoke the runners it enrolled too"),),
+        response={
+            "type": "object",
+            "properties": {
+                "revoked": {"type": "boolean"},
+                "runners_revoked": {"type": "integer"},
+            },
+        },
+    ),
+    Route(
+        "POST",
+        "/admin/runners/{runner_id}/drain",
+        drain_runner,
+        "drainRunner",
+        "Stop placing leases on a runner (its live ones finish), or take it back",
+        access=ACCESS_ADMIN,
+        session_only=True,
+        tag="pools",
+        body=DRAIN_BODY,
+        response={"type": "object", "properties": {"draining": {"type": "boolean"}}},
+    ),
+    Route(
+        "GET",
+        "/pools",
+        list_pools,
+        "listPools",
+        "The pools the caller may use: what their runners are, what is free and the typical wait",
+        tag="pools",
+        response=list_of("pools", "Pool"),
+    ),
+    Route(
+        "POST",
+        "/pools/preview",
+        preview,
+        "previewPlacement",
+        "Where a lease with these requirements would go now, pool by pool",
+        tag="pools",
+        body=PREVIEW_BODY,
+        response={
+            "type": "object",
+            "properties": {
+                "plan": {"type": "object"},
+                "unsatisfiable": {"type": "boolean"},
+                "class": {"type": "string"},
+            },
+        },
+    ),
+    Route(
+        "GET",
+        "/leases",
+        list_leases,
+        "listLeases",
+        "The caller's live leases (scope=all, for an administrator, everyone's)",
+        tag="pools",
+        query=(
+            ("scope", "string", "mine (default) or all"),
+            ("state", "string", "Only leases in this state"),
+        ),
+        response=list_of("leases", "Lease"),
+    ),
+    Route(
+        "POST",
+        "/leases",
+        request_lease,
+        "requestLease",
+        "Ask for a runner: a workspace for a thread, or one a thread borrows for a step",
+        description=(
+            "exec_secret is shown once: the gateway keeps it to attach to the lease's"
+            " workspace. 409 unsatisfiable names what no runner in the pools has."
+        ),
+        tag="pools",
+        body=LEASE_BODY,
+        response={
+            "type": "object",
+            "properties": {
+                "lease": ref("Lease"),
+                "exec_secret": {"type": "string"},
+                "plan": {"type": "object"},
+            },
+            "required": ["lease", "exec_secret"],
+        },
+        status=201,
+    ),
+    Route("GET", _LEASE_PATH, get_lease, "getLease", "One lease", tag="pools", response=_LEASE),
+    Route(
+        "PATCH",
+        _LEASE_PATH,
+        hold_lease,
+        "setLeaseHold",
+        "How long the lease keeps its runner once released (within the pool's maximum)",
+        tag="pools",
+        body=HOLD_BODY,
+        response=_LEASE,
+    ),
+    Route(
+        "POST",
+        _LEASE_PATH + "/release",
+        release_lease,
+        "releaseLease",
+        "Stop using the runner; it is held for the lease's hold unless hold is false",
+        tag="pools",
+        body=RELEASE_BODY,
+        response=_LEASE,
+    ),
+    Route(
+        "POST",
+        _LEASE_PATH + "/resume",
+        resume_lease,
+        "resumeLease",
+        "Take a held lease back on the runner that kept it",
+        tag="pools",
+        response=_LEASE,
+    ),
+    Route(
+        "POST",
+        _LEASE_PATH + "/exec",
+        exec_in_lease,
+        "execInLease",
+        "Run a command in the lease's folder on its runner",
+        tag="pools",
+        body=EXEC_BODY,
+        response=_EXEC,
+        description="Answers 200 once it finishes within wait_seconds, else 202; then poll.",
+    ),
+    Route(
+        "GET",
+        _LEASE_PATH + "/exec/{exec_id}",
+        get_exec,
+        "getLeaseExec",
+        "A command's state, exit code and output",
+        tag="pools",
+        response=_EXEC,
+        query=(("wait", "integer", "Seconds to wait for it to finish (0-55)."),),
+    ),
+    Route(
+        "DELETE",
+        _LEASE_PATH,
+        end_lease,
+        "endLease",
+        "End the lease now; its runner forgets the workspace",
+        tag="pools",
+        response=_LEASE,
+    ),
+    *api_transfers.ROUTES,
+    *api_metrics.ROUTES,
+]

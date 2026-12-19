@@ -196,6 +196,7 @@ async def _memory_write_gate(
         sk,
         operation,
         blocks_persisted_mode=is_incognito_transcript,
+        memory_route=True,
     )
     if refusal is not None:
         return refusal
@@ -1551,7 +1552,7 @@ async def api_memory_consolidate(request: web.Request) -> web.Response:
         #
         # The extent the cap is scoped to needs the transcript's message total, and
         # reading it is blocking file IO — offload it rather than stalling the loop on
-        # a large transcript.
+        # a large transcript. The retry record's metadata-line read is offloaded too.
         _total = None
         if include_history:
             try:
@@ -1562,7 +1563,9 @@ async def api_memory_consolidate(request: web.Request) -> web.Response:
                 # No count means the extent test is skipped and the cap stands, which
                 # only ever refuses a turn — never spends one on an unverified premise.
                 logger.warning("Could not read message count for %s", key, exc_info=True)
-        if include_history and not state.consolidator.retry_eligible(key, message_count=_total):
+        if include_history and not await asyncio.to_thread(
+            state.consolidator.retry_eligible, key, message_count=_total
+        ):
             return web.json_response(
                 {
                     "error": "consolidation is in retry backoff for this session",
@@ -1709,17 +1712,23 @@ async def api_memory_graph(request: web.Request) -> web.Response:
 if TYPE_CHECKING:  # every owner-defined name in _EXPORTS, for type checkers and IDEs
     from kiro_crew.dashboard.handlers.memory_embeddings import (  # noqa: F401
         _MODEL_LOAD_TIMEOUT_SECS,
+        _PIP_OWN_LINE_STARTS,
         _PIP_STDERR_LOG_CHARS,
         _SETUP_STEP_LEGACY,
+        _STORE_OPEN_TIMEOUT_SECS,
         _apply_embedding_model,
         _embedding_repair_status,
         _embedding_setup_status,
         _ensure_pip_available,
         _faiss_install_lock,
         _ollama_provider_refusal,
+        _open_unopened_stores,
+        _pip_reason_line,
+        _pip_verdict,
         _probe_model_path,
         _redact_pip_stderr,
         _store_progress_adapter,
+        _unopened_store_rebuilt,
         _write_embed_model_config,
         api_memory_disable_embeddings,
         api_memory_embedding_model,

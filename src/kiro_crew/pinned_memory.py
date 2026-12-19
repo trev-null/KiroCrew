@@ -94,6 +94,12 @@ MODE_ENFORCE: Final = "enforce"
 _BLOCK_INTRO: Final = (
     "Memories this chat pinned, as they read now. Each applies until it is unpinned.\n"
 )
+#: The intro when the chat that started this one pinned some of them.
+_BLOCK_INTRO_WITH_STARTER: Final = (
+    "Memories pinned for this chat, as they read now. Each applies until it is unpinned.\n"
+)
+#: The tag on a pin the starter made, so the worker knows it cannot unpin it.
+_STARTER_TAG: Final = ", from your starter"
 
 #: The notice each reason gives, in the language the transcript's other notices use.
 _NOTICES: Final = {
@@ -124,19 +130,25 @@ class Pin:
     incarnation: str
     pinned_at: float
     said: tuple[str, ...] = ()
+    #: The slot key of the chat that started this one and pinned this memory onto it;
+    #: ``""`` for the chat's own pin. Only the pin route writes it, after its checks.
+    by: str = ""
 
     @property
     def ref(self) -> tuple[str, str]:
         return (self.kind, self.id)
 
     def to_json(self) -> dict[str, Any]:
-        return {
+        out: dict[str, Any] = {
             "kind": self.kind,
             "id": self.id,
             "incarnation": self.incarnation,
             "pinned_at": self.pinned_at,
             "said": list(self.said),
         }
+        if self.by:
+            out["by"] = self.by
+        return out
 
 
 @dataclass(frozen=True)
@@ -160,12 +172,21 @@ class Pins:
 
 
 def configured_mode() -> str:
-    """``memory.pinned_memory`` from the live config; the default when unreadable."""
+    """``memory.pinned_memory`` from the live config; the default when unreadable.
+
+    Every follow-up turn asks, so the value comes from ``config.load_memo`` while the
+    config files are unchanged.
+    """
     try:
+        from kiro_crew.config import load_memo
         from kiro_crew.config.loader import KiroCrewConfig
         from kiro_crew.config.memory_sections import pinned_memory_mode_from
 
-        return pinned_memory_mode_from(getattr(KiroCrewConfig.load().memory, "pinned_memory", None))
+        return load_memo.memoized(
+            "pinned_memory.mode",
+            KiroCrewConfig.load,
+            lambda config: pinned_memory_mode_from(getattr(config.memory, "pinned_memory", None)),
+        )
     except Exception:
         logger.debug("Could not read memory.pinned_memory; using the default", exc_info=True)
         return MODE_OFF
@@ -186,12 +207,14 @@ def _pin_from_json(raw: object) -> Pin | None:
         return None
     pinned_at = raw.get("pinned_at")
     said = raw.get("said")
+    by = raw.get("by", "")
     return Pin(
         kind,
         record_id,
         token,
         float(pinned_at) if isinstance(pinned_at, (int, float)) else 0.0,
         tuple(s for s in said if s in _SAID) if isinstance(said, list) else (),
+        by if isinstance(by, str) else "",
     )
 
 
@@ -614,6 +637,9 @@ class _Settled:
     entries: list[tuple[Pin, Record]] = field(default_factory=list)
     #: The pins too many to fit the block, in pin order: named to the agent only.
     left_out: list[tuple[Pin, Record]] = field(default_factory=list)
+    #: By each read pin's ref, the ref of the pin its rule is kept under after this send:
+    #: its own, the lesson it moved to, or the pin already holding its replacement.
+    kept_under: dict[tuple[str, str], tuple[str, str]] = field(default_factory=dict)
 
 
 def _with_said(pin: Pin, reason: str, on: bool) -> Pin:
@@ -629,6 +655,7 @@ def _settle(pins: Pins, vectors: Any, *, now: float, kinds: frozenset[str]) -> _
     """
     out = _Settled(after=replace(pins, pins=()))
     taken = {p.ref for p in pins.pins}
+    handed: dict[tuple[str, str], str] = {}
     for pin in pins.pins:
         if pin.kind not in kinds:
             out.after = out.after.with_pin(pin)
@@ -642,6 +669,7 @@ def _settle(pins: Pins, vectors: Any, *, now: float, kinds: frozenset[str]) -> _
                 out.said.append((SAID_EXPIRED, kept))
             out.after = out.after.with_pin(kept)
             out.entries.append((kept, record))
+            out.kept_under[pin.ref] = kept.ref
             continue
         live = (
             _live_successor(vectors, record.successor, pin.id)
@@ -656,14 +684,45 @@ def _settle(pins: Pins, vectors: Any, *, now: float, kinds: frozenset[str]) -> _
             if not life:
                 out.after = out.after.with_pin(pin)
                 continue
-            moved = Pin("directive", key, life, now)
+            # The starter's mark moves with the rule, so a corrected rule does not
+            # quietly become one the worker may drop.
+            moved = Pin("directive", key, life, now, by=pin.by)
             taken.add(moved.ref)
             out.after = out.after.with_pin(moved)
             out.said.append((SAID_REPLACED, moved))
             out.entries.append((moved, successor))
+            out.kept_under[pin.ref] = moved.ref
+            continue
+        if live is not None:
+            out.kept_under[pin.ref] = ("directive", live[0])
+        if live is not None and pin.by:
+            # The lesson that replaced it is pinned already: that pin takes the mark.
+            handed[("directive", live[0])] = pin.by
+        if live is not None and any(
+            p.ref == ("directive", live[0])
+            and bool(p.incarnation)
+            and p.incarnation == live[1].incarnation
+            for p in pins.pins
+        ):
+            # The lesson that replaced it is pinned already, in its current life (a
+            # person taught the correction here, which pinned it): the old pin goes,
+            # and nothing is said, since the rule the person sees is still pinned.
             continue
         out.said.append((SAID_DELETED, pin))
+    if handed:
+        _hand_over(out, handed)
     return _fit(out)
+
+
+def _hand_over(out: _Settled, handed: dict[tuple[str, str], str]) -> None:
+    """Give each pin in *handed* the starter mark of the pin that was dropped for it."""
+
+    def _marked(pin: Pin) -> Pin:
+        by = handed.get(pin.ref, "")
+        return replace(pin, by=by) if by and not pin.by else pin
+
+    out.after = replace(out.after, pins=tuple(_marked(p) for p in out.after.pins))
+    out.entries = [(_marked(p), r) for p, r in out.entries]
 
 
 def _fit(out: _Settled) -> _Settled:
@@ -673,8 +732,12 @@ def _fit(out: _Settled) -> _Settled:
     and texts always give the same split, so every compaction sends the same block.
     """
     chars, kept = 0, set()
-    # Newest pinned first; of two pinned at the same time, the later in the list.
-    for pin, record in sorted(reversed(out.entries), key=lambda e: e[0].pinned_at, reverse=True):
+    # A starter's pins first, since the worker cannot unpin them; then newest pinned
+    # first; of two pinned at the same time, the later in the list.
+    order = sorted(
+        reversed(out.entries), key=lambda e: (bool(e[0].by), e[0].pinned_at), reverse=True
+    )
+    for pin, record in order:
         if chars + len(record.text) <= HARD_CHARS:
             chars += len(record.text)
             kept.add(pin.ref)
@@ -688,11 +751,27 @@ def measure(pins: Pins, vectors: Any) -> tuple[int, list[Pin]]:
 
     Reads the records as the send does (:func:`_settle`, which writes nothing): a
     replaced lesson is followed to the live one and a record of another life is not
-    counted. The left-out pins are in pin order, as the block's last line names them.
+    counted. The left-out pins are the chat's own, in pin order, as the block's last
+    line names them: a starter's pin is not the chat's to unpin.
     """
     settled = _settle(pins, vectors, now=time.time(), kinds=frozenset(KINDS))
     chars = sum(len(r.text) for _, r in (*settled.entries, *settled.left_out))
-    return chars, [pin for pin, _ in settled.left_out]
+    return chars, [pin for pin, _ in settled.left_out if not pin.by]
+
+
+def preview(pins: Pins, vectors: Any) -> tuple[int, dict[tuple[str, str], Record]]:
+    """The next send of *pins*, read as the send does (:func:`_settle`), for the list.
+
+    Answers the characters the block takes, as :func:`measure` counts them, and, by each
+    stored pin's ref, the record its rule is sent as: its own, or a replaced lesson's
+    live successor, whether the send moves the pin there or the chat already pins it.
+    A pin the size guard leaves out keeps its record. A pin whose rule the send drops
+    has none, nor does one it keeps unsent (a replacement it could not give a life id).
+    """
+    settled = _settle(pins, vectors, now=time.time(), kinds=frozenset(KINDS))
+    sent = {pin.ref: record for pin, record in (*settled.entries, *settled.left_out)}
+    chars = sum(len(r.text) for _, r in (*settled.entries, *settled.left_out))
+    return chars, {ref: sent[under] for ref, under in settled.kept_under.items() if under in sent}
 
 
 def _live_successor(vectors: Any, key: str, start: str) -> tuple[str, Record] | None:
@@ -720,10 +799,31 @@ def render(
     """
     if not entries and not left_out:
         return ""
-    lines = [f"- [{pin.kind} {pin.id}] {record.text}\n" for pin, record in entries]
-    if left_out:
-        lines.append(_left_out_line(left_out))
-    return PINNED_MEMORY_PREFIX + "\n" + _BLOCK_INTRO + "".join(lines) + PINNED_MEMORY_END + "\n"
+    lines = [f"- [{_label(pin)}] {record.text}\n" for pin, record in entries]
+    # The line asks the agent to unpin, so it names only pins the chat may unpin; the
+    # starter hears of its own left-out pins in its pin answer.
+    own_left_out = [e for e in left_out or () if not e[0].by]
+    if own_left_out:
+        lines.append(_left_out_line(own_left_out))
+    if not lines:
+        return ""
+    from_starter = any(pin.by for pin, _ in (*entries, *(left_out or ())))
+    intro = _BLOCK_INTRO_WITH_STARTER if from_starter else _BLOCK_INTRO
+    return PINNED_MEMORY_PREFIX + "\n" + intro + "".join(lines) + PINNED_MEMORY_END + "\n"
+
+
+def _label(pin: Pin) -> str:
+    """A pin's ``<kind> <id>``, tagged when the chat's starter pinned it."""
+    return f"{pin.kind} {pin.id}{_STARTER_TAG if pin.by else ''}"
+
+
+def starter_pins_fit(pins: Pins, vectors: Any, by: str) -> bool:
+    """Whether every pin *by* made in *pins* fits the block, as the next send settles it.
+
+    The list is not written back and no notice is given.
+    """
+    left_out = _settle(pins, vectors, now=time.time(), kinds=frozenset(KINDS)).left_out
+    return not any(pin.by == by for pin, _ in left_out)
 
 
 def _left_out_line(left_out: list[tuple[Pin, Record]]) -> str:
@@ -919,10 +1019,33 @@ def _send(session_key: str, log: Any, kinds: frozenset[str]) -> tuple[str, froze
         return "", frozenset()
     # Only what is sent whole: a pin left out by the size guard stays in the ranked block.
     sent = frozenset(pin.id for pin, _ in settled.entries if pin.kind in LESSON_KINDS)
+    if sent:
+        _stamp_sent(binding.store)
     if kinds == frozenset(KINDS):
         # A send of fewer kinds measures less than the block holds.
         _measured(session_key, settled)
     return render(settled.entries, settled.left_out), sent
+
+
+def _stamp_sent(store: str) -> None:
+    """Stamp *store* for Dreaming after a send carried a lesson whole; never raises.
+
+    The compaction prompt leaves a lesson sent whole out of the ranked block its
+    receipt names, and a mid-turn send has no receipt, so the store is stamped
+    (``injection_receipts.stamp_unreceipted``) and ``retire_unused`` holds its
+    lessons rather than read a pinned one as unused. A mid-turn send stamps before
+    the steer is tried, so a steer that does not land still holds the store.
+
+    shortcut: the stamp holds every experience of the store for 30 days, as a
+    non-auto recall's does; naming the sent keys on the compaction receipt would
+    hold only those, once ``retire_unused`` needs to tell them apart.
+    """
+    try:
+        from kiro_crew import injection_receipts
+
+        injection_receipts.stamp_unreceipted(store or None)
+    except Exception:  # noqa: BLE001 -- an observation must never fail the send
+        logger.debug("pinned memory: send not stamped", exc_info=True)
 
 
 def _measured(session_key: str, settled: _Settled) -> None:
@@ -931,7 +1054,8 @@ def _measured(session_key: str, settled: _Settled) -> None:
         from kiro_crew import pinned_memory_upkeep
 
         chars = sum(len(r.text) for _, r in (*settled.entries, *settled.left_out))
-        left_out = [f"{pin.kind} {pin.id}" for pin, _ in settled.left_out]
+        # Only the chat's own pins: it cannot unpin what its starter pinned (render).
+        left_out = [f"{pin.kind} {pin.id}" for pin, _ in settled.left_out if not pin.by]
         pinned_memory_upkeep.measured(session_key, chars, left_out, HARD_CHARS)
     except Exception:
         logger.debug("pinned memory: block not measured for %s", session_key, exc_info=True)

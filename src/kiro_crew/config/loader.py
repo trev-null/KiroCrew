@@ -3,10 +3,11 @@
 Config location: ~/.kiro/crew/config.json (overridden by KIROCREW_HOME)
 Credentials:    ~/.kiro/crew/.env (overridden by KIROCREW_HOME)
 
-KiroCrew is KiroACP-only: the sole provider is the ACP adapter driving the
-kiro-cli backend. This module handles session timeouts, hook rules, and the
-dashboard URL via the config file. (The dashboard *port* is set with the
-``KIROCREW_PORT`` env var, not a config key.)
+Kiro Crew is KiroACP-only: the sole provider is the ACP adapter driving the
+harness ``agent.acp_backend`` selects (KAS when it holds no choice). This module
+handles session timeouts, hook rules, and the dashboard URL via the config file.
+(The dashboard *port* is set with the ``KIROCREW_PORT`` env var, not a config
+key.)
 """
 
 from __future__ import annotations
@@ -82,12 +83,6 @@ from kiro_crew.config.fields import _coerce_bool, _safe_str  # noqa: F401
 # Historical loader names no builder reads any more (a section's defaults are its
 # DTO fields'), kept bound from their owners for the facade.
 from kiro_crew.config.integration_sections import (  # noqa: F401
-    _CU_DEFAULT_ATTACH_SCREENSHOT,
-    _CU_DEFAULT_MAX_TREE_DEPTH,
-    _CU_DEFAULT_MAX_TREE_NODES,
-    _CU_DEFAULT_SCREENSHOT_JPEG_QUALITY,
-    _CU_DEFAULT_SCREENSHOT_MAX_PX,
-    _CU_DEFAULT_TEXT_LIMIT,
     _DEFAULT_BACKOFF_MAX,
     _DEFAULT_MAX_RECOVERY,
     _DEFAULT_PROBE_FAILS,
@@ -177,6 +172,7 @@ from kiro_crew.config.section_builders import (  # noqa: F401
     _STT_MIN_TIMEOUT_SECS,
     _build_code_channel_defaults,
     _build_computer_use_config,
+    _build_cron_config,
     _build_cron_history_config,
     _build_discord_config,
     _build_feishu_config,
@@ -297,7 +293,6 @@ from kiro_crew.config.sections import (  # noqa: F401
     SOFT_STOP_BUDGET_MIN,
     STT_PROVIDER_LOCAL,
     SUBAGENT_AUTO_MAX_CEILING,
-    SUBAGENT_MAX_TURNS_CEILING,
     SWEEP_CHUNK_BUDGET_MAX,
     TELEGRAM_ACTIVATIONS,
     THRESHOLD_PCT_MAX,
@@ -400,6 +395,17 @@ from kiro_crew.config.sections import (  # noqa: F401
     yolo_duration_to_secs,
 )
 
+# Historical loader names no builder reads any more, kept bound from the owner of
+# the ``computer_use`` section for the facade.
+from kiro_crew.config.sections_computer_use import (  # noqa: F401
+    _CU_DEFAULT_ATTACH_SCREENSHOT,
+    _CU_DEFAULT_MAX_TREE_DEPTH,
+    _CU_DEFAULT_MAX_TREE_NODES,
+    _CU_DEFAULT_SCREENSHOT_JPEG_QUALITY,
+    _CU_DEFAULT_SCREENSHOT_MAX_PX,
+    _CU_DEFAULT_TEXT_LIMIT,
+)
+
 # Superseded-default registry. Leaf module: stdlib only, so importing it
 # here creates no cycle. The same module owns the one-shot adoption of the
 # entries that opt into it; ``config.migration`` applies the drift readers, and
@@ -440,7 +446,6 @@ from kiro_crew.constants import (  # noqa: F401 - loader namespace compatibility
     DEFAULT_SUBAGENT_COST_GB,
     DEFAULT_SUBAGENT_MAX_TURNS,
     DEFAULT_SUBAGENT_QUEUE_MAX_WAIT_SECS,
-    SUBAGENT_TIMEOUT_MAX,
     SUBAGENT_TIMEOUT_MIN,
     SUBAGENT_TIMEOUT_SECS,
 )
@@ -829,6 +834,7 @@ if TYPE_CHECKING:  # every owner-defined name this module forwards, for type che
         _KIRO_API_KEY_ONLY,
         _WIDE_BOMS,
         CRED_AZURE_DEVOPS_EXT_PAT,
+        CRED_BITBUCKET_ACCESS_TOKEN,
         CRED_BITBUCKET_API_TOKEN,
         CRED_BITBUCKET_EMAIL,
         CRED_DISCORD_BOT_TOKEN,
@@ -910,6 +916,7 @@ if TYPE_CHECKING:  # every owner-defined name this module forwards, for type che
         _SIDECAR_AGENTS_REPAIRED,
         _SIDECAR_BASE_SHADOW,
         _SIDECAR_BASE_UNREADABLE,
+        _SIDECAR_OVERLAY_KEYS,
         _SIDECAR_OVERLAY_UNREADABLE,
         ConfigReadError,
         ConfigWriteRefused,
@@ -965,7 +972,10 @@ if TYPE_CHECKING:  # every owner-defined name this module forwards, for type che
         write_config_atomically,
     )
     from kiro_crew.config.loader_locations import (  # noqa: F401
+        WORKSPACE_FALLBACK_ENV,
         WorkspaceDirUnusable,
+        _fall_back_from,
+        _fallen_back,
         _first_non_directory_on_path,
         _is_broad_root,
         _PinnedCreateRefusal,
@@ -981,6 +991,8 @@ if TYPE_CHECKING:  # every owner-defined name this module forwards, for type che
         credential_redaction_path,
         decisions_consent_path,
         denied_commands_path,
+        env_without_workspace_fallback,
+        fallback_workspace_root,
         materialize_workspace_dir,
         memory_provider_bench_dir,
         memory_provider_consent_path,
@@ -1008,6 +1020,7 @@ if TYPE_CHECKING:  # every owner-defined name this module forwards, for type che
         _TOP_LEVEL_DEFAULTS,
         ConfigDocument,
         _drop_unsafe_agent_rows,
+        _observe_ttl_hours,
         _parse_app_settings,
         _parse_app_updates,
         _parse_template_settings,

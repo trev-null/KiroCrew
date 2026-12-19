@@ -10,6 +10,7 @@ import {
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { api } from '../api/client'
 import { isLookPreviewFrame } from '../utils/lookPreview'
+import { followsStoredTheme } from './themeFollowsStorage'
 import { useThemeSheetsPrewarm } from './themeSheetsPrewarm'
 // Leaf modules, deliberately not `../api/client`: that module is mocked with a
 // bare factory across most of the test corpus, and the replay path below must
@@ -59,6 +60,7 @@ import {
 
 import { i18nT } from '../i18n/t'
 import type { ThemeLoaderIconName } from '../themeLoaderIcons'
+import { registerModuleStateReset } from '../lib/moduleStateReset'
 
 export type ModePreference = 'dark' | 'light' | 'system' | 'schedule'
 export type ResolvedMode = 'dark' | 'light'
@@ -70,6 +72,13 @@ export interface ThemeEntry {
   custom?: boolean
   /** True for themes installed from a folder/GitHub (read-only), vs editor-created customs. */
   installed?: boolean
+  /**
+   * True when `label` came from the catalog (`THEME_LABEL_KEY`). Every other name
+   * is a verbatim proper noun, so a picker marks it `translate="no"` and
+   * `data-i18n-opaque` and neither a browser translator nor the render gate
+   * treats it as copy.
+   */
+  translated?: boolean
 }
 
 export interface ThemeFontFace {
@@ -536,7 +545,7 @@ function builtinThemes(): ThemeEntry[] {
     // would otherwise resolve to an inherited Object.prototype member and hand a
     // function to i18next.
     Object.prototype.hasOwnProperty.call(THEME_LABEL_KEY, t.value)
-      ? { ...t, label: i18nT(THEME_LABEL_KEY[t.value]) }
+      ? { ...t, label: i18nT(THEME_LABEL_KEY[t.value]), translated: true }
       : t,
   )
 }
@@ -583,6 +592,16 @@ export function registerTheme(entries: ThemeEntry[]): void {
 export function getRegisteredThemes(): readonly ThemeEntry[] {
   return REGISTERED_THEMES
 }
+
+/** The themes an edition registered when its modules loaded: what the first
+ *  reset sees, since a test file imports every module before its first test. */
+let loadedThemes: ThemeEntry[] | null = null
+/** Test seam: back to the themes registered at load, dropping any a test added. */
+function __resetRegisteredThemesForTests(): void {
+  loadedThemes ??= [...REGISTERED_THEMES]
+  REGISTERED_THEMES.splice(0, REGISTERED_THEMES.length, ...loadedThemes)
+}
+registerModuleStateReset(__resetRegisteredThemesForTests)
 
 const SYNC_EVENT = 'mc-theme-sync'
 export const CUSTOM_THEMES_CHANGED_EVENT = 'mc-custom-themes-changed'
@@ -1432,12 +1451,11 @@ function useThemeState(): ThemeContextValue {
     return () => window.removeEventListener(SYNC_EVENT, handler)
   }, [])
 
-  // The look-preview frame (utils/lookPreview.ts) mirrors the parent document's
-  // picks: the parent writes `mc-theme` / `mc-color-theme` as the user chooses,
-  // and `storage` delivers each write here. Only in that frame -- an ordinary
-  // tab keeps the gateway as its source of truth.
+  // The documents that follow another document's picks (themeFollowsStorage.ts):
+  // the picker writes `mc-theme` / `mc-color-theme`, and `storage` delivers
+  // each write here. An ordinary tab keeps the gateway as its source of truth.
   useEffect(() => {
-    if (!isLookPreviewFrame()) return
+    if (!followsStoredTheme()) return
     const onStorage = (e: StorageEvent) => {
       if (e.key === 'mc-theme' || e.key === null) {
         const m = (localStorage.getItem('mc-theme') as ModePreference) || 'system'

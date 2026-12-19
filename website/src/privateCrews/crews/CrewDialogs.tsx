@@ -1,6 +1,6 @@
 /**
  * The Crews page's dialogs on the dashboard's `Modal`: create a Crew, rename
- * one, and choose whose Kiro key it runs with.
+ * one, choose whose Kiro key it runs with, and move one off removed hosting.
  */
 import { useEffect, useState, type FormEvent } from 'react'
 import { useQuery } from '@tanstack/react-query'
@@ -62,12 +62,13 @@ export function CreateCrewDialog({ open, onClose, onCreated }: {
   const [name, setName] = useState('')
   const [profile, setProfile] = useState('')
   const [runAsValue, setRunAsValue] = useState('')
+  const [folder, setFolder] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const options = runAsOptions(runAs.data)
 
   useEffect(() => {
-    if (open) { setName(''); setError('') }
+    if (open) { setName(''); setFolder(''); setError('') }
   }, [open])
   useEffect(() => { setRunAsValue(runAs.data?.default ?? '') }, [runAs.data])
   useEffect(() => { if (profiles.data) setProfile(p => p || profiles.data.defaultProfile) }, [profiles.data])
@@ -81,7 +82,7 @@ export function CreateCrewDialog({ open, onClose, onCreated }: {
     setBusy(true)
     setError('')
     try {
-      const crew = await portalApi.createCrew({ name: name.trim(), profile_id: profile || undefined, run_as: runAsValue || undefined })
+      const crew = await portalApi.createCrew({ name: name.trim(), profile_id: profile || undefined, run_as: runAsValue || undefined, folder: folder.trim() || undefined })
       onCreated(crew)
     } catch (err) {
       setError(errorText(err, i18nT('privateCrews.create.failed')))
@@ -96,7 +97,7 @@ export function CreateCrewDialog({ open, onClose, onCreated }: {
       onClose={onClose}
       title={i18nT('privateCrews.create.title')}
       maxWidth={520}
-      guardAccidentalDismiss={name.trim() !== ''}
+      guardAccidentalDismiss={name.trim() !== '' || folder.trim() !== ''}
       footer={(
         <>
           <Btn onClick={onClose}>{i18nT('privateCrews.common.cancel')}</Btn>
@@ -111,6 +112,9 @@ export function CreateCrewDialog({ open, onClose, onCreated }: {
         <ErrorNotice message={error} noHandoffReason="unsaved create-crew form" />
         <SettingsField label={i18nT('privateCrews.create.name')} description={i18nT('privateCrews.create.private_until_shared')} controlId="pcs-crew-name">
           <Input id="pcs-crew-name" value={name} onChange={e => setName(e.target.value)} placeholder={i18nT('privateCrews.create.name_placeholder')} autoFocus maxLength={80} />
+        </SettingsField>
+        <SettingsField label={i18nT('privateCrews.create.folder')} hint={i18nT('privateCrews.create.folder_hint')} controlId="pcs-crew-folder">
+          <Input id="pcs-crew-folder" value={folder} onChange={e => setFolder(e.target.value)} placeholder={i18nT('privateCrews.create.folder_placeholder')} maxLength={63} data-testid="create-crew-folder" />
         </SettingsField>
         {profiles.isPending || runAs.isPending ? <FormSkeleton rows={['field', 'field']} /> : (
           <>
@@ -239,6 +243,59 @@ export function RunAsDialog({ crew, onClose, onSaved }: {
         )}
         <HarnessesNotice choice={options.choices.find(c => c.value === value)} />
         {crew && crew.state !== 'stopped' && <StatusNotice tone="info" message={i18nT('privateCrews.runAs.restart_note')} />}
+      </div>
+    </Modal>
+  )
+}
+
+/** Move a Crew whose profile is on removed hosting (or gone) onto a runner profile. */
+export function MoveCrewDialog({ crew, onClose, onSaved }: { crew: Crew | null; onClose: () => void; onSaved: (crew: Crew) => void }) {
+  const profiles = useQuery({ queryKey: QK.profiles, queryFn: portalApi.profiles, enabled: !!crew })
+  const [value, setValue] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const list = profiles.data?.profiles ?? []
+  useEffect(() => { if (crew) { setError(''); setValue('') } }, [crew])
+  const chosen = value || profiles.data?.defaultProfile || list[0]?.id || ''
+  const submit = async () => {
+    if (!crew || !chosen) return
+    setBusy(true)
+    try {
+      onSaved(await portalApi.moveCrew(crew.id, chosen))
+    } catch (err) {
+      setError(errorText(err, i18nT('privateCrews.move.failed')))
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <Modal
+      open={!!crew}
+      onClose={onClose}
+      title={i18nT('privateCrews.move.title', { name: crew?.name ?? '' })}
+      maxWidth={480}
+      footer={(
+        <>
+          <Btn onClick={onClose}>{i18nT('privateCrews.common.cancel')}</Btn>
+          <Btn primary busy={busy} disabled={busy || !chosen} onClick={() => { void submit() }} data-testid="move-apply">{i18nT('privateCrews.move.apply')}</Btn>
+        </>
+      )}
+    >
+      <div className="flex flex-col gap-3">
+        {/* No hand-off: the dialog holds an unsaved choice. */}
+        <ErrorNotice message={error} noHandoffReason="unsaved profile choice" />
+        {profiles.isPending ? <FormSkeleton rows={['field']} /> : list.length === 0 ? (
+          <StatusNotice tone="warn" message={i18nT('privateCrews.crews.no_profiles')} />
+        ) : (
+          <SimpleSelect
+            aria-label={i18nT('privateCrews.move.label')}
+            options={list.map(p => p.id)}
+            optionLabels={list.map(p => p.name || p.id)}
+            value={chosen}
+            onChange={setValue}
+          />
+        )}
+        <StatusNotice tone="warn" message={i18nT('privateCrews.move.fresh_note')} />
       </div>
     </Modal>
   )

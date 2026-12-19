@@ -255,13 +255,8 @@ class AcpProvider(LLMProvider):
         self.app_launch_agent = ""
         # The app that owns this session, set by session allocation from the chat
         # slot's own app (never from transcript metadata). The remote git proxy's
-        # egress check and the cloud start pass it to governance so an app-bound
-        # profile applies.
+        # egress check passes it to governance so an app-bound profile applies.
         self.owning_app = ""
-        # A Kiro Cloud start's (session_key, agent, app), which every later turn
-        # re-checks governance against (``acp_turns._readmit_cloud_session``);
-        # None for every other session, which then skips the check.
-        self._cloud_governance_scope: tuple[str, str, str] | None = None
         # Kept on the provider, not only on the placeholder client: on the kiro
         # path ``_start_kiro_runtime_impl`` replaces that client with an
         # ``AcpRuntime`` it constructs itself, and a dedicated subagent's
@@ -331,13 +326,16 @@ class AcpProvider(LLMProvider):
         # and bound to that model on every (re)start (``_bind_unbound_effort``).
         self._unbound_effort: str = unbound_effort or ""
         self._unbound_effort_drop_logged: bool = False
-        # Whether this start already pushed its effort right after its model
-        # write was answered (``kas_start_pin``); ``start`` then skips its own push.
+        # Whether a KAS start's early pin task holds this start's effort: it pushes it
+        # once the model's answer lands (``kas_start_pin``); ``start`` then skips its own push.
         self._start_effort_applied: bool = False
         # The crew/role/chat level a session with no slot pick resolves to,
         # carried only for a harness that clears effort live (the factory's
         # ``inherited_effort``): such a clear must land where a cold start does.
         self._inherited_effort: str = inherited_effort or ""
+        # The process ``apply_turn_effort`` last pushed a turn-kind level to.
+        self._turn_effort_client: Any = None
+        self._turn_effort_restore: str = ""
         self._effort_defaults = effort_defaults
         # The spelling the factory keyed ``effort_per_model`` under.
         self._configured_model: str = model or ""
@@ -364,6 +362,11 @@ class AcpProvider(LLMProvider):
         # A Default the slot recorded with no live clear: the first start removes
         # this model's level from that file (``_clear_default_overlay_entry``).
         self._effort_overlay_clear_pending = bool(clear_effort_overlay)
+        # An effort overlay write was refused because the file, or its rewrite,
+        # passes the size ceiling, and no write has landed since. The file was
+        # left as it was and does not hold the level, so it is pushed live
+        # instead (``change_effort``, ``_apply_initial_effort``).
+        self._effort_overlay_too_large = False
 
     @property
     def client(self) -> AcpClient:
@@ -1059,6 +1062,22 @@ class AcpProvider(LLMProvider):
         client = self._client
         return isinstance(client, AcpClient) and _relaunch_reload.mcp_config_relaunch_reload(client)
 
+    @property
+    def mcp_reinject_pending(self) -> bool:
+        """True while the inner session provider owes its session a re-sent MCP projection.
+
+        The mark :meth:`mark_mcp_config_changed` hands down
+        (``session_provider_mcp_reinject``), and the re-send it starts until the
+        reloaded session's report is handed over (``_mcp_reinject_applying``); read
+        here so a caller holding this provider sees it. Only a literal ``True``
+        passes, as for :attr:`mcp_config_wire_reinject`.
+        """
+        client = self._client
+        return any(
+            getattr(client, name, False) is True
+            for name in ("_mcp_reinject_pending", "_mcp_reinject_applying")
+        )
+
     def mark_mcp_config_changed(self) -> None:
         """Hand the mark to the inner session provider, or set it on the direct client."""
         client = self._client
@@ -1150,9 +1169,28 @@ class AcpProvider(LLMProvider):
 
     @property
     def loads_project_memory(self) -> bool:
-        # Only the direct client records what its envelope sent; a shared-runtime
-        # session carries no such record, so Crew keeps its copy there.
-        return isinstance(self._client, AcpClient) and self._client.loads_project_memory
+        # The direct client records what its envelope sent; a shared-runtime session
+        # keeps that record on its harness state (a Claude session's, else none).
+        client = self._client
+        if isinstance(client, AcpSessionProvider):
+            return bool(client._harness_state_text("project_memory_source"))
+        return isinstance(client, AcpClient) and client.loads_project_memory
+
+    @property
+    def local_memory_held(self) -> bool | None:
+        client = self._client
+        if isinstance(client, AcpSessionProvider):
+            state = client._harness_state_text("local_memory_state")
+            return {"held": True, "loaded": False}.get(state)
+        return client.local_memory_held if isinstance(client, AcpClient) else None
+
+    def project_settings_excluded(self) -> bool:
+        client = self._client
+        if isinstance(client, AcpSessionProvider):
+            # The shared runtime keeps the per-chat client's state on its harness state.
+            return bool(client._harness_state_text("project_settings_excluded_cause"))
+        read = getattr(client, "project_settings_excluded_cause", None)
+        return callable(read) and bool(read())
 
     def note_user_message(self, text: str) -> None:
         # Only the shared runtime's session starts a KAS sign-in; the direct
@@ -1331,6 +1369,18 @@ class AcpProvider(LLMProvider):
             return None
         return await call(command, params)
 
+    async def kas_job_call(
+        self, method: str, params: dict[str, Any], timeout: float
+    ) -> dict[str, Any] | None:
+        """The inner client's KAS job client method (``_kiro/job/*``), or None.
+
+        Only the session provider (KAS through the shared runtime) carries one.
+        """
+        call = getattr(self._client, "kas_job_call", None)
+        if call is None:
+            return None
+        return await call(method, params, timeout)
+
     async def new_conversation(self) -> None:
         """Clean-slate reset on the SAME warm process (no cold start).
 
@@ -1340,10 +1390,11 @@ class AcpProvider(LLMProvider):
         across independent tasks without leaking context between them. A member of
         ``ACP_BACKENDS_ACP_RUNTIME`` gets ``AcpSessionProvider`` as ``self._client``
         from ``start()``; any other backend keeps its own ``AcpClient``, whose reset
-        runs only for a member of ``ACP_BACKENDS_CLIENT_NEW_CONVERSATION`` (claude).
+        runs only for a member of ``ACP_BACKENDS_CLIENT_NEW_CONVERSATION``.
         On that arm the steps ``start()`` runs after the client is ready follow: the
-        resolved effort, and, for a session that keeps no transcript, the deletion of
-        the replaced session's files, as ``shutdown`` deletes them.
+        unpinned level's bind and the resolved effort, and, for a session that keeps no
+        transcript, the deletion of the replaced session's files, as ``shutdown``
+        deletes them.
 
         Every other backend on its own ``AcpClient`` raises ``NotImplementedError``
         naming it, and the caller falls back to killing and respawning the process
@@ -1358,6 +1409,7 @@ class AcpProvider(LLMProvider):
                 # that ended its process, no other id names it for ``shutdown``.
                 if self.session_id != replaced and self.memory_mode != "persistent":
                     await self.cleanup_session(replaced)
+            await self._bind_unbound_effort()
             await self._apply_initial_effort()
             return
         if isinstance(self._client, AcpSessionProvider):
@@ -1377,6 +1429,7 @@ class AcpProvider(LLMProvider):
                 channel_id=self._owning_channel_id() or "",
             )
             self.essential_delivery.invalidate()
+            await self._bind_unbound_effort()
             await self._apply_initial_effort()
             return
         await self._client.new_conversation()
@@ -1388,8 +1441,8 @@ class AcpProvider(LLMProvider):
         True on the shared runtime of a backend whose session teardown evicts
         (``ACP_BACKENDS_SESSION_EVICTION``), unless a closed session leaves its MCP
         servers running (``AcpSessionProvider.close_leaves_mcp_servers``), and not for a session placed on a remote
-        or cloud workspace, whose session start records its placement
-        (``record_cloud_session``) where :meth:`new_conversation` does not. A dead
+        workspace, whose session start attaches it where :meth:`new_conversation`
+        does not. A dead
         process is not read here: ``AcpSessionProvider.new_conversation`` refuses it
         with ``AcpProcessDied`` before it creates anything, and
         ``SessionLifecycleService.swap_conversation`` falls back on that refusal.
@@ -1466,12 +1519,6 @@ class AcpProvider(LLMProvider):
         if not self._client:
             return None
         return self._client.background_launch()
-
-    @property
-    def turn_survives_disconnect(self) -> bool:
-        return (
-            isinstance(self._client, AcpSessionProvider) and self._client.turn_survives_disconnect
-        )
 
     def has_unfinished_turn(self) -> bool:
         """True if the client reports a native turn that has NOT reached its
@@ -1592,6 +1639,7 @@ class AcpProvider(LLMProvider):
     _set_effort_config_option = _acp_model_effort._set_effort_config_option
     change_effort = _acp_model_effort.change_effort
     reapply_live_effort = _acp_model_effort.reapply_live_effort
+    apply_turn_effort = _acp_model_effort.apply_turn_effort
     set_model = _acp_model_effort.set_model
     clear_effort = _acp_model_effort.clear_effort
     forget_effort = _acp_model_effort.forget_effort
@@ -1627,10 +1675,12 @@ class AcpProvider(LLMProvider):
     watch_agent_turns = _acp_turns.watch_agent_turns
     agent_turn_pending = _acp_turns.agent_turn_pending
     stream_unsolicited = _acp_turns.stream_unsolicited
+    stream_observe = _acp_turns.stream_observe
     compact = _acp_turns.compact
     cancel = _acp_turns.cancel
     steer = _acp_turns.steer
     _inline_turn_finished_cleanly = _acp_turns._inline_turn_finished_cleanly
+    take_compaction_verdict = _acp_turns.take_compaction_verdict
     wait_for_compaction = _acp_turns.wait_for_compaction
 
 

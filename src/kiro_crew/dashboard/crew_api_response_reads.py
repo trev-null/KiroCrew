@@ -7,8 +7,10 @@ not_found``, and so is one whose retention period is over.
 
 What these routes serve:
 
-* The machine owner alone, as ``POST /v1/responses`` does: the turn is the owner's.
-  A Shared Crew teammate, an app credential and an internal caller get ``403
+* The machine owner, and an app credential of local authorization whose scope the
+  route's row in ``crew_api_scopes`` admits. Each reads only its own turns: the
+  owner the owner's, an app the turns its own grant started. Any other turn reads as
+  an id nobody has. A Shared Crew teammate and an internal caller get ``403
   owner_only`` before anything is read.
 * ``GET /v1/responses/{response_id}``: the ``Response`` the turn was answered with.
   With ``stream=true`` it sends the turn's stream events again and closes;
@@ -43,7 +45,14 @@ from aiohttp import web
 
 from kiro_crew.dashboard.chat_handlers import write_sse_or_abort
 from kiro_crew.dashboard.crew_api_auth import OWNER_ONLY_PUBLIC_ROUTES
-from kiro_crew.dashboard.crew_api_conversations import CONVERSATIONS_KEY, OWNER, ConversationStore
+from kiro_crew.dashboard.crew_api_conversations import (
+    CONVERSATIONS_KEY,
+    OWNER,
+    Caller,
+    ConversationStore,
+    caller_of,
+    refused,
+)
 from kiro_crew.dashboard.crew_api_errors import (
     CREW_API_VERSION,
     REQUEST_ID_HEADER,
@@ -51,15 +60,17 @@ from kiro_crew.dashboard.crew_api_errors import (
     contract_error,
     request_id_for,
 )
-from kiro_crew.dashboard.crew_api_grant_requests import _host_owner_refusal
 from kiro_crew.dashboard.crew_api_idempotency import ResultUnreadable
 from kiro_crew.dashboard.crew_api_owner import owner_route
 from kiro_crew.dashboard.crew_api_response_records import (
+    SCHEDULE_FIELD,
     STORE_KEY,
     ResponseStore,
+    belongs_to,
     is_response_id,
 )
 from kiro_crew.dashboard.crew_api_response_stream import encode, opening, rebuilt
+from kiro_crew.dashboard.crew_api_scopes import CREDENTIAL_KEY
 from kiro_crew.dashboard.openai_compat import _redact
 from kiro_crew.sel import sel
 
@@ -81,6 +92,17 @@ class _Invalid(Exception):
 
 class _Unreadable(Exception):
     """The record store could not be read."""
+
+
+class _NotScheduled(Exception):
+    """A turn of the caller's grant that no schedule's run started."""
+
+
+#: The scopes that read any turn of the caller's grant; ``schedules:manage`` reads only
+#: the turns of its grant's schedule runs, while the grant holds ``schedules.manage``.
+_READS_ANY: Final = ("conversations:read", "responses:write")
+_SCHEDULES_SCOPE: Final = "schedules:manage"
+_SCHEDULES_ENTITLEMENT: Final = "schedules.manage"
 
 
 def _unreadable(request: web.Request) -> web.Response:
@@ -124,7 +146,11 @@ def _flag(request: web.Request, name: str) -> bool:
     return True
 
 
-async def _audit(request: web.Request, operation: str, response_id: str, found: bool) -> None:
+async def _audit(
+    request: web.Request, operation: str, response_id: str, found: bool | None, denied: str = ""
+) -> None:
+    """One access row; *denied* is the error code of a refusal the handler answered, and
+    *found* is ``None`` when the refusal came before any record was looked up."""
     caller = str(request.get("user") or "unknown")
     # The id is the caller's text until it has this gateway's shape.
     named = response_id if is_response_id(response_id) else "invalid"
@@ -133,9 +159,11 @@ async def _audit(request: web.Request, operation: str, response_id: str, found: 
         sel().log_api_access(
             caller=caller,
             operation=operation,
-            outcome="allowed",
+            outcome="denied" if denied else "allowed",
             source="crew_api",
-            resources=f"response={named} found={'yes' if found else 'no'}",
+            resources=f"response={named}"
+            + ("" if found is None else f" found={'yes' if found else 'no'}")
+            + (f" code={denied}" if denied else ""),
         )
 
     try:
@@ -149,6 +177,8 @@ async def _find(
     operation: str,
     build: Callable[[dict[str, Any]], _Built],
     named: str | None = None,
+    caller: Caller = OWNER,
+    scheduled_only: bool = False,
 ) -> _Built | None:
     """What *build* makes of the turn the path names, or ``None`` when it names none.
 
@@ -164,7 +194,10 @@ async def _find(
     like any file that cannot be believed, and the id reads as absent. Only *build*'s
     own :class:`_Invalid` passes through.
 
-    *named* is the turn to read when the path names none (:func:`replay_turn`).
+    *named* is the turn to read when the path names none (:func:`replay_turn`), and
+    *caller* is whose turn it must be: a turn of another caller reads as absent.
+    With *scheduled_only*, a turn of *caller* that no schedule's run started raises
+    :class:`_NotScheduled`.
     """
     store: ResponseStore = request.app[STORE_KEY]
     response_id = request.match_info["response_id"] if named is None else named
@@ -174,11 +207,14 @@ async def _find(
     conversations: ConversationStore = request.app[CONVERSATIONS_KEY]
 
     def served() -> _Built | None:
-        found = kept = conversations.kept_turn(store, response_id, OWNER)
-        if found is None and running is not None:
+        found = kept = conversations.kept_turn(store, response_id, caller)
+        # A running turn is its session's owner's, as its record will be.
+        if found is None and running is not None and belongs_to(running, caller.grant):
             found = {**running, "stream": None, "running": True}
         if found is None:
             return None
+        if scheduled_only and found.get(SCHEDULE_FIELD) is not True:
+            raise _NotScheduled
         try:
             return build(_redacted(found))
         except _Invalid:
@@ -195,6 +231,9 @@ async def _find(
         # Off the loop: the disk read, the redaction and the building of an answer of
         # any size.
         built = await asyncio.to_thread(served)
+    except _NotScheduled:
+        await _audit(request, operation, response_id, True, "insufficient_scope")
+        raise
     except _Invalid:
         # The turn was found and read; only the request's own value was wrong.
         await _audit(request, operation, response_id, True)
@@ -284,7 +323,7 @@ async def _replay(request: web.Request, frames: list[bytes]) -> web.StreamRespon
 
 async def _read(request: web.Request) -> web.StreamResponse:
     operation = OWNER_ONLY_PUBLIC_ROUTES[READ_PATH]
-    denied = await _host_owner_refusal(request, operation)
+    denied = await refused(request, operation)
     if denied is not None:
         return denied
     try:
@@ -305,10 +344,37 @@ async def _read(request: web.Request) -> web.StreamResponse:
             encode(event) for event in events if after is None or event["sequence_number"] > after
         ]
 
+    credential = request.get(CREDENTIAL_KEY)
+    scheduled_only = credential is not None and not any(map(credential.allows, _READS_ANY))
+    if (
+        scheduled_only
+        and credential is not None
+        and _SCHEDULES_ENTITLEMENT not in credential.entitlements
+    ):
+        await _audit(
+            request, operation, request.match_info["response_id"], None, "entitlement_required"
+        )
+        return contract_error(
+            403,
+            "entitlement_required",
+            f"needs the entitlement {_SCHEDULES_ENTITLEMENT}",
+            request_id_for(request),
+            extra={"entitlement": _SCHEDULES_ENTITLEMENT},
+        )
     try:
-        built = await _find(request, operation, answer)
+        built = await _find(
+            request, operation, answer, caller=caller_of(request), scheduled_only=scheduled_only
+        )
     except _Unreadable:
         return _unreadable(request)
+    except _NotScheduled:
+        # Its own grant's turn, which only a schedule's run lets this scope read.
+        return contract_error(
+            403,
+            "insufficient_scope",
+            f"needs {' or '.join(_READS_ANY)}; {_SCHEDULES_SCOPE} reads only schedule runs",
+            request_id_for(request),
+        )
     if built is None:
         return _missing(request)
     if isinstance(built, list):
@@ -326,7 +392,8 @@ async def replay_turn(
     kept, and ``crew_api_idempotency`` answers that the first result is gone. A record
     that cannot be read now raises ``ResultUnreadable``: the record is still there, so
     the key is answered ``503`` as the read route answers it. A turn still running is
-    never replayed: the key's claim holds until the request that runs it ends.
+    never replayed: the key's claim holds until the request that runs it ends. An app
+    credential is answered its own grant's turn only, as its keys are its grant's.
     """
 
     def answer(found: dict[str, Any]) -> dict[str, Any] | list[bytes] | None:
@@ -337,7 +404,9 @@ async def replay_turn(
         return [encode(event) for event in rebuilt(found["response"], found["stream"])]
 
     try:
-        built = await _find(request, OWNER_ONLY_PUBLIC_ROUTES[READ_PATH], answer, response_id)
+        built = await _find(
+            request, OWNER_ONLY_PUBLIC_ROUTES[READ_PATH], answer, response_id, caller_of(request)
+        )
     except _Unreadable:
         raise ResultUnreadable from None
     if built is None:
@@ -349,7 +418,7 @@ async def replay_turn(
 
 async def _input_items(request: web.Request) -> web.Response:
     operation = OWNER_ONLY_PUBLIC_ROUTES[ITEMS_PATH]
-    denied = await _host_owner_refusal(request, operation)
+    denied = await refused(request, operation)
     if denied is not None:
         return denied
     try:
@@ -380,7 +449,7 @@ async def _input_items(request: web.Request) -> web.Response:
         }
 
     try:
-        built = await _find(request, operation, page_of)
+        built = await _find(request, operation, page_of, caller=caller_of(request))
     except _Unreadable:
         return _unreadable(request)
     except _Invalid as invalid:
@@ -390,9 +459,13 @@ async def _input_items(request: web.Request) -> web.Response:
     return web.json_response(built)
 
 
-#: GET /v1/responses/{response_id}. Served by the owner gate, then by the machine-owner
-#: check in the handler.
-api_response_read = owner_route(_read, OWNER_ONLY_PUBLIC_ROUTES[READ_PATH])
+#: GET /v1/responses/{response_id}. An app credential is judged by its route's row,
+#: every other caller by the owner gate and then by the machine-owner check in the handler.
+api_response_read = owner_route(
+    _read, OWNER_ONLY_PUBLIC_ROUTES[READ_PATH], app_route=("GET", READ_PATH)
+)
 
-#: GET /v1/responses/{response_id}/input_items. The same two checks.
-api_response_input_items = owner_route(_input_items, OWNER_ONLY_PUBLIC_ROUTES[ITEMS_PATH])
+#: GET /v1/responses/{response_id}/input_items. The same checks.
+api_response_input_items = owner_route(
+    _input_items, OWNER_ONLY_PUBLIC_ROUTES[ITEMS_PATH], app_route=("GET", ITEMS_PATH)
+)

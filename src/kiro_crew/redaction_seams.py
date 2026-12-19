@@ -193,10 +193,15 @@ ALWAYS_REDACTED: tuple[str, ...] = (
 #: context that no seam reaches.
 ALWAYS_REDACTED_SITES: Mapping[str, str] = MappingProxyType(
     {
+        "dashboard/crew_api_bot_wake_view.py": (
+            "_reply_of: the start of an app wake turn's reply, kept for the Bot page's "
+            "Sessions list, which every dashboard reader of that list sees, not the owner alone"
+        ),
         "apps/app_redaction.py": (
             "redacted_for_app: the output of a gh command the gateway ran for an app, the "
-            "reply an app's agent turn hands back and a pooled turn's tool title go to the "
-            "app's own code, never the owner alone"
+            "reply an app's agent turn hands back, a pooled turn's tool title and a pull "
+            "request an app reads through ctx.source go to the app's own code, never the "
+            "owner alone"
         ),
         "apps/workflows_sdk.py": (
             "_redacted_snapshot and _redacted_text: a run an app started, and a refused "
@@ -227,6 +232,10 @@ ALWAYS_REDACTED_SITES: Mapping[str, str] = MappingProxyType(
         "dashboard/handlers/updates_streams.py": (
             "_stream_safe: the live log stream and its ring replay reach every dashboard-user "
             "socket, a relayed teammate's and a log-scoped app's among them"
+        ),
+        "dashboard/instance_pane_body_redaction.py": (
+            "redact_body: a text or JSON body a remote crew returns through the pane relay "
+            "goes to a capability holder's browser, never the remote owner alone"
         ),
         "dashboard/redaction_audience.py": (
             "for_socket, SseEvents and redaction_audience_middleware: what a socket, a chat "

@@ -75,7 +75,7 @@ class FakeBackend:
 
 
 class KeepaliveFake(FakeBackend):
-    name = "e2b"
+    name = "runner"
 
     def __init__(self) -> None:
         super().__init__()
@@ -119,11 +119,8 @@ def _config(tmp_path: Path, idle: int = 60) -> Any:
                         "idle_stop_minutes": idle,
                         "env": {"PLAIN": "1", "MODEL_KEY": "env:PC_TEST_MODEL_KEY"},
                     },
-                    {
-                        "id": "e2",
-                        "backend": "e2b",
-                        "e2b": {"api_key": "env:PC_TEST_E2B", "template": "crew"},
-                    },
+                    # Removed hosting: listed so its Crews can move, never started.
+                    {"id": "e2", "name": "Cloud", "backend": "e2b"},
                 ]
             },
         },
@@ -146,7 +143,7 @@ def world(tmp_path: Path, clock: Clock, monkeypatch: pytest.MonkeyPatch):
     )
     backend = FakeBackend()
     keep = KeepaliveFake()
-    orch = SandboxOrchestrator(ctx, {"runner": backend, "e2b": keep}, keepalive_seconds=300)
+    orch = SandboxOrchestrator(ctx, {"runner": backend}, keepalive_seconds=300)
     owner = store.upsert_member(
         provider="okta",
         issuer="https://example.okta.com",
@@ -307,8 +304,9 @@ async def test_idle_stop_zero_never_stops(world, clock: Clock, tmp_path: Path) -
 
 
 async def test_keepalive_runs_while_connected_and_is_rate_limited(world, clock: Clock) -> None:
-    ctx, orch, _backend, keep, hub, owner = world
-    crew = await orch.start(_crew(ctx, owner, profile="e2"), actor=owner.id)
+    ctx, _orch, _backend, keep, hub, owner = world
+    orch = SandboxOrchestrator(ctx, {"runner": keep}, keepalive_seconds=300)
+    crew = await orch.start(_crew(ctx, owner), actor=owner.id)
     await orch.reconcile_once()
     keep.state = base.SANDBOX_RUNNING
     await orch.reconcile_once()
@@ -330,11 +328,16 @@ async def test_a_missing_profile_or_backend_fails_with_a_clear_detail(world) -> 
     crew = ctx.store.crew(crew.id)
     assert crew.state == "failed"
     assert "'gone' no longer exists" in crew.state_detail
-    del orch.backends["e2b"]
-    other = _crew(ctx, owner, profile="e2")
+    retired = _crew(ctx, owner, profile="e2")
+    ctx.store.update_crew(retired.id, desired="running")
+    await orch.reconcile_once()
+    detail = ctx.store.crew(retired.id).state_detail
+    assert "Cloud uses e2b hosting" in detail and "Move this Crew" in detail
+    del orch.backends["runner"]
+    other = _crew(ctx, owner)
     ctx.store.update_crew(other.id, desired="running")
     await orch.reconcile_once()
-    assert "no e2b sandbox backend" in ctx.store.crew(other.id).state_detail
+    assert "no runner sandbox backend" in ctx.store.crew(other.id).state_detail
 
 
 async def test_destroy_removes_sandbox_key_connection_and_record(world) -> None:
@@ -415,9 +418,9 @@ class BatchFake(FakeBackend):
 
 
 def _batch_world(world) -> tuple[ServerContext, SandboxOrchestrator, BatchFake, Any, Any]:
-    ctx, _orch, _backend, keep, hub, owner = world
+    ctx, _orch, _backend, _keep, hub, owner = world
     batch = BatchFake()
-    return ctx, SandboxOrchestrator(ctx, {"runner": batch, "e2b": keep}), batch, hub, owner
+    return ctx, SandboxOrchestrator(ctx, {"runner": batch}), batch, hub, owner
 
 
 async def test_a_full_pass_reads_sandboxes_in_one_batch_and_asks_only_the_rest(world) -> None:

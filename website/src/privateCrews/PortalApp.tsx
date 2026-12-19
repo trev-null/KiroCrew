@@ -25,6 +25,9 @@ import { OpenCrewPage } from './pages/OpenCrewPage'
 import { KeysPage } from './pages/KeysPage'
 import { MembersPage } from './pages/MembersPage'
 import { RunnersPage } from './pages/RunnersPage'
+import { MachinesPage } from './pages/MachinesPage'
+import { PoolsPage } from './pages/PoolsPage'
+import { MonitoringPage } from './pages/MonitoringPage'
 import { AuditPage } from './pages/AuditPage'
 import { NotFoundPage } from './pages/NotFoundPage'
 import { SettingsPage } from './settings/SettingsPage'
@@ -41,9 +44,12 @@ function MemberRoutes({ member }: { member: Member }) {
         <Route path="/" element={<Navigate replace to={ROUTES.crews} />} />
         <Route path={ROUTES.crews} element={<CrewsPage member={member} />} />
         <Route path={`${ROUTES.crews}/:id/open`} element={<OpenCrewPage />} />
+        <Route path={ROUTES.machines} element={<MachinesPage />} />
         <Route path={ROUTES.keys} element={<KeysPage />} />
         <Route path={ROUTES.members} element={<AdminOnly member={member}><MembersPage self={member} /></AdminOnly>} />
         <Route path={ROUTES.runners} element={<AdminOnly member={member}><RunnersPage /></AdminOnly>} />
+        <Route path={ROUTES.pools} element={<AdminOnly member={member}><PoolsPage /></AdminOnly>} />
+        <Route path={ROUTES.monitoring} element={<AdminOnly member={member}><MonitoringPage /></AdminOnly>} />
         <Route path={ROUTES.audit} element={<AdminOnly member={member}><AuditPage /></AdminOnly>} />
         <Route path={`${ROUTES.settings}/*`} element={<AdminOnly member={member}><SettingsPage /></AdminOnly>} />
         {/* Signed in already: the gate screens land on the Crews page. */}

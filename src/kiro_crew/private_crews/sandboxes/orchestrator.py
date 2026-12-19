@@ -65,7 +65,7 @@ import uuid
 from typing import Awaitable, Callable, Mapping, Optional
 
 from kiro_crew.private_crews import run_as as run_as_identity
-from kiro_crew.private_crews.config import SandboxProfile
+from kiro_crew.private_crews.config import SandboxProfile, retired_problem
 from kiro_crew.private_crews.context import DrainingHub, ServerContext
 from kiro_crew.private_crews.sandboxes.base import (
     SANDBOX_DOWN,
@@ -229,11 +229,7 @@ class SandboxOrchestrator:
     async def _drain_first(
         self, crew: Crew, reason: str, profile: SandboxProfile, backend: SandboxBackend
     ) -> bool:
-        """``True`` when the stop may go ahead now; else a drain runs and the Crew is ``draining``.
-
-        A draining sandbox is kept alive like a running one: an E2B sandbox
-        whose timeout passed mid-drain would pause with the work still running.
-        """
+        """``True`` when the stop may go ahead now; else a drain runs and the Crew is ``draining``."""
         if crew.id in self._drained:
             return True
         if crew.id not in self._draining:
@@ -473,6 +469,8 @@ class SandboxOrchestrator:
         profile = self.ctx.config.profile(crew.profile_id)
         if profile is None:
             return None, None, f"the sandbox profile {crew.profile_id!r} no longer exists"
+        if profile.retired:
+            return profile, None, retired_problem(profile)
         backend = self.backends.get(profile.backend)
         if backend is None:
             return profile, None, f"no {profile.backend} sandbox backend is configured"

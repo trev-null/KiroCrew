@@ -10,6 +10,8 @@ import { setSlotStatusDetail, refreshSlot, warmSlotCache, selectSidebarSubagentC
 import { dispatchMcNotification, APPROVAL_KIND, TURN_DONE_KIND, shouldChimeOnTurnDone } from '../notificationEvent'
 import { shouldNotifyOnChatComplete } from '../chatCompleteNotify'
 import { appsMutingSessions, isSlotMuted } from '../sessionMute'
+import { dndActive, NOTIFICATION_DND_KEY, type NotificationDnd } from '../useNotificationDnd'
+import { quietsWorkerChat } from '../quietWorkerChats'
 import { takeTurnErrored } from '../turnError'
 import { isMemberThreadSlot, takeMemberThreadSpoke } from '../unreadOnAttention'
 import { postNativeNotification } from '../../lib/nativeNotify'
@@ -99,6 +101,11 @@ export function useTurnCompletion({ dispatch, queryClient, reconnectingRef }: Tu
         // and a silenced failure stalls it unseen. The unread badge is a
         // separate axis (criterion 7), exempt only for that failure.
         const muteSuppresses = muted && !completionNeedsInput && !turnErrored
+        // The gateway's Do Not Disturb (timed or manual) quiets a routine finish
+        // the same way, on every session, with the same two exemptions. It
+        // silences the alert only; the unread badge below is history and still marks.
+        const dndSuppresses = dndActive(queryClient.getQueryData<NotificationDnd>(NOTIFICATION_DND_KEY), Date.now())
+          && !completionNeedsInput && !turnErrored
         // A Crew Mode worker's finished turn is its conductor's to read: no chime
         // and no toast for the person. Gated like the mute above: a worker that
         // paused on a question or errored has stopped, and until the conductor's
@@ -108,6 +115,10 @@ export function useTurnCompletion({ dispatch, queryClient, reconnectingRef }: Tu
         // way, under the same gate. Read outside the conductor mode flag, as
         // `mateRootOf` is everywhere: a Bot's sessions are not a Crew Mode crew.
         const mateWorkerQuiet = !!mateRootOf(soundSlot) && !completionNeedsInput && !turnErrored
+        // With "Silence chats opened by Bots and scheduled jobs"
+        // on, every chat another session opened is quiet the same way, under
+        // the same gate.
+        const workerChatQuiet = quietsWorkerChat(soundState.dashboard.slots, data.slot) && !completionNeedsInput && !turnErrored
         completionNeedsAttention = shouldChimeOnTurnDone({
           slot: data.slot,
           automationStarted: data.automation_started,
@@ -115,7 +126,7 @@ export function useTurnCompletion({ dispatch, queryClient, reconnectingRef }: Tu
           reconnecting: reconnectingRef.current,
           continuing,
           needsInput: completionNeedsInput,
-        }) && !muteSuppresses && !crewWorkerQuiet && !mateWorkerQuiet
+        }) && !muteSuppresses && !dndSuppresses && !crewWorkerQuiet && !mateWorkerQuiet && !workerChatQuiet
         // A live question card already requested audio. Keep its named
         // desktop toast eligible, but do not request a second chime. A turn
         // that stopped for the user (a question with no card here, or a
@@ -205,7 +216,10 @@ export function useTurnCompletion({ dispatch, queryClient, reconnectingRef }: Tu
           data.slot,
           isActive,
         )
-        refreshSessionControlStatusesAfterTurn(queryClient, data.slot, isActive)
+        // A Bot thread's composer on the Bots page shows its chips too, and
+        // that page never moves `chat.activeSlot`: refetch for any slot on
+        // screen, not only the active one, or its chip keeps pre-turn state.
+        refreshSessionControlStatusesAfterTurn(queryClient, data.slot, isActive || isSlotOnScreen(data.slot))
         // Milestones are counted at turn start and when a feature happens, so
         // the end of the turn in view is when a new one can be due (RFC 4.3).
         // Only when something has read them: with no milestones query in the

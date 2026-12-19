@@ -55,7 +55,6 @@ from kiro_crew.agent_sdk.backends import (
     ACP_BACKEND_STRANDS,
     ACP_BACKENDS_KNOWN,
     ACP_BACKENDS_SELF_SERVED_ACP,
-    COPILOT_VERIFIED_VERSION,
     POLICY_ID_BY_BACKEND,
     STRANDS_VERIFIED_VERSION,
     host_unservable_reason,
@@ -104,8 +103,10 @@ COMPONENT_CLAUDE_CODE_CLI = "claude"
 #: The codex-acp adapter. ONE component, not two: the adapter bundles its own
 #: Codex, so a host with no ``codex`` is not a half-install. Crew hands the host's
 #: ``codex`` to the adapter as ``CODEX_PATH`` at spawn only when it is at least the
-#: bundled version (``acp/harness/codex.py``); the install probe does not look for it.
+#: bundled version (``acp/harness/codex.py``). The install probe looks for the host
+#: ``codex`` only to name it in ``present_components``, never for the verdict.
 COMPONENT_CODEX_ACP_ADAPTER = ACP_BACKEND_PROCESS_NAMES[ACP_BACKEND_CODEX]
+COMPONENT_CODEX_CLI = "codex"
 
 #: The component of a harness that serves ACP from its own binary is that binary, so
 #: it is read from ``ACP_BACKEND_LAUNCH`` rather than named a second time here. ONE
@@ -174,12 +175,17 @@ class BackendInstallState:
 
     ``found_version`` is non-empty only on a ``MISSING`` verdict whose binary DOES
     resolve but runs a release other than the one Crew verified (Copilot CLI's
-    pin): what is missing is that release, so the row names the release it found,
+    pin, OpenCode's major line): what is missing is that release, so the row names the release it found,
     and ``install_command`` installs the verified one.
 
     ``install_instructions`` is prose for an install no one-line command performs
     (Antigravity's archive download): the panel shows it as text, never in the
     copy block ``install_command`` fills.
+
+    ``present_components`` is non-empty only on a ``MISSING`` verdict whose ACP
+    adapter is the absent component: it names the harness's own CLI, which DOES
+    resolve, so the card asks for the adapter rather than for the harness. Names
+    only, never a path, and nothing about which binary a session runs.
     """
 
     backend: str
@@ -190,6 +196,7 @@ class BackendInstallState:
     restart_required: bool = False
     found_version: str = ""
     install_instructions: str = ""
+    present_components: Tuple[str, ...] = ()
 
 
 def _probe_kiro() -> BackendInstallState:
@@ -357,6 +364,9 @@ def _probe_claude() -> BackendInstallState:
         MISSING,
         tuple(missing),
         command,
+        present_components=(
+            (COMPONENT_CLAUDE_CODE_CLI,) if missing == [COMPONENT_CLAUDE_ACP_ADAPTER] else ()
+        ),
     )
 
 
@@ -384,8 +394,8 @@ def _probe_self_served(backend: str) -> BackendInstallState:
     launch = launch_for(backend)
     policy_id = _policy_id(backend)
     if acp_driver.self_served_resolves(backend):
-        # A release the handshake refuses is not installed in any sense that helps:
-        # every session would end at ``initialize``. So the row says MISSING, names
+        # A release the session start refuses is not installed in any sense that
+        # helps: every session would end before its first prompt. So the row says MISSING, names
         # the verified release as the absent component and carries the command that
         # installs it -- the same remedy a missing binary gets.
         found = acp_driver.self_served_wrong_version(backend)
@@ -394,7 +404,7 @@ def _probe_self_served(backend: str) -> BackendInstallState:
                 backend,
                 policy_id,
                 MISSING,
-                (f"{launch.binary} {COPILOT_VERIFIED_VERSION}",),
+                (f"{launch.binary} {acp_driver.self_served_verified_release(backend)}",),
                 acp_driver.self_served_install_command(backend),
                 found_version=found,
             )
@@ -425,6 +435,9 @@ def _probe_codex() -> BackendInstallState:
     ``restart_required`` mirrors the claude probe: when the adapter resolves now
     but the running gateway cached a negative, the honest answer is "installed,
     restart to use it" rather than a promise the next spawn breaks.
+
+    With the adapter absent, the host ``codex`` is looked up only so the row can say
+    it was found: a host with Codex and no adapter was told to install Codex.
     """
     policy_id = _policy_id(ACP_BACKEND_CODEX)
     if acp_driver.codex_adapter_resolves():
@@ -440,6 +453,7 @@ def _probe_codex() -> BackendInstallState:
         MISSING,
         (COMPONENT_CODEX_ACP_ADAPTER,),
         acp_driver.codex_adapter_install_command(),
+        present_components=(COMPONENT_CODEX_CLI,) if acp_driver.host_codex_resolves() else (),
     )
 
 
@@ -478,6 +492,7 @@ def _probe_pi() -> BackendInstallState:
         MISSING,
         tuple(missing),
         acp_driver.pi_install_command(),
+        present_components=(COMPONENT_PI_CLI,) if missing == [COMPONENT_PI_ACP_ADAPTER] else (),
     )
 
 
@@ -709,6 +724,22 @@ def probe_backend(backend: str) -> BackendInstallState:
     return state
 
 
+def startable_now(state: BackendInstallState, *, unknown_blocks: bool = False) -> bool:
+    """Whether a :func:`probe_backend` reading lets a run start on its backend now.
+
+    The one rule the spawn endpoint, the run-time failover hop, a run that requires a
+    harness guarantee, the Kiro-on-KAS notice and the prerequisite gate read
+    (``acp_failover_chain.can_start``, ``required_harness``,
+    ``kiro_on_kas_notice.kas_backend_offered`` and ``kiro_prerequisite_service``).
+    Never ``missing``, and never installed after the gateway
+    cached its absence (``restart_required``). An ``unknown`` reading starts, unless
+    *unknown_blocks*: a run that must not land anywhere unproven passes it.
+    """
+    if state.installed == MISSING or state.restart_required:
+        return False
+    return not (unknown_blocks and state.installed != INSTALLED)
+
+
 def probe_backends() -> List[BackendInstallState]:
     """Every known backend, sorted by ``policy_id``.
 
@@ -738,5 +769,6 @@ __all__ = [
     "forget_probe",
     "probe_backend",
     "probe_backends",
+    "startable_now",
     "forget_for_recheck",
 ]

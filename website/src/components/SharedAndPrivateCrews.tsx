@@ -6,10 +6,12 @@
 import SharedCrewsCards from './SharedCrewsCards'
 import PrivateServersSection from './PrivateServersSection'
 
-export default function SharedAndPrivateCrews() {
+/** `pageListsPersonalCrews`: the page draws the person's own relay Crews itself,
+ *  so the relay card lists only the Crews shared with them (`SharedCrewsCards`). */
+export default function SharedAndPrivateCrews({ pageListsPersonalCrews = false }: { pageListsPersonalCrews?: boolean }) {
   return (
     <>
-      <SharedCrewsCards />
+      <SharedCrewsCards pageListsPersonalCrews={pageListsPersonalCrews} />
       <PrivateServersSection />
     </>
   )

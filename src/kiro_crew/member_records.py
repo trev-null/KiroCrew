@@ -1,8 +1,9 @@
 """Where the gateway keeps each crewmate's governing records, and their one-time move.
 
-Three record kinds govern a crewmate and are written only by the gateway, on a person's
-action: its permanent rules (``member-rules/``), its goals (``member-goals/``) and its DM
-thread binding (``member-bindings/``), one ``<slug>.json`` each. App records hold the
+Four record kinds govern a crewmate and are written only by the gateway, on a person's
+action: its permanent rules (``member-rules/``), its goals (``member-goals/``), its DM
+thread binding (``member-bindings/``) and its Soul (``member-soul/``), one ``<slug>.json``
+each. App records hold the
 owner's decisions about each installed app: its approved permissions, disable and
 startup approval (``app-grants/``, ``app-disabled/`` and ``app-startup/``,
 ``apps.protected_app_state``) and the crewmates it may reach (``app-bot-grants/``,
@@ -48,11 +49,13 @@ MEMBER_RECORDS_LEAF = "member-records"
 #: ``member_space.DM_BINDINGS_DIR_NAME``, ``protected_app_state.APP_GRANTS_KIND``,
 #: ``protected_app_state.APP_DISABLED_KIND``, ``protected_app_state.APP_SECRETS_KIND``,
 #: ``protected_app_state.APP_CRONS_DELETED_KIND``, ``protected_app_state.APP_STARTUP_KIND``,
+#: ``protected_app_state.APP_TOKEN_FLOORS_KIND``,
 #: ``bot_grant_store.APP_BOT_GRANTS_KIND``, ``local_authorization.LOCAL_GRANTS_KIND``,
 #: ``protected_app_ui.APP_UI_KIND``, ``crew_api_approval_records.APPROVALS_KIND``,
 #: ``crew_api_response_records.RESPONSES_KIND``,
 #: ``crew_api_conversations.CONVERSATIONS_KIND``, ``app_turn_transcripts.KIND``,
-#: ``crew_api_idempotency.IDEMPOTENCY_KIND`` and ``app_slack_posts.KIND``;
+#: ``crew_api_idempotency.IDEMPOTENCY_KIND``, ``app_slack_posts.KIND``,
+#: ``member_space.SOUL_DIR_NAME`` and ``crew_api_file_records.FILES_KIND``;
 #: a test pins them. Only
 #: :data:`MIGRATED_KINDS` had an old layout under ``trust/``.
 RECORD_KINDS: tuple[str, ...] = (
@@ -75,6 +78,9 @@ RECORD_KINDS: tuple[str, ...] = (
     "app-turn-transcripts",
     "crew-api-idempotency",
     "app-slack-posts",
+    "member-soul",
+    "app-token-floors",
+    "crew-api-files",
 )
 
 #: The kinds the one-time move carries from ``trust/``: the ones an older build kept

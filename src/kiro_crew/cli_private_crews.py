@@ -12,7 +12,8 @@
   ``admin rotate-keys`` work on the server's own files, for the first admin and
   for recovery when nobody can sign in.
 * ``runner`` and ``join`` hand the rest of the line to the sandboxes part
-  (``private_crews.sandboxes.runner_agent`` and ``.join``).
+  (``private_crews.sandboxes.runner_agent`` and ``.join``), and ``scaler`` to
+  ``private_crews.pools.scaler``.
 
 An operator command, not an LLM-facing one: it manages a server, so it has no MCP
 twin. Contract: ``docs/system-specs/modules/private-crews.md`` section 7.
@@ -30,6 +31,7 @@ from typing import Any, Sequence
 
 RUNNER_MODULE = "kiro_crew.private_crews.sandboxes.runner_agent"
 JOIN_MODULE = "kiro_crew.private_crews.sandboxes.join"
+SCALER_MODULE = "kiro_crew.private_crews.pools.scaler"
 DEV_PROVIDER_NOTE = "Developer sign-in is on: anyone on this computer can sign in as anyone."
 _LABEL_RE = re.compile(r"[a-z0-9][a-z0-9_.-]{0,62}")
 _MAX_REGISTRATION_HOURS = 168
@@ -290,6 +292,8 @@ def run(args: argparse.Namespace) -> int:
         return delegate(RUNNER_MODULE, args.pc_args)
     if command == "join":
         return delegate(JOIN_MODULE, args.pc_args)
+    if command == "scaler":
+        return delegate(SCALER_MODULE, args.pc_args)
     if command == "admin":
         return {
             "setup-code": cmd_setup_code,

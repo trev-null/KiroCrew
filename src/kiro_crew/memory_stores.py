@@ -666,16 +666,25 @@ def memory_store_version(store: str) -> int:
     """Use the explicit declaration; an invalid member store never becomes V1."""
     if store in ("", DEFAULT_MEMORY_STORE):
         return 1
+    from kiro_crew.config import load_memo
     from kiro_crew.config.loader import KiroCrewConfig
 
-    record = KiroCrewConfig.load().memory_stores.get(validate_memory_store_name(store))
-    if (
-        record is None
-        or type(record.memory_version) is not int
-        or record.memory_version not in (1, 2)
-    ):
+    # Served from the config memo while the config files are unchanged: a full
+    # ``KiroCrewConfig.load()`` rebuilds every section to answer for one field.
+    versions = load_memo.memoized("memory_stores.versions", KiroCrewConfig.load, _declared_versions)
+    version = versions.get(validate_memory_store_name(store))
+    if version is None:
         raise UnknownMemoryStore("Memory store declaration is unavailable")
-    return record.memory_version
+    return version
+
+
+def _declared_versions(config: Any) -> dict[str, int]:
+    """``{store name: version}`` for every declaration whose version is exactly 1 or 2."""
+    return {
+        name: record.memory_version
+        for name, record in config.memory_stores.items()
+        if type(record.memory_version) is int and record.memory_version in (1, 2)
+    }
 
 
 def _require_legacy_store_files(store: str, target: Path) -> None:
@@ -712,9 +721,12 @@ def require_memory_store(store: str, *, config=None, require_directory: bool = T
     """Validate a declared store and its exact persisted database identity."""
     validate_memory_store_name(store)
     if config is None:
+        from kiro_crew.config import load_memo
         from kiro_crew.config.loader import KiroCrewConfig
 
-        config = KiroCrewConfig.load()
+        # The whole-tree entry the context builders share: only ``memory_stores`` and
+        # ``agents`` are read below, and nothing here writes to the config.
+        config = load_memo.memoized("context.config", KiroCrewConfig.load, lambda c: c)
     if store == DEFAULT_MEMORY_STORE:
         return store
     record = config.memory_stores.get(store)
@@ -1347,7 +1359,7 @@ def _complete_legacy_member_database(path: Path, *, member_id: str, store: str) 
     leaves either the old file or the finished one.
     """
     from kiro_crew import memory_record_metadata as record_meta
-    from kiro_crew._sqlite_compat import sqlite3
+    from kiro_crew._sqlite_compat import rollback_if_open, sqlite3
     from kiro_crew.memory_schema import (
         CREW_SCHEMA_VERSION,
         LINEAGE_CREW,
@@ -1409,7 +1421,7 @@ def _complete_legacy_member_database(path: Path, *, member_id: str, store: str) 
                 )
             db.execute("COMMIT")
         except BaseException:
-            db.execute("ROLLBACK")
+            rollback_if_open(db)
             raise
     finally:
         db.close()
@@ -1664,7 +1676,7 @@ def _provision_member_memory(config, member: str, *, upgrade: bool = False) -> s
     from kiro_crew.memory import PREFERENCES_FILE, PROJECTS_FILE
 
     manual = target / "memory"
-    manual.mkdir(mode=0o700)
+    platform_compat.make_owner_only_dir(manual, parents=False, exist_ok=False)
     atomic_write(manual / PREFERENCES_FILE, "# Member Preferences\n", fsync=True)
     atomic_write(manual / PROJECTS_FILE, "# Member Projects\n", fsync=True)
     agent.member_id = member_id

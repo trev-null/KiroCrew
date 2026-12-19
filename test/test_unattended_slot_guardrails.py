@@ -466,6 +466,7 @@ def _bg_slot(key: str) -> MagicMock:
     slot = MagicMock()
     slot.key = key
     slot.running = False
+    slot._queue = []
     return slot
 
 
@@ -698,7 +699,7 @@ class TestIdleCleanupSparesArmedLoops:
         async def _hook(slot_key: str) -> None:
             notified.append(slot_key)
 
-        async def _boom(key: str) -> None:
+        async def _boom(key: str, **_kw: object) -> None:
             raise RuntimeError("ACP session teardown failed")
 
         from kiro_crew.apps import teardown
@@ -950,7 +951,12 @@ class TestScopedGrantIsNeverPersisted:
         policy an earlier turn stored; and never ``auto`` off a scoped grant,
         which the subagent spawn gate would read with no re-check.
         """
-        with patch.object(type(safety_override()), "is_scope_active", return_value=scope_active):
+        # The YOLO case is the whole-gateway grant: a held grant is what makes a
+        # live YOLO reach a dashboard turn (``yolo_reaches``).
+        with (
+            patch.object(type(safety_override()), "is_scope_active", return_value=scope_active),
+            patch.object(type(safety_override()), "has_grant", return_value=slot.yolo),
+        ):
             record = await run_turn(TurnScript(events=[_DONE]), slot=slot)
         writes = [call.args for call in record.session_calls if call.name == "set_approval_policy"]
         assert writes == [(f"dashboard:{slot.key}", policy)]

@@ -7,7 +7,11 @@ from pathlib import Path
 
 import pytest
 from agent_helpers import _pinned_kiro_cli_version  # noqa: F401
-from hook_root_helpers import admitted_tmp_path_fixture, hook_plant_root_fixture  # noqa: F401
+from hook_root_helpers import (  # noqa: F401
+    admitted_tmp_path_fixture,
+    hook_plant_root_fixture,
+    no_git_bash_fixture,
+)
 
 from conftest import requires_symlinks
 
@@ -331,7 +335,7 @@ class TestKiroHooksAutoimport:
 
         sel_calls: list[tuple[str, str, str]] = []
 
-        def _record_sel(event: str, command: str, reason: str) -> None:
+        def _record_sel(event: str, command: str, reason: str, **_kwargs: object) -> None:
             sel_calls.append((event, command, reason))
 
         monkeypatch.setattr(_agent_mod, "_sel_hook_rejected", _record_sel)
@@ -381,7 +385,7 @@ class TestKiroHooksAutoimport:
 
         sel_calls: list[tuple[str, str, str]] = []
 
-        def _record_sel(event: str, command: str, reason: str) -> None:
+        def _record_sel(event: str, command: str, reason: str, **_kwargs: object) -> None:
             sel_calls.append((event, command, reason))
 
         monkeypatch.setattr(_agent_mod, "_sel_hook_rejected", _record_sel)
@@ -423,7 +427,7 @@ class TestKiroHooksAutoimport:
 
         sel_calls: list[tuple[str, str, str]] = []
 
-        def _record_sel(event: str, command: str, reason: str) -> None:
+        def _record_sel(event: str, command: str, reason: str, **_kwargs: object) -> None:
             sel_calls.append((event, command, reason))
 
         monkeypatch.setattr(_agent_mod, "_sel_hook_rejected", _record_sel)
@@ -461,7 +465,7 @@ class TestKiroHooksAutoimport:
 
         sel_calls: list[tuple[str, str, str]] = []
 
-        def _record_sel(event: str, command: str, reason: str) -> None:
+        def _record_sel(event: str, command: str, reason: str, **_kwargs: object) -> None:
             sel_calls.append((event, command, reason))
 
         monkeypatch.setattr(_agent_mod, "_sel_hook_rejected", _record_sel)
@@ -535,7 +539,7 @@ class TestKiroHooksAutoimport:
 
         sel_calls: list[tuple[str, str, str]] = []
 
-        def _record_sel(event: str, command: str, reason: str) -> None:
+        def _record_sel(event: str, command: str, reason: str, **_kwargs: object) -> None:
             sel_calls.append((event, command, reason))
 
         monkeypatch.setattr(_agent_mod, "_sel_hook_rejected", _record_sel)
@@ -581,7 +585,7 @@ class TestKiroHooksAutoimport:
 
         sel_calls: list[tuple[str, str, str]] = []
 
-        def _record_sel(event: str, command: str, reason: str) -> None:
+        def _record_sel(event: str, command: str, reason: str, **_kwargs: object) -> None:
             sel_calls.append((event, command, reason))
 
         monkeypatch.setattr(_agent_mod, "_sel_hook_rejected", _record_sel)
@@ -628,7 +632,7 @@ class TestKiroHooksAutoimport:
 
         sel_calls: list[tuple[str, str, str]] = []
 
-        def _record_sel(event: str, command: str, reason: str) -> None:
+        def _record_sel(event: str, command: str, reason: str, **_kwargs: object) -> None:
             sel_calls.append((event, command, reason))
 
         monkeypatch.setattr(_agent_mod, "_sel_hook_rejected", _record_sel)
@@ -687,7 +691,7 @@ class TestKiroHooksAutoimport:
 
         sel_calls: list[tuple[str, str, str]] = []
 
-        def _record_sel(event: str, command: str, reason: str) -> None:
+        def _record_sel(event: str, command: str, reason: str, **_kwargs: object) -> None:
             sel_calls.append((event, command, reason))
 
         monkeypatch.setattr(_agent_mod, "_sel_hook_rejected", _record_sel)
@@ -723,7 +727,7 @@ class TestKiroHooksAutoimport:
 
         sel_calls: list[tuple[str, str, str]] = []
 
-        def _record_sel(event: str, command: str, reason: str) -> None:
+        def _record_sel(event: str, command: str, reason: str, **_kwargs: object) -> None:
             sel_calls.append((event, command, reason))
 
         monkeypatch.setattr(_agent_mod, "_sel_hook_rejected", _record_sel)
@@ -900,7 +904,7 @@ class TestKiroHooksAutoimport:
 
         sel_calls: list[tuple[str, str, str]] = []
 
-        def _record_sel(event: str, command: str, reason: str) -> None:
+        def _record_sel(event: str, command: str, reason: str, **_kwargs: object) -> None:
             sel_calls.append((event, command, reason))
 
         monkeypatch.setattr(_agent_mod, "_sel_hook_rejected", _record_sel)
@@ -1021,10 +1025,10 @@ class TestKiroHooksAutoimport:
 
         monkeypatch.setattr(Path, "iterdir", _raising_iterdir)
 
-        sel_calls: list[tuple[str, str, str]] = []
+        sel_calls: list[tuple[str, str, str, dict]] = []
 
-        def _record_sel(event: str, command: str, reason: str) -> None:
-            sel_calls.append((event, command, reason))
+        def _record_sel(event: str, command: str, reason: str, **kwargs: object) -> None:
+            sel_calls.append((event, command, reason, kwargs))
 
         monkeypatch.setattr(_agent_mod, "_sel_hook_rejected", _record_sel)
 
@@ -1036,9 +1040,10 @@ class TestKiroHooksAutoimport:
             f"regression: expected exactly one _sel_hook_rejected call when "
             f"iterdir() raises OSError; got {len(sel_calls)}: {sel_calls!r}"
         )
-        event_tag, command, reason = sel_calls[0]
+        event_tag, command, reason, kwargs = sel_calls[0]
         assert event_tag == "autoimport"
-        assert command == str(hooks_dir)
+        assert command == ""
+        assert kwargs == {"field": "hooks_dir", "value": str(hooks_dir)}
         assert "cannot read" in reason.lower()
 
     def test_kiro_hooks_dir_non_string_ignored_without_sel(self, tmp_path: Path, monkeypatch):
@@ -1057,7 +1062,7 @@ class TestKiroHooksAutoimport:
 
         sel_calls: list[tuple[str, str, str]] = []
 
-        def _record_sel(event: str, command: str, reason: str) -> None:
+        def _record_sel(event: str, command: str, reason: str, **_kwargs: object) -> None:
             sel_calls.append((event, command, reason))
 
         monkeypatch.setattr(_agent_mod, "_sel_hook_rejected", _record_sel)
@@ -1152,10 +1157,10 @@ class TestKiroHooksAutoimport:
 
         monkeypatch.setattr(Path, "resolve", _raising_resolve)
 
-        sel_calls: list[tuple[str, str, str]] = []
+        sel_calls: list[tuple[str, str, str, dict]] = []
 
-        def _record_sel(event: str, command: str, reason: str) -> None:
-            sel_calls.append((event, command, reason))
+        def _record_sel(event: str, command: str, reason: str, **kwargs: object) -> None:
+            sel_calls.append((event, command, reason, kwargs))
 
         monkeypatch.setattr(_agent_mod, "_sel_hook_rejected", _record_sel)
 
@@ -1167,9 +1172,10 @@ class TestKiroHooksAutoimport:
             f"regression: expected exactly one _sel_hook_rejected call when "
             f"hooks_dir.resolve() raises; got {len(sel_calls)}: {sel_calls!r}"
         )
-        event_tag, command, reason = sel_calls[0]
+        event_tag, command, reason, kwargs = sel_calls[0]
         assert event_tag == "autoimport"
-        assert command == str(hooks_dir)
+        assert command == ""
+        assert kwargs == {"field": "hooks_dir", "value": str(hooks_dir)}
         assert "cannot resolve hooks_dir" in reason.lower()
 
     def test_kiro_hooks_autoimport_handles_valueerror_on_entry_resolve(
@@ -1196,7 +1202,7 @@ class TestKiroHooksAutoimport:
 
         sel_calls: list[tuple[str, str, str]] = []
 
-        def _record_sel(event: str, command: str, reason: str) -> None:
+        def _record_sel(event: str, command: str, reason: str, **_kwargs: object) -> None:
             sel_calls.append((event, command, reason))
 
         monkeypatch.setattr(_agent_mod, "_sel_hook_rejected", _record_sel)
@@ -1247,7 +1253,7 @@ class TestKiroHooksAutoimport:
 
         sel_calls: list[tuple[str, str, str]] = []
 
-        def _record_sel(event: str, command: str, reason: str) -> None:
+        def _record_sel(event: str, command: str, reason: str, **_kwargs: object) -> None:
             sel_calls.append((event, command, reason))
 
         monkeypatch.setattr(_agent_mod, "_sel_hook_rejected", _record_sel)

@@ -59,6 +59,7 @@ import kiro_crew._facade_mirror as _facade_mirror
 from kiro_crew import platform_compat  # noqa: F401
 from kiro_crew import sel_append as _sel_append
 from kiro_crew import sel_chain_lock as _sel_chain_lock
+from kiro_crew import sel_clean_text as _sel_clean_text
 from kiro_crew import sel_reader as _sel_reader
 from kiro_crew import sel_rotation as _sel_rotation
 from kiro_crew import sel_trust_root as _sel_trust_root
@@ -173,7 +174,15 @@ def _redact_text(text: str) -> str:
     Adds a case-insensitive AWS access-key pass on top of ``security.redact``:
     SEL callers may normalize case before logging (see ``_AWS_KEY_ANYCASE_RE``),
     which would slip a lowercased key past the shared case-sensitive pattern.
+
+    A short string the full pass already left unchanged is returned without a
+    second scan (:mod:`kiro_crew.sel_clean_text`): the same answer, once per string.
     """
+    return _sel_clean_text.redact(text, _redact_text_full)
+
+
+def _redact_text_full(text: str) -> str:
+    """The full pass :func:`_redact_text` runs on a string it has not seen clean."""
     # circular import: kiro_crew.security imports SecurityEvent/SecurityEventLog
     # from this module at top level, so the redactor can only be imported
     # lazily here (same pattern as _forward_event / log_governance_decision).
@@ -872,13 +881,16 @@ class SecurityEventLog:
         reason: str = "",
         critical: bool = False,
         redact: "Callable[[str], str] | None" = None,
+        app: str = "",
     ) -> None:
         """Convenience: log a governance (Level 1 ∩ Level 2) decision.
 
         ``outcome`` is the existing permit/deny vocabulary — ``"allowed"`` /
         ``"denied"`` (NOT "approved"; matches the dominant token used across the
         codebase).  ``scope``/``item``/``rule``/``layer`` go in ``metadata`` for
-        ``policy explain`` and forensic queries.
+        ``policy explain`` and forensic queries. ``app``, when the decision used an
+        app-owned chat's own profile, goes there too, as ``log_governance_degraded``
+        records it.
 
         The writer applies the baseline credential/exfiltration passes to
         ``operation``/``resources``/``error`` and metadata values before
@@ -927,6 +939,7 @@ class SecurityEventLog:
                     "rule": rule,
                     "layer": layer,
                     "reason": _redact_and_clip(safe_reason),
+                    **({"app": app} if app else {}),
                 },
             ),
             critical=critical,
@@ -995,6 +1008,7 @@ class SecurityEventLog:
         error: str = "",
         critical: bool = False,
         forwarded: bool | None = None,
+        app: str = "",
     ) -> None:
         """Convenience: log a dashboard/API access event.
 
@@ -1006,6 +1020,9 @@ class SecurityEventLog:
         ``None`` takes the verdict the deny-audit boundary bound for the live request
         (``sel_request_provenance``); outside one no key is written, which means
         "not recorded", never "made directly". ``caller_identity`` stays as passed.
+
+        ``app``, the request's app claim (``request["app"]``), lands as ``metadata["app"]``,
+        redacted and clipped like ``resources``; an empty one writes no key.
 
         ``outcome`` is redacted and clipped like ``resources`` and ``error``,
         even though it reads as a constrained vocabulary. It is not one at this
@@ -1021,6 +1038,9 @@ class SecurityEventLog:
         """
         if forwarded is None:
             forwarded = current_request_forwarded()
+        metadata: dict = {} if forwarded is None else {"forwarded": bool(forwarded)}
+        if app:
+            metadata["app"] = _redact_and_clip(app)
         self.log(
             SecurityEvent(
                 event_id=uuid.uuid4().hex[:16],
@@ -1033,7 +1053,7 @@ class SecurityEventLog:
                 outcome=_redact_and_clip(outcome) if outcome else "",
                 resources=_redact_and_clip(resources) if resources else "",
                 error=_redact_and_clip(error) if error else "",
-                metadata={} if forwarded is None else {"forwarded": bool(forwarded)},
+                metadata=metadata,
             ),
             critical=critical,
         )
@@ -1107,7 +1127,7 @@ def _infer_source(session_key: str) -> str:
         return "background"
     if session_key == "_hb":
         return "heartbeat"
-    if session_key == "cli_chat":
+    if session_key == "cli_chat" or session_key.startswith("cli_chat:"):
         return "cli"
     # Namespaced messaging channels carry their transport as the first key
     # segment (``{channel}:{agent}:...`` per messaging/link.build_dm_session_key,

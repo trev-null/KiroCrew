@@ -161,21 +161,22 @@ async def test_branding_and_limits_apply_live_and_revert(tmp_path: Path) -> None
 
 @pytest.mark.asyncio
 async def test_a_sandbox_profile_added_in_the_portal_gets_its_backend(tmp_path: Path) -> None:
+    # Only removed hosting is configured, so the server starts with no backend.
     ctx = make_ctx(
         tmp_path,
         Clock(),
-        sandboxes={"profiles": [raw_config()["sandboxes"]["profiles"][1]]},
+        sandboxes={"profiles": [{"id": "old", "backend": "e2b"}]},
     )
     async with running(ctx) as client:
         browser = await admin(client)
-        assert set(ctx.extras["kiro_crew.private_crews.sandboxes"]["backends"]) == {"runner"}
+        assert set(ctx.extras["kiro_crew.private_crews.sandboxes"]["backends"]) == set()
         profiles = [
-            raw_config()["sandboxes"]["profiles"][1],
+            {"id": "old", "backend": "e2b"},
             {
                 "id": "cloud",
                 "name": "Cloud",
-                "backend": "e2b",
-                "e2b": {"template": "crew", "api_key": {"set": "e2b-key-1234567890"}},
+                "backend": "runner",
+                "image": "crew:2",
                 "env": {"TOKEN": {"set": "token-abcdefghijkl"}, "MODE": "fast"},
             },
         ]
@@ -183,15 +184,12 @@ async def test_a_sandbox_profile_added_in_the_portal_gets_its_backend(tmp_path: 
             browser, "sandboxes", {"profiles": profiles, "default_profile": "cloud"}
         )
         assert status == 200, body
-        assert set(body["secrets"]) == {
-            "sandboxes.profiles.cloud.e2b.api_key",
-            "sandboxes.profiles.cloud.env.TOKEN",
-        }
+        assert set(body["secrets"]) == {"sandboxes.profiles.cloud.env.TOKEN"}
         _s, listed, _ = await browser.get("/api/v1/profiles")
         assert listed["default_profile"] == "cloud"
-        assert {p["id"] for p in listed["profiles"]} == {"local", "cloud"}
-        assert "e2b" in ctx.extras["kiro_crew.private_crews.sandboxes"]["backends"]
-        assert "e2b" in ctx.orchestrator.backends  # type: ignore[union-attr]
+        assert {p["id"] for p in listed["profiles"]} == {"cloud"}
+        assert "runner" in ctx.extras["kiro_crew.private_crews.sandboxes"]["backends"]
+        assert "runner" in ctx.orchestrator.backends  # type: ignore[union-attr]
 
 
 @pytest.mark.asyncio

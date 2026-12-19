@@ -462,7 +462,10 @@ def test_b05_only_the_root_and_scratch_are_writable_in_the_linux_sandbox(tmp_pat
         for flag_name in ("--unshare-pid", "--die-with-parent", "--new-session"):
             assert flag_name in argv
         assert os.path.expanduser("~") not in writable
-        assert argv[argv.index("--") + 1 :] == ["/usr/bin/tool", "--x"]
+        st = os.stat(root)
+        env_fd = str(confined.pass_fds[1])
+        tail = [str(root), str(st.st_dev), str(st.st_ino), env_fd, "/usr/bin/tool", "--x"]
+        assert argv[argv.index("--") + 6 :] == tail
     finally:
         confined.close()
 
@@ -560,11 +563,20 @@ def test_b14_an_agent_that_does_not_grant_it_does_not_gain_it():
 
 
 def test_old_providers_choice_providers_only_add_the_connected_computer():
-    from kiro_crew.coder.session_launch import CHOICE_PROVIDERS, CONNECTED_COMPUTER_PROVIDER_ID
+    from kiro_crew.coder.session_launch import (
+        CHOICE_PROVIDERS,
+        CONNECTED_COMPUTER_PROVIDER_ID,
+        RUNNER_PROFILE_PROVIDER_ID,
+    )
     from kiro_crew.config.session_environments import PROVIDER_IDS
 
     assert set(PROVIDER_IDS) <= CHOICE_PROVIDERS
-    assert CHOICE_PROVIDERS - set(PROVIDER_IDS) == {CONNECTED_COMPUTER_PROVIDER_ID}
+    # Beside the connected computer, only an unplaced runner-profile row, which
+    # its first start rewrites to name a provider above (runner_pools).
+    assert CHOICE_PROVIDERS - set(PROVIDER_IDS) == {
+        CONNECTED_COMPUTER_PROVIDER_ID,
+        RUNNER_PROFILE_PROVIDER_ID,
+    }
 
 
 def test_old_providers_session_servers_are_unchanged():

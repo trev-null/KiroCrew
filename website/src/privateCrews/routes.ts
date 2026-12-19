@@ -6,8 +6,11 @@
 export const ROUTES = {
   crews: '/crews',
   keys: '/keys',
+  machines: '/machines',
   members: '/admin/members',
   runners: '/admin/runners',
+  pools: '/admin/pools',
+  monitoring: '/admin/monitoring',
   audit: '/admin/audit',
   settings: '/admin/settings',
   signIn: '/sign-in',

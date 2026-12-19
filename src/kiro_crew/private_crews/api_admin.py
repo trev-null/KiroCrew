@@ -136,12 +136,16 @@ async def update_member(request: web.Request) -> web.Response:
 
 
 def _runner_views_sync(ctx: ServerContext, store: Store) -> list[dict[str, Any]]:
-    load = store.runner_load()
+    # A runner's slots hold Crews and, for a pool's runner, leases: both are its load.
+    crews = store.runner_load()
+    leases = store.runner_lease_load()
+    pools = {p.id: p.name for p in store.pools()}
     now = ctx.clock()
 
     def view(runner: Runner) -> dict[str, Any]:
         out = runner.to_public()
-        out["load"] = load.get(runner.id, 0)
+        out["load"] = crews.get(runner.id, 0) + leases.get(runner.id, 0)
+        out["pool_name"] = pools.get(runner.pool_id or "")
         out["online"] = bool(
             runner.status == "active" and now - runner.last_seen_at <= RUNNER_ONLINE_SECONDS
         )
@@ -210,6 +214,12 @@ def _label_of(store: Store, value: str, cache: dict[str, str]) -> Optional[str]:
     elif ids.RUNNER_ID_RE.fullmatch(value.removeprefix("runner:")):
         runner = store.runner(value.removeprefix("runner:"))
         label = runner.name if runner is not None else None
+    elif ids.POOL_ID_RE.fullmatch(value):
+        pool = store.pool(value)
+        label = pool.name if pool is not None else None
+    elif ids.LEASE_ID_RE.fullmatch(value):
+        lease = store.runner_lease(value)
+        label = (lease.label or None) if lease is not None else None
     if label is not None:
         cache[value] = label
     return label

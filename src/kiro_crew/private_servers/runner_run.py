@@ -1,0 +1,309 @@
+"""What a thread's ``runner_targets`` and ``runner_run`` calls do on a connected server.
+
+``targets`` lists the pools the person may use and, per pool, the kinds of
+machine in it (``arm64 · macos 15``), how many are free, how many leases wait
+and the typical wait: what the thread's agent needs to pick a machine.
+
+``run`` borrows a runner for one step, the way the RFC's "a thread asks for a
+machine itself" describes:
+
+1. A runner this chat borrowed before for the same requirement and is still
+   held for it (its lease's ``label`` names the chat and the requirement) is
+   taken back, so its warm folder and caches are reused. Otherwise an ``aux``
+   lease is asked for on the named pool, or on every pool that lends runners.
+2. Once the lease is on a runner, the archive the tool packed (the thread's
+   files) is sent, the command runs, and the ``collect`` paths come back as an
+   archive the tool unpacks into the thread's folder.
+3. The runner is released: held for the pool's hold, so the next call reuses
+   it, or ended when the call says ``keep: false``.
+
+Nothing is kept here between calls. A call that runs out of its wait answers
+``waiting`` or ``running`` with a ``continue`` value; the next call that passes
+it picks up the same lease and command.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import base64
+import hashlib
+import json
+from dataclasses import dataclass, field
+from typing import Any, Awaitable, Callable, Optional
+
+from kiro_crew.private_servers import pool_client
+from kiro_crew.private_servers.client import ServerRefused
+
+DEFAULT_TIMEOUT_SECONDS = 600
+MAX_TIMEOUT_SECONDS = 1800
+#: How long one call may wait in all (placement, the command, the transfers' turns).
+DEFAULT_WAIT_SECONDS = 240
+MAX_WAIT_SECONDS = 280
+#: Between two reads of a lease that waits for a runner.
+LEASE_POLL_SECONDS = 2.0
+#: The longest single wait the server takes for a command.
+SERVER_WAIT_SECONDS = 55
+LABEL_PREFIX = "Borrowed by a chat"
+_PLACED = ("active", "held")
+_WAITING = ("waiting", "starting")
+_OVER = ("ended", "failed")
+
+
+@dataclass(frozen=True)
+class RunRequest:
+    command: str
+    requires: dict[str, Any] = field(default_factory=dict)
+    pool: str = ""
+    timeout_seconds: int = DEFAULT_TIMEOUT_SECONDS
+    wait_seconds: int = DEFAULT_WAIT_SECONDS
+    archive: bytes = b""
+    collect: tuple[str, ...] = ()
+    keep: bool = True
+    resume: str = ""
+
+
+def label_for(session_key: str, requires: dict[str, Any], pool: str) -> str:
+    """The lease label that ties a borrowed runner to one chat and one requirement."""
+    chat = hashlib.sha256(session_key.encode("utf-8")).hexdigest()[:10]
+    need = json.dumps({"requires": requires, "pool": pool}, sort_keys=True)
+    kind = hashlib.sha256(need.encode("utf-8")).hexdigest()[:8]
+    return f"{LABEL_PREFIX} {chat}.{kind}"
+
+
+def facts_text(facts: Any) -> str:
+    """``arm64 · macos 15.1 · 10 CPU`` from a runner's facts."""
+    if not isinstance(facts, dict):
+        return "unknown"
+    parts = [str(facts.get("arch") or "")]
+    os_name = str(facts.get("os") or "")
+    version = str(facts.get("os_version") or "")
+    parts.append(f"{os_name} {version}".strip())
+    if facts.get("cpu"):
+        parts.append(f"{facts['cpu']} CPU")
+    if facts.get("memory_gb"):
+        parts.append(f"{facts['memory_gb']} GB")
+    if facts.get("gpu"):
+        parts.append(f"{facts['gpu']} GPU")
+    return " · ".join(p for p in parts if p) or "unknown"
+
+
+def _dict(value: Any) -> dict[str, Any]:
+    return value if isinstance(value, dict) else {}
+
+
+def _pool_row(pool: dict[str, Any]) -> dict[str, Any]:
+    aux = _dict(pool.get("aux"))
+    hold = _dict(pool.get("hold"))
+    raw_targets = pool.get("targets")
+    targets: list[Any] = raw_targets if isinstance(raw_targets, list) else []
+    return {
+        "pool": pool.get("name"),
+        "pool_id": pool.get("id"),
+        "lends_runners": bool(aux.get("enabled", True)),
+        "free": pool.get("free"),
+        "waiting": pool.get("waiting"),
+        "typical_wait_seconds": pool.get("typical_wait_seconds"),
+        "hold_minutes": hold.get("minutes"),
+        "requires": pool.get("requires") or {},
+        "machines": [
+            {
+                "kind": facts_text(t.get("facts")),
+                "facts": t.get("facts"),
+                "runners": t.get("runners"),
+                "free": t.get("free"),
+            }
+            for t in targets
+            if isinstance(t, dict)
+        ],
+    }
+
+
+async def targets(url: str, token: str) -> list[dict[str, Any]]:
+    """Every pool the person may use, as the agent reads it."""
+    return [_pool_row(p) for p in await pool_client.list_pools(url, token)]
+
+
+Clock = Callable[[], float]
+Sleep = Callable[[float], Awaitable[None]]
+
+
+class _Run:
+    def __init__(
+        self,
+        url: str,
+        token: str,
+        request: RunRequest,
+        label: str,
+        clock: Clock,
+        sleep: Sleep,
+    ) -> None:
+        self.url, self.token, self.request, self.label = url, token, request, label
+        self.clock, self.sleep = clock, sleep
+        self.deadline = clock() + max(1, min(request.wait_seconds, MAX_WAIT_SECONDS))
+
+    def left(self) -> float:
+        return self.deadline - self.clock()
+
+    async def _pools(self) -> list[str]:
+        pools = await pool_client.list_pools(self.url, self.token)
+        wanted = self.request.pool.strip()
+        if wanted:
+            match = [p for p in pools if wanted in (p.get("id"), p.get("name"))]
+            if not match:
+                raise _Stop("pool_not_found", f"No pool named {wanted} that you may use.")
+            return [str(match[0]["id"])]
+        lending = [
+            str(p["id"])
+            for p in pools
+            if isinstance(p.get("id"), str)
+            and (not isinstance(p.get("aux"), dict) or p["aux"].get("enabled", True))
+        ]
+        if not lending:
+            raise _Stop("no_pools", "No pool you may use lends runners to chats.")
+        return lending[:8]
+
+    async def _held(self) -> Optional[dict[str, Any]]:
+        for lease in await pool_client.list_leases(self.url, self.token, "held"):
+            if lease.get("label") == self.label and lease.get("kind") == "aux":
+                try:
+                    return await pool_client.change_lease(
+                        self.url, self.token, str(lease["id"]), "resume"
+                    )
+                except ServerRefused:
+                    continue
+        return None
+
+    async def lease(self) -> dict[str, Any]:
+        resumed = self.request.resume.partition("/")[0]
+        if resumed:
+            return await pool_client.get_lease(self.url, self.token, resumed)
+        held = await self._held()
+        if held is not None:
+            return held
+        body: dict[str, Any] = {
+            "kind": "aux",
+            "pools": await self._pools(),
+            "label": self.label,
+        }
+        if self.request.requires:
+            body["requires"] = self.request.requires
+        return await pool_client.request_lease(self.url, self.token, body)
+
+    async def placed(self, lease: dict[str, Any]) -> dict[str, Any]:
+        """The lease once it is on a runner, or as it stands when the wait runs out."""
+        while str(lease.get("state")) in _WAITING and self.left() > LEASE_POLL_SECONDS:
+            await self.sleep(LEASE_POLL_SECONDS)
+            lease = await pool_client.get_lease(self.url, self.token, str(lease["id"]))
+        return lease
+
+    async def command(self, lease_id: str) -> dict[str, Any]:
+        resumed = self.request.resume.partition("/")[2]
+        if resumed:
+            return await self._wait(lease_id, resumed, {})
+        body: dict[str, Any] = {
+            "command": self.request.command,
+            "timeout_seconds": max(1, min(self.request.timeout_seconds, MAX_TIMEOUT_SECONDS)),
+            "wait_seconds": int(max(0, min(SERVER_WAIT_SECONDS, self.left() - 5))),
+        }
+        if self.request.archive:
+            body["upload_id"] = await pool_client.upload(
+                self.url, self.token, lease_id, self.request.archive
+            )
+        if self.request.collect:
+            body["collect"] = list(self.request.collect)
+        found = await pool_client.run(self.url, self.token, lease_id, body)
+        return await self._wait(lease_id, str(found["id"]), found)
+
+    async def _wait(self, lease_id: str, exec_id: str, found: dict[str, Any]) -> dict[str, Any]:
+        while found.get("state") in (None, "queued") and self.left() > 5:
+            wait = int(min(SERVER_WAIT_SECONDS, self.left() - 5))
+            found = await pool_client.wait_exec(self.url, self.token, lease_id, exec_id, wait)
+        return found
+
+
+class _Stop(Exception):
+    def __init__(self, code: str, message: str) -> None:
+        super().__init__(message)
+        self.code = code
+
+
+def _runner(lease: dict[str, Any]) -> dict[str, Any]:
+    return {"name": lease.get("runner_name"), "kind": facts_text(lease.get("runner_facts"))}
+
+
+async def run(
+    url: str,
+    token: str,
+    request: RunRequest,
+    label: str,
+    *,
+    clock: Clock,
+    sleep: Sleep = asyncio.sleep,
+) -> dict[str, Any]:
+    """Borrow a runner, run one command there and give the runner back; the outcome."""
+    job = _Run(url, token, request, label, clock, sleep)
+    try:
+        lease = await job.placed(await job.lease())
+    except _Stop as stop:
+        return {"status": "refused", "code": stop.code, "message": str(stop)}
+    lease_id = str(lease["id"])
+    state = str(lease.get("state"))
+    if state in _OVER:
+        return {
+            "status": "refused",
+            "code": "lease_ended",
+            "message": lease.get("detail") or "The borrowed runner was let go.",
+        }
+    if state not in _PLACED:
+        return {
+            "status": "waiting",
+            "lease_id": lease_id,
+            "continue": lease_id,
+            "message": "No runner is free yet; call again with continue to keep waiting.",
+        }
+    found = await job.command(lease_id)
+    out: dict[str, Any] = {
+        "lease_id": lease_id,
+        "exec_id": found.get("id"),
+        "runner": _runner(lease),
+        "state": found.get("state"),
+    }
+    if found.get("state") == "queued":
+        out["status"] = "running"
+        out["continue"] = f"{lease_id}/{found.get('id')}"
+        out["message"] = "Still running; call again with continue to keep waiting."
+        return out
+    out.update(
+        status="done" if found.get("state") == "done" else "failed",
+        exit_code=found.get("exit_code"),
+        output=found.get("output") or "",
+        detail=found.get("detail") or "",
+    )
+    if isinstance(found.get("collected_bytes"), int):
+        archive = await pool_client.collected(url, token, lease_id, str(found["id"]))
+        out["collected"] = base64.b64encode(archive).decode("ascii")
+    try:
+        if request.keep:
+            after = await pool_client.change_lease(url, token, lease_id, "release", {"hold": True})
+            out["held_until"] = after.get("hold_until")
+        else:
+            await pool_client.change_lease(url, token, lease_id, "end")
+    except ServerRefused:
+        # The command's outcome stands. The lease stays as it is: the next call
+        # with the same requirement takes it back, or the person releases it.
+        out["release_failed"] = True
+    return out
+
+
+__all__ = [
+    "DEFAULT_TIMEOUT_SECONDS",
+    "DEFAULT_WAIT_SECONDS",
+    "LABEL_PREFIX",
+    "MAX_TIMEOUT_SECONDS",
+    "MAX_WAIT_SECONDS",
+    "RunRequest",
+    "facts_text",
+    "label_for",
+    "run",
+    "targets",
+]

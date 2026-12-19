@@ -74,9 +74,9 @@ const REFERENCE_THEMES = [
  */
 const ROUTES = [
   { path: '/', name: 'chat', ready: 'Reply in the composer' },
-  { path: '/settings/overview', name: 'settings-overview' },
+  { path: '/settings/usage', name: 'settings-usage' },
   { path: '/settings/chat', name: 'settings-chat' },
-  { path: '/settings/display/theme', name: 'settings-display-theme' },
+  { path: '/settings/display/appearance', name: 'settings-display-appearance' },
   { path: '/settings/security', name: 'settings-security' },
   { path: '/schedule', name: 'schedule' },
   { path: '/artifacts', name: 'artifacts' },
@@ -91,7 +91,6 @@ const ROUTES = [
   { path: '/auto-improvement', name: 'app-auto-improvement', ready: 'Measures a repository before it changes it' },
   { path: '/aws-control', name: 'app-aws-control', ready: 'sandbox-dev' },
   { path: '/workflows', name: 'app-workflows', ready: 'Run a workflow to see its phases' },
-  { path: '/dev-fleet', name: 'app-dev-fleet', ready: 'Manage the git worktrees' },
   { path: '/projects', name: 'app-task-runner', ready: 'No runs yet' },
 ]
 

@@ -45,7 +45,6 @@ from kiro_crew.artifact_store.rules import normalize_tag as _normalize_artifact_
 # no native library is loaded on any platform. Aliased so the schema block below
 # reads as "the computer-use vocabulary" rather than bare names.
 from kiro_crew.computer_use import types as _cu_types
-from kiro_crew.config.sections import SUBAGENT_MAX_TURNS_CEILING
 
 # ``MAX_SHORT_STRING`` is re-exported, not just used: it is part of this
 # module's surface and 15 other modules read it from here. It is DEFINED in
@@ -234,6 +233,7 @@ if TYPE_CHECKING:  # every owner-defined name in _EXPORTS, for type checkers and
         _BACKEND_NAME_RE,
         _MONITOR_ALSO_WAKE_ON_FIELD,
         _MONITOR_WATCH_FIELD,
+        _TASK_KIND_VALUES,
         _WATCH_WORK_LEDGER,
         AUTONUDGE_STOP_SCHEMA,
         FILE_SEND_SCHEMA,
@@ -265,6 +265,7 @@ if TYPE_CHECKING:  # every owner-defined name in _EXPORTS, for type checkers and
         SPAWN_STATUS_OFFSET_MAX,
         SPAWN_STATUS_SCHEMA,
         SPAWN_STEER_SCHEMA,
+        SPAWN_STOP_SCHEMA,
         SPAWN_SUB_AGENTS_SCHEMA,
         TASK_RUN_SCHEMA,
         _validate_monitor_runtime,
@@ -274,6 +275,7 @@ if TYPE_CHECKING:  # every owner-defined name in _EXPORTS, for type checkers and
     from kiro_crew.validation_parts.core_turn_schemas import (  # noqa: F401
         _ABSOLUTE_PATH_RE,
         _GIT_RESERVED_REFS,
+        _SECTION_LABEL_FORBIDDEN,
         _WF_RUN_ID_RE,
         APP_STORE_SEARCH_SCHEMA,
         CHAT_RENAME_SCHEMA,
@@ -290,6 +292,7 @@ if TYPE_CHECKING:  # every owner-defined name in _EXPORTS, for type checkers and
         PROPOSE_HOOK_SCHEMA,
         REQUEST_SERVER_SCHEMA,
         RESET_CONVERSATION_SCHEMA,
+        SECTION_MARKER_SCHEMA,
         SET_PROJECT_SCHEMA,
         SKILL_DISCOVER_SCHEMA,
         SKILL_FETCH_SCHEMA,
@@ -303,8 +306,10 @@ if TYPE_CHECKING:  # every owner-defined name in _EXPORTS, for type checkers and
         WORKFLOW_RUN_SCHEMA,
         _validate_chat_tag,
         _validate_followup_items,
+        _validate_section_label,
         _validate_set_project,
         is_valid_followup_branch,
+        max_section_label,
     )
     from kiro_crew.validation_parts.cron_schemas import (  # noqa: F401
         CRON_ADD_SCHEMA,

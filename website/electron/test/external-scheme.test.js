@@ -15,11 +15,11 @@ const PANE_ACCESSIBILITY =
 const PANE_SCREEN =
   "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture";
 
-/* The allowlist is now exact-match on whole URLs, so it is only correct while it
- * stays byte-identical to the pane constants the backend publishes and the panel
- * sends. A drift in either direction silently re-creates the dead button this
- * change fixed, so pin it against the real sources rather than a restated copy. */
-describe("pane constants agree across backend, panel and this allowlist", () => {
+/* The allowlist is exact-match on whole URLs, so it is only correct while it
+ * stays byte-identical to the pane URLs the panel sends. A drift in either
+ * direction makes the grant buttons dead clicks, so pin it against the real
+ * source rather than a restated copy. */
+describe("pane constants agree across the panel and this allowlist", () => {
   const fs = require("node:fs");
   const path = require("node:path");
   const repoRoot = path.resolve(__dirname, "..", "..", "..");
@@ -29,10 +29,6 @@ describe("pane constants agree across backend, panel and this allowlist", () => 
     const text = fs.readFileSync(path.join(repoRoot, relPath), "utf8");
     return [...new Set(text.match(PANE_RE) || [])].sort();
   }
-
-  it("matches src/kiro_crew/computer_use/permissions.py", () => {
-    assert.deepEqual(panesIn("src/kiro_crew/computer_use/permissions.py"), [...EXTERNAL_URLS].sort());
-  });
 
   it("matches website/src/pages/settings/computerUseSetup.ts", () => {
     assert.deepEqual(
@@ -72,11 +68,14 @@ describe("classifyNavigation", () => {
       "vscode-insiders://file/etc/hosts",
       "vscode://vscode-remote/ssh-remote+dev-box.example.com/home/me/a.ts:10",
       "vscode://vscode-remote/ssh-remote+clouddesk/home/me",
+      "vscode://vscode-remote/ssh-remote+my_host/home/me/a.ts:1",
       "vscode://file/C:/Users/me/repo/a.ts",
       "vscode://file/c:/Users/me/repo/a.ts:10",
       "vscode://file/D:/work/x.py:3:2",
       "vscode-insiders://file/C:/Users/me/a.ts",
       "kiro://vscode-remote/ssh-remote+dev-box/home/me/a.ts:1",
+      "kiro://vscode-remote/ssh-remote+dev-box/home/me/proj?windowId=_blank",
+      "vscode://vscode-remote/ssh-remote+dev-box/home/me/proj?windowId=_blank",
       "kiro://file/Users/me/repo/a.ts",
     ]) {
       assert.equal(classifyNavigation(url, ORIGIN), "confirm", url);
@@ -97,6 +96,10 @@ describe("classifyNavigation", () => {
       "vscode://file/Users/me/a.ts%00",
       "vscode://file/Users/me/%E0%A4%A",
       "vscode://file/Users/me/a.ts?x=1",
+      "kiro://vscode-remote/ssh-remote+dev-box/home/me/proj?windowId=1",
+      "kiro://vscode-remote/ssh-remote+dev-box/home/me/proj?windowId=_blank&x=1",
+      "kiro://vscode-remote/ssh-remote+dev-box/home/me/a.ts:1?windowId=_blank",
+      "kiro://some.extension/run?windowId=_blank",
       "vscode://file/Users/me/a.ts#x",
       "vscode://file/Users/me/a b.ts",
       "VSCODE://file/Users/me/a.ts",
@@ -244,7 +247,7 @@ describe("parity with the previous inline handler", () => {
     "https://d123.cloudfront.net/index.html", // deployed artifact
     "http://localhost:3000/", // another loopback port
     "http://mypod.localhost:6777/app", // tunnel URL
-    "about:blank", // DevFleetPage shim
+    "about:blank", // useRelayViewerCrews / WrappedHost blank tab
     "blob:https://evil.example/x",
     "data:text/html,<b>x</b>",
     "file:///etc/passwd",

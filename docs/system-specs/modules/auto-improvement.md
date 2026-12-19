@@ -210,8 +210,20 @@ the platform gate is the only thing that carries the enterprise ceiling,
 `BUILTIN_DENIED_RULES` and the `~/.aws`/`~/.ssh` path blocks, so failing open would drop exactly
 the checks the app-local list does not make.
 
+On a backend where Crew, not the harness, fires the agent spec's own `hooks`
+(`capabilities_of(provider).crew_fires_spec_hooks`: KAS, goose, opencode, strands), the running
+agent's spec PreToolUse hooks are asked before that, as on the other unattended turns
+(`channel_spec_hooks.turn_spec` + `pre_tool_refusal`, read on each request; on KAS the user's
+`~/.kiro/hooks/*.json` files with them). A hook's exit 2, a policy refusal to run it, or a spec
+that cannot be read refuses the call with `DENY_CAUSE_POLICY` (SEL error `spec_hook`, or
+`spec_hook_refused` for a policy refusal). The agent read is the one the session runs, else
+`self.agent_name`: a factory that takes no agent leaves the session naming none, and a turn whose
+agent cannot be named refuses every call. With no PreToolUse hook configured the gate answers
+nothing and every request goes on as before; kiro-cli, claude and codex sessions read no spec here.
+
 **Pinned invariants.**
 
+- On a backend where Crew fires the spec's hooks, `SessionAgentRunner._run_async` asks the running agent's spec PreToolUse hooks BEFORE `hooks.on_tool_call`, falling back to `self.agent_name` when the session names no agent, and refuses on a hook's block with `DENY_CAUSE_POLICY`; a structural test pins the order. (D-144)
 - `SessionAgentRunner._run_async` consults `hooks.on_tool_call` BEFORE the app-local checks and refuses on a platform deny (a `~/.aws/credentials` read is denied, a benign read is not); a structural test pins the order. (D-32)
 - A broken or unavailable `hooks.on_tool_call` layer DENIES the unattended tool rather than authorizing it. (D-37)
 - `_governance_denial` builds its hooks config with the keystone `denied_commands.json` overlay (`hooks_config_from_config_dict`) and reads the event's own shell flag, keeping the command-derived signal only as a fallback. (D-93)
@@ -325,12 +337,22 @@ it as a user alias. A `gh` verb outside gh's list is not refused yet. The repo's
 `is_sensitive_bash_command` does not cover this — it allows `gh pr merge`.
 
 **What that leaves un-confined, stated plainly.** The denylist gates the command a request
-ASKS for, not what that command then does, so it is a first barrier and not a boundary:
+ASKS for, not what that command then does, so it is a first barrier and not a boundary. It
+reads the wrappers it knows, including `script -c` and every unique prefix of `script
+--command` (`--comm=`, `--c`), but a nested interpreter (`python3 -c`, a script file), a
+command name held in a variable (`G=gh; $G …`) or `find -exec` still runs a denied command
+past it. Those are known bypasses, not gaps to close here:
 
-* **Credentials ARE confined.** Under `sandboxed_spawn_argv(mode="strict")` a NESTED process
+* **Credentials are confined only on the subprocess fallback.** Under
+  `sandboxed_spawn_argv(mode="strict")` (the `AgentRunner` fallback) a NESTED process
   sees `~/.aws`, `~/.config/gh` and `~/.docker` as empty on a host where they are populated,
   and `~/.ssh` exposes only `known_hosts` (host-key verification needs it) while `id_rsa` and
   `*.key` stay hidden. A nested `gh auth status` reports "not logged into any GitHub hosts".
+  Nothing selects that fallback. The runner runs through `SessionAgentRunner` and is
+  built only under an effective `strict` sandbox or with `acceptUnsandboxedAgentRisk`
+  (D-137). A watcher also runs through `SessionAgentRunner`, needs `gh` to read PR state,
+  and gets the owner's sandbox tier; on the default `standard` tier `~/.config/gh` is
+  visible to it, which `watcherAcceptEgressRisk` acknowledges.
 * **Network egress is NOT confined.** The sandbox never enters a network namespace —
   `CLONE_NEWNET` appears nowhere in `sandbox.py`, and its own docstring explains that agentic
   commands need reachable networking. `curl`/`wget`/`nc` are denied, but `python helper.py` is
@@ -1113,18 +1135,28 @@ Three tiers, each where it fits:
    each with its own immutable member ID and empty V2 memory store. The app keeps
    the role-to-ID mapping at `<home>/apps/auto-improvement/data/crew.json`;
    re-enabling preserves owner edits, rules and memory, and follows member renames.
-   A missing recorded member or store, an occupied foreign name or an incompatible
-   template refuses initialization.
+   A role whose recorded member is no longer in config (the owner deleted it, or a
+   config rewrite lost its row) is provisioned afresh on the next start or run, as
+   on the first enable, and only that role's mapping is rewritten; the healthy role
+   keeps its ID, and one warning names the re-created role. Refusing instead would
+   fail `on_startup` on every retry until the mapping was edited by hand. A load that
+   dropped an `agents` entry or could not read a whole config file is not proof of a
+   deletion, so it still refuses. A recorded member whose store is missing or whose
+   owner or template changed, and a foreign Bot under a canonical name, refuse
+   initialization.
    Disable and uninstall retain the members and their history.
    [Owner recovery](../../../src/kiro_crew/apps/builtins/auto_improvement/docs/MANUAL.md#recover-a-missing-or-changed-member)
    restores an intact member's template through the existing editor, retaining its
-   identity. Fresh replacement requires a stopped gateway and backups of `config.json`
-   and `crew.json`: the owner frees any canonical-name collision by renaming the
-   `agents` key and its store's descriptive `owner_member` label, preserving the
-   existing IDs and store binding, then removes only the broken role mapping.
-   Re-enabling provisions that role afresh while preserving the healthy role's ID
-   and renamed label. Retained memory, manual documents and transcripts remain
-   associated with the old identity and are never transferred to the replacement.
+   identity. Replacing a member whose store is missing requires a stopped gateway and
+   backups of `config.json` and `crew.json`: the owner frees any canonical-name
+   collision by renaming the `agents` key and its store's descriptive `owner_member`
+   label, preserving the existing IDs and store binding, then removes only the
+   broken role mapping. Re-enabling provisions that role afresh while preserving the
+   healthy role's ID and renamed label. Either way, retained memory, manual
+   documents and transcripts remain associated with the old identity and are never
+   transferred to the replacement: the old store is never bound to the new member,
+   and while its record is kept it reserves the old ID, so the new member gets
+   another.
    `backend/crew.py` owns provisioning and binds the gateway session runtime.
    `spine/crew_runner.py` assigns discovery to the Scout and bug/performance
    authoring to the Engineer. Each member is governed under its own member alias,
@@ -1439,12 +1471,17 @@ app's.
 
 **Adopted onto its own repository.** The wheel pins the app (`apps/adoption-pins.json`,
 [app-kit-platform.md § 33](app-kit-platform.md#33-former-built-in-adoption)) at
-`KiroCrewCaptain/kirocrew-app-auto-improvement` with `minAppSdkLevel` 2, the level of the
-`ctx.lifecycle` admission its run start uses, so a host whose record is builtin-owned
+`KiroCrewCaptain/kirocrew-app-auto-improvement` with `minAppSdkLevel` 71, the floor the
+pinned tree itself declares, so a host whose record is builtin-owned
 swaps it in place onto that tree at a restart, keeping `data/`, `.app_secret`, the
 approved grants and `enabled`; the rail keeps `/auto-improvement` and the `Brain` glyph.
-The repository's `app.json` declares the same `permissions`, `agents` and `skills` as the
-wheel copy, and its one MCP server keeps its name and `autoApprove` list, launched by
+The pinned tree's `app.json` declares the same `skills` and `permissions` as the wheel
+copy, `permissions.agentTurns` and `permissions.unattended` included, and the wheel
+copy's four `agents` plus a fifth, the `pr-fixer` agent, which the wheel copy lacks.
+A built-in's start stores the `unattended` grant held: it keeps
+only an entry the owner already approved on the app's page
+(`manager_builtins.builtin_approved_grants`), so declaring it grants nothing by itself.
+The tree's one MCP server keeps its name and `autoApprove` list, launched by
 `python3` from a launcher file in the adopted tree instead of `-m` on the wheel package
 (the stdio shape § 33 carries). A fix to the app lands in that repository first; a change
 to the wheel copy needs its `App repo:` line.

@@ -61,6 +61,24 @@ class TestSetupWorkspaceDir:
         output = capsys.readouterr().out
         assert "Default:" in output
 
+    def test_a_default_that_cannot_be_probed_offers_home_workplace(
+        self, tmp_path, monkeypatch, capsys
+    ):
+        """The macOS /Volumes probe raises when /Volumes cannot be searched."""
+
+        def probe():
+            raise PermissionError(13, "Permission denied", "/Volumes/workplace")
+
+        ws_file = tmp_path / "no_such_file"
+        monkeypatch.setattr("kiro_crew.cli_setup._workspace_dir_file", lambda: ws_file)
+        monkeypatch.setattr("kiro_crew.cli_setup._default_workspace_base", probe)
+        with patch("builtins.input", return_value=str(tmp_path / "ws")):
+            from kiro_crew.cli_setup import _setup_workspace_dir
+
+            _setup_workspace_dir()
+        output = capsys.readouterr().out
+        assert str(Path.home() / "workplace" / "kirocrew-workspace") in output
+
     @staticmethod
     def _run_with_chat_config(
         tmp_path,
@@ -1116,7 +1134,10 @@ class TestSetupAbortNamesUnfinishedSteps:
         monkeypatch.setattr("builtins.input", _raise_eof)
         if step is not None:
             monkeypatch.setattr(cs, step, lambda *a, **k: cs._input_or_skip("? "))
-        cs._setup(**kwargs)
+        with pytest.raises(SystemExit) as exc:
+            cs._setup(**kwargs)
+        # A script reading the exit code must not see success for a setup that stopped.
+        assert exc.value.code == 1
 
     def test_an_abort_at_the_timezone_names_the_steps_after_it(self, tmp_path, monkeypatch, capsys):
         self._abort_at(monkeypatch, tmp_path, "_setup_timezone")

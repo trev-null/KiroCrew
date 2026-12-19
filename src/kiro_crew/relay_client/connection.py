@@ -25,6 +25,7 @@ import aiohttp
 
 from kiro_crew.relay_client.access_token import access_scope
 from kiro_crew.relay_client.backoff import ConnectionEnd
+from kiro_crew.relay_client.handoff_watch import HANDOFF_PROBE_TIMEOUT_SECONDS, HandoffWatch
 from kiro_crew.relay_client.ingress import CrewIngress, IngressUnavailable
 from kiro_crew.relay_client.protocol import (
     CLOSE_GOING_AWAY,
@@ -59,6 +60,7 @@ from kiro_crew.relay_client.protocol import (
     is_loopback_host,
     parse_inbound,
 )
+from kiro_crew.relay_client.services import note_host_credential, service_feature
 from kiro_crew.relay_client.streams import (
     BufferBudget,
     CreditGate,
@@ -144,11 +146,17 @@ class HostConnection:
         timings: RelayTimings,
         monotonic: Callable[[], float] = time.monotonic,
         drain: Optional[DrainHandler] = None,
+        services: Tuple[str, ...] = (),
     ) -> None:
         self._session = session
         self._drain = drain
-        #: The extension features this connection offers beyond the contract's.
-        self._extra_features: Tuple[str, ...] = (FEATURE_CREW_DRAIN,) if drain else ()
+        #: Service sources this connection offers in ``hello`` (``relay_client.services``).
+        self._services = services
+        #: The extension features this connection offers beyond the contract's: the
+        #: hosted drain, then one word per service source.
+        self._extra_features: Tuple[str, ...] = ((FEATURE_CREW_DRAIN,) if drain else ()) + tuple(
+            service_feature(s) for s in services
+        )
         #: The drain this connection is waiting on, to report when it ends.
         self._drain_task: Optional[asyncio.Task[None]] = None
         self._binding = binding
@@ -193,6 +201,13 @@ class HostConnection:
         self._request_arrived = asyncio.Event()
         #: Set once this connection is closing or closed, by either side.
         self._ended = asyncio.Event()
+        #: Ends this connection when its hand-offs keep failing and the web server
+        #: does not answer a check.
+        self.handoff = HandoffWatch(
+            probe=lambda: self._ingress.probe(HANDOFF_PROBE_TIMEOUT_SECONDS),
+            on_dead=self._local_server_lost,
+            monotonic=monotonic,
+        )
 
     @property
     def credential(self) -> HostCredential:
@@ -214,6 +229,11 @@ class HostConnection:
         This is when a host counts as connected (contract section 4.2).
         """
         return self.ready.is_set() and not self._ended.is_set()
+
+    @property
+    def agreed_services(self) -> frozenset[str]:
+        """The service sources this Crew offered and the relay agreed in ``ready``."""
+        return frozenset(s for s in self._services if service_feature(s) in self.features)
 
     @property
     def stream_count(self) -> int:
@@ -243,6 +263,8 @@ class HostConnection:
 
     async def send_token(self, credential: HostCredential) -> None:
         self._credential = credential
+        if self.serving:
+            note_host_credential(credential)
         await self.send({"type": "token", "token": credential.token})
 
     async def run(self) -> ConnectionEnd:
@@ -278,7 +300,8 @@ class HostConnection:
         try:
             await self.send(
                 build_hello(
-                    client_version=self._client_version, extra_features=self._extra_features
+                    client_version=self._client_version,
+                    extra_features=self._extra_features,
                 )
             )
             return await self._read_loop(ws)
@@ -289,6 +312,7 @@ class HostConnection:
             keepalive.cancel()
             if self._drain_task is not None:
                 self._drain_task.cancel()
+            self.handoff.cancel()
             self.cut_http_requests = sum(
                 1 for s in self._streams.values() if isinstance(s, HttpStream)
             )
@@ -303,6 +327,11 @@ class HostConnection:
         ws = self._ws
         if ws is not None and not ws.closed:
             await self._close_ws(ws, code, reason)
+
+    async def _local_server_lost(self, _reason: str) -> None:
+        """End a connection that can serve no request, so the client dials again."""
+        if not self._ended.is_set():
+            await self.close(1000)
 
     async def drain_and_close(self, *, quiet: float = 0.0) -> None:
         """Let open HTTP requests finish, then close with 1000.
@@ -574,6 +603,7 @@ class HostConnection:
                 deprecation.get("minProtocolVersion"),
                 deprecation.get("effectiveAt"),
             )
+        note_host_credential(self._credential)
         self.ready.set()
         return None
 
@@ -662,6 +692,8 @@ class HostConnection:
             request_credit=FEATURE_REQUEST_CREDIT in self.features,
             send_unless=self.send,
             on_error=self._ended_streams.add,
+            on_handoff=self.handoff.record,
+            services=self.agreed_services,
         )
         self._streams[sid] = stream
         self.http_streams_idle.clear()
@@ -710,6 +742,7 @@ class HostConnection:
             on_done=self._stream_done,
             pause_watchdog_seconds=self._timings.ws_pause_watchdog,
             budget=self._budget,
+            on_handoff=self.handoff.record,
         )
         self._streams[sid] = stream
         stream.start()

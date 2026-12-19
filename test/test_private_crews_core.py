@@ -47,7 +47,7 @@ def minimal(**over: Any) -> dict[str, Any]:
         },
         "sandboxes": {
             "profiles": [
-                {"id": "std", "backend": "kubernetes", "image": "ghcr.io/example/crew:1"},
+                {"id": "std", "backend": "runner", "image": "ghcr.io/example/crew:1"},
             ]
         },
     }
@@ -66,7 +66,7 @@ def test_minimal_config_takes_its_defaults(tmp_path: Path) -> None:
     assert cfg.default_profile == "std"
     assert cfg.hosted_ui is True
     assert cfg.crew_url("a" * 26) == "https://" + "a" * 26 + ".crews.example.com"
-    assert cfg.profile("std").settings["namespace"] == "kirocrew"
+    assert cfg.profile("std").settings == {"labels": (), "isolation": "container", "pool": ""}
 
 
 @pytest.mark.parametrize(
@@ -116,6 +116,35 @@ def test_a_profile_takes_only_its_own_backend_section(tmp_path: Path) -> None:
     raw = minimal()
     raw["sandboxes"]["profiles"][0]["e2b"] = {"template": "x", "api_key": "env:K"}
     with pytest.raises(ConfigError, match="does not apply"):
+        parse_config(raw, tmp_path)
+
+
+def test_a_profile_on_removed_hosting_loads_retired_and_is_never_the_default(
+    tmp_path: Path,
+) -> None:
+    raw = minimal()
+    # Its own section is not read, so a setting this parser does not know
+    # cannot stop an upgraded server from starting.
+    old = {"id": "k8s", "name": "Cluster", "backend": "kubernetes", "kubernetes": {"x": 1}}
+    raw["sandboxes"]["profiles"].insert(0, old)
+    raw["sandboxes"]["default_profile"] = "k8s"
+    config = parse_config(raw, tmp_path)
+    retired = config.profile("k8s")
+    assert retired is not None and retired.retired and retired.backend == "kubernetes"
+    assert config.default_profile == "std"
+
+
+def test_a_server_with_only_removed_hosting_has_no_default(tmp_path: Path) -> None:
+    raw = minimal()
+    raw["sandboxes"]["profiles"] = [{"id": "cloud", "backend": "e2b"}]
+    config = parse_config(raw, tmp_path)
+    assert config.default_profile == "" and config.profiles[0].retired
+
+
+def test_an_unknown_backend_is_refused(tmp_path: Path) -> None:
+    raw = minimal()
+    raw["sandboxes"]["profiles"][0]["backend"] = "nomad"
+    with pytest.raises(ConfigError, match="backend must be runner"):
         parse_config(raw, tmp_path)
 
 

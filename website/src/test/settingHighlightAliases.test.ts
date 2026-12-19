@@ -39,6 +39,11 @@ describe('resolveLegacyHighlightId', () => {
     expect(resolveLegacyHighlightId('developer.decisions-jev')).toBe('developer.decisions')
   })
 
+  it('maps the two KAS preview ids to their Kiro Agent forms', () => {
+    expect(resolveLegacyHighlightId('developer.kas-background-jobs')).toBe('developer.kiro-agent-background-jobs')
+    expect(resolveLegacyHighlightId('developer.kas-sub-agents')).toBe('developer.kiro-agent-sub-agents')
+  })
+
   it('passes current ids through unchanged', () => {
     expect(resolveLegacyHighlightId('chat.quick-send')).toBe('chat.quick-send')
     expect(resolveLegacyHighlightId('display.zoom-level')).toBe('display.zoom-level')
@@ -59,8 +64,9 @@ describe('resolveLegacyHighlightId', () => {
 
   // The two About update switches were relabelled by what each one does.
   it('maps the update switch ids to their current labels', () => {
-    expect(resolveLegacyHighlightId('about.auto-update-on-restart')).toBe('about.install-app-updates-automatically')
-    expect(resolveLegacyHighlightId('about.update-notifications')).toBe('about.update-the-gateway-automatically')
+    expect(resolveLegacyHighlightId('about.auto-update-on-restart')).toBe('about.update-overnight')
+    expect(resolveLegacyHighlightId('about.update-notifications')).toBe('about.update-overnight')
+    expect(resolveLegacyHighlightId('about.update-the-gateway-automatically')).toBe('about.update-overnight')
   })
 
   it('rewrites no id a registry row has now', () => {

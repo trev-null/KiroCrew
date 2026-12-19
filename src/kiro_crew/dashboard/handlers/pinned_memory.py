@@ -18,6 +18,7 @@ import asyncio
 import json
 import logging
 import time
+from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
 from aiohttp import web
@@ -32,6 +33,8 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 _OPS = ("list", "pin", "unpin", "remember_and_pin")
+#: The ops a starter may send for a worker it started (``chat``).
+_STARTER_OPS = ("list", "pin", "unpin")
 #: Ops an older caller may still send, and the op that replaced each.
 #: Characters of a memory the visible row and a listing quote.
 _SHORT_TEXT = 80
@@ -54,6 +57,14 @@ def _slot(state: DashboardState, session_key: str) -> Any:
     from kiro_crew.shared_crew import memory_changes
 
     return memory_changes.slot_for_session(state, session_key)
+
+
+def _person_asked(slot: Any) -> bool:
+    """Whether a person opened *slot*'s running turn or steered a message into it."""
+    from kiro_crew.dashboard.handlers.cron import _person_in_turn
+    from kiro_crew.memory_origin_gate import TURN_HUMAN, classify_turn
+
+    return slot is not None and _person_in_turn(slot, classify_turn, TURN_HUMAN)
 
 
 def _conversation_log(state: DashboardState) -> Any:
@@ -147,10 +158,191 @@ async def api_pinned_memory(request: web.Request) -> web.Response:
         return _bad(f"op must be one of {', '.join(_OPS)}", "op_invalid")
     if await asyncio.to_thread(pm.configured_mode) == pm.MODE_OFF:
         return _refusal("off")
+    if op == "remember_and_pin":
+        from kiro_crew.dashboard.handlers.cron import _agent_memory_writes_refusal
+
+        refusal = await _agent_memory_writes_refusal(state, session_key, "pinned_memory")
+        if refusal is not None:
+            return refusal
+    if "chat" in body:
+        answer = await _for_worker(state, session_key, op, body)
+        _audit_reach(state, session_key, op, body.get("chat"), answer)
+        return answer
     async with _session_locks.setdefault(session_key, asyncio.Lock()):
         # The binding is taken once the lock is held: a call that waited behind
         # another sees the chat's mode as it is now.
         return await _answer(state, session_key, op, body)
+
+
+async def _for_worker(
+    state: DashboardState, session_key: str, op: str, body: dict[str, Any]
+) -> web.Response:
+    """*op* on the worker chat ``body["chat"]`` names, for the chat that started it."""
+    first = await _worker_of(state, session_key, body.get("chat"), op)
+    if isinstance(first, web.Response):
+        return first
+    async with _session_locks.setdefault(first[0], asyncio.Lock()):
+        # Asked again under the worker's lock: who created it and which store the
+        # starter reads may have changed while this call waited.
+        worker = await _worker_of(state, session_key, body.get("chat"), op)
+        if isinstance(worker, web.Response):
+            return worker
+        worker_key, starter, starter_binding = worker
+        if worker_key != first[0]:
+            return _refusal("not_your_worker")
+        return await _answer(
+            state,
+            worker_key,
+            op,
+            body,
+            starter=starter,
+            starter_binding=starter_binding,
+        )
+
+
+def _audit_reach(
+    state: DashboardState, session_key: str, op: str, chat: object, answer: web.Response
+) -> None:
+    """Record in the SEL whether the caller was let act on another chat's pins.
+
+    Every ``not_your_worker`` answer is a denial; any other answer past the input
+    checks means the creator fence let the call through. Never raises.
+    """
+    from kiro_crew.dashboard.session_control_parts.caller_access import (
+        _audit,
+        caller_slot_key,
+    )
+
+    if answer.status != 200:
+        return
+    try:
+        data = json.loads(answer.text or "{}")
+        denied = data.get("reason") == "not_your_worker"
+        _audit(
+            caller_session_key=session_key,
+            operation=f"pinned_memory_{op}",
+            # The caller's own words: a key it probed is recorded, at a bounded length.
+            slot_key=(caller_slot_key(state, str(chat).strip()) or str(chat).strip())[:200],
+            outcome="denied" if denied else "allowed",
+            detail={"code": "not_your_worker"} if denied else None,
+        )
+    except Exception:
+        logger.debug("pinned memory: reach not audited", exc_info=True)
+
+
+async def pin_lesson(state: DashboardState, session_key: str, key: str) -> str:
+    """Pin the lesson *key* to *session_key*'s chat, as an attested ``op=pin`` would.
+
+    For the lessons route, which pins a lesson a person taught on its own; the caller
+    has attested *session_key*. Takes this route's lock and runs every check an
+    agent's own pin runs. Returns ``pinned``, ``already_pinned`` or the refusal reason.
+    """
+    if await asyncio.to_thread(pm.configured_mode) == pm.MODE_OFF:
+        return "off"
+    body = {"op": "pin", "kind": "directive", "id": key}
+    async with _session_locks.setdefault(session_key, asyncio.Lock()):
+        answer = await _answer(state, session_key, "pin", body)
+    try:
+        data = json.loads(answer.text or "{}")
+    except ValueError:
+        return "failed"
+    if data.get("ok") is True:
+        return str(data.get("outcome") or "pinned")
+    return str(data.get("reason") or data.get("code") or "failed")
+
+
+async def _worker_of(
+    state: DashboardState, session_key: str, chat: object, op: str
+) -> tuple[str, str, pm.Binding] | web.Response:
+    """The worker chat *chat* names, when the attested caller started it.
+
+    Answers ``(worker's session key, caller's slot key, caller's binding)``. The caller
+    must be the slot's creator (the creator fence ``session_create`` stamps; a handoff
+    does not move it), and the log that made the worker must be one of the caller's
+    own (:func:`_made_by`), since a slot key can be taken again by a later chat. A
+    refusal names neither the target nor any record, so a wrong key learns nothing
+    about another chat. The stores are compared again under the worker's lock.
+    """
+    from kiro_crew.dashboard.chat_utils_slots import slot_history_key
+    from kiro_crew.dashboard.session_control_parts.caller_access import (
+        _created_by_other,
+        caller_slot_key,
+    )
+
+    if not isinstance(chat, str) or not chat.strip():
+        return _bad("chat must be a session key session_create returned", "chat_invalid")
+    if op not in _STARTER_OPS:
+        return _bad(f"with chat, op must be one of {', '.join(_STARTER_OPS)}", "op_invalid")
+    caller = caller_slot_key(state, session_key)
+    if not caller:
+        return _refusal("not_your_worker")
+    lineage = _caller_lineage(state, caller)
+    target_key = caller_slot_key(state, chat.strip())
+    slot = state.get_slot(target_key) if target_key else None
+    if slot is not None:
+        if (
+            slot.key == caller
+            or _created_by_other(slot, caller)
+            or not _made_by(slot.key, slot, caller, lineage)
+        ):
+            return _refusal("not_your_worker")
+        worker_key = slot_history_key(slot)
+    else:
+        # A worker not held in memory (closed, or left unrestored after a restart):
+        # the crew log's creation record, which no sandboxed process writes, names its
+        # creator. The pin lands in its stored list and is sent at its next injection.
+        worker_key = await asyncio.to_thread(_stored_worker_of, chat.strip(), caller, lineage)
+        if not worker_key:
+            return _refusal("not_your_worker")
+    own = await _bind(session_key, _conversation_log(state))
+    if isinstance(own, web.Response):
+        return own
+    return worker_key, caller, own
+
+
+def _stored_worker_of(chat: str, caller: str, lineage: frozenset[str]) -> str:
+    """The session key of the stored chat *chat* names, when *caller* created it; else ``""``."""
+    from kiro_crew.dashboard.chat_utils_slots import _history_key_for
+    from kiro_crew.dashboard.session_control_parts.session_status import _creation_parent
+
+    slot_key = chat.removeprefix("dashboard:")
+    if not slot_key or slot_key == caller or _creation_parent(slot_key) != caller:
+        return ""
+    if not _made_by(slot_key, None, caller, lineage):
+        return ""
+    return _history_key_for(slot_key)
+
+
+def _caller_lineage(state: DashboardState, caller: str) -> frozenset[str]:
+    """The ACP session ids *caller*'s chat runs under now and ran under before. No I/O.
+
+    Its live session id and the earlier logs its crew log chains back to
+    (:func:`session_tree_projection.slot_lineage`); empty when it has no session.
+    """
+    from kiro_crew.crew_log import emit as crew_log_emit
+    from kiro_crew.crew_log.session_tree_projection import slot_lineage
+
+    slot = state.get_slot(caller)
+    return slot_lineage(caller, crew_log_emit.session_id_of(getattr(slot, "_acp_client", None)))
+
+
+def _made_by(slot_key: str, slot: Any, caller: str, lineage: frozenset[str]) -> bool:
+    """Whether a log in *lineage*, the caller's own, made the worker *slot_key*. No I/O.
+
+    The creator's slot key alone does not say it: a later chat can hold a deleted
+    chat's key. A worker this process minted carries the creator's session id
+    ``session_create`` froze (``_created_by_sid``); any other is matched on the
+    creator's own ``session/spawned`` record, which names the creating log. So a
+    starter whose creating log left the crew log does not reach that worker.
+    """
+    from kiro_crew.crew_log.session_tree_projection import spawned_by_lineage
+
+    minted = ""
+    if getattr(slot, "_lineage_minted", False):
+        minted = str(getattr(slot, "_created_by_sid", "") or "")
+    if minted:
+        return minted in lineage
+    return spawned_by_lineage(slot_key, caller, lineage)
 
 
 async def _bind(session_key: str, log: Any) -> pm.Binding | web.Response:
@@ -236,9 +428,19 @@ def _read_failed() -> web.Response:
 
 
 async def _answer(
-    state: DashboardState, session_key: str, op: str, body: dict[str, Any]
+    state: DashboardState,
+    session_key: str,
+    op: str,
+    body: dict[str, Any],
+    *,
+    starter: str = "",
+    starter_binding: pm.Binding | None = None,
 ) -> web.Response:
-    """Read, check and change the list; the caller holds the session's lock."""
+    """Read, check and change the list; the caller holds the session's lock.
+
+    With *starter*, the call comes from the chat that started *session_key*'s chat
+    (:func:`_worker_of`): it sees and changes only the pins it made there.
+    """
     slot = _slot(state, session_key)
     if slot is not None and not _transcript_is_session_file(slot, session_key):
         # Every reader (compaction, mid-turn, this route) opens the session key's
@@ -249,6 +451,9 @@ async def _answer(
     binding = await _bind(session_key, log)
     if isinstance(binding, web.Response):
         return binding
+    if starter and (starter_binding is None or binding.store != starter_binding.store):
+        # A pin names a record of one store: a starter pins only onto a worker of its own.
+        return _refusal("not_your_worker")
     if op == "remember_and_pin" and binding.mode != "persistent":
         # Incognito may list, pin and unpin existing memories; it saves none.
         return _refusal("restricted_session")
@@ -267,21 +472,35 @@ async def _answer(
         records = await _records(vectors, current) if vectors is not None else {}
     except Exception:
         return _read_failed()
+    if starter_binding is not None and not await asyncio.to_thread(pm.still_bound, starter_binding):
+        # The starter's own chat turned stricter or moved store while this ran.
+        return _refusal("not_your_worker")
     if op == "list":
         # Avoid measuring the pins of a chat that is already restricted.
         if not await asyncio.to_thread(pm.still_bound, binding):
             return _refusal("restricted_session")
-        # Pins of another store are listed by reference only, so they can be unpinned.
         upkeep = {"chars": pinned_memory_upkeep.block_chars(session_key), "total": pm.HARD_CHARS}
+        sent: dict[tuple[str, str], pm.Record] | None = None
         if not stale:
             try:
-                upkeep["chars"] = (await asyncio.to_thread(pm.measure, current, vectors))[0]
+                upkeep["chars"], sent = await asyncio.to_thread(pm.preview, current, vectors)
             except Exception:
                 # The listing still answers; the size waits for the next pin or send.
                 logger.debug("pinned memory: block not measured", exc_info=True)
             if not await asyncio.to_thread(pm.still_bound, binding):
                 return _refusal("restricted_session")
-        return web.json_response({"ok": True, "pins": _listing(current, records), "upkeep": upkeep})
+            if starter_binding is not None and not await asyncio.to_thread(
+                pm.still_bound, starter_binding
+            ):
+                return _refusal("not_your_worker")
+        # Pins of another store are listed by reference only, so they can be unpinned.
+        # A starter sees only the pins it made on its worker, and not the worker's size.
+        if starter:
+            visible = replace(current, pins=tuple(p for p in current.pins if p.by == starter))
+            return web.json_response({"ok": True, "pins": _listing(visible, records, sent)})
+        return web.json_response(
+            {"ok": True, "pins": _listing(current, records, sent), "upkeep": upkeep}
+        )
     if op == "remember_and_pin":
         return await _remember_and_pin(state, slot, binding, vectors, current, records, body)
     target = _target(body)
@@ -290,8 +509,12 @@ async def _answer(
     kind, record_id = target
     if op == "unpin":
         pin = current.find(kind, record_id)
-        if pin is None:
+        if pin is None or (starter and pin.by != starter):
             return _refusal("not_pinned")
+        if pin.by and not starter and not _person_asked(slot):
+            # The worker's routine cleanup must not drop the rules its starter gave it;
+            # a person removes one by asking the worker on a turn they opened.
+            return _refusal("pinned_by_starter")
         after = current.without(kind, record_id)
         if not after.pins:
             after = pm.Pins(store)
@@ -309,7 +532,7 @@ async def _answer(
         await _visible_row(state, slot, binding, "unpinned", shown, pin)
         await _upkeep(session_key, after, vectors)
         return web.json_response({"ok": True, "outcome": "unpinned", **_sizes(after)})
-    return await _pin(state, slot, binding, vectors, current, records, kind, record_id)
+    return await _pin(state, slot, binding, vectors, current, records, kind, record_id, starter)
 
 
 async def _not_saved(binding: pm.Binding) -> web.Response:
@@ -319,10 +542,21 @@ async def _not_saved(binding: pm.Binding) -> web.Response:
     return _refusal("not_saved")
 
 
-def _listing(pins: pm.Pins, records: dict[tuple[str, str], pm.Record]) -> list[dict[str, Any]]:
+def _listing(
+    pins: pm.Pins,
+    records: dict[tuple[str, str], pm.Record],
+    sent: dict[tuple[str, str], pm.Record] | None,
+) -> list[dict[str, Any]]:
+    """Each pin by its stored kind and id, with the text the next send carries its rule as.
+
+    *sent* is :func:`pinned_memory.preview`'s map, so a replaced lesson reads as the
+    live lesson that carries it and ``unpin`` with the listed id still finds the pin.
+    With none (another store, or the preview could not be read), each pin's own
+    record of the pinned life is listed.
+    """
     out = []
     for pin in pins.pins:
-        record = _same_life(pin, records)
+        record = sent.get(pin.ref) if sent is not None else _same_life(pin, records)
         text = record.text if record is not None else ""
         out.append(
             {
@@ -344,11 +578,16 @@ async def _pin(
     records: dict[tuple[str, str], pm.Record],
     kind: str,
     record_id: str,
+    starter: str = "",
 ) -> web.Response:
-    """Pin one live record of the chat's own store."""
+    """Pin one live record of the chat's own store; *starter* marks it as the starter's."""
     session_key, store = binding.session_key, binding.store
     existing = current.find(kind, record_id)
-    if existing is not None and _same_life(existing, records) is not None:
+    if (
+        existing is not None
+        and _same_life(existing, records) is not None
+        and (not starter or existing.by == starter)
+    ):
         return _refusal("already_pinned", **_sizes(current))
     try:
         record = await asyncio.to_thread(pm.read_record, vectors, kind, record_id)
@@ -368,14 +607,20 @@ async def _pin(
         life = await asyncio.to_thread(pm.life_for_pin, vectors, kind, record_id)
         if not life:
             return _refusal("no_identity")
-    pin = pm.Pin(kind, record_id, life, time.time())
-    # A list held for another store was refused before this, unless it is empty.
-    if existing is None:
-        after = pm.Pins(store, (*current.pins, pin))
-    else:
-        # The pin names an earlier life (the record was deleted and saved again): the
-        # live one takes its place, or the next send would drop it as deleted.
+    if existing is not None:
+        # The worker pinned it first and the starter's pin takes it over, or the pin
+        # names an earlier life (the record was deleted and saved again): the live one
+        # takes its place, or the next send would drop it as deleted.
+        pin = (
+            replace(existing, by=starter)
+            if existing.incarnation == life
+            else pm.Pin(kind, record_id, life, time.time(), by=starter)
+        )
         after = pm.Pins(store, tuple(pin if p.ref == pin.ref else p for p in current.pins))
+    else:
+        pin = pm.Pin(kind, record_id, life, time.time(), by=starter)
+        # A list held for another store was refused before this, unless it is empty.
+        after = pm.Pins(store, (*current.pins, pin))
     try:
         saved = await asyncio.to_thread(
             lambda: pm.save(
@@ -390,6 +635,13 @@ async def _pin(
         state, slot, binding, "pinned", pm.row_text(kind, record_id, record.text), pin
     )
     await _upkeep(session_key, after, vectors)
+    fits: dict[str, Any] = {}
+    if starter:
+        try:
+            fits["fits"] = await asyncio.to_thread(pm.starter_pins_fit, after, vectors, starter)
+        except Exception:
+            # The pin is kept; only the size answer is missing.
+            logger.debug("pinned memory: fit not measured for %s", session_key, exc_info=True)
     return web.json_response(
         {
             "ok": True,
@@ -397,6 +649,7 @@ async def _pin(
             "kind": kind,
             "id": record_id,
             **_sizes(after),
+            **fits,
         }
     )
 
@@ -493,13 +746,10 @@ def _existing_episode(vectors: Any, content: str) -> str:
     """The id of the live episode whose text is *content*, else ``""``.
 
     The store's dedup can match on less than the whole text (the first 80 characters
-    on v1), so its match is taken only when the stored text is the same.
+    on v1), and an imported edit is kept beside the older text it starts with, so the
+    lookup asks for the same text.
     """
-    found = vectors.duplicate_episode_id(content)
-    if not found:
-        return ""
-    row = vectors._fetch_one_locked("SELECT text FROM episodic_memories WHERE id = ?", (found,))
-    return str(found) if row is not None and str(row[0]).strip() == content.strip() else ""
+    return str(vectors.duplicate_episode_id(content, exact_text=True) or "")
 
 
 def _fact_says(vectors: Any, key: str, content: str) -> bool:

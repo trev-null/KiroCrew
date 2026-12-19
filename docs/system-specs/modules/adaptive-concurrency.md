@@ -55,6 +55,7 @@ writes the effective cap, and the controller's own sampling is unchanged.
 | `adaptive/signals.py` | `Sample` (one observation), `Thresholds`, `SpawnGateStats` (typed `stats.admission.spawn_gate`), and the pure `classify(sample, thresholds) -> PressureReport`. |
 | `adaptive/policy.py` | `AdaptivePolicy` -- the deterministic AIMD state machine over two tracks (execution cap, spawn-gate capacity). `PolicyParams`, `Decision`, `params_from_config`. No clock, no I/O. |
 | `adaptive/controller.py` | `AdaptiveController` -- the gateway-loop task: samples the host off-loop, feeds the policy, applies decisions through `SubagentManager.set_effective_cap` and `GatewayManager.set_spawn_capacity`, exposes `state()`, and the process registry `register/current/current_state` that `resource_status` reads. |
+| `adaptive/busy.py` | `LoopBusySampler` -- the daemon thread the controller arms before each sleep; if the controller has not woken by that deadline, it reads the loop thread's frame once and names the code running there (see *Visibility*). |
 
 ## Signals
 
@@ -110,9 +111,19 @@ Attributable means a congestion failure: a start or turn that timed out, a
 stall, a backend that never initialised (`controller.ATTRIBUTABLE_MARKERS`).
 Permission denials, invalid parameters, context-length errors, deny-rule
 refusals, turn limits and cancellations are `non_congestion` and never feed the
-controller (`classify_run_outcome`). Completions are inferred each tick by
-diffing `SubagentManager._agents` (`done` transitions), so the run loop needs no
-hook. `record_start` (from `acp/runtime_start.py`) and `record_provider_throttle`
+controller (`classify_run_outcome`). A person's Stop and a parent's end are
+cancellations too: a stop leaves `error` unset, so the record's `outcome`
+(`stopped`) names it, and a stop wins over any error text the run had. A Stop
+that joins a deadline reap already under way leaves the reap's failure in place
+(`stop_is_neutral`). Completions are inferred each tick by diffing
+`SubagentManager._agents` (`done` transitions), so the run loop needs no hook.
+Only a transition an enabled tick reads counts: building the controller, or
+turning `agent.adaptive_concurrency` back on, seeds that diff from the table as
+it stands, and the turn-on reads the runner lane and each run's activity afresh
+as a first reading does, so a run that ended before then is not read as a
+completion or timeout. A tick the setting turned off while it waited reads
+nothing.
+`record_start` (from `acp/runtime_start.py`) and `record_provider_throttle`
 (from the subagent run loop and chat-turn recovery) have production callers;
 `note_gate_outcome`, `record_completion` and the `on_provider_throttle` listener
 are seams with no in-tree caller, so `gate_failures` comes from the daemon
@@ -203,13 +214,13 @@ memory and on failing or slow inits, and climbs only on clean backend inits with
 (slow start doubles its step, never its bar), so a 20-wide fan-out takes it past
 8 within a few windows. Like every other `mcp_gateway` admission key the
 daemon's ceiling is fixed at its launch; a later `max_subagents` change reaches
-it at the next broker start. The host budget is unchanged: at 40 GiB available
-it derives a 273-process ceiling, far above 20 subagents with five private
-servers each. Pinned by `test_subagent_memory_bounds_concurrency.py`
+it at the next broker start. The host budget is sized from the machine (total RAM, clamped to a
+container memory limit): a 16 GiB host derives a 109-process ceiling, above 20
+subagents with five private servers each. Pinned by `test_subagent_memory_bounds_concurrency.py`
 (`test_the_spawn_gate_ceiling_reaches_the_subagent_ceiling`,
 `test_twenty_backend_initializations_run_at_once_under_the_derived_ceiling`,
 `test_the_gate_track_climbs_past_eight_on_clean_init_evidence`,
-`test_the_host_budget_admits_twenty_subagents_of_backends_at_40_gib`).
+`test_the_host_budget_admits_twenty_subagents_of_backends_on_a_16_gib_host`).
 
 The degrade reason the gateway publishes to session health
 (`_wire_overload_health`) keeps its closed set, but `adaptive_pause` and
@@ -576,7 +587,10 @@ since evicted that session, in which case the restore takes a live reading and
 the two renders can differ -- and `schemas()`
 runs on the gateway's own discovery cycle as well as in a tool server. In the
 gateway that read is the live cap (a disabled controller reports the user's max,
-which is then the cap in force; a cap of 0, which the controller no longer
+which is then the cap in force; its `state()` reads that max from
+`SubagentManager.user_max_concurrent` on every call, because no tick refreshes
+the policy's ceiling while the switch is off, so a live `agent.max_subagents`
+edit shows at once; a cap of 0, which the controller no longer
 produces, reads as unknown). Where it is empty the configured ceiling is printed
 and labelled as one -- "N (configured ceiling)" in the prompt, "Your configured
 sub-agent ceiling is N; the cap actually in force may be lower" in the tool

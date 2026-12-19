@@ -100,7 +100,6 @@ SOFT_STOP_BUDGET_MAX
 SOFT_STOP_BUDGET_MIN
 STT_PROVIDER_LOCAL
 SUBAGENT_AUTO_MAX_CEILING
-SUBAGENT_MAX_TURNS_CEILING
 SWEEP_CHUNK_BUDGET_MAX
 SessionConfig
 SessionSummaryConfig
@@ -289,7 +288,10 @@ _OWNER_CONFIG_IMPORTS = {
     "kiro_crew.config.fields": set(),
     "kiro_crew.config.service_sections": {"kiro_crew.config.fields"},
     "kiro_crew.config.memory_sections": {"kiro_crew.config.fields"},
-    "kiro_crew.config.integration_sections": {"kiro_crew.config.fields"},
+    "kiro_crew.config.integration_sections": {
+        "kiro_crew.config.fields",
+        "kiro_crew.config.sections_computer_use",
+    },
     "kiro_crew.config.sections_defaults": {"kiro_crew.config.fields"},
     "kiro_crew.config.sections_agent_env": set(),
     "kiro_crew.config.sections_agent_fields": {
@@ -351,6 +353,7 @@ _OWNER_CONFIG_IMPORTS = {
         "kiro_crew.config.fields",
         "kiro_crew.config.sections_defaults",
     },
+    "kiro_crew.config.sections_computer_use": {"kiro_crew.config.fields"},
     "kiro_crew.config.sections_decisions": {
         "kiro_crew.config.fields",
         "kiro_crew.config.sections_agent_fields",
