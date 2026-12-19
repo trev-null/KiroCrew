@@ -20,7 +20,7 @@ is the agent workspaces'. The dashboard labels the feature **Projects**.
 | Frontend page | `website/src/pages/projectSpaces/`, routed at `/project-spaces/*` |
 | Frontend API | `website/src/api/projectSpaces.ts` |
 | App SDK | `useProjectSpace()` in `website/src/app-sdk/projectSpace.ts` (App Kit seam level 60) |
-| Default apps | `docs/app-kit/examples/ui-review/` and `docs/app-kit/examples/experiments/` |
+| Default apps | `docs/app-kit/examples/ui-review/`, `docs/app-kit/examples/experiments/` and `docs/app-kit/examples/project-pulse/` |
 
 ## Model
 
@@ -113,8 +113,17 @@ so the default project apps are installable examples:
   test it with one small, reversible experiment, and keeps the verdict. Overview
   card: supported, refuted and running counts. Tab: propose and read experiments.
 
-Both run every agent tool through the host's tool gate under the app's identity, and
-`test/test_project_widget_example_apps.py` keeps them installable and working.
+- **Project Pulse** (`project-pulse`) reads the project's repositories with
+  read-only, time-bounded git commands. Overview cards: *Checkpoints* (recent commits
+  with their agent or author and diff size), *Attribution* (the share of the last 30
+  days' new lines written with agents, by agent) and *Trails* (branches in flight with
+  their diff, ahead/behind and agents). Tab: *Ask history*, where its `historian`
+  agent searches the history and cites commits. A commit is an agent's when its author
+  or a `Co-authored-by` trailer names a known coding agent, the trailer agents write
+  themselves, so no hook is needed and older history counts.
+
+Every agent tool these apps run passes the host's tool gate under the app's identity,
+and `test/test_project_widget_example_apps.py` keeps them installable and working.
 
 ## Tests
 
@@ -122,4 +131,4 @@ Both run every agent tool through the host's tool gate under the app's identity,
 |---|---|
 | `test/test_project_spaces_api.py` | Create with folders and rollback, field validation, app callers refused, repos edits, delete keeps folders, lenient read and strict write |
 | `test/test_manifest_project_widgets.py` | The widget manifest schema, its cap, signature coverage and path containment |
-| `test/test_project_widget_example_apps.py` | The two default apps' manifests, widget files and routes |
+| `test/test_project_widget_example_apps.py` | The default apps' manifests, widget files and routes, and Project Pulse's git reads against a real repository |

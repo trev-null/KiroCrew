@@ -96,7 +96,7 @@ agent loads only the one it needs.
 | Spec | Subsystem |
 |---|---|
 | [app-kit-platform.md](app-kit-platform.md) | App contracts: MCP scoping, agent JSON composition, permissions, and dependencies. |
-| [project-spaces.md](project-spaces.md) | Projects: the repositories, threads, Bots and app widgets of one piece of software work, the store and routes behind them, the `contributes.projectWidgets` seam, and the default UI Review and Experiments apps. |
+| [project-spaces.md](project-spaces.md) | Projects: the repositories, threads, Bots and app widgets of one piece of software work, the store and routes behind them, the `contributes.projectWidgets` seam, and the default UI Review, Experiments and Project Pulse apps. |
 | [plugin-import.md](plugin-import.md) | Converting a manifest-declared plugin package into an installable app: manifest discovery, per-kind mapping, root containment, and what is reported instead of converted. |
 | [agent-plugins.md](agent-plugins.md) | Discovering and validating installed Agent Plugins (agent-plugins.org 1.0.0) from the shared `~/.kiro/powers` tree: states, manifest, skills and `mcp.json` rules; the converter; the owner's read-only list, and what is held until the rulings. |
 | [harness-plugin-mapping.md](harness-plugin-mapping.md) | Where other harnesses' plugin contribution kinds land -- an existing extension point, a converter, or nowhere -- and the reason per kind. |

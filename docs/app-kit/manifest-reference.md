@@ -1175,8 +1175,8 @@ usually your own backend routes; the project's repositories arrive through
 `useProjectSpace()`, never from a request. A person turns an app on or off per
 project, and can hide one widget on one project. Hosts at App Kit seam level 60 or
 later honour the field; feature-detect `useProjectSpace` before calling it.
-[`ui-review`](examples/ui-review/) and [`experiments`](examples/experiments/) are
-complete, installable examples.
+[`ui-review`](examples/ui-review/), [`experiments`](examples/experiments/) and
+[`project-pulse`](examples/project-pulse/) are complete, installable examples.
 
 ## Backend
 

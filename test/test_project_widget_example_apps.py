@@ -1,6 +1,7 @@
-"""The two default project apps under ``docs/app-kit/examples/`` stay installable and work.
+"""The default project apps under ``docs/app-kit/examples/`` stay installable and work.
 
-``ui-review`` and ``experiments`` are the apps a project enables by default. Each
+``ui-review``, ``experiments`` and ``project-pulse`` are the apps a project enables
+by default. Each
 declares ``contributes.projectWidgets``, runs its agent through ``ctx.turns`` and
 keeps results in ``ctx.storage``. These tests validate both manifests against the
 real schema, check every widget entry ships as a file, and drive each app's routes
@@ -12,6 +13,8 @@ from __future__ import annotations
 import asyncio
 import importlib.util
 import json
+import os
+import subprocess
 import sys
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
@@ -24,7 +27,7 @@ from kiro_crew.apps.app_storage import AppStorage
 from kiro_crew.apps.manifest import AppManifest
 
 _EXAMPLES = Path(__file__).resolve().parent.parent / "docs" / "app-kit" / "examples"
-_APPS = ("ui-review", "experiments")
+_APPS = ("ui-review", "experiments", "project-pulse")
 
 
 def _manifest(name: str) -> AppManifest:
@@ -32,8 +35,16 @@ def _manifest(name: str) -> AppManifest:
 
 
 def _routes(name: str, monkeypatch: pytest.MonkeyPatch) -> ModuleType:
+    """The app's ``backend/routes.py``, loaded as the gateway does: inside a package,
+    so a relative import of a sibling module resolves."""
+    package = f"_example_{name.replace('-', '_')}"
+    backend = _EXAMPLES / name / "backend"
+    for pkg, path in ((package, backend.parent), (f"{package}.backend", backend)):
+        module = ModuleType(pkg)
+        module.__path__ = [str(path)]
+        monkeypatch.setitem(sys.modules, pkg, module)
     spec = importlib.util.spec_from_file_location(
-        f"{name.replace('-', '_')}_routes", _EXAMPLES / name / "backend" / "routes.py"
+        f"{package}.backend.routes", backend / "routes.py"
     )
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
@@ -91,7 +102,11 @@ def test_example_manifest_is_valid_and_ships_every_widget(name: str) -> None:
     for widget in widgets:
         source = (root / "ui" / widget.entry).read_text()
         assert "export default function" in source
-        assert "useProjectSpace" in source
+        # The project arrives through the hook, in the widget or the module it shares.
+        shared = root / "ui" / "widgets" / "shared.mjs"
+        assert "useProjectSpace" in source or (
+            "./shared.mjs" in source and "useProjectSpace" in shared.read_text()
+        )
     assert manifest.permissions.agentTurns is True
     assert manifest.permissions.storage is True
     for agent in manifest.agents:
@@ -228,3 +243,147 @@ async def test_a_run_left_running_by_a_restart_reads_as_interrupted(
     handler = routes.list_reviews if name == "ui-review" else routes.list_experiments
     item = json.loads((await handler(_request("p1"), ctx)).body)[key][0]
     assert item["status"] == "failed" and item["error"] == "Interrupted"
+
+
+def _git(repo: Path, *args: str, when: int = 1_700_000_000) -> None:
+    env = {
+        **os.environ,
+        "GIT_AUTHOR_DATE": f"{when} +0000",
+        "GIT_COMMITTER_DATE": f"{when} +0000",
+        "GIT_CONFIG_GLOBAL": os.devnull,
+        "GIT_CONFIG_NOSYSTEM": "1",
+    }
+    subprocess.run(
+        ["git", "-c", "user.name=Sam", "-c", "user.email=sam@example.com", "-C", str(repo), *args],
+        check=True,
+        capture_output=True,
+        env=env,
+    )
+
+
+def _commit(repo: Path, path: str, lines: int, message: str, when: int) -> None:
+    (repo / path).write_text("".join(f"line {i}\n" for i in range(lines)), encoding="utf-8")
+    _git(repo, "add", path, when=when)
+    _git(repo, "commit", "-q", "-m", message, when=when)
+
+
+@pytest.fixture
+def repo(tmp_path: Path) -> Path:
+    """A repository with a person's commit, an agent's, and an agent's branch in flight."""
+    root = tmp_path / "shop"
+    root.mkdir()
+    _git(root, "init", "-q", "-b", "main")
+    now = 1_700_000_000
+    _commit(root, "a.txt", 10, "Add the cart", now - 3000)
+    _commit(
+        root,
+        "b.txt",
+        30,
+        "Add rate limits\n\nCo-authored-by: Claude <noreply@anthropic.com>",
+        now - 2000,
+    )
+    _git(root, "checkout", "-q", "-b", "drop-v1", when=now - 1500)
+    _commit(
+        root, "c.txt", 5, "Drop v1 routes\n\nCo-Authored-By: Kiro <kiro@example.com>", now - 1000
+    )
+    _git(root, "checkout", "-q", "main", when=now - 900)
+    return root
+
+
+def test_agent_attribution_reads_the_author_and_co_author_trailers(monkeypatch) -> None:
+    routes = _routes("project-pulse", monkeypatch)
+    agent_of = sys.modules["_example_project_pulse.backend.git_pulse"].agent_of
+    assert agent_of("Sam sam@example.com", "Claude <noreply@anthropic.com>") == "Claude"
+    assert (
+        agent_of("copilot-swe-agent[bot] 198982749+Copilot@users.noreply.github.com") == "Copilot"
+    )
+    assert agent_of("Sam sam@example.com") == ""
+    # A word that merely contains an agent's name is not that agent.
+    assert agent_of("Ana Aiderson ana@example.com") == ""
+    assert routes.AGENT == "historian"
+
+
+@pytest.mark.asyncio
+async def test_project_pulse_reads_checkpoints_attribution_and_trails(
+    repo, tmp_path, monkeypatch
+) -> None:
+    routes = _routes("project-pulse", monkeypatch)
+    git_pulse = sys.modules["_example_project_pulse.backend.git_pulse"]
+    not_git = tmp_path / "plain"
+    not_git.mkdir()
+    pulse = (await git_pulse.read_pulse([str(repo), str(not_git)], now=1_700_000_000)).to_dict()
+
+    assert [(c["subject"], c["agent"], c["added"]) for c in pulse["checkpoints"]] == [
+        ("Add rate limits", "Claude", 30),
+        ("Add the cart", "", 10),
+    ]
+    assert pulse["attribution"]["agentPercent"] == 75
+    assert pulse["attribution"]["agents"] == [{"name": "Claude", "lines": 30}]
+    (trail,) = pulse["trails"]
+    assert (trail["branch"], trail["base"], trail["ahead"], trail["behind"]) == (
+        "drop-v1",
+        "main",
+        1,
+        0,
+    )
+    assert (trail["added"], trail["agents"]) == (5, ["Kiro"])
+    assert [(r["name"], r["ok"]) for r in pulse["repos"]] == [("shop", True), ("plain", False)]
+
+    ctx = _ctx("project-pulse", tmp_path, None)
+    monkeypatch.setattr(routes, "_now", lambda: 1_700_000_000.0)
+    resp = await routes.pulse(_request("p1", {"repos": [str(repo)]}), ctx)
+    assert json.loads(resp.body)["attribution"]["agentPercent"] == 75
+    resp = await routes.pulse(_request("p1", {"repos": ["/a\nb"]}), ctx)
+    assert json.loads(resp.body)["code"] == "bad_repos"
+
+
+@pytest.mark.asyncio
+async def test_project_pulse_shares_one_read_between_widgets(monkeypatch) -> None:
+    routes = _routes("project-pulse", monkeypatch)
+    calls: list[list[str]] = []
+    gate = asyncio.Event()
+
+    async def fake_fresh(repos: list[str], now: float) -> dict[str, Any]:
+        calls.append(repos)
+        await gate.wait()
+        return {"checkpoints": []}
+
+    monkeypatch.setattr(routes, "_fresh", fake_fresh)
+    first = asyncio.ensure_future(routes._read(["/r"], 100.0))
+    second = asyncio.ensure_future(routes._read(["/r"], 101.0))
+    gate.set()
+    assert (
+        await asyncio.wait_for(asyncio.gather(first, second), timeout=5)
+        == [{"checkpoints": []}] * 2
+    )
+    await asyncio.wait_for(routes._read(["/r"], 129.0), timeout=5)
+    assert len(calls) == 1
+    await asyncio.wait_for(routes._read(["/r"], 131.0), timeout=5)
+    assert len(calls) == 2
+
+
+@pytest.mark.asyncio
+async def test_project_pulse_answers_a_question_from_the_historian(tmp_path, monkeypatch) -> None:
+    routes = _routes("project-pulse", monkeypatch)
+    reply = 'Found it.\n{"answer": "a3f9c21 dropped the backoff.", "commits": ["a3f9c21"], "steps": ["Searched uploads"]}'
+    turns = _Turns(reply)
+    ctx = _ctx("project-pulse", tmp_path, turns)
+    for body, code in [
+        ({"repos": ["/r"]}, "bad_question"),
+        ({"question": "x" * 501, "repos": ["/r"]}, "bad_question"),
+        ({"question": "why?", "repos": []}, "bad_repos"),
+    ]:
+        assert json.loads((await routes.ask(_request("p1", body), ctx)).body)["code"] == code
+    resp = await routes.ask(
+        _request("p1", {"question": "When did retries break?", "repos": ["/r"]}), ctx
+    )
+    assert json.loads(resp.body)["question"]["status"] == "running"
+    await _drain(routes)
+    assert turns.calls[0][2] == "historian" and "> When did retries break?" in turns.calls[0][1]
+    (q,) = json.loads((await routes.list_questions(_request("p1"), ctx)).body)["questions"]
+    assert (q["status"], q["answer"], q["commits"], q["steps"]) == (
+        "done",
+        "a3f9c21 dropped the backoff.",
+        ["a3f9c21"],
+        ["Searched uploads"],
+    )
