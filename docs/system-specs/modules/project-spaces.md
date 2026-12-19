@@ -1,0 +1,125 @@
+# Project Spaces Module
+
+## Overview
+
+A project space ("Projects" in the dashboard) is a named, structured home for
+software work: it names the repositories the work happens in, holds the threads and
+folders that work produces, shows the installed apps' widgets on an overview page,
+and lists the Bots that work there. Free-form chats keep working as they do; a
+project is the more guided way to organise the same chats.
+
+The code name is *project space* because two older surfaces already own the short
+names: `/projects` and `/api/projects` are the Task Runner's, and `/api/workspaces`
+is the agent workspaces'. The dashboard labels the feature **Projects**.
+
+| Piece | Where |
+|---|---|
+| Store | `src/kiro_crew/project_spaces/store.py` |
+| HTTP routes | `src/kiro_crew/dashboard/project_spaces_api.py`, registered from `dashboard/routes/chat.py` |
+| Widget manifest seam | `src/kiro_crew/apps/manifest_project_widgets.py` (`contributes.projectWidgets`) |
+| Frontend page | `website/src/pages/projectSpaces/`, routed at `/project-spaces/*` |
+| Frontend API | `website/src/api/projectSpaces.ts` |
+| App SDK | `useProjectSpace()` in `website/src/app-sdk/projectSpace.ts` (App Kit seam level 60) |
+| Default apps | `docs/app-kit/examples/ui-review/` and `docs/app-kit/examples/experiments/` |
+
+## Model
+
+A project is one record in `<data home>/project_spaces.json` under the root key
+`"projects"`:
+
+| Field | Meaning |
+|---|---|
+| `id` | 12 hex characters, assigned on create |
+| `name` | 1 to 100 characters, required |
+| `description` | Optional, up to 2,000 characters |
+| `folder_id` | The project's own chat folder. Its `project_dir` is the first repository |
+| `repos[]` | `{path, name, folder_id}`: up to 12 directories, each with a child chat folder of the project folder |
+| `apps[]` | Names of the installed apps whose widgets the project shows (up to 32) |
+| `hidden_widgets[]` | `<app>:<widget>` keys hidden on this project only |
+| `bots[]` | Names of the Bots listed on the project (up to 16) |
+| `created_at`, `updated_at` | Epoch seconds |
+
+Threads are not stored on the project. A thread belongs to a project when its chat
+slot is filed in the project folder or one of its descendants, so moving a chat in
+or out of the folder in the sidebar moves it in or out of the project, and the
+sidebar, search and every chat feature keep working unchanged. A new thread from the
+project page is an ordinary chat slot created with the project folder's id.
+
+Deleting a project removes only the record. Its folders and threads stay where they
+are, so nothing a person wrote is lost by tidying the project list.
+
+## Store invariants
+
+- The file is written whole with `atomic_write(restrict_to_owner=True)` under a
+  sidecar `file_lock`, so two writers never interleave and a crash leaves the old
+  file or the new one.
+- A read is lenient: a missing, unreadable or malformed file reads as no projects,
+  and a malformed row is skipped. A write is strict: it raises rather than replace a
+  file it could not read, and the route answers `project_write_failed` (500), so a
+  corrupt file is never silently overwritten with an empty list.
+- Every field is validated on the way in by the `clean_*` helpers, which raise
+  `ProjectFieldError` with a `project_*` code the route returns as a 400.
+- At most 200 projects; one more is a 409 `project_cap_reached`.
+
+## Routes
+
+All are `UNSTABLE` tier, action `project_spaces.*` in `route_access.ROUTES`.
+
+| Route | Does |
+|---|---|
+| `GET /api/project-spaces` | Every project, each with `folder_present` |
+| `GET /api/project-spaces/{id}` | One project |
+| `POST /api/project-spaces` | Create: validates every repository directory the way a folder's `project_dir` is validated, creates the project folder and one child folder per extra repository, then writes the record. A failure after the folders were made removes them again |
+| `PATCH /api/project-spaces/{id}` | Edit `name`, `description`, `apps`, `bots`, `hidden_widgets`, or `repos` (only to remove; the first repository stays) |
+| `POST /api/project-spaces/{id}/repos` | Add a repository and its child folder; a duplicate path is a 409 |
+| `DELETE /api/project-spaces/{id}` | Remove the record; folders and threads stay |
+
+Writes are the owner's: an app credential is refused with `project_app_refused`,
+and a dashboard caller passes `require_owner_for_dashboard_caller`. Each write is
+recorded in the SEL audit log.
+
+## Widgets (`contributes.projectWidgets`)
+
+An app contributes up to 6 widgets:
+`{id, title, description?, icon?, entry, size, placement, defaultEnabled}`.
+`size` is `small`, `medium`, `large` or `full`; `placement` is `overview` (a card on
+the overview grid) or `tab` (a tab of its own on the project page). The manifest
+check lives in `manifest_project_widgets.py`; the frontend mirrors it in
+`pages/projectSpaces/projectWidgets.ts` and skips a bad declaration with a warning,
+so one app can never take a project page down. The contribution is browser-only
+(`startup_modules.BROWSER_ONLY_CONTRIBUTIONS`), and every `entry` is covered by the
+manifest signature and the `ui/` path-containment check, like a panel tab's.
+
+A widget mounts through the ordinary `AppHost` with no session key, wrapped in
+`ProjectSpaceContext`. `useProjectSpace()` answers `{id, name, description,
+folderId, repos, placement}`, a copy built per render that carries no Bot names and
+no other app's settings, and `null` outside a project. The widget calls its own app
+backend through `useAppApi()` under its declared `permissions.api`, like any page.
+
+A project shows the widgets of the apps in its `apps` list, minus its
+`hidden_widgets`. The create dialog pre-selects every installed, enabled app with a
+widget that declares `defaultEnabled: true`.
+
+## Default apps
+
+Kiro Crew ships no built-in app ([No built-in apps](../../../AGENTS.md#no-built-in-apps)),
+so the default project apps are installable examples:
+
+- **UI Review** (`ui-review`) runs its `ui-reviewer` agent over the project's
+  repositories through `ctx.turns` and keeps each review's findings in
+  `ctx.storage`. Overview card: the latest findings and a run button. Tab: every
+  review.
+- **Experiments** (`experiments`) takes a hypothesis, has its `experimenter` agent
+  test it with one small, reversible experiment, and keeps the verdict. Overview
+  card: supported, refuted and running counts. Tab: propose and read experiments.
+
+Both run every agent tool through the host's tool gate under the app's identity, and
+`test/test_project_widget_example_apps.py` keeps them installable and working.
+
+## Tests
+
+| Test | Pins |
+|---|---|
+| `test/test_project_spaces_api.py` | Create with folders and rollback, field validation, app callers refused, repos edits, delete keeps folders, lenient read and strict write |
+| `test/test_manifest_project_widgets.py` | The widget manifest schema, its cap, signature coverage and path containment |
+| `test/test_project_widget_example_apps.py` | The two default apps' manifests, widget files and routes |

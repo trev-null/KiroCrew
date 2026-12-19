@@ -213,5 +213,8 @@
  * Level 59 adds the manifest's `ownerCeilings`: the owner edits an app's declared ceiling
  * file on the app's page in core (`/apps/detail/<name>#owner-ceilings`), and the app's own
  * page only shows it and links there; a page gains no SDK export at that level.
+ * Level 60 adds the manifest's `contributes.projectWidgets` and `useProjectSpace`: an
+ * app draws widgets on the overview (or a tab) of each project that turns it on, and a
+ * widget reads the project it is drawn on.
  */
-export const APP_SDK_LEVEL = 59
+export const APP_SDK_LEVEL = 60

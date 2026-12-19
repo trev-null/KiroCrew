@@ -18,6 +18,7 @@ from kiro_crew.dashboard import (
     chat_threads,
     handlers,
     limit_continue,
+    project_spaces_api,
     queue_edit_hold,
     session_export,
     session_transfer,
@@ -102,6 +103,8 @@ async def api_chat_slot_work_item_patch(request: web.Request) -> web.Response:
 
 def register(app: web.Application) -> None:
     """Register the chat routes on *app*."""
+    # Projects: a structured view over chat folders.
+    project_spaces_api.register(app)
     # Chat
     app.router.add_post("/api/chat", chat.api_chat)
     app.router.add_post("/api/source/pull-request", api_pull_request_source)

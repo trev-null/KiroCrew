@@ -1148,6 +1148,36 @@ icon; an unrecognised or absent name renders a generic panel glyph.
 `Pin`, `Search`, `Settings`, `Shield`, `Sparkles`, `Star`, `Table`, `Tag`,
 `Terminal`, `Users`, `Wrench`, `Zap`
 
+### `contributes.projectWidgets` — Widgets on a project
+
+A card on a project's overview, or a tab of its own on the project page
+([project-spaces](../system-specs/modules/project-spaces.md)). Like a panel tab it is
+an ESM bundle mounted through the **same in-process app host `ui.pages` use**, here
+wrapped in a project context: `useProjectSpace()` answers the project it is drawn on
+(`id`, `name`, `description`, `folderId`, `repos[]` of `{path, name, folderId}`, and
+`placement`), and `null` anywhere else, so one bundle can serve a page too.
+
+| Field | Type | Default | Description |
+|---|---|---|---|
+| `contributes.projectWidgets[].id` | string | | Stable widget id, unique within the app; storage-safe slug (`[a-z][a-z0-9_-]{0,63}`) |
+| `contributes.projectWidgets[].title` | string | | Card or tab title, at most 120 characters |
+| `contributes.projectWidgets[].description` | string | | Optional; shown on the project's **Apps** tab, at most 120 characters |
+| `contributes.projectWidgets[].icon` | string | | Icon name from the [app icon set](#contributespaneltabs--chat-side-panel-tabs) |
+| `contributes.projectWidgets[].entry` | string | | ESM bundle path, relative to the app's `ui/` directory (the same base as `ui.entry`) |
+| `contributes.projectWidgets[].size` | string | `"medium"` | Overview width: `small`, `medium`, `large` or `full` |
+| `contributes.projectWidgets[].placement` | string | `"overview"` | `overview` (a card on the overview grid) or `tab` (a tab on the project page) |
+| `contributes.projectWidgets[].defaultEnabled` | boolean | `false` | Pre-selects the app when a person creates a project |
+
+An app may declare at most 6 widgets, and an unknown field refuses the manifest. The
+`entry` is covered by the manifest signature and must stay inside `ui/`. The widget
+mounts with no chat session, so it reaches only what `permissions.api` declares,
+usually your own backend routes; the project's repositories arrive through
+`useProjectSpace()`, never from a request. A person turns an app on or off per
+project, and can hide one widget on one project. Hosts at App Kit seam level 60 or
+later honour the field; feature-detect `useProjectSpace` before calling it.
+[`ui-review`](examples/ui-review/) and [`experiments`](examples/experiments/) are
+complete, installable examples.
+
 ## Backend
 
 ### `contributes.linkPreviews` — Hover Cards for Links

@@ -4051,7 +4051,9 @@ pull-and-build reads (`locked_console_scripts`, `installed_package_origin`,
 [`ctx.checkout_start_reservation`](#live-target-routes), and level 58 adds Slack's
 `link_thread`, and level 59 adds the manifest's
 [`ownerCeilings`](manifest-reference.md#owner-ceilings), a setting only the owner changes
-on your app's page;
+on your app's page, and level 60 adds the manifest's
+[`contributes.projectWidgets`](manifest-reference.md#contributesprojectwidgets--widgets-on-a-project)
+and the `useProjectSpace()` hook;
 each level
 includes every level below it. Several seams
 share level 7, three share level 8, level 10 is shared by the seams of the batch it

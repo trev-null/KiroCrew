@@ -1854,7 +1854,7 @@ gets its own copy of the list.
 ### 5.1 Resource-path containment is host-independent and flavour-explicit
 
 Every manifest resource path (`agents`/`skills`/`sops`, `ui.entry`,
-`ui.pages[].entryPoint`, `backend.entryPoint`, `contributes.panelTabs[].entry`,
+`ui.pages[].entryPoint`, `backend.entryPoint`, `contributes.panelTabs[].entry`, `contributes.projectWidgets[].entry`,
 `contributes.linkPreviews[].entry`, the `entry` of `desktop.windows[]`,
 `contributes.messageActions[]`, `contributes.linkOpen[]`,
 `contributes.composerActions[]` and `contributes.selectionActions[]`, session-control

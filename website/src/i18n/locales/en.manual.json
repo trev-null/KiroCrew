@@ -4879,7 +4879,8 @@
     "badge_approvals_needed": "approvals needed",
     "badge_approvals_needed_count_one": "{{count}} approval needed",
     "badge_approvals_needed_count_other": "{{count}} approvals needed",
-    "account_and_settings": "Account & Settings"
+    "account_and_settings": "Account & Settings",
+    "projects": "Projects"
   },
   "pages": {
     "mcpPage": {

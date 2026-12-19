@@ -693,6 +693,13 @@ class AppManifest:
             refusal = path_refusal(tab.entry)
             if refusal:
                 report_path(refusal, f"contributes.panelTabs entry {refusal}: {tab.entry!r}")
+        # A project widget's entry is mounted by the same ESM host as a panel tab.
+        for widget in self.contributes.projectWidgets.widgets:
+            refusal = path_refusal(widget.entry)
+            if refusal:
+                report_path(
+                    refusal, f"contributes.projectWidgets entry {refusal}: {widget.entry!r}"
+                )
         # A desktop window's entry is mounted by the same ESM host as a panel tab.
         errors.extend(self.desktop.validate())
         for window in self.desktop.windows:
@@ -1014,6 +1021,8 @@ class AppManifest:
             or self.contributes.selectionActions
             # A Sessions New row's `endpoint` decides which project a new session opens on.
             or self.contributes.sessionCreateItems.items
+            # A project widget's `entry` is an ESM module run in the dashboard's origin.
+            or self.contributes.projectWidgets.widgets
         ):
             # A contributed command's `prompt` is sent to an agent with tools as if
             # the reader typed it, and `autoSend` fires it without a further

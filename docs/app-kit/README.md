@@ -16,8 +16,9 @@ JSON is composed), see
 | [publishing-guide.md](publishing-guide.md) | Publishing to the App Store, including the review guidelines an app must meet. |
 | [migration-guide.md](migration-guide.md) | Moving an app across a breaking platform version. |
 
-`examples/` holds three source fixtures: an installable minimal app, an
-installable backend-only `ctx.browser` example (`browser-reader`), and a fuller
-UI/agent/skill/cron example. The full example intentionally omits build tooling,
+`examples/` holds five source fixtures: an installable minimal app, an
+installable backend-only `ctx.browser` example (`browser-reader`), the two
+installable default project apps that draw `contributes.projectWidgets`
+(`ui-review` and `experiments`), and a fuller UI/agent/skill/cron example. The full example intentionally omits build tooling,
 a compiled UI bundle, and a backend; use it as a code reference rather than
 installing it directly.

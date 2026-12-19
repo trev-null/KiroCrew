@@ -52,6 +52,10 @@ export const BUILTIN_SURFACE_NAV = {
     navId: 'chat', route: '/chat', label: surfaceMachineValue('Sessions'), labelKey: 'nav.sessions',
     group: surfaceMachineValue('Main'), slotMode: '',
   },
+  projectSpaces: {
+    navId: 'project-spaces', route: '/project-spaces', label: surfaceMachineValue('Projects'), labelKey: 'nav.projects',
+    group: surfaceMachineValue('Main'),
+  },
   members: {
     navId: 'members', route: '/members', label: surfaceMachineValue('Bots'), labelKey: 'nav.crew_members',
     group: surfaceMachineValue('Main'), slotMode: 'member',

@@ -7,7 +7,7 @@
  * Order in this file = order in the rail (within each group). Add new
  * built-in surfaces here; do not add hardcoded badge logic to `App.tsx`.
  */
-import { MessageSquare, Bell, Component, CalendarDays, Settings, Compass, Webhook, BookOpen, Library, MessageSquareText, Workflow, ScrollText, Bot, Server } from 'lucide-react'
+import { MessageSquare, LayoutDashboard, Bell, Component, CalendarDays, Settings, Compass, Webhook, BookOpen, Library, MessageSquareText, Workflow, ScrollText, Bot, Server } from 'lucide-react'
 import type { ReactElement } from 'react'
 import { createSelector } from '@reduxjs/toolkit'
 import AppIcon from '../components/AppIcon'
@@ -103,6 +103,11 @@ registerBuiltinSurface({
   ...BUILTIN_SURFACE_NAV.channels,
   // The mark and size its app row had, so the row looks as it did among the apps.
   icon: <AppIcon iconUrl={CHANNELS_ICON_URL} icon="Users" size={20} />,
+})
+
+registerBuiltinSurface({
+  ...BUILTIN_SURFACE_NAV.projectSpaces,
+  icon: <LayoutDashboard size={16} />,
 })
 
 registerBuiltinSurface({

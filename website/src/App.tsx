@@ -161,6 +161,7 @@ const ArtifactDeployPage = lazyPage(() => import('./pages/ArtifactDeployPage'))
 const SettingsPage = lazyPage(() => import('./pages/SettingsPage'))
 const DeveloperPage = lazyPage(() => import('./pages/DeveloperPage'))
 const SchedulePage = lazyPage(() => import('./pages/SchedulePage'))
+const ProjectSpacesPage = lazyPage(() => import('./pages/projectSpaces/ProjectSpacesPage'))
 const AppPage = lazyPage(() => import('./pages/AppPage'))
 const AppDetailPage = lazyPage(() => import('./pages/AppDetailRoute'))
 const MarketListingPage = lazyPage(() => import('./pages/apps/MarketListingPage'))
@@ -396,6 +397,8 @@ const MainRoutes = memo(function MainRoutes() {
       <Route path="/schedule" element={<SchedulePage />} />
       {/* Task Runner: a core page, routed here rather than through the builtin app registry. */}
       <Route path="/projects/*" element={<ProjectsPage />} />
+      {/* Projects: structured spaces above threads (`/projects` is the Task Runner's). */}
+      <Route path="/project-spaces/*" element={<ErrorBoundary><ProjectSpacesPage /></ErrorBoundary>} />
       {/* Channels: a core page too, shown in the rail by `dashboard.channels_enabled`. */}
       <Route path="/channels/*" element={<ChannelPage />} />
       {/* Agents live in the Agent Capabilities panel; Connections is a Settings tab. */}

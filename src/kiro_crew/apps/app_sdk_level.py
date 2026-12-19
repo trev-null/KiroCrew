@@ -355,6 +355,12 @@ them on the app's page in core through the owner-only
 write it; core serves only a first-party app's file that is already on core's floor over
 the agent, and every save and every refusal leaves a Security Event Log row. It adds no
 backend SDK name and no context seam.
+
+Level 60 adds the manifest's ``contributes.projectWidgets``
+(``manifest_project_widgets``): an app draws widgets on the overview, or on a tab, of
+each project (``kiro_crew.project_spaces``) that turns it on, mounted by the same ESM
+host a panel tab uses; and the SDK's ``useProjectSpace``, the project a widget is drawn
+on. It adds no backend SDK name.
 """
 
-APP_SDK_LEVEL = 59
+APP_SDK_LEVEL = 60

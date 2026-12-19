@@ -1,0 +1,44 @@
+{
+  "name": "experiments",
+  "version": "0.1.0",
+  "displayName": "Experiments",
+  "description": "Tests a project's hypotheses with small, reversible experiments and keeps the verdicts on the project overview",
+  "author": "kirocrew",
+  "tags": ["example", "projects", "experiments"],
+  "agents": ["agents/experimenter.json"],
+  "skills": ["skills/run-experiment"],
+  "contributes": {
+    "projectWidgets": [
+      {
+        "id": "scoreboard",
+        "title": "Experiments",
+        "description": "How many hypotheses held up, and the latest verdicts",
+        "icon": "Zap",
+        "entry": "widgets/scoreboard.mjs",
+        "size": "small",
+        "placement": "overview",
+        "defaultEnabled": true
+      },
+      {
+        "id": "lab",
+        "title": "Experiments",
+        "description": "Propose a hypothesis and read every experiment's method and result",
+        "icon": "Activity",
+        "entry": "widgets/lab.mjs",
+        "size": "full",
+        "placement": "tab",
+        "defaultEnabled": true
+      }
+    ]
+  },
+  "permissions": {
+    "api": ["/api/apps/experiments"],
+    "storage": true,
+    "agentTurns": true
+  },
+  "backend": {
+    "hooks": {
+      "routes": "backend.routes:register_routes"
+    }
+  }
+}

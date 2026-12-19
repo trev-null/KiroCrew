@@ -56,6 +56,14 @@ class RouteAccess:
 # Who may call a route is decided by its handler; the comment beside an entry only
 # records it.
 ROUTES: Final[dict[tuple[str, str], RouteAccess]] = {
+    # Projects: the person's structured projects over chat folders (code name "project spaces")
+    # (dashboard/project_spaces_api.py).
+    ("GET", "/api/project-spaces"): RouteAccess("project_spaces.read", UNSTABLE),
+    ("POST", "/api/project-spaces"): RouteAccess("project_spaces.create", UNSTABLE),
+    ("GET", "/api/project-spaces/{id}"): RouteAccess("project_spaces.read", UNSTABLE),
+    ("PATCH", "/api/project-spaces/{id}"): RouteAccess("project_spaces.update", UNSTABLE),
+    ("DELETE", "/api/project-spaces/{id}"): RouteAccess("project_spaces.delete", UNSTABLE),
+    ("POST", "/api/project-spaces/{id}/repos"): RouteAccess("project_spaces.add_repo", UNSTABLE),
     # A pod's own gateway process on this gateway's unix socket, while the
     # pod_host_sign_in preview is on (handlers/pod_host_sign_in.py).
     ("POST", "/api/pods/host-sign-in/token"): RouteAccess("pods.host_sign_in.token", PREVIEW),
