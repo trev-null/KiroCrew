@@ -67,6 +67,7 @@ function readPanel(file: string): string {
  */
 const UNMAPPED_PANELS: Record<string, string> = {
   'SecurityPanelApprovalFlow.tsx': "the Security tab's How approvals work explainer: eight fixed example cases stepped through a drawing; it reads none of the user's rules and holds no setting",
+  'RunnerPoolsCard.tsx': "the Session Environments page's runner pool and profile editor: rows of pools, runners and fallback rules the gateway's /api/runners routes save as records, not config settings",
   'MemoryPanel.tsx': 'Settings > Memory, the memory page for Global memory and each bot: records, profile docs and backups, no config setting',
   'remoteCrewTunnelError.tsx': "a Remote Crew row's connect-failure text (one sentence, the raw error folded under it); zero controls, no setting",
   'BrowserEngineSection.tsx': "the Browser tab's Engine row under More (Harness and Chromium versions) with a Redownload action; status and one action, no setting of its own",
@@ -251,6 +252,10 @@ const WAIVED_BARE_CONTROLS: Record<string, { counts: BareCounts; reason: string 
   'AboutPanel.tsx': {
     counts: { SegmentedControl: 2 },
     reason: 'the two channel SegmentedControls share manual: about.update-channel',
+  },
+  'RunnerPoolsCard.tsx': {
+    counts: { Checkbox: 1, SimpleSelect: 6, Input: 10 },
+    reason: 'fields of the pool, runner and fallback-rule rows the runner pool editor saves as records through its own Save buttons; none is a config setting',
   },
   'SessionEnvironmentsCard.tsx': {
     counts: { input: 1, Input: 1 },

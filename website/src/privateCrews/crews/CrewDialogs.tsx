@@ -62,12 +62,13 @@ export function CreateCrewDialog({ open, onClose, onCreated }: {
   const [name, setName] = useState('')
   const [profile, setProfile] = useState('')
   const [runAsValue, setRunAsValue] = useState('')
+  const [folder, setFolder] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const options = runAsOptions(runAs.data)
 
   useEffect(() => {
-    if (open) { setName(''); setError('') }
+    if (open) { setName(''); setFolder(''); setError('') }
   }, [open])
   useEffect(() => { setRunAsValue(runAs.data?.default ?? '') }, [runAs.data])
   useEffect(() => { if (profiles.data) setProfile(p => p || profiles.data.defaultProfile) }, [profiles.data])
@@ -81,7 +82,7 @@ export function CreateCrewDialog({ open, onClose, onCreated }: {
     setBusy(true)
     setError('')
     try {
-      const crew = await portalApi.createCrew({ name: name.trim(), profile_id: profile || undefined, run_as: runAsValue || undefined })
+      const crew = await portalApi.createCrew({ name: name.trim(), profile_id: profile || undefined, run_as: runAsValue || undefined, folder: folder.trim() || undefined })
       onCreated(crew)
     } catch (err) {
       setError(errorText(err, i18nT('privateCrews.create.failed')))
@@ -96,7 +97,7 @@ export function CreateCrewDialog({ open, onClose, onCreated }: {
       onClose={onClose}
       title={i18nT('privateCrews.create.title')}
       maxWidth={520}
-      guardAccidentalDismiss={name.trim() !== ''}
+      guardAccidentalDismiss={name.trim() !== '' || folder.trim() !== ''}
       footer={(
         <>
           <Btn onClick={onClose}>{i18nT('privateCrews.common.cancel')}</Btn>
@@ -111,6 +112,9 @@ export function CreateCrewDialog({ open, onClose, onCreated }: {
         <ErrorNotice message={error} noHandoffReason="unsaved create-crew form" />
         <SettingsField label={i18nT('privateCrews.create.name')} description={i18nT('privateCrews.create.private_until_shared')} controlId="pcs-crew-name">
           <Input id="pcs-crew-name" value={name} onChange={e => setName(e.target.value)} placeholder={i18nT('privateCrews.create.name_placeholder')} autoFocus maxLength={80} />
+        </SettingsField>
+        <SettingsField label={i18nT('privateCrews.create.folder')} hint={i18nT('privateCrews.create.folder_hint')} controlId="pcs-crew-folder">
+          <Input id="pcs-crew-folder" value={folder} onChange={e => setFolder(e.target.value)} placeholder={i18nT('privateCrews.create.folder_placeholder')} maxLength={63} data-testid="create-crew-folder" />
         </SettingsField>
         {profiles.isPending || runAs.isPending ? <FormSkeleton rows={['field', 'field']} /> : (
           <>

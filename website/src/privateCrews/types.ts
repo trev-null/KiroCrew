@@ -72,6 +72,8 @@ export interface Crew {
   shared_with_you?: boolean
   share_count?: number
   look: { pose: string; bg: string }
+  /** The shared folder its people work in together, when it has one. */
+  folder?: string | null
   created_at: number
   updated_at: number
   last_activity_at: number | null
@@ -166,3 +168,144 @@ export interface LocalAccount {
 export interface PasswordLink { link: string; expires_at: number }
 
 export interface SetupState { required: boolean; code_required: boolean; password_min_length: number }
+
+/** What a runner says it is: `arch`, `os`, `os_version`, `cpu`, `memory_gb`, `gpu`. */
+export type RunnerFacts = Record<string, unknown>
+
+/** Online runners of one kind in a pool (`arm64 · macOS 15`), with their free slots. */
+export interface PoolTarget { label: string; facts: RunnerFacts; runners: number; free: number }
+
+/** A runner as a pool's administrator sees it. */
+export interface PoolRunner extends Runner {
+  pool_id: string | null
+  facts: RunnerFacts
+  draining: boolean
+  ephemeral: boolean
+  rotated_at: number | null
+}
+
+export interface PoolSettings {
+  isolation: string
+  strategy: string
+  spill_at: number
+  requires: Record<string, unknown>
+  hold: { minutes: number; max_minutes: number; per_person: number }
+  idle_minutes: number
+  per_person: number
+  autoscale: { min: number; max: number; spare: number; slots_per_runner: number }
+  snapshots: { enabled: boolean; retention_days: number }
+  aux: { enabled: boolean; per_person: number }
+  everyone: boolean
+}
+
+export interface PoolDemand {
+  active: number
+  held: number
+  waiting: number
+  online_runners: number
+  desired_slots: number
+  desired_runners: number
+  protected_runners: string[]
+}
+
+/** A runner pool: what a member sees, and (administrators) its settings, runners and demand. */
+export interface Pool {
+  id: string
+  name: string
+  runners_online: number
+  capacity: number
+  in_use: number
+  free: number
+  waiting: number
+  held: number
+  typical_wait_seconds: number | null
+  targets: PoolTarget[]
+  hold: { minutes: number; max_minutes: number; per_person: number }
+  requires: Record<string, unknown>
+  aux: { enabled: boolean; per_person: number }
+  settings?: PoolSettings
+  members?: { type: string; id: string; label: string }[]
+  runners?: PoolRunner[]
+  demand?: PoolDemand | null
+  created_at?: number
+}
+
+export type PoolTokenKind = 'enroll' | 'scale'
+
+export interface PoolToken {
+  id: string
+  pool_id: string
+  kind: PoolTokenKind
+  name: string
+  labels: string[]
+  created_at: number
+  expires_at: number
+  revoked_at: number | null
+  last_used_at: number | null
+  uses: number
+  live: boolean
+}
+
+/** A new pool token: its secret is shown once, with the command or scale address that uses it. */
+export interface NewPoolToken { token: PoolToken; secret: string; command?: string; scale_url?: string }
+
+export type LeaseState = 'waiting' | 'starting' | 'active' | 'held' | 'saving' | 'parked' | 'ended' | 'failed'
+
+/** A runner a person (or one of their threads) asked for. */
+export interface RunnerLease {
+  id: string
+  kind: 'crew' | 'workspace' | 'aux'
+  owner_id?: string
+  label?: string
+  pool_id: string | null
+  pool_name: string | null
+  pools?: string[]
+  requires?: Record<string, unknown>
+  runner_id: string | null
+  runner_name: string | null
+  runner_facts: RunnerFacts | null
+  state: LeaseState
+  detail: string
+  hold_minutes: number
+  hold_until: number | null
+  requested_at: number
+  started_at: number | null
+  ended_at: number | null
+  end_reason: string | null
+  has_snapshot?: boolean
+  parked_until: number | null
+}
+
+/** One pool in the metrics snapshot (`GET /api/v1/metrics`). */
+export interface PoolMetrics {
+  id: string
+  name: string
+  leases: Record<string, number>
+  waiting: number
+  oldest_wait_seconds: number
+  runners: { online: number; busy: number; draining: number; offline: number }
+  capacity_slots: number
+  used_slots: number
+  desired_runners: number
+  wait_p50_seconds: number | null
+  wait_p95_seconds: number | null
+  waits_last_hour: number
+}
+
+export interface MetricsCounter { name: string; pool_id: string; label: string; value: number }
+
+export interface MetricsSnapshot {
+  pools: PoolMetrics[]
+  snapshot_stored_bytes: number
+  counters: MetricsCounter[]
+  at: number
+}
+
+export interface MetricsToken {
+  id: string
+  name: string
+  created_by: string
+  created_at: number
+  revoked_at: number | null
+  last_used_at: number | null
+}

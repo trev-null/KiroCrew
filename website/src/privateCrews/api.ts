@@ -12,8 +12,9 @@
  */
 import { apiTransport } from '../api/apiTransport'
 import type {
-  ApiToken, AuditEntry, Crew, CrewCredentials, Directory, KiroKey, LocalAccount, Me, Member, PasswordLink,
-  Profile, RegistrationToken, RunAsChoices, Runner, ServerInfo, SettingsDoc, SettingsList, SettingsView,
+  ApiToken, AuditEntry, Crew, CrewCredentials, Directory, KiroKey, LocalAccount, Me, Member, MetricsSnapshot,
+  MetricsToken, NewPoolToken, PasswordLink, Pool, PoolSettings, PoolToken, PoolTokenKind, Profile,
+  RegistrationToken, RunAsChoices, Runner, RunnerLease, ServerInfo, SettingsDoc, SettingsList, SettingsView,
   SetupState, Share,
 } from './types'
 
@@ -156,7 +157,7 @@ export class PrivateCrewsApi {
   // -- Crews ----------------------------------------------------------------
   listCrews = async () => (await this.request<{ crews?: Crew[] }>('GET', '/api/v1/crews')).crews ?? []
   getCrew = async (id: string) => unwrap(await this.request<{ crew?: Crew } & Crew>('GET', `/api/v1/crews/${enc(id)}`))
-  createCrew = async (body: { name: string; profile_id?: string; run_as?: string }) =>
+  createCrew = async (body: { name: string; profile_id?: string; run_as?: string; folder?: string }) =>
     unwrap(await this.request<{ crew?: Crew } & Crew>('POST', '/api/v1/crews', { body }))
   renameCrew = async (id: string, name: string) =>
     unwrap(await this.request<{ crew?: Crew } & Crew>('PATCH', `/api/v1/crews/${enc(id)}`, { body: { name } }))
@@ -228,6 +229,34 @@ export class PrivateCrewsApi {
     return { entries: answer.entries ?? [], nextBefore: answer.next_before ?? null, labels: answer.labels ?? {} }
   }
 
+  // -- runner pools ---------------------------------------------------------
+  listPoolsAdmin = async () => (await this.request<{ pools?: Pool[] }>('GET', '/api/v1/admin/pools')).pools ?? []
+  createPool = async (name: string, settings: DeepPartial<PoolSettings>) =>
+    (await this.request<{ pool: Pool }>('POST', '/api/v1/admin/pools', { body: { name, settings } })).pool
+  updatePool = async (id: string, changes: { name?: string; settings?: DeepPartial<PoolSettings> }) =>
+    (await this.request<{ pool: Pool }>('PATCH', `/api/v1/admin/pools/${enc(id)}`, { body: changes })).pool
+  deletePool = (id: string) => this.request<void>('DELETE', `/api/v1/admin/pools/${enc(id)}`)
+  listPoolTokens = async (poolId: string) =>
+    (await this.request<{ tokens?: PoolToken[] }>('GET', `/api/v1/admin/pools/${enc(poolId)}/tokens`)).tokens ?? []
+  createPoolToken = (poolId: string, body: { kind: PoolTokenKind; name?: string; labels?: string[]; expires_in_days?: number }) =>
+    this.request<NewPoolToken>('POST', `/api/v1/admin/pools/${enc(poolId)}/tokens`, { body })
+  /** With `runners`, every runner the token enrolled is cut off too. */
+  revokePoolToken = (poolId: string, tokenId: string, runners = false) =>
+    this.request<{ revoked: boolean; runners_revoked?: number }>('DELETE', `/api/v1/admin/pools/${enc(poolId)}/tokens/${enc(tokenId)}`, { query: { runners: runners ? 'true' : undefined } })
+  drainRunner = (runnerId: string, draining: boolean) =>
+    this.request<{ draining: boolean }>('POST', `/api/v1/admin/runners/${enc(runnerId)}/drain`, { body: { draining } })
+  /** The pools the person may use, with what is free on each. */
+  listPools = async () => (await this.request<{ pools?: Pool[] }>('GET', '/api/v1/pools')).pools ?? []
+  listLeases = async () => (await this.request<{ leases?: RunnerLease[] }>('GET', '/api/v1/leases')).leases ?? []
+  releaseLease = async (id: string, hold = true) =>
+    (await this.request<{ lease: RunnerLease }>('POST', `/api/v1/leases/${enc(id)}/release`, { body: { hold } })).lease
+  resumeLease = async (id: string) => (await this.request<{ lease: RunnerLease }>('POST', `/api/v1/leases/${enc(id)}/resume`)).lease
+  endLease = async (id: string) => (await this.request<{ lease: RunnerLease }>('DELETE', `/api/v1/leases/${enc(id)}`)).lease
+  metrics = () => this.request<MetricsSnapshot>('GET', '/api/v1/metrics')
+  listMetricsTokens = async () => (await this.request<{ tokens?: MetricsToken[] }>('GET', '/api/v1/admin/metrics-tokens')).tokens ?? []
+  createMetricsToken = (name: string) => this.request<{ token: MetricsToken; secret: string }>('POST', '/api/v1/admin/metrics-tokens', { body: { name } })
+  revokeMetricsToken = (id: string) => this.request<void>('DELETE', `/api/v1/admin/metrics-tokens/${enc(id)}`)
+
   settingsSections = () => this.request<SettingsList>('GET', '/api/v1/admin/settings')
   getSettings = (id: string) => this.request<SettingsView>('GET', `/api/v1/admin/settings/${enc(id)}`)
   saveSettings = (id: string, settings: SettingsDoc) => this.request<SettingsView>('PUT', `/api/v1/admin/settings/${enc(id)}`, { body: { settings } })
@@ -240,6 +269,8 @@ export class PrivateCrewsApi {
     this.request<{ account: LocalAccount } & PasswordLink>('POST', '/api/v1/admin/settings/users', { body })
   resetAccount = (memberId: string) => this.request<PasswordLink>('POST', `/api/v1/admin/settings/users/${enc(memberId)}/reset`)
 }
+
+type DeepPartial<T> = { [K in keyof T]?: T[K] extends object ? DeepPartial<T[K]> : T[K] }
 
 function unwrap(answer: { crew?: Crew } & Crew): Crew {
   return answer.crew ?? answer

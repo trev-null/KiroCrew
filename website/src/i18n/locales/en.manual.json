@@ -315,7 +315,7 @@
     "crew_stop_draining": "This Crew is stopping. Your work in progress will finish first.",
     "crew_restarting": "Restarting… back in a moment",
     "crew_stopping": "This Crew is stopping",
-    "crew_restarting_send_refused": "this Crew is restarting, so send it again once it is back"
+    "crew_restarting_send_refused": "this Crew is restarting; send it again once it is back"
   },
   "appSdk": {
     "chatEmbed": {
@@ -12015,7 +12015,6 @@
         "label": "Kiro account"
       },
       "instances": {
-        "description": "Manage remote crews over SSH or AWS Session Manager and connect to your organization's private servers; switch between them from the top header",
         "label": "Remote Crew"
       },
       "memory": {
@@ -12046,8 +12045,7 @@
         "label": "Connections"
       },
       "branding": {
-        "label": "Branding",
-        "description": "Rename and rebrand this dashboard for your organization"
+        "label": "Branding"
       }
     }
   },

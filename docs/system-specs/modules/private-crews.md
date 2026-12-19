@@ -1100,7 +1100,8 @@ The portal (`private_crews.portal`) is two things, both built only on this API.
 by `npm run build` into `kiro_crew/static/dist/` beside the dashboard's
 `index.html` and sharing its hashed `/assets` chunks. With `hosted_ui` on, the
 server answers every portal address (`portal.SPA_PATHS`: `/`, `/sign-in`,
-`/setup`, `/set-password`, `/crews`, `/crews/<id>/open`, `/keys`, `/admin/...`)
+`/setup`, `/set-password`, `/crews`, `/crews/<id>/open`, `/keys`, `/machines`,
+`/admin/...`)
 with that page, the organization's `product_name` HTML-escaped into its
 `kirocrew-product-name` meta and its title, and its `accent_color`, `mascot`
 (`on`/`off`) and `logo_url` into the `kirocrew-brand-accent`,
@@ -1818,6 +1819,30 @@ key out with `no-kiro-key`) starts with the person's own Kiro API key: stored
 or not, its hint, and *Save* or *Remove*; the key is typed into a secret field
 and never shown again. The component `kc-kiro-key` is the same card for a
 console.
+
+Runner pools have three pages (`website/src/privateCrews/pages/`, sharing
+`pools/poolModel.tsx` for a runner's facts label and a lease's state badge).
+*Machines* (`/machines`, every member) lists the person's live leases from
+`GET /api/v1/leases` (the label a thread gave it, its state, the runner, its
+facts and pool, and how long a kept one stays) with *Release* on an active lease
+that has a hold, *Resume* on a kept or saved one and *End* (confirmed) on any
+live one; under them, the pools `GET /api/v1/pools` lists, each with its free
+slots, typical wait, how long a released runner is kept and its machine kinds
+(`targets`) with their free slots. *Pools* (`/admin/pools`) lists every pool from
+`GET /api/v1/admin/pools`: its size (autoscaled `min`–`max` or fixed), who may
+use it, waiting, kept, typical wait and the runner count its autoscaler wants,
+its runners with *Drain* / take back, and its tokens with *Revoke*. *Add pool*
+and *Edit* set the name, `everyone`, the hold (`minutes`, `max_minutes`,
+`per_person`) and `autoscale` (`min`, `max`, `spare`) over the pool's other
+settings; a new pool goes straight to *Add runners*, which mints an `enroll`
+token (its one-time command) or a `scale` token (its secret and scale address).
+*Monitoring* (`/admin/monitoring`) reads `GET /api/v1/metrics` every 10 s: how
+many leases wait and the oldest wait, the worst p95 wait in the last hour, the
+snapshot bytes stored, a row per pool (waiting, oldest wait, p50 and p95, runners
+online of all, slots used of capacity, wanted runners), and the six counters an
+alert pack fires on; below, the scrape tokens with *New scrape token* (the
+secret and the `/metrics` address shown once) and *Revoke*. The New Crew dialog
+takes an optional *Shared folder*, and a Crew card shows its folder.
 
 ## 9. Capacity and scaling
 

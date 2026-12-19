@@ -5,7 +5,7 @@
  * it, who it is shared with, and the actions its viewer may take.
  */
 import { motion } from 'framer-motion'
-import { Activity, ArrowRightLeft, ExternalLink, KeyRound, Link2, MoreHorizontal, Pencil, Play, Server, Share2, Square, Trash2, User, Users } from 'lucide-react'
+import { Activity, ArrowRightLeft, ExternalLink, FolderOpen, KeyRound, Link2, MoreHorizontal, Pencil, Play, Server, Share2, Square, Trash2, User, Users } from 'lucide-react'
 import CrewAvatar from '../../components/CrewAvatar'
 import { Badge, Btn, IconButton } from '../../components/ui'
 import {
@@ -155,6 +155,9 @@ export function CrewCard({ crew, busy, onAction, profileName }: {
             ? (ownerName ? i18nT('privateCrews.crew.shared_with_you_by', { name: ownerName }) : i18nT('privateCrews.crew.shared_with_you'))
             : shares ? i18nT('privateCrews.crew.shared_with', { n: shares }) : i18nT('privateCrews.crew.only_you')}
         />
+        {crew.folder && (
+          <Fact icon={<FolderOpen className="lucide-inline" aria-hidden="true" />} label={i18nT('privateCrews.crew.folder')} value={crew.folder} />
+        )}
         {crew.profile_id && (
           <Fact icon={<Server className="lucide-inline" aria-hidden="true" />} label={i18nT('privateCrews.crew.sandbox')} value={profileName || crew.profile_id} />
         )}
