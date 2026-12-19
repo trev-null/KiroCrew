@@ -20,8 +20,8 @@ Private Shared Crews is a self-hosted answer to that question for an organizatio
   member's browser to the Crew. A Crew reaches it with the relay client Crew
   already ships (`kiro_crew.relay_client`), configured by the `tunnel` settings
   the relay client already reads. Nothing in the Crew changes to be hosted here.
-* **Sandboxes.** The server starts each Crew in a sandbox: a registered runner the
-  organization deployed by hand, a Kubernetes pod, or an E2B-compatible sandbox.
+* **Sandboxes.** The server starts each Crew in a sandbox on a registered runner
+  the organization deploys. The server itself provisions no compute.
 * **Sharing.** Every Crew can be shared with people or groups; there is one kind
   of Crew, private to its owner until they share it. Every person it is
   shared with reaches it through the relay as a teammate, so presence, typing,
@@ -616,12 +616,27 @@ reaches a connected Crew.
 ### Profiles
 
 `sandboxes.profiles` in the server config, each with `id`, `name`, `backend`
-(`runner`, `kubernetes` or `e2b`), the Crew `image` (or E2B template; a `runner`
-profile with `isolation: process` needs none, since its runner runs `join` itself), resources,
+(`runner`), the Crew `image` (a profile with `isolation: process` needs none,
+since its runner runs `join` itself), resources,
 `env` (extra environment for the Crew, values from `env:`/`file:`/`vault:`
 references, never inline secrets, and never `KIRO_API_KEY`: that is the Crew's
 `run_as`), and `idle_stop_minutes`. `sandboxes.default_profile` names the one
 a new Crew takes.
+
+Kubernetes and E2B hosting were removed
+([rfc-private-crews-runner-pools](../../request-for-change/rfc-private-crews-runner-pools.md)).
+A profile whose `backend` is one of `config.RETIRED_BACKENDS` still loads, with
+`retired: true` and its own section unread, so a server upgraded with one in its
+file starts. It is never a default (a retired `default_profile` falls to the
+first usable profile), `POST /api/v1/crews` refuses it `backend_removed`, a
+settings save that adds one or switches a profile onto one is refused
+`backend_removed` (one already saved may stay), and the reconciler fails a Crew
+on it with a detail saying to move it. `PATCH /api/v1/crews/{id}` `{profile_id}`
+moves a Crew whose profile is retired or gone onto a usable one, forgetting its
+old sandbox record and leaving it `stopped` (audit `crew.move`); a Crew on a
+usable profile is refused `profile_in_use`, so a move never strands a live
+sandbox. Nothing on the old Pod, claim or E2B sandbox is copied or deleted: the
+server has no client left to reach it.
 
 ### The launch contract (`private_crews.sandboxes.base`)
 
@@ -713,8 +728,6 @@ hosted Crew at its next restart, and neither stops a Crew from starting.
 | Backend | Module | How a Crew runs |
 |---|---|---|
 | Registered runner | `sandboxes.runners`, agent `sandboxes.runner_agent` (engines in `sandboxes.runner_engines`) | A machine the organization runs `kirocrew private-crews runner` on registers with a one-time registration token (`POST /runner/v1/register`), keeps the runner token it gets in an owner-only state file, then long-polls `POST /runner/v1/poll` (at most 25 s, woken when work is queued) and answers with `POST /runner/v1/report`; every body is bounded and every decision audited. Queued work never holds a secret: the crew key is minted, and the profile's references resolved, when the runner claims a `start`, and travel in that one poll answer. The agent reports every item of a poll before it polls again, so work a runner still holds claimed when its next poll begins was lost with its poll answer: it goes back to the queue (a `start` then gets a freshly minted key), and after three claims fails with `lost` (audit `runner.work_lost`). Work an offline runner holds reads as that runner being offline. It runs each Crew as a container (`docker`/`podman`, on a bridge network of its own, `kc-...-net`, removed with the Crew; the secret environment goes through an owner-only env file deleted once the container starts, never argv) or, with `isolation: process`, a supervised `kirocrew private-crews join` under its own data home, with its own `HOME` beside it (`<state>/crews/kc-.../user`), so a harness that keeps its sign-in under the home keeps it with that Crew rather than in the runner user's home, where one person's sign-in would sign every Crew on the runner in. A process Crew starts from an allow-list of the runner's environment (`runner_engines.PROCESS_ENV_KEYS`: path, locale, time zone, temp folders, the Windows system folders, the interpreter's path, proxies and CA bundles) plus its launch environment, so a token the runner was started with does not reach the Crew's agent. A process Crew's gateway also gets `--port auto` (`PROCESS_GATEWAY_ARGS`, passed on by `join`), since it shares the runner's network; nothing outside the Crew needs that port, because the Crew reaches the server outbound and its relay leg dials the port the gateway reports binding (`KIROCREW_BOUND_PORT`). A container Crew keeps the default port in its own network namespace. Placement is sticky to the runner holding the Crew's volume; a new Crew goes to the least-loaded runner seen within 90 s whose labels include the profile's and which is under capacity. A runner's labels are its registration token's, or the ones it names at registration, each of which the token must grant (`403 labels_not_allowed` otherwise, the token left unspent): a label decides which Crews, and so whose launch secrets, the runner is sent, so only an admin grants one. A process runner serves one Crew for good (below). The agent backs off on failure and speaks `https://` to anything but loopback. |
-| Kubernetes | `sandboxes.kubernetes` (client `sandboxes.kube_client`) | One Pod and one PersistentVolumeClaim per Crew in the profile's namespace, through the Kubernetes API (in-cluster service account, `api_url`, or a kubeconfig whose credential plugins are refused), with no client library. The launch environment is a Secret owned by the Pod and read with `envFrom`. The Pod runs non-root with every capability dropped and no service account token. Every object carries `app.kubernetes.io/managed-by` and `kirocrew.dev/crew`, and only such an object is deleted, with its UID as a precondition. Status reads the Pod's phase and waiting reasons, so `ImagePullBackOff` or `CrashLoopBackOff` reaches the owner as the reason; a failed Pod is replaced on the next start. Stop deletes the Pod with the Pod's own `terminationGracePeriodSeconds` (the drain bound plus `STOP_MARGIN_SECONDS`) and keeps the claim; delete removes all three, at once. |
-| E2B-compatible | `sandboxes.e2b` | `POST /sandboxes` on the profile's API URL (`X-API-Key`; every path in one table, API version named in the module) with its template, `autoPause` and the public launch environment. A template's start command cannot see a sandbox's environment, so the server starts `join` itself through the sandbox's process API, with the crew key and resolved references in that process's environment alone. A sandbox created but not recorded is found again by its metadata. Stop pauses the sandbox (its disk is kept), start resumes it or creates one, delete kills it. The server extends a running sandbox's timeout while its Crew is connected. |
 
 ### A process runner serves one Crew
 
@@ -749,10 +762,7 @@ not acceptable.
 ### Network isolation
 
 A container Crew runs on a bridge network of its own, so it does not reach another
-Crew's container ports. A Kubernetes Crew gets the network policy shipped with
-the manifests under `deploy/private-crews/` (`network-policy.yaml`): no inbound connection, and
-outbound DNS plus everything outside the link-local range. What stays the
-operator's to close:
+Crew's container ports. What stays the operator's to close:
 
 - **Cloud instance metadata from a runner's containers.** A bridge network still
   routes to `169.254.169.254`. On EC2 require IMDSv2 with a hop limit of 1
@@ -781,8 +791,7 @@ loop between them. A full pass runs every 30 s and on `wake()`; `wake(crew_id)`
 reconciles that Crew alone at once (start, stop, restart and a runner's report
 wake their own Crew), so a busy server does not re-read every sandbox per click.
 A full pass reads each profile's sandboxes in one paged list call when the
-backend offers `BatchStatusBackend.statuses` (Kubernetes lists the Pods carrying
-`managed-by`, E2B lists sandboxes by metadata, runners read their own state
+backend offers `BatchStatusBackend.statuses` (runners read their own state
 table) and asks `status` only for a Crew the list did not answer, whose row
 changed since the list, or that the pass already acted on. Only the holder of the
 store's `sandbox-reconciler` leader lease (90 s, renewed each pass, released on
@@ -794,9 +803,9 @@ new connection) for `idle_stop_minutes` is stopped and its `desired` set to
 `stopped` (`0` turns this off); the next `open` starts it again. The relay hub
 notes a Crew's activity in memory (at most once per 30 s per Crew) and writes the
 noted Crews' `last_activity_at` in one statement every `TOUCH_FLUSH_SECONDS`
-(5 s) and when it closes. While connected,
-a backend whose sandboxes end on their own (E2B) is kept alive. An unknown profile
-or backend, or an identity that cannot be used (section 2), makes the Crew
+(5 s) and when it closes. While connected, a backend that offers `keepalive`
+(`sandboxes.base`) is asked to keep the sandbox alive, at most once per keepalive
+period. An unknown or retired profile or a missing backend, or an identity that cannot be used (section 2), makes the Crew
 `failed` with a detail that names it. `restart` stops a sandbox that is up and
 sets `desired` running, so the next pass launches it with what the Crew is set
 to now. Delete removes the
@@ -822,7 +831,7 @@ started before a change keeps its old bound until its next start.
   left; one that stays away ends the wait as `disconnected`. When the wait ends
   the task audits `crew.drained` with its outcome and wakes the Crew, and the
   next pass stops it. While it drains the sandbox is kept alive as a running one
-  is (an E2B sandbox whose timeout passed would pause mid-drain), and the relay
+  is, and the relay
   hub leaves `draining` in place when its connection comes and goes. A start
   while a stop drains turns it into a restart; a stop while a restart drains
   stops it. Deleting a Crew, giving up on one that keeps failing, and a Crew
@@ -844,10 +853,9 @@ started before a change keeps its old bound until its next start.
   (`gateway_runtime.exit_path`, `hosted_drain.begin_shutdown`); once a
   server-asked drain has ended, SIGTERM shuts down at once. So every backend
   gives a stop the drain plus `STOP_MARGIN_SECONDS` (the gateway's bounded
-  shutdown plus 10 s) before it kills: the Pod's `terminationGracePeriodSeconds`,
-  a container's `--stop-timeout` (read back at `stop`), and a process Crew's
-  terminate grace (`sandboxes.base.launch_stop_grace`). An E2B pause freezes the
-  sandbox without a signal, so only the server-asked drain protects it.
+  shutdown plus 10 s) before it kills: a container's `--stop-timeout` (read back
+  at `stop`) and a process Crew's terminate grace
+  (`sandboxes.base.launch_stop_grace`).
 
 ### Holding viewers across a restart (`relay.restarts`, `relay.viewer_leg`)
 
@@ -1453,10 +1461,10 @@ has no administrator; `kirocrew private-crews admin setup-code` prints it again;
 wildcard name `*.<crew_domain>` must resolve to the server and be covered by its
 certificate. `deploy/private-crews/` carries the Crew image (`Dockerfile.crew`,
 the Kiro Crew image running `join`) and the server image (`Dockerfile.server`), a
-Compose file with the server and a process-isolated runner for one Crew, Kubernetes manifests
-(namespaces, the server's least-privilege RBAC on Crew Pods, Secrets and claims,
-the Crews' network policy, the server, and an ingress for the portal and the wildcard Crew names) and an E2B
-template example.
+Compose file with the server and a process-isolated runner for one Crew, and
+Kubernetes manifests for the server alone (its namespace, a service account with
+no API access and no mounted token, the server, and an ingress for the portal and
+the wildcard Crew names).
 
 Tests: `test/test_private_crews_*.py`.
 
@@ -1476,7 +1484,7 @@ database (`settings` table, one JSON document per section):
 | `sign_in` | `auth.providers`, `auth.admins`, `auth.session_hours`, `auth.local_login` | `providers[*].client_secret` |
 | `users` | none: local accounts are records (below) | |
 | `branding` | `branding` | |
-| `sandboxes` | `sandboxes` (profiles, `default_profile`, `drain_seconds`, `restart_hold_seconds`) | `profiles[*].env.*`, `profiles[*].e2b.api_key` |
+| `sandboxes` | `sandboxes` (profiles, `default_profile`, `drain_seconds`, `restart_hold_seconds`) | `profiles[*].env.*` |
 | `limits` | `limits` | |
 | `run_as` | `run_as` (owner allowed, default, service accounts) | `service_accounts[*].env.*` |
 
@@ -1516,7 +1524,7 @@ reference `server.json` sets at that field; anything else is refused
 `secret_reference` (`settings.check_references`). An `env:` or `file:` reference
 resolves to whatever the server process can read (its signing key, the
 database, cloud credentials), and the value goes where the admin points it: a
-token endpoint's Basic auth, a Crew's environment, an E2B API URL. So only the
+token endpoint's Basic auth or a Crew's environment. So only the
 operator who writes `server.json` names one, and a portal admin, who may be one
 only through an identity provider's `admin_groups`, cannot. A document saved
 before this rule keeps working until it is next saved. `{"set": ...}` is sealed

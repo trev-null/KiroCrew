@@ -10642,6 +10642,7 @@
       "crew_launch": "launched a Crew",
       "crew_lease_release": "released a Crew's relay connection",
       "crew_lease_start": "gave a Crew a relay connection",
+      "crew_move": "moved a Crew to a runner profile",
       "crew_open": "opened a Crew",
       "crew_rename": "renamed a Crew",
       "crew_restart": "restarted a Crew",
@@ -10705,6 +10706,18 @@
       "submit": "Create Crew",
       "title": "New Crew",
       "private_until_shared": "Only you can open it until you share it."
+    },
+    "credential": {
+      "owner_kiro_key": "Your Kiro API key",
+      "kiro_sign_in": "Your Kiro sign-in",
+      "limited_token": "A limited Claude Code login",
+      "harness_key": "An agent harness API key",
+      "harness_login": "Your {{harness}} sign-in",
+      "git_credentials": "Stored Git credentials",
+      "github_cli": "Your GitHub CLI sign-in",
+      "ssh_keys": "SSH private keys",
+      "mcp_tokens": "MCP server and connector tokens",
+      "other": "Another stored credential"
     },
     "crew": {
       "access_admin": "Admin access",
@@ -10838,6 +10851,14 @@
       "updated": "{{name}} was updated",
       "you": "You"
     },
+    "move": {
+      "action": "Move to a runner profile",
+      "apply": "Move",
+      "failed": "Couldn't move this Crew. Pick a runner profile and try again.",
+      "fresh_note": "It starts fresh there: nothing from its old sandbox comes with it.",
+      "label": "Runner profile",
+      "title": "Move {{name}}"
+    },
     "nav": {
       "administration": "Administration",
       "audit": "Audit log",
@@ -10944,20 +10965,12 @@
     "sandboxes": {
       "add": "Add profile",
       "add_title": "New sandbox profile",
-      "api_key": "E2B API key",
-      "api_url": "API address",
-      "backend": "Runs on",
-      "backend_e2b": "E2B sandbox",
-      "backend_kubernetes": "Kubernetes cluster",
-      "backend_runner": "Your runners",
       "body": "Where Crews run, and how big their sandbox is.",
-      "context": "Context",
       "cpu": "CPU cores",
       "cpu_value": "{{n}} CPU",
       "default": "Default profile",
       "default_hint": "New Crews use it unless their owner picks another.",
       "disk": "Disk",
-      "domain": "Domain",
       "edit_title": "Edit {{name}}",
       "empty_body": "Add a profile so Crews have somewhere to run.",
       "empty_title": "No sandbox profiles",
@@ -10973,24 +10986,19 @@
       "idle_hint": "0 keeps a Crew running.",
       "image": "Image",
       "image_hint": "The container image a Crew runs from.",
-      "image_pull_secret": "Image pull secret",
-      "in_cluster": "Empty uses the cluster the server runs in.",
       "is_default": "Default",
       "isolation": "Isolation",
       "isolation_container": "Container",
       "isolation_process": "Process",
-      "kubeconfig": "Kubeconfig file",
       "labels": "Runner labels",
       "labels_hint": "Only runners with all these labels take Crews of this profile.",
       "memory": "Memory",
-      "namespace": "Namespace",
       "profiles": "Profiles",
       "remove_body": "Crews using it keep running until they stop, then need another profile.",
       "remove_title": "Remove {{name}}?",
-      "size": "Size",
-      "storage_class": "Storage class",
-      "template": "Template",
-      "timeout": "Timeout (seconds)"
+      "retired": "Removed hosting",
+      "retired_detail": "Kubernetes and E2B hosting were removed. Move its Crews to a runner profile, then remove it.",
+      "size": "Size"
     },
     "serverSettings": {
       "body": "Set in the server's configuration file. Shown here for reference.",
@@ -11243,18 +11251,6 @@
       "role": "Role",
       "username": "Username",
       "username_hint": "Lower-case letters, digits, '.', '_' and '-'."
-    },
-    "credential": {
-      "owner_kiro_key": "Your Kiro API key",
-      "kiro_sign_in": "Your Kiro sign-in",
-      "limited_token": "A limited Claude Code login",
-      "harness_key": "An agent harness API key",
-      "harness_login": "Your {{harness}} sign-in",
-      "git_credentials": "Stored Git credentials",
-      "github_cli": "Your GitHub CLI sign-in",
-      "ssh_keys": "SSH private keys",
-      "mcp_tokens": "MCP server and connector tokens",
-      "other": "Another stored credential"
     }
   }
 }

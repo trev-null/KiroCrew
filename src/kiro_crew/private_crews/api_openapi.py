@@ -74,6 +74,13 @@ CREW = _obj(
             "type": "string",
             "description": "What it runs on, for a person: the owner's name or the account's.",
         },
+        "profile_retired": {
+            **_BOOL,
+            "description": (
+                "Its profile is on removed hosting or gone: it starts again only once"
+                " PATCH /api/v1/crews/{id} moves it to a runner profile."
+            ),
+        },
         "access": {"type": "string", "enum": ["owner", "admin", "teammate"]},
         "can_open": _BOOL,
         "shared_with_you": {
@@ -151,7 +158,7 @@ PROFILE = _obj(
     {
         "id": _STR,
         "name": _STR,
-        "backend": {"type": "string", "enum": ["runner", "kubernetes", "e2b"]},
+        "backend": {"type": "string", "enum": ["runner"]},
         "cpu": _NULL_STR,
         "memory": _NULL_STR,
         "disk": _NULL_STR,

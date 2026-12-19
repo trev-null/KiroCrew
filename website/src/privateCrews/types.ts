@@ -57,6 +57,8 @@ export interface Crew {
   profile_id: string
   run_as: string
   run_as_label: string
+  /** Its profile is on removed hosting or gone: it starts again only once moved to a runner profile. */
+  profile_retired?: boolean
   desired: string
   state: CrewState
   state_detail: string

@@ -23544,6 +23544,7 @@
       "crew_launch": "একটি Crew চালু করেছেন",
       "crew_lease_release": "একটি Crew-এর রিলে সংযোগ ছেড়ে দিয়েছেন",
       "crew_lease_start": "একটি Crew-কে রিলে সংযোগ দিয়েছেন",
+      "crew_move": "একটি Crew রানার প্রোফাইলে সরিয়েছেন",
       "crew_open": "একটি Crew খুলেছেন",
       "crew_rename": "একটি Crew-এর নাম বদলেছেন",
       "crew_restart": "একটি Crew পুনরায় চালু করেছেন",
@@ -23607,6 +23608,18 @@
       "submit": "Crew তৈরি করো",
       "title": "নতুন Crew",
       "private_until_shared": "শেয়ার না করা পর্যন্ত শুধু আপনিই এটি খুলতে পারবেন।"
+    },
+    "credential": {
+      "owner_kiro_key": "আপনার Kiro API কী",
+      "kiro_sign_in": "আপনার Kiro সাইন-ইন",
+      "limited_token": "সীমিত Claude Code লগইন",
+      "harness_key": "একটি এজেন্ট হার্নেসের API কী",
+      "harness_login": "আপনার {{harness}} সাইন-ইন",
+      "git_credentials": "সংরক্ষিত Git ক্রেডেনশিয়াল",
+      "github_cli": "আপনার GitHub CLI সাইন-ইন",
+      "ssh_keys": "SSH প্রাইভেট কী",
+      "mcp_tokens": "MCP সার্ভার ও কানেক্টর টোকেন",
+      "other": "অন্য একটি সংরক্ষিত ক্রেডেনশিয়াল"
     },
     "crew": {
       "access_admin": "অ্যাডমিন অ্যাক্সেস",
@@ -23740,6 +23753,14 @@
       "updated": "{{name}} হালনাগাদ হয়েছে",
       "you": "তুমি"
     },
+    "move": {
+      "action": "রানার প্রোফাইলে সরান",
+      "apply": "সরান",
+      "failed": "এই Crew সরানো যায়নি। একটি রানার প্রোফাইল বেছে নিয়ে আবার চেষ্টা করুন।",
+      "fresh_note": "এটি সেখানে নতুন করে শুরু হবে: পুরোনো স্যান্ডবক্স থেকে কিছুই সঙ্গে আসবে না।",
+      "label": "রানার প্রোফাইল",
+      "title": "{{name}} সরান"
+    },
     "nav": {
       "administration": "প্রশাসন",
       "audit": "অডিট লগ",
@@ -23846,20 +23867,12 @@
     "sandboxes": {
       "add": "প্রোফাইল যোগ করো",
       "add_title": "নতুন স্যান্ডবক্স প্রোফাইল",
-      "api_key": "E2B API কী",
-      "api_url": "API ঠিকানা",
-      "backend": "কোথায় চলে",
-      "backend_e2b": "E2B স্যান্ডবক্স",
-      "backend_kubernetes": "Kubernetes ক্লাস্টার",
-      "backend_runner": "তোমার রানার",
       "body": "Crew কোথায় চলে, আর তাদের স্যান্ডবক্স কত বড়।",
-      "context": "কনটেক্সট",
       "cpu": "CPU কোর",
       "cpu_value": "{{n}} CPU",
       "default": "ডিফল্ট প্রোফাইল",
       "default_hint": "মালিক অন্যটি না বাছলে নতুন Crew এটি ব্যবহার করে।",
       "disk": "ডিস্ক",
-      "domain": "ডোমেন",
       "edit_title": "{{name}} সম্পাদনা করুন",
       "empty_body": "একটি প্রোফাইল যোগ করো, যাতে Crew-এর চলার জায়গা থাকে।",
       "empty_title": "কোনো স্যান্ডবক্স প্রোফাইল নেই",
@@ -23875,24 +23888,19 @@
       "idle_hint": "0 দিলে Crew চলতে থাকে।",
       "image": "ছবি",
       "image_hint": "যে কন্টেইনার ইমেজ থেকে Crew চলে।",
-      "image_pull_secret": "ইমেজ পুল সিক্রেট",
-      "in_cluster": "খালি থাকলে সার্ভার যে ক্লাস্টারে চলে, সেটি ব্যবহার হয়।",
       "is_default": "ডিফল্ট",
       "isolation": "আলাদা রাখার ধরন",
       "isolation_container": "কন্টেইনার",
       "isolation_process": "প্রসেস",
-      "kubeconfig": "kubeconfig ফাইল",
       "labels": "রানার লেবেল",
       "labels_hint": "এই সব লেবেল থাকা রানারই শুধু এই প্রোফাইলের Crew নেয়।",
       "memory": "মেমরি",
-      "namespace": "নেমস্পেস",
       "profiles": "প্রোফাইল",
       "remove_body": "এটি ব্যবহার করা Crew থামা পর্যন্ত চলতে থাকবে, তারপর অন্য প্রোফাইল লাগবে।",
       "remove_title": "{{name}} সরাবে?",
-      "size": "আকার",
-      "storage_class": "স্টোরেজ ক্লাস",
-      "template": "টেমপ্লেট",
-      "timeout": "টাইমআউট (সেকেন্ড)"
+      "retired": "হোস্টিং সরানো হয়েছে",
+      "retired_detail": "Kubernetes ও E2B হোস্টিং সরানো হয়েছে। এর Crew গুলো একটি রানার প্রোফাইলে সরান, তারপর এটি মুছুন।",
+      "size": "আকার"
     },
     "serverSettings": {
       "body": "সার্ভারের কনফিগারেশন ফাইলে সেট করা। এখানে শুধু জানার জন্য দেখানো হয়েছে।",
@@ -24145,18 +24153,6 @@
       "role": "ভূমিকা",
       "username": "ইউজারনেম",
       "username_hint": "ছোট হাতের অক্ষর, সংখ্যা, '.', '_' আর '-'।"
-    },
-    "credential": {
-      "owner_kiro_key": "আপনার Kiro API কী",
-      "kiro_sign_in": "আপনার Kiro সাইন-ইন",
-      "limited_token": "সীমিত Claude Code লগইন",
-      "harness_key": "একটি এজেন্ট হার্নেসের API কী",
-      "harness_login": "আপনার {{harness}} সাইন-ইন",
-      "git_credentials": "সংরক্ষিত Git ক্রেডেনশিয়াল",
-      "github_cli": "আপনার GitHub CLI সাইন-ইন",
-      "ssh_keys": "SSH প্রাইভেট কী",
-      "mcp_tokens": "MCP সার্ভার ও কানেক্টর টোকেন",
-      "other": "অন্য একটি সংরক্ষিত ক্রেডেনশিয়াল"
     }
   }
 }

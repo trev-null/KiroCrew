@@ -37,7 +37,6 @@ from kiro_crew.private_crews.context import DrainingHub, ServerContext
 from kiro_crew.private_crews.relay.restarts import CLOSE_CREW_RESTARTING
 from kiro_crew.private_crews.sandboxes import base
 from kiro_crew.private_crews.sandboxes.base import LaunchSpec, SandboxReport
-from kiro_crew.private_crews.sandboxes.kubernetes import KubernetesBackend
 from kiro_crew.private_crews.sandboxes.orchestrator import SandboxOrchestrator
 from kiro_crew.private_crews.store import Crew, Store
 from kiro_crew.relay_client.protocol import FEATURE_CREW_DRAIN
@@ -433,7 +432,8 @@ async def test_a_drain_that_runs_out_still_stops(world: World) -> None:
 
 @pytest.mark.asyncio
 async def test_a_draining_sandbox_is_kept_alive_until_its_drain_ends(world: World) -> None:
-    # An E2B sandbox pauses when its timeout passes; a drain must not run into it.
+    # A backend whose sandboxes end on their own unless kept alive must not end
+    # one mid-drain.
     world.orch._last_keepalive[world.crew.id] = world.clock()
     await world.orch.stop(world.crew, actor="m")
     await world.orch.reconcile_crew(world.crew.id)
@@ -504,7 +504,7 @@ def _launch(drain_seconds: int, tmp_path: Path) -> tuple[Any, Crew, SandboxProfi
             "auth": {"providers": [_PROVIDER]},
             "sandboxes": {
                 "drain_seconds": drain_seconds,
-                "profiles": [{"id": "std", "backend": "kubernetes", "image": "x/crew:1"}],
+                "profiles": [{"id": "std", "backend": "runner", "image": "x/crew:1"}],
             },
         },
         tmp_path,
@@ -530,19 +530,13 @@ def test_the_launch_carries_the_drain_bound(tmp_path: Path) -> None:
     assert hosted_drain.configured_seconds(launch.env) == 450
 
 
-def test_a_pod_is_given_its_drain_and_its_shutdown_to_stop(tmp_path: Path) -> None:
-    _, crew, profile, launch = _launch(450, tmp_path)
-    pod = KubernetesBackend._pod(crew, "crews", base.sandbox_name(crew.id), profile, launch)
-    assert pod["spec"]["terminationGracePeriodSeconds"] == 450 + base.STOP_MARGIN_SECONDS
-    assert base.STOP_MARGIN_SECONDS > 20  # the gateway's own bounded shutdown fits in it
-
-
 def test_the_drain_bound_sizes_every_engines_stop() -> None:
     from kiro_crew.private_crews.sandboxes import runner_engines
 
     env = {hosted_drain.ENV_DRAIN_SECONDS: "600"}
     assert base.launch_stop_grace(env) == 600 + base.STOP_MARGIN_SECONDS
     assert base.launch_stop_grace({}) == runner_engines.STOP_GRACE == base.STOP_MARGIN_SECONDS
+    assert base.STOP_MARGIN_SECONDS > 20  # the gateway's own bounded shutdown fits in it
 
 
 @pytest.mark.asyncio

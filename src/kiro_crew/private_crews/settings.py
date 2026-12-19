@@ -27,7 +27,7 @@ four characters. A saved document may otherwise hold only a ``vault:`` reference
 the section's own stored secrets, or the very ``env:``/``file:`` reference
 ``server.json`` sets at that field (:func:`check_references`): an ``env:`` or
 ``file:`` reference resolves to whatever the server process can read, and the
-resolved value goes to a token endpoint, a Crew's environment or an E2B API the
+resolved value goes to a token endpoint or a Crew's environment the
 admin chose, so only the operator who writes ``server.json`` names one. A portal
 admin is less trusted than that operator, as the bootstrap keys being file-only
 already says.
@@ -116,7 +116,7 @@ SECTIONS: tuple[SettingsSection, ...] = (
     SettingsSection(
         "sandboxes",
         root="sandboxes",
-        secret_paths=(("profiles", "*", "env", "*"), ("profiles", "*", "e2b", "api_key")),
+        secret_paths=(("profiles", "*", "env", "*"),),
         component="kc-settings-sandboxes",
     ),
     SettingsSection("limits", root="limits", component="kc-settings-limits"),
@@ -426,6 +426,7 @@ class Settings:
                 raise SettingsError("invalid_settings", str(exc)) from None
             if not an_admin_can_sign_in(self.store, trial):
                 raise SettingsError("lockout", LOCKOUT_MESSAGE, 409)
+            _refuse_new_retired(self.effective(), trial)
             keep = vault_names(section, doc)
             stale = tuple(
                 name
@@ -462,6 +463,24 @@ class Settings:
             stale = tuple(n for n in self.store.vault_entries() if n.startswith(section_id + "."))
             self.store.forget_section(section_id, stale)
             return self.effective()
+
+
+def _refuse_new_retired(current: ServerConfig, trial: ServerConfig) -> None:
+    """Refuse a save that adds a profile on a removed backend.
+
+    A retired profile already in the settings may stay, so its Crews keep their
+    record until they are moved; a new one, or one switched onto a removed
+    backend, is refused.
+    """
+    kept = {(p.id, p.backend) for p in current.profiles if p.retired}
+    added = [p for p in trial.profiles if p.retired and (p.id, p.backend) not in kept]
+    if added:
+        names = ", ".join(sorted(p.name for p in added))
+        raise SettingsError(
+            "backend_removed",
+            f"Kubernetes and E2B hosting were removed from this server, so {names} can't be"
+            " added. Use a runner profile instead.",
+        )
 
 
 LOCKOUT_MESSAGE = (

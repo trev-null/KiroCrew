@@ -23017,6 +23017,7 @@
       "crew_launch": "Crew를 실행함",
       "crew_lease_release": "Crew의 릴레이 연결을 해제함",
       "crew_lease_start": "Crew에 릴레이 연결을 할당함",
+      "crew_move": "Crew를 러너 프로필로 이동함",
       "crew_open": "님이 Crew를 엶",
       "crew_rename": "님이 Crew 이름을 바꿈",
       "crew_restart": "님이 Crew를 다시 시작함",
@@ -23080,6 +23081,18 @@
       "submit": "Crew 만들기",
       "title": "새 Crew",
       "private_until_shared": "공유하기 전까지는 나만 열 수 있습니다."
+    },
+    "credential": {
+      "owner_kiro_key": "내 Kiro API 키",
+      "kiro_sign_in": "내 Kiro 로그인",
+      "limited_token": "제한된 Claude Code 로그인",
+      "harness_key": "에이전트 하니스 API 키",
+      "harness_login": "내 {{harness}} 로그인",
+      "git_credentials": "저장된 Git 자격 증명",
+      "github_cli": "내 GitHub CLI 로그인",
+      "ssh_keys": "SSH 개인 키",
+      "mcp_tokens": "MCP 서버 및 커넥터 토큰",
+      "other": "기타 저장된 자격 증명"
     },
     "crew": {
       "access_admin": "관리자 권한",
@@ -23213,6 +23226,14 @@
       "updated": "{{name}}을(를) 업데이트했습니다",
       "you": "나"
     },
+    "move": {
+      "action": "러너 프로필로 이동",
+      "apply": "이동",
+      "failed": "이 Crew를 이동하지 못했습니다. 러너 프로필을 선택하고 다시 시도하세요.",
+      "fresh_note": "이동한 곳에서 새로 시작합니다. 이전 샌드박스의 내용은 옮겨지지 않습니다.",
+      "label": "러너 프로필",
+      "title": "{{name}} 이동"
+    },
     "nav": {
       "administration": "관리",
       "audit": "감사 로그",
@@ -23319,20 +23340,12 @@
     "sandboxes": {
       "add": "프로필 추가",
       "add_title": "새 샌드박스 프로필",
-      "api_key": "E2B API 키",
-      "api_url": "API 주소",
-      "backend": "실행 위치",
-      "backend_e2b": "E2B 샌드박스",
-      "backend_kubernetes": "Kubernetes 클러스터",
-      "backend_runner": "내 러너",
       "body": "Crew가 실행되는 곳과 샌드박스 크기를 정합니다.",
-      "context": "컨텍스트",
       "cpu": "CPU 코어",
       "cpu_value": "{{n}} CPU",
       "default": "기본 프로필",
       "default_hint": "소유자가 다른 프로필을 고르지 않으면 새 Crew가 이 프로필을 씁니다.",
       "disk": "디스크",
-      "domain": "도메인",
       "edit_title": "{{name}} 편집",
       "empty_body": "Crew가 실행될 곳이 있도록 프로필을 추가하세요.",
       "empty_title": "샌드박스 프로필이 없습니다",
@@ -23348,24 +23361,19 @@
       "idle_hint": "0이면 Crew가 계속 실행됩니다.",
       "image": "이미지",
       "image_hint": "Crew가 실행되는 컨테이너 이미지입니다.",
-      "image_pull_secret": "이미지 풀 시크릿",
-      "in_cluster": "비워 두면 서버가 실행 중인 클러스터를 씁니다.",
       "is_default": "기본값",
       "isolation": "격리 방식",
       "isolation_container": "컨테이너",
       "isolation_process": "프로세스",
-      "kubeconfig": "kubeconfig 파일",
       "labels": "러너 레이블",
       "labels_hint": "이 레이블을 모두 가진 러너만 이 프로필의 Crew를 맡습니다.",
       "memory": "메모리",
-      "namespace": "네임스페이스",
       "profiles": "프로필",
       "remove_body": "이 프로필을 쓰는 Crew는 멈출 때까지 계속 실행되고, 그 후에는 다른 프로필이 필요합니다.",
       "remove_title": "{{name}}을(를) 삭제하시겠습니까?",
-      "size": "크기",
-      "storage_class": "스토리지 클래스",
-      "template": "템플릿",
-      "timeout": "시간 제한(초)"
+      "retired": "제거된 호스팅",
+      "retired_detail": "Kubernetes 및 E2B 호스팅이 제거되었습니다. 해당 Crew를 러너 프로필로 옮긴 다음 이 프로필을 제거하세요.",
+      "size": "크기"
     },
     "serverSettings": {
       "body": "서버 구성 파일에서 설정됩니다. 참고용으로 여기에 표시합니다.",
@@ -23618,18 +23626,6 @@
       "role": "역할",
       "username": "사용자 이름",
       "username_hint": "소문자, 숫자, '.', '_', '-'."
-    },
-    "credential": {
-      "owner_kiro_key": "내 Kiro API 키",
-      "kiro_sign_in": "내 Kiro 로그인",
-      "limited_token": "제한된 Claude Code 로그인",
-      "harness_key": "에이전트 하니스 API 키",
-      "harness_login": "내 {{harness}} 로그인",
-      "git_credentials": "저장된 Git 자격 증명",
-      "github_cli": "내 GitHub CLI 로그인",
-      "ssh_keys": "SSH 개인 키",
-      "mcp_tokens": "MCP 서버 및 커넥터 토큰",
-      "other": "기타 저장된 자격 증명"
     }
   }
 }

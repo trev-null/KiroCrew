@@ -1,6 +1,7 @@
 /**
- * Settings > Sandboxes: the profiles a Crew can run on (a registered runner,
- * a Kubernetes cluster, or E2B), their size and image, and which is default.
+ * Settings > Sandboxes: the runner profiles a Crew can run on, their size and
+ * image, and which is default. A profile left on removed hosting (Kubernetes,
+ * E2B) is listed as retired: it can be removed, never edited or made default.
  */
 import { useEffect, useState } from 'react'
 import { Boxes, Pencil, Plus, Trash2, X } from 'lucide-react'
@@ -12,20 +13,14 @@ import { SettingsCard, SettingsField, SettingsGroupHeader } from '../../componen
 import { Badge, Btn, Checkbox, EmptyState, IconButton, Input } from '../../components/ui'
 import { i18nT } from '../../i18n/t'
 import type { StoredSecret } from '../types'
-import { Advanced, CardHead, CARD_TITLE_ROW, GroupHeaderRow, ListField, NumberField, SecretDocField, SectionFrame, TextField } from './fields'
+import { Advanced, CardHead, CARD_TITLE_ROW, GroupHeaderRow, ListField, NumberField, SectionFrame, TextField } from './fields'
 import { type Doc, ID_PATTERN, clone, isStored, obj, secretValue, str, useSectionEditor } from './useSectionEditor'
 
-type Backend = 'runner' | 'kubernetes' | 'e2b'
-const BACKENDS: Backend[] = ['runner', 'kubernetes', 'e2b']
-const BACKEND_LABEL: Record<Backend, string> = {
-  runner: 'privateCrews.sandboxes.backend_runner',
-  kubernetes: 'privateCrews.sandboxes.backend_kubernetes',
-  e2b: 'privateCrews.sandboxes.backend_e2b',
-}
+/** Backends this server no longer runs; mirrors the server's ``RETIRED_BACKENDS``. */
+const RETIRED_BACKENDS = ['kubernetes', 'e2b']
 
-function backendOf(p: Doc): Backend {
-  const b = str(p.backend)
-  return (BACKENDS as string[]).includes(b) ? (b as Backend) : 'runner'
+function isRetired(p: Doc): boolean {
+  return RETIRED_BACKENDS.includes(str(p.backend))
 }
 
 interface EnvRow { name: string; value: unknown; typed: string; secret: boolean }
@@ -97,14 +92,13 @@ function ProfileDialog({ initial, editingId, takenIds, secrets, onClose, onApply
   const [errors, setErrors] = useState<Record<string, string>>({})
   useEffect(() => { if (initial) { setDraft(clone(initial)); setErrors({}) } }, [initial])
   const edit = (fn: (d: Doc) => void) => setDraft(d => { const n = clone(d); fn(n); return n })
-  const backend = backendOf(draft)
-  const settings = obj(draft[backend])
-  const editSettings = (fn: (d: Doc) => void) => edit(d => { const s = obj(d[backend]); fn(s); d[backend] = s })
+  const settings = obj(draft.runner)
+  const editSettings = (fn: (d: Doc) => void) => edit(d => { const s = obj(d.runner); fn(s); d.runner = s })
   const id = str(draft.id)
   // A process-isolated runner runs the Crew straight on the runner's host:
   // there is no image to pull, so the field is not asked for.
-  const processIsolated = backend === 'runner' && str(settings.isolation) === 'process'
-  const needsImage = backend !== 'e2b' && !processIsolated
+  const processIsolated = str(settings.isolation) === 'process'
+  const needsImage = !processIsolated
   const apply = () => {
     const found: Record<string, string> = {}
     if (!id) found.id = i18nT('privateCrews.settings.field_required')
@@ -114,8 +108,9 @@ function ProfileDialog({ initial, editingId, takenIds, secrets, onClose, onApply
     setErrors(found)
     if (Object.keys(found).length) return
     const out = clone(draft)
-    for (const b of BACKENDS) if (b !== backend) delete out[b]
-    if (out[backend] && !Object.keys(obj(out[backend])).length) delete out[backend]
+    out.backend = 'runner'
+    if (!needsImage) delete out.image
+    if (out.runner && !Object.keys(obj(out.runner)).length) delete out.runner
     onApply(out)
   }
   return (
@@ -138,56 +133,21 @@ function ProfileDialog({ initial, editingId, takenIds, secrets, onClose, onApply
           <TextField doc={draft} field="id" onEdit={edit} disabled={!!editingId} required error={errors.id} label={i18nT('privateCrews.settings.field_id')} description={editingId ? i18nT('privateCrews.settings.id_fixed') : i18nT('privateCrews.sandboxes.id_hint')} />
           <TextField doc={draft} field="name" onEdit={edit} label={i18nT('privateCrews.settings.field_name')} />
         </div>
-        <SettingsField label={i18nT('privateCrews.sandboxes.backend')}>
-          <SegmentedControl<Backend>
-            layoutId="pcs-profile-backend"
+        {needsImage && <TextField doc={draft} field="image" onEdit={edit} required error={errors.image} label={i18nT('privateCrews.sandboxes.image')} description={i18nT('privateCrews.sandboxes.image_hint')} />}
+        <SettingsField label={i18nT('privateCrews.sandboxes.isolation')}>
+          <SegmentedControl<'container' | 'process'>
+            layoutId="pcs-profile-isolation"
             collapse={false}
-            value={backend}
-            onChange={v => edit(d => { d.backend = v })}
-            ariaLabel={i18nT('privateCrews.sandboxes.backend')}
-            segments={BACKENDS.map(b => ({ key: b, label: i18nT(BACKEND_LABEL[b]) }))}
+            value={processIsolated ? 'process' : 'container'}
+            onChange={v => editSettings(s => { s.isolation = v })}
+            ariaLabel={i18nT('privateCrews.sandboxes.isolation')}
+            segments={[
+              { key: 'container', label: i18nT('privateCrews.sandboxes.isolation_container') },
+              { key: 'process', label: i18nT('privateCrews.sandboxes.isolation_process') },
+            ]}
           />
         </SettingsField>
-        {needsImage && <TextField doc={draft} field="image" onEdit={edit} required error={errors.image} label={i18nT('privateCrews.sandboxes.image')} description={i18nT('privateCrews.sandboxes.image_hint')} />}
-        {backend === 'runner' && (
-          <>
-            <SettingsField label={i18nT('privateCrews.sandboxes.isolation')}>
-              <SegmentedControl<'container' | 'process'>
-                layoutId="pcs-profile-isolation"
-                collapse={false}
-                value={str(settings.isolation) === 'process' ? 'process' : 'container'}
-                onChange={v => editSettings(s => { s.isolation = v })}
-                ariaLabel={i18nT('privateCrews.sandboxes.isolation')}
-                segments={[
-                  { key: 'container', label: i18nT('privateCrews.sandboxes.isolation_container') },
-                  { key: 'process', label: i18nT('privateCrews.sandboxes.isolation_process') },
-                ]}
-              />
-            </SettingsField>
-            <ListField doc={settings} field="labels" onEdit={editSettings} lower label={i18nT('privateCrews.sandboxes.labels')} description={i18nT('privateCrews.sandboxes.labels_hint')} />
-          </>
-        )}
-        {backend === 'kubernetes' && (
-          <div className="grid items-start gap-x-4 sm:grid-cols-2">
-            <TextField doc={settings} field="namespace" onEdit={editSettings} label={i18nT('privateCrews.sandboxes.namespace')} />
-            <TextField doc={settings} field="api_url" onEdit={editSettings} label={i18nT('privateCrews.sandboxes.api_url')} description={i18nT('privateCrews.sandboxes.in_cluster')} />
-            <TextField doc={settings} field="kubeconfig" onEdit={editSettings} label={i18nT('privateCrews.sandboxes.kubeconfig')} />
-            <TextField doc={settings} field="context" onEdit={editSettings} label={i18nT('privateCrews.sandboxes.context')} />
-            <TextField doc={settings} field="storage_class" onEdit={editSettings} label={i18nT('privateCrews.sandboxes.storage_class')} />
-            <TextField doc={settings} field="image_pull_secret" onEdit={editSettings} label={i18nT('privateCrews.sandboxes.image_pull_secret')} />
-          </div>
-        )}
-        {backend === 'e2b' && (
-          <>
-            <div className="grid items-start gap-x-4 sm:grid-cols-2">
-              <TextField doc={settings} field="template" onEdit={editSettings} label={i18nT('privateCrews.sandboxes.template')} />
-              <TextField doc={settings} field="api_url" onEdit={editSettings} label={i18nT('privateCrews.sandboxes.api_url')} />
-              <NumberField doc={settings} field="timeout_seconds" onEdit={editSettings} min={300} max={86400} label={i18nT('privateCrews.sandboxes.timeout')} />
-              <TextField doc={settings} field="domain" onEdit={editSettings} label={i18nT('privateCrews.sandboxes.domain')} />
-            </div>
-            <SecretDocField doc={settings} field="api_key" onEdit={editSettings} label={i18nT('privateCrews.sandboxes.api_key')} secrets={secrets} />
-          </>
-        )}
+        <ListField doc={settings} field="labels" onEdit={editSettings} lower label={i18nT('privateCrews.sandboxes.labels')} description={i18nT('privateCrews.sandboxes.labels_hint')} />
         <SettingsGroupHeader size="sm" title={i18nT('privateCrews.sandboxes.size')} />
         <div className="grid items-start gap-x-4 sm:grid-cols-2">
           <TextField doc={draft} field="cpu" onEdit={edit} label={i18nT('privateCrews.sandboxes.cpu')} />
@@ -212,7 +172,9 @@ export function SandboxesSection() {
   const [dialog, setDialog] = useState<{ initial: Doc; index: number | null } | null>(null)
   const profiles = (Array.isArray(doc.profiles) ? doc.profiles : []).map(obj)
   const ids = profiles.map(p => str(p.id))
-  const def = str(doc.default_profile) || ids[0] || ''
+  const usable = profiles.filter(p => !isRetired(p))
+  const usableIds = usable.map(p => str(p.id))
+  const def = usableIds.includes(str(doc.default_profile)) ? str(doc.default_profile) : usableIds[0] || ''
   const remove = async (i: number) => {
     const p = profiles[i]
     const ok = await confirm({
@@ -239,26 +201,29 @@ export function SandboxesSection() {
         <EmptyState icon={<Boxes size={26} />} title={i18nT('privateCrews.sandboxes.empty_title')} subtitle={i18nT('privateCrews.sandboxes.empty_body')} />
       ) : profiles.map((p, i) => {
         const id = str(p.id)
+        const retired = isRetired(p)
+        const process = str(obj(p.runner).isolation) === 'process'
         const size = [str(p.cpu) && i18nT('privateCrews.sandboxes.cpu_value', { n: str(p.cpu) }), str(p.memory), str(p.disk)].filter(Boolean).join(' · ')
+        const where = process ? i18nT('privateCrews.sandboxes.isolation_process') : str(p.image)
         return (
           <SettingsCard key={id || i} index={i}>
             <CardHead
-              title={<span className={CARD_TITLE_ROW}>{str(p.name) || id}<Badge variant="muted">{i18nT(BACKEND_LABEL[backendOf(p)])}</Badge>{id === def && <Badge variant="aim">{i18nT('privateCrews.sandboxes.is_default')}</Badge>}</span>}
-              subtitle={[str(p.image), size].filter(Boolean).join(' · ') || id}
+              title={<span className={CARD_TITLE_ROW}>{str(p.name) || id}{retired && <Badge variant="warn">{i18nT('privateCrews.sandboxes.retired')}</Badge>}{!retired && id === def && <Badge variant="aim">{i18nT('privateCrews.sandboxes.is_default')}</Badge>}</span>}
+              subtitle={retired ? i18nT('privateCrews.sandboxes.retired_detail') : [where, size].filter(Boolean).join(' · ') || id}
             >
-              <IconButton aria-label={i18nT('privateCrews.settings.edit_named', { name: str(p.name) || id })} onClick={() => setDialog({ initial: p, index: i })}><Pencil size={14} /></IconButton>
+              {!retired && <IconButton aria-label={i18nT('privateCrews.settings.edit_named', { name: str(p.name) || id })} onClick={() => setDialog({ initial: p, index: i })}><Pencil size={14} /></IconButton>}
               <IconButton aria-label={i18nT('privateCrews.settings.remove_named', { name: str(p.name) || id })} onClick={() => { void remove(i) }}><Trash2 size={14} /></IconButton>
             </CardHead>
           </SettingsCard>
         )
       })}
-      {profiles.length > 1 && (
+      {usable.length > 1 && (
         <SettingsCard>
           <SettingsField label={i18nT('privateCrews.sandboxes.default')} description={i18nT('privateCrews.sandboxes.default_hint')}>
             <SimpleSelect
               aria-label={i18nT('privateCrews.sandboxes.default')}
-              options={ids}
-              optionLabels={profiles.map(p => str(p.name) || str(p.id))}
+              options={usableIds}
+              optionLabels={usable.map(p => str(p.name) || str(p.id))}
               value={def}
               onChange={v => update(d => { d.default_profile = v })}
             />

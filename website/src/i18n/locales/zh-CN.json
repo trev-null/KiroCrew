@@ -23017,6 +23017,7 @@
       "crew_launch": "启动了 Crew",
       "crew_lease_release": "释放了 Crew 的中继连接",
       "crew_lease_start": "为 Crew 分配了中继连接",
+      "crew_move": "将一个 Crew 迁移到了运行器配置",
       "crew_open": "打开了 Crew",
       "crew_rename": "重命名了 Crew",
       "crew_restart": "重启了 Crew",
@@ -23080,6 +23081,18 @@
       "submit": "创建 Crew",
       "title": "新建 Crew",
       "private_until_shared": "在你共享之前，只有你能打开它。"
+    },
+    "credential": {
+      "owner_kiro_key": "你的 Kiro API 密钥",
+      "kiro_sign_in": "你的 Kiro 登录",
+      "limited_token": "受限的 Claude Code 登录",
+      "harness_key": "智能体运行框架的 API 密钥",
+      "harness_login": "你的 {{harness}} 登录",
+      "git_credentials": "已保存的 Git 凭据",
+      "github_cli": "你的 GitHub CLI 登录",
+      "ssh_keys": "SSH 私钥",
+      "mcp_tokens": "MCP 服务器和连接器令牌",
+      "other": "其他已保存的凭据"
     },
     "crew": {
       "access_admin": "管理员访问",
@@ -23213,6 +23226,14 @@
       "updated": "{{name}} 已更新",
       "you": "你"
     },
+    "move": {
+      "action": "迁移到运行器配置",
+      "apply": "迁移",
+      "failed": "无法迁移此 Crew。请选择一个运行器配置后重试。",
+      "fresh_note": "它将在新位置重新开始：旧沙盒中的内容不会随之迁移。",
+      "label": "运行器配置",
+      "title": "迁移 {{name}}"
+    },
     "nav": {
       "administration": "管理",
       "audit": "审计日志",
@@ -23319,20 +23340,12 @@
     "sandboxes": {
       "add": "添加配置",
       "add_title": "新沙箱配置",
-      "api_key": "E2B API 密钥",
-      "api_url": "API 地址",
-      "backend": "运行于",
-      "backend_e2b": "E2B 沙箱",
-      "backend_kubernetes": "Kubernetes 集群",
-      "backend_runner": "你的运行器",
       "body": "Crew 在哪里运行，以及沙箱的规格。",
-      "context": "上下文",
       "cpu": "CPU 核心数",
       "cpu_value": "{{n}} CPU",
       "default": "默认配置",
       "default_hint": "除非所有者另选，新建的 Crew 都使用它。",
       "disk": "磁盘",
-      "domain": "域名",
       "edit_title": "编辑 {{name}}",
       "empty_body": "添加一个配置，让 Crew 有地方运行。",
       "empty_title": "没有沙箱配置",
@@ -23348,24 +23361,19 @@
       "idle_hint": "0 表示 Crew 保持运行。",
       "image": "图片",
       "image_hint": "Crew 运行所用的容器镜像。",
-      "image_pull_secret": "镜像拉取密钥",
-      "in_cluster": "留空则使用服务器所在的集群。",
       "is_default": "默认",
       "isolation": "隔离方式",
       "isolation_container": "容器",
       "isolation_process": "进程",
-      "kubeconfig": "kubeconfig 文件",
       "labels": "运行器标签",
       "labels_hint": "只有具备所有这些标签的运行器才会接收此配置的 Crew。",
       "memory": "记忆",
-      "namespace": "命名空间",
       "profiles": "配置文件",
       "remove_body": "使用它的 Crew 会继续运行直到停止，之后需要另一个配置。",
       "remove_title": "移除 {{name}}？",
-      "size": "大小",
-      "storage_class": "存储类",
-      "template": "模板",
-      "timeout": "超时（秒）"
+      "retired": "托管已移除",
+      "retired_detail": "Kubernetes 和 E2B 托管已被移除。请将其 Crew 迁移到运行器配置，然后将其删除。",
+      "size": "大小"
     },
     "serverSettings": {
       "body": "在服务器配置文件中设置，此处仅供参考。",
@@ -23618,18 +23626,6 @@
       "role": "角色",
       "username": "用户名",
       "username_hint": "小写字母、数字、'.'、'_' 和 '-'。"
-    },
-    "credential": {
-      "owner_kiro_key": "你的 Kiro API 密钥",
-      "kiro_sign_in": "你的 Kiro 登录",
-      "limited_token": "受限的 Claude Code 登录",
-      "harness_key": "智能体运行框架的 API 密钥",
-      "harness_login": "你的 {{harness}} 登录",
-      "git_credentials": "已保存的 Git 凭据",
-      "github_cli": "你的 GitHub CLI 登录",
-      "ssh_keys": "SSH 私钥",
-      "mcp_tokens": "MCP 服务器和连接器令牌",
-      "other": "其他已保存的凭据"
     }
   }
 }

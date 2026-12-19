@@ -165,7 +165,7 @@ def sandbox_name(crew_id: str) -> str:
 
     Deterministic, so a backend finds its own resources again after a restart
     without a lookup by anything else, and a valid DNS-1123 label, container
-    name and E2B metadata value alike.
+    name and volume name alike.
     """
     if not CREW_ID_RE.fullmatch(crew_id):
         raise SandboxError("not a Crew id")

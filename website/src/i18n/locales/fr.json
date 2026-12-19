@@ -24071,6 +24071,7 @@
       "crew_launch": "a lancé un Crew",
       "crew_lease_release": "a libéré la connexion relais d'un Crew",
       "crew_lease_start": "a donné une connexion relais à un Crew",
+      "crew_move": "a déplacé un Crew vers un profil de runner",
       "crew_open": "a ouvert un Crew",
       "crew_rename": "a renommé un Crew",
       "crew_restart": "a redémarré un Crew",
@@ -24134,6 +24135,18 @@
       "submit": "Créer la Crew",
       "title": "Nouvelle Crew",
       "private_until_shared": "Toi seul peux l'ouvrir tant que tu ne la partages pas."
+    },
+    "credential": {
+      "owner_kiro_key": "Ta clé d'API Kiro",
+      "kiro_sign_in": "Ta connexion Kiro",
+      "limited_token": "Une connexion limitée à Claude Code",
+      "harness_key": "Une clé d'API d'un harnais d'agent",
+      "harness_login": "Ta connexion à {{harness}}",
+      "git_credentials": "Identifiants Git enregistrés",
+      "github_cli": "Ta connexion à GitHub CLI",
+      "ssh_keys": "Clés privées SSH",
+      "mcp_tokens": "Jetons de serveurs MCP et de connecteurs",
+      "other": "Un autre identifiant enregistré"
     },
     "crew": {
       "access_admin": "Accès administrateur",
@@ -24267,6 +24280,14 @@
       "updated": "{{name}} a été mis à jour",
       "you": "Toi"
     },
+    "move": {
+      "action": "Déplacer vers un profil de runner",
+      "apply": "Déplacer",
+      "failed": "Impossible de déplacer ce Crew. Choisissez un profil de runner et réessayez.",
+      "fresh_note": "Il y repart de zéro : rien de son ancien sandbox n’est repris.",
+      "label": "Profil de runner",
+      "title": "Déplacer {{name}}"
+    },
     "nav": {
       "administration": "Administration",
       "audit": "Journal d'audit",
@@ -24373,20 +24394,12 @@
     "sandboxes": {
       "add": "Ajouter un profil",
       "add_title": "Nouveau profil de sandbox",
-      "api_key": "Clé API E2B",
-      "api_url": "Adresse de l'API",
-      "backend": "S'exécute sur",
-      "backend_e2b": "Sandbox E2B",
-      "backend_kubernetes": "Cluster Kubernetes",
-      "backend_runner": "Tes runners",
       "body": "Où les Crews s'exécutent et la taille de leur sandbox.",
-      "context": "Contexte",
       "cpu": "Cœurs CPU",
       "cpu_value": "{{n}} CPU",
       "default": "Profil par défaut",
       "default_hint": "Les nouvelles Crews l'utilisent sauf si leur propriétaire en choisit un autre.",
       "disk": "Disque",
-      "domain": "Domaine",
       "edit_title": "Modifier {{name}}",
       "empty_body": "Ajoute un profil pour que les Crews aient un endroit où s'exécuter.",
       "empty_title": "Aucun profil de sandbox",
@@ -24402,24 +24415,19 @@
       "idle_hint": "0 garde une Crew en marche.",
       "image": "Image",
       "image_hint": "L'image de conteneur à partir de laquelle une Crew s'exécute.",
-      "image_pull_secret": "Secret de récupération d'image",
-      "in_cluster": "Vide utilise le cluster où tourne le serveur.",
       "is_default": "Par défaut",
       "isolation": "Isolation",
       "isolation_container": "Conteneur",
       "isolation_process": "Processus",
-      "kubeconfig": "Fichier kubeconfig",
       "labels": "Étiquettes de runner",
       "labels_hint": "Seuls les runners portant toutes ces étiquettes prennent les Crews de ce profil.",
       "memory": "Mémoire",
-      "namespace": "Espace de noms",
       "profiles": "Profils",
       "remove_body": "Les Crews qui l'utilisent continuent jusqu'à leur arrêt, puis ont besoin d'un autre profil.",
       "remove_title": "Supprimer {{name}} ?",
-      "size": "Taille",
-      "storage_class": "Classe de stockage",
-      "template": "Modèle",
-      "timeout": "Délai (secondes)"
+      "retired": "Hébergement supprimé",
+      "retired_detail": "L’hébergement Kubernetes et E2B a été supprimé. Déplacez ses Crews vers un profil de runner, puis supprimez-le.",
+      "size": "Taille"
     },
     "serverSettings": {
       "body": "Définis dans le fichier de configuration du serveur. Affichés ici pour référence.",
@@ -24672,18 +24680,6 @@
       "role": "Rôle",
       "username": "Nom d’utilisateur",
       "username_hint": "Lettres minuscules, chiffres, '.', '_' et '-'."
-    },
-    "credential": {
-      "owner_kiro_key": "Ta clé d'API Kiro",
-      "kiro_sign_in": "Ta connexion Kiro",
-      "limited_token": "Une connexion limitée à Claude Code",
-      "harness_key": "Une clé d'API d'un harnais d'agent",
-      "harness_login": "Ta connexion à {{harness}}",
-      "git_credentials": "Identifiants Git enregistrés",
-      "github_cli": "Ta connexion à GitHub CLI",
-      "ssh_keys": "Clés privées SSH",
-      "mcp_tokens": "Jetons de serveurs MCP et de connecteurs",
-      "other": "Un autre identifiant enregistré"
     }
   }
 }

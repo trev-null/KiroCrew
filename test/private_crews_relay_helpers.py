@@ -52,7 +52,7 @@ def raw_config(public_url: str) -> dict[str, Any]:
     raw: dict[str, Any] = {
         "public_url": public_url,
         "sandboxes": {
-            "profiles": [{"id": "std", "backend": "kubernetes", "image": "ghcr.io/example/crew:1"}]
+            "profiles": [{"id": "std", "backend": "runner", "image": "ghcr.io/example/crew:1"}]
         },
     }
     if public_url.startswith("https://"):

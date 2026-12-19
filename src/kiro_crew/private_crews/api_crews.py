@@ -51,7 +51,7 @@ from kiro_crew.private_crews.api_common import (
     not_found,
     read_body,
 )
-from kiro_crew.private_crews.config import GROUP_KEY_SEP, group_key
+from kiro_crew.private_crews.config import GROUP_KEY_SEP, group_key, retired_problem
 from kiro_crew.private_crews.context import DrainingHub, ServerContext, end_viewer_access
 from kiro_crew.private_crews.store import (
     DESIRED_RUNNING,
@@ -112,8 +112,19 @@ CREATE_CREW_BODY: dict[str, Any] = {
 UPDATE_CREW_BODY: dict[str, Any] = {
     "type": "object",
     "additionalProperties": False,
-    "description": "At least one of name or run_as.",
-    "properties": {"name": NAME_SCHEMA, "run_as": RUN_AS_SCHEMA},
+    "description": "At least one of name, run_as or profile_id.",
+    "properties": {
+        "name": NAME_SCHEMA,
+        "run_as": RUN_AS_SCHEMA,
+        "profile_id": {
+            "type": "string",
+            "maxLength": 63,
+            "description": (
+                "Move a Crew off a removed (retired) or deleted profile onto a usable one."
+                " It starts fresh there: nothing on the old sandbox is copied."
+            ),
+        },
+    },
 }
 OPEN_CREW_BODY: dict[str, Any] = {
     "type": "object",
@@ -213,10 +224,17 @@ def _crew_view_sync(
         owner=person(owner, crew.owner_id),
         look=crew_look(crew.name),
         run_as_label=run_as_rules.label_for(ctx.config, crew, owner),
+        profile_retired=_profile_retired(ctx, crew),
     )
     if access in _MANAGERS:
         view["share_count"] = len(ctx.store.shares(crew.id))
     return view
+
+
+def _profile_retired(ctx: ServerContext, crew: Crew) -> bool:
+    """Whether ``crew`` must move before it can start: its profile is retired or gone."""
+    profile = ctx.config.profile(crew.profile_id)
+    return profile is None or profile.retired
 
 
 def _with_hub(ctx: ServerContext, view: dict[str, Any]) -> dict[str, Any]:
@@ -295,8 +313,11 @@ async def create_crew(request: web.Request) -> web.Response:
     member = member_of(request)
     body = await read_body(request, CREATE_CREW_BODY)
     profile_id = body.get("profile_id") or ctx.config.default_profile
-    if not profile_id or ctx.config.profile(profile_id) is None:
+    profile = ctx.config.profile(profile_id) if profile_id else None
+    if profile is None:
         raise ApiError(400, "invalid_profile", "Choose one of the server's sandbox profiles.")
+    if profile.retired:
+        raise ApiError(400, "backend_removed", retired_problem(profile))
     run_as = checked_run_as(ctx, member, member.id, body.get("run_as") or ctx.config.run_as.default)
     crew = await call(
         ctx,
@@ -331,10 +352,13 @@ async def update_crew(request: web.Request) -> web.Response:
     member = member_of(request)
     body = await read_body(request, UPDATE_CREW_BODY)
     if not body:
-        raise ApiError(400, "invalid_request", "Name at least one of name or run_as.")
+        raise ApiError(400, "invalid_request", "Name at least one of name, run_as or profile_id.")
     fields: dict[str, Any] = {}
     if "name" in body:
         fields["name"] = body["name"]
+    profile_id = body.get("profile_id")
+    if profile_id is not None and profile_id != crew.profile_id:
+        fields.update(_profile_move(ctx, crew, profile_id))
     run_as = body.get("run_as")
     if run_as is not None and run_as != crew.run_as:
         fields["run_as"] = checked_run_as(ctx, member, crew.owner_id, run_as)
@@ -345,12 +369,45 @@ async def update_crew(request: web.Request) -> web.Response:
         await call(ctx, ctx.audit, member, "crew.rename", crew.id)
     if "run_as" in fields:
         await call(ctx, ctx.audit, member, "crew.run_as", crew.id, before=crew.run_as, after=run_as)
+    if "profile_id" in fields:
+        await call(
+            ctx, ctx.audit, member, "crew.move", crew.id, before=crew.profile_id, after=profile_id
+        )
+        if ctx.orchestrator is not None:
+            ctx.orchestrator.wake(crew.id)
     return json_ok(
         {
             "crew": await crew_view(ctx, member, updated),
             "restart_needed": "run_as" in fields and updated.state in _UP_STATES,
         }
     )
+
+
+def _profile_move(ctx: ServerContext, crew: Crew, profile_id: str) -> dict[str, Any]:
+    """The fields that move ``crew`` to ``profile_id``, or the refusal.
+
+    Only a Crew whose profile is retired or gone moves: its old sandbox has no
+    backend left to stop it, so forgetting it orphans nothing this server could
+    still reach. A Crew on a usable profile keeps it, so a move never strands a
+    running sandbox and its workspace.
+    """
+    current = ctx.config.profile(crew.profile_id)
+    if current is not None and not current.retired:
+        raise ApiError(
+            409,
+            "profile_in_use",
+            f"This Crew runs on {current.name}. Only a Crew on removed hosting can be moved.",
+        )
+    target = ctx.config.profile(profile_id)
+    if target is None or target.retired:
+        raise ApiError(400, "invalid_profile", "Choose one of the server's runner profiles.")
+    return {
+        "profile_id": profile_id,
+        "sandbox": {},
+        "state": "stopped",
+        "state_detail": "",
+        "failures": 0,
+    }
 
 
 async def delete_crew(request: web.Request) -> web.Response:

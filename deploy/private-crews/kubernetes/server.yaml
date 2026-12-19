@@ -4,7 +4,7 @@
 # controller's addresses in trusted_proxies and listen on 0.0.0.0.
 #
 # First start: the init container creates server.json and the signing keys when
-# the volume is empty. Then add the sign-in provider and the sandbox profiles:
+# the volume is empty. Then add the sign-in provider and a runner profile:
 #   kubectl -n kirocrew-crews-server exec deploy/kirocrew-crews-server -- \
 #       vi /home/kirocrew/.kiro/private-crews/server.json
 # (or copy an edited file in with kubectl cp) and restart the Deployment.

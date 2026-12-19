@@ -23017,6 +23017,7 @@
       "crew_launch": "が Crew を起動しました",
       "crew_lease_release": "が Crew のリレー接続を解放しました",
       "crew_lease_start": "が Crew にリレー接続を割り当てました",
+      "crew_move": "Crew をランナープロファイルへ移動しました",
       "crew_open": "が Crew を開きました",
       "crew_rename": "が Crew の名前を変更しました",
       "crew_restart": "が Crew を再起動しました",
@@ -23080,6 +23081,18 @@
       "submit": "Crew を作成",
       "title": "新しい Crew",
       "private_until_shared": "共有するまでは、あなただけが開けます。"
+    },
+    "credential": {
+      "owner_kiro_key": "あなたの Kiro API キー",
+      "kiro_sign_in": "あなたの Kiro サインイン",
+      "limited_token": "Claude Code の限定ログイン",
+      "harness_key": "エージェントハーネスの API キー",
+      "harness_login": "あなたの {{harness}} サインイン",
+      "git_credentials": "保存された Git 認証情報",
+      "github_cli": "あなたの GitHub CLI サインイン",
+      "ssh_keys": "SSH 秘密鍵",
+      "mcp_tokens": "MCP サーバーとコネクタのトークン",
+      "other": "その他の保存された認証情報"
     },
     "crew": {
       "access_admin": "管理者アクセス",
@@ -23213,6 +23226,14 @@
       "updated": "{{name}} を更新しました",
       "you": "あなた"
     },
+    "move": {
+      "action": "ランナープロファイルへ移動",
+      "apply": "移動",
+      "failed": "この Crew を移動できませんでした。ランナープロファイルを選んで、もう一度お試しください。",
+      "fresh_note": "移動先では新しく始まります。以前のサンドボックスの内容は引き継がれません。",
+      "label": "ランナープロファイル",
+      "title": "{{name}} を移動"
+    },
     "nav": {
       "administration": "管理",
       "audit": "監査ログ",
@@ -23319,20 +23340,12 @@
     "sandboxes": {
       "add": "プロファイルを追加",
       "add_title": "新しいサンドボックスプロファイル",
-      "api_key": "E2B API キー",
-      "api_url": "API アドレス",
-      "backend": "実行環境",
-      "backend_e2b": "E2B サンドボックス",
-      "backend_kubernetes": "Kubernetes クラスター",
-      "backend_runner": "自分のランナー",
       "body": "Crew が動く場所と、サンドボックスの大きさ。",
-      "context": "コンテキスト",
       "cpu": "CPU コア数",
       "cpu_value": "{{n}} CPU",
       "default": "既定のプロファイル",
       "default_hint": "オーナーが別のものを選ばない限り、新しい Crew はこれを使います。",
       "disk": "ディスク",
-      "domain": "ドメイン",
       "edit_title": "{{name}} を編集",
       "empty_body": "Crew の動く場所を用意するため、プロファイルを追加しましょう。",
       "empty_title": "サンドボックスプロファイルはありません",
@@ -23348,24 +23361,19 @@
       "idle_hint": "0 にすると Crew は動き続けます。",
       "image": "画像",
       "image_hint": "Crew の実行元となるコンテナーイメージ。",
-      "image_pull_secret": "イメージ取得用シークレット",
-      "in_cluster": "空欄にするとサーバーが動いているクラスターを使います。",
       "is_default": "デフォルト",
       "isolation": "分離方式",
       "isolation_container": "コンテナー",
       "isolation_process": "プロセス",
-      "kubeconfig": "kubeconfig ファイル",
       "labels": "ランナーのラベル",
       "labels_hint": "これらのラベルをすべて持つランナーだけが、このプロファイルの Crew を受け持ちます。",
       "memory": "メモリ",
-      "namespace": "ネームスペース",
       "profiles": "プロフィール",
       "remove_body": "これを使う Crew は停止するまで動き続け、その後は別のプロファイルが必要になります。",
       "remove_title": "{{name}} を削除しますか？",
-      "size": "サイズ",
-      "storage_class": "ストレージクラス",
-      "template": "テンプレート",
-      "timeout": "タイムアウト（秒）"
+      "retired": "削除されたホスティング",
+      "retired_detail": "Kubernetes と E2B のホスティングは削除されました。この Crew をランナープロファイルに移してから、削除してください。",
+      "size": "サイズ"
     },
     "serverSettings": {
       "body": "サーバーの設定ファイルで設定されています。参考として表示しています。",
@@ -23618,18 +23626,6 @@
       "role": "ロール",
       "username": "ユーザー名",
       "username_hint": "小文字、数字、'.'、'_'、'-'。"
-    },
-    "credential": {
-      "owner_kiro_key": "あなたの Kiro API キー",
-      "kiro_sign_in": "あなたの Kiro サインイン",
-      "limited_token": "Claude Code の限定ログイン",
-      "harness_key": "エージェントハーネスの API キー",
-      "harness_login": "あなたの {{harness}} サインイン",
-      "git_credentials": "保存された Git 認証情報",
-      "github_cli": "あなたの GitHub CLI サインイン",
-      "ssh_keys": "SSH 秘密鍵",
-      "mcp_tokens": "MCP サーバーとコネクタのトークン",
-      "other": "その他の保存された認証情報"
     }
   }
 }

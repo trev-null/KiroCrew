@@ -126,7 +126,7 @@ async def test_the_run_as_api_lists_the_harness_credentials(tmp_path: Path) -> N
 
 
 class RecordingBackend:
-    name = "kubernetes"
+    name = "runner"
 
     def __init__(self) -> None:
         self.state = base.SANDBOX_MISSING
@@ -153,7 +153,7 @@ class RecordingBackend:
 def _launching(tmp_path: Path) -> tuple[ServerContext, SandboxOrchestrator, RecordingBackend]:
     ctx = make_ctx(tmp_path, Clock(), run_as=_section())
     backend = RecordingBackend()
-    return ctx, SandboxOrchestrator(ctx, {"kubernetes": backend}), backend
+    return ctx, SandboxOrchestrator(ctx, {"runner": backend}), backend
 
 
 async def _launch(ctx: ServerContext, orch: SandboxOrchestrator, crew: Any) -> Any:

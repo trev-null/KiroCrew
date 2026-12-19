@@ -28,11 +28,15 @@ from kiro_crew.private_crews.settings import (
 )
 from kiro_crew.private_crews.store import SCHEMA_VERSION, Store, StoreError
 
-E2B_PROFILE = {
+CLOUD_PROFILE = {
     "id": "cloud",
-    "backend": "e2b",
-    "e2b": {"template": "crew", "api_key": {"set": "e2b_live_key_0123456789"}},
-    "env": {"MODEL_KEY": {"set": "model-secret-abcdefgh"}, "PLAIN": "hello"},
+    "backend": "runner",
+    "image": "crew:2",
+    "env": {
+        "API_TOKEN": {"set": "live_key_0123456789"},
+        "MODEL_KEY": {"set": "model-secret-abcdefgh"},
+        "PLAIN": "hello",
+    },
 }
 
 
@@ -139,26 +143,26 @@ def test_a_save_is_validated_by_the_config_reader(home: Path) -> None:
 def test_a_typed_secret_is_sealed_and_opens_only_through_its_reference(home: Path) -> None:
     settings, store = settings_for(home)
     local_admin(store)
-    profiles = copy.deepcopy(raw_config()["sandboxes"]["profiles"]) + [copy.deepcopy(E2B_PROFILE)]
+    profiles = copy.deepcopy(raw_config()["sandboxes"]["profiles"]) + [copy.deepcopy(CLOUD_PROFILE)]
     config, changed = settings.save("sandboxes", {"profiles": profiles}, "m-admin")
     assert changed["secrets_set"] == [
-        "sandboxes.profiles.cloud.e2b.api_key",
+        "sandboxes.profiles.cloud.env.API_TOKEN",
         "sandboxes.profiles.cloud.env.MODEL_KEY",
     ]
     cloud = config.profile("cloud")
     assert cloud is not None
-    key = cloud.settings["api_key"]
-    assert key == "vault:sandboxes.profiles.cloud.e2b.api_key" and isinstance(key, VaultRef)
-    assert resolve_secret(key) == "e2b_live_key_0123456789"
+    key = cloud.env["API_TOKEN"]
+    assert key == "vault:sandboxes.profiles.cloud.env.API_TOKEN" and isinstance(key, VaultRef)
+    assert resolve_secret(key) == "live_key_0123456789"
     assert resolve_secret(str(cloud.env["MODEL_KEY"])) == "model-secret-abcdefgh"
     assert cloud.env["PLAIN"] == "hello"
     assert copy.deepcopy(key) is key
     dump = "".join(r["sealed"] + r["hint"] for r in store._all("SELECT * FROM vault"))
     dump += "".join(r["doc_json"] for r in store._all("SELECT * FROM settings"))
-    assert "e2b_live_key" not in dump and "model-secret" not in dump
+    assert "live_key" not in dump and "model-secret" not in dump
     view = settings.view("sandboxes")
-    assert view["secrets"]["sandboxes.profiles.cloud.e2b.api_key"]["hint"] == "6789"
-    assert "e2b_live_key" not in repr(view)
+    assert view["secrets"]["sandboxes.profiles.cloud.env.API_TOKEN"]["hint"] == "6789"
+    assert "live_key" not in repr(view)
 
 
 def test_a_reference_without_its_vault_never_opens() -> None:
@@ -169,8 +173,8 @@ def test_a_reference_without_its_vault_never_opens() -> None:
 def test_a_reference_to_no_stored_secret_is_refused(home: Path) -> None:
     settings, store = settings_for(home)
     local_admin(store)
-    profile = {**copy.deepcopy(E2B_PROFILE), "env": {}}
-    profile["e2b"]["api_key"] = "vault:sandboxes.profiles.cloud.e2b.api_key"
+    profile = {**copy.deepcopy(CLOUD_PROFILE), "env": {}}
+    profile["env"]["API_TOKEN"] = "vault:sandboxes.profiles.cloud.env.API_TOKEN"
     with pytest.raises(SettingsError, match="does not exist"):
         settings.save("sandboxes", {"profiles": [profile]}, "m-admin")
 
@@ -178,11 +182,11 @@ def test_a_reference_to_no_stored_secret_is_refused(home: Path) -> None:
 def test_a_secret_no_longer_named_is_dropped(home: Path) -> None:
     settings, store = settings_for(home)
     local_admin(store)
-    settings.save("sandboxes", {"profiles": [copy.deepcopy(E2B_PROFILE)]}, "m-admin")
-    kept = {**copy.deepcopy(E2B_PROFILE), "env": {"PLAIN": "x"}}
-    kept["e2b"]["api_key"] = "vault:sandboxes.profiles.cloud.e2b.api_key"
+    settings.save("sandboxes", {"profiles": [copy.deepcopy(CLOUD_PROFILE)]}, "m-admin")
+    kept = {**copy.deepcopy(CLOUD_PROFILE), "env": {"PLAIN": "x"}}
+    kept["env"]["API_TOKEN"] = "vault:sandboxes.profiles.cloud.env.API_TOKEN"
     settings.save("sandboxes", {"profiles": [kept]}, "m-admin")
-    assert set(store.vault_entries()) == {"sandboxes.profiles.cloud.e2b.api_key"}
+    assert set(store.vault_entries()) == {"sandboxes.profiles.cloud.env.API_TOKEN"}
     settings.revert("sandboxes")
     assert store.vault_entries() == {}
 
@@ -204,18 +208,14 @@ def test_a_secret_no_longer_named_is_dropped(home: Path) -> None:
                 "local_login": True,
             },
         ),
-        ("sandboxes", {"profiles": [{**E2B_PROFILE, "env": {"STOLEN": "env:AWS_SECRET"}}]}),
+        ("sandboxes", {"profiles": [{**CLOUD_PROFILE, "env": {"STOLEN": "env:AWS_SECRET"}}]}),
         (
             "sandboxes",
             {
                 "profiles": [
                     {
-                        **E2B_PROFILE,
-                        "env": {},
-                        "e2b": {
-                            "template": "crew",
-                            "api_key": "vault:run_as.service_accounts.bot.env.KIRO_API_KEY",
-                        },
+                        **CLOUD_PROFILE,
+                        "env": {"API_TOKEN": "vault:run_as.service_accounts.bot.env.KIRO_API_KEY"},
                     }
                 ]
             },
@@ -295,3 +295,32 @@ def test_the_registry_names_a_component_or_the_generic_editor() -> None:
     assert SECTIONS_BY_ID["sign_in"].component == "kc-settings-sign-in"
     assert SECTIONS_BY_ID["users"].is_config is False
     assert all(s.id.isidentifier() for s in SECTIONS_BY_ID.values())
+
+
+# -- removed hosting ---------------------------------------------------------------------
+
+
+def test_a_save_may_not_add_a_profile_on_removed_hosting(home: Path) -> None:
+    settings, store = settings_for(home)
+    local_admin(store)
+    profiles = copy.deepcopy(raw_config()["sandboxes"]["profiles"])
+    profiles.append({"id": "k8s", "name": "Cluster", "backend": "kubernetes"})
+    with pytest.raises(SettingsError, match="Cluster can't be added") as caught:
+        settings.save("sandboxes", {"profiles": profiles}, "m-admin")
+    assert caught.value.code == "backend_removed"
+
+
+def test_a_retired_profile_already_saved_may_stay(home: Path) -> None:
+    settings, store = settings_for(home)
+    local_admin(store)
+    profiles = copy.deepcopy(raw_config()["sandboxes"]["profiles"])
+    retired = {"id": "k8s", "name": "Cluster", "backend": "kubernetes"}
+    # Saved before the removal: written straight to the store, as an upgrade finds it.
+    store.save_section("sandboxes", {"profiles": profiles + [retired]}, "m-admin")
+    renamed = [{**p, "name": "Renamed"} for p in profiles] + [retired]
+    config, _ = settings.save("sandboxes", {"profiles": renamed}, "m-admin")
+    kept = config.profile("k8s")
+    assert kept is not None and kept.retired
+    switched = profiles + [{"id": "k8s", "name": "Cluster", "backend": "e2b"}]
+    with pytest.raises(SettingsError, match="can't be added"):
+        settings.save("sandboxes", {"profiles": switched}, "m-admin")

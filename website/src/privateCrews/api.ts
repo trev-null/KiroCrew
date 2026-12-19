@@ -164,6 +164,8 @@ export class PrivateCrewsApi {
     const answer = await this.request<{ crew?: Crew; restart_needed?: boolean } & Crew>('PATCH', `/api/v1/crews/${enc(id)}`, { body: { run_as: runAs } })
     return { crew: unwrap(answer), restartNeeded: Boolean(answer.restart_needed) }
   }
+  moveCrew = async (id: string, profileId: string) =>
+    unwrap(await this.request<{ crew?: Crew } & Crew>('PATCH', `/api/v1/crews/${enc(id)}`, { body: { profile_id: profileId } }))
   deleteCrew = (id: string) => this.request<void>('DELETE', `/api/v1/crews/${enc(id)}`)
   startCrew = async (id: string) => unwrap(await this.request<{ crew?: Crew } & Crew>('POST', `/api/v1/crews/${enc(id)}/start`))
   stopCrew = async (id: string) => unwrap(await this.request<{ crew?: Crew } & Crew>('POST', `/api/v1/crews/${enc(id)}/stop`))

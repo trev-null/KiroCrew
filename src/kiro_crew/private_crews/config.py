@@ -4,7 +4,7 @@ The server is not a Crew and never reads a Crew's ``config.json``. Its file is
 JSON, validated whole at start: :func:`load_config` raises
 :class:`ConfigError` naming the field, so a server never starts on a setting it
 would misread. Secrets are never inline. A value that is a credential (an OIDC
-client secret, an E2B API key, a profile's secret ``env`` value) is a reference,
+client secret, a profile's secret ``env`` value) is a reference,
 ``env:NAME`` or ``file:/absolute/path``, resolved by :func:`resolve_secret` when it
 is used, so the file can be committed, templated or mounted from a ConfigMap.
 
@@ -59,7 +59,11 @@ DEFAULT_RESTART_HOLD_SECONDS = 180
 MAX_RESTART_HOLD_SECONDS = 900
 MAX_PROFILES = 50
 MAX_PROVIDERS = 10
-BACKENDS = ("runner", "kubernetes", "e2b")
+BACKENDS = ("runner",)
+#: Backends this server does not run. A profile naming one still loads, as
+#: :attr:`SandboxProfile.retired`, so a server upgraded with one in its file
+#: starts and its Crews can be moved to a runner profile; nothing starts on it.
+RETIRED_BACKENDS = ("kubernetes", "e2b")
 RUNNER_ISOLATION = ("container", "process")
 DEFAULT_PRODUCT_NAME = "Kiro Crew"
 LOOPBACK_CREW_DOMAIN = "crews.localhost"
@@ -264,8 +268,19 @@ class SandboxProfile:
     #: Extra environment for the Crew. A value is literal text or a secret reference.
     env: Mapping[str, str] = field(default_factory=dict)
     idle_stop_minutes: int = DEFAULT_IDLE_STOP_MINUTES
-    #: The backend's own settings (``runner``, ``kubernetes`` or ``e2b`` section).
+    #: The backend's own settings (the ``runner`` section).
     settings: Mapping[str, Any] = field(default_factory=dict)
+    #: The profile names a backend in :data:`RETIRED_BACKENDS`: listed so its
+    #: Crews can be moved, never chosen for a new Crew and never started.
+    retired: bool = False
+
+
+def retired_problem(profile: SandboxProfile) -> str:
+    """Why a Crew on a removed backend does not start, and what to do."""
+    return (
+        f"{profile.name} uses {profile.backend} hosting, which this server no longer runs."
+        " Move this Crew to a runner profile to start it again."
+    )
 
 
 @dataclass(frozen=True)
@@ -664,66 +679,18 @@ def _env(raw: object, name: str) -> dict[str, str]:
     return out
 
 
-_BACKEND_KEYS: dict[str, tuple[str, ...]] = {
-    "runner": ("labels", "isolation"),
-    "kubernetes": (
-        "namespace",
-        "api_url",
-        "kubeconfig",
-        "context",
-        "storage_class",
-        "service_account",
-        "node_selector",
-        "image_pull_secret",
-    ),
-    "e2b": ("api_url", "api_key", "template", "timeout_seconds", "domain"),
-}
+_BACKEND_KEYS: dict[str, tuple[str, ...]] = {"runner": ("labels", "isolation")}
 
 
 def _backend_settings(backend: str, raw: object, name: str) -> dict[str, Any]:
     data = dict(_obj(raw, f"{name}.{backend}"))
     _known(data, f"{name}.{backend}", _BACKEND_KEYS[backend])
     section = f"{name}.{backend}"
-    if backend == "runner":
-        data["labels"] = _strings(data, "labels", section, lower=True)
-        isolation = _text(data, "isolation", section, default="container")
-        if isolation not in RUNNER_ISOLATION:
-            raise ConfigError(f"{section}.isolation must be one of {', '.join(RUNNER_ISOLATION)}")
-        data["isolation"] = isolation
-    elif backend == "kubernetes":
-        namespace = _text(data, "namespace", section, default="kirocrew", limit=63)
-        if not re.fullmatch(r"[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?", namespace):
-            raise ConfigError(f"{section}.namespace must be a Kubernetes namespace name")
-        data["namespace"] = namespace
-        api_url = _text(data, "api_url", section)
-        data["api_url"] = (
-            _https_url(api_url, f"{section}.api_url", allow_loopback_http=True) if api_url else ""
-        )
-        selector = _obj(data.get("node_selector"), f"{section}.node_selector")
-        if not all(isinstance(v, str) for v in selector.values()):
-            raise ConfigError(f"{section}.node_selector values must be strings")
-        data["node_selector"] = dict(selector)
-        for key in (
-            "kubeconfig",
-            "context",
-            "storage_class",
-            "service_account",
-            "image_pull_secret",
-        ):
-            data[key] = _text(data, key, section, limit=1024)
-    else:
-        data["api_url"] = _https_url(
-            _text(data, "api_url", section, default="https://api.e2b.dev"),
-            f"{section}.api_url",
-            allow_loopback_http=True,
-        )
-        data["api_key"] = _secret_ref(data, "api_key", section, required=True)
-        template = _text(data, "template", section, limit=256)
-        if not template:
-            raise ConfigError(f"{section}.template is required")
-        data["template"] = template
-        data["timeout_seconds"] = _int(data, "timeout_seconds", section, 3600, 300, 86400)
-        data["domain"] = _text(data, "domain", section, default="e2b.app", limit=253)
+    data["labels"] = _strings(data, "labels", section, lower=True)
+    isolation = _text(data, "isolation", section, default="container")
+    if isolation not in RUNNER_ISOLATION:
+        raise ConfigError(f"{section}.isolation must be one of {', '.join(RUNNER_ISOLATION)}")
+    data["isolation"] = isolation
     return data
 
 
@@ -734,23 +701,32 @@ def _profile(raw: object, index: int) -> SandboxProfile:
         data,
         name,
         ("id", "name", "backend", "image", "cpu", "memory", "disk", "env", "idle_stop_minutes")
-        + BACKENDS,
+        + BACKENDS
+        + RETIRED_BACKENDS,
     )
     profile_id = _text(data, "id", name)
     if not _ID_RE.fullmatch(profile_id):
         raise ConfigError(f"{name}.id must be lower-case letters, digits, - or _")
     backend = _text(data, "backend", name)
+    if backend in RETIRED_BACKENDS:
+        # Its own section is not read: nothing starts on it, so a setting there
+        # this parser does not know must not stop the server from starting.
+        return SandboxProfile(
+            id=profile_id,
+            name=_text(data, "name", name, default=profile_id, limit=64) or profile_id,
+            backend=backend,
+            retired=True,
+        )
     if backend not in BACKENDS:
-        raise ConfigError(f"{name}.backend must be one of {', '.join(BACKENDS)}")
-    for other in BACKENDS:
-        if other != backend and other in data:
+        raise ConfigError(f"{name}.backend must be {' or '.join(BACKENDS)}")
+    for other in RETIRED_BACKENDS:
+        if other in data:
             raise ConfigError(f"{name}.{other} does not apply to a {backend} profile")
     image = _text(data, "image", name, limit=512)
     settings = _backend_settings(backend, data.get(backend), name)
     # A process-isolation runner runs `kirocrew private-crews join` itself, so it
-    # has no image to pull; every other backend except E2B starts one.
-    imageless = backend == "e2b" or (backend == "runner" and settings.get("isolation") == "process")
-    if not imageless and not image:
+    # has no image to pull; a container runner starts one.
+    if settings.get("isolation") != "process" and not image:
         raise ConfigError(f"{name}.image is required")
     return SandboxProfile(
         id=profile_id,
@@ -909,10 +885,13 @@ def _parse(raw: object, home: Path) -> ServerConfig:
     if len({p.id for p in profiles}) != len(profiles):
         raise ConfigError("sandboxes.profiles ids must be unique")
     default_profile = _text(sandboxes, "default_profile", "sandboxes")
-    if not default_profile and profiles:
-        default_profile = profiles[0].id
     if default_profile and default_profile not in {p.id for p in profiles}:
         raise ConfigError("sandboxes.default_profile names no profile")
+    usable = [p.id for p in profiles if not p.retired]
+    # A retired default falls to the first usable profile, so an upgraded server
+    # whose default was Kubernetes or E2B still creates Crews on a runner.
+    if default_profile not in usable:
+        default_profile = usable[0] if usable else ""
     limits = _obj(data.get("limits"), "limits")
     _known(limits, "limits", ("crews_per_member",))
     host = urlsplit(public_url).hostname or ""

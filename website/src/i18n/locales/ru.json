@@ -24598,6 +24598,7 @@
       "crew_launch": "запустил Crew",
       "crew_lease_release": "освободил подключение Crew к ретранслятору",
       "crew_lease_start": "выдал Crew подключение к ретранслятору",
+      "crew_move": "перенёс Crew на профиль раннера",
       "crew_open": "открыл(а) Crew",
       "crew_rename": "переименовал(а) Crew",
       "crew_restart": "перезапустил(а) Crew",
@@ -24661,6 +24662,18 @@
       "submit": "Создать Crew",
       "title": "Новая Crew",
       "private_until_shared": "Пока вы не поделитесь ею, открыть её можете только вы."
+    },
+    "credential": {
+      "owner_kiro_key": "Ваш ключ API Kiro",
+      "kiro_sign_in": "Ваш вход в Kiro",
+      "limited_token": "Ограниченный вход в Claude Code",
+      "harness_key": "Ключ API среды агента",
+      "harness_login": "Ваш вход в {{harness}}",
+      "git_credentials": "Сохранённые учётные данные Git",
+      "github_cli": "Ваш вход в GitHub CLI",
+      "ssh_keys": "Закрытые ключи SSH",
+      "mcp_tokens": "Токены серверов MCP и коннекторов",
+      "other": "Другие сохранённые учётные данные"
     },
     "crew": {
       "access_admin": "Доступ администратора",
@@ -24794,6 +24807,14 @@
       "updated": "{{name}} обновлён",
       "you": "Ты"
     },
+    "move": {
+      "action": "Перенести на профиль раннера",
+      "apply": "Перенести",
+      "failed": "Не удалось перенести этот Crew. Выберите профиль раннера и повторите попытку.",
+      "fresh_note": "Там он начнёт с чистого листа: из старой песочницы ничего не переносится.",
+      "label": "Профиль раннера",
+      "title": "Перенести {{name}}"
+    },
     "nav": {
       "administration": "Администрирование",
       "audit": "Журнал аудита",
@@ -24900,20 +24921,12 @@
     "sandboxes": {
       "add": "Добавить профиль",
       "add_title": "Новый профиль песочницы",
-      "api_key": "Ключ API E2B",
-      "api_url": "Адрес API",
-      "backend": "Где работает",
-      "backend_e2b": "Песочница E2B",
-      "backend_kubernetes": "Кластер Kubernetes",
-      "backend_runner": "Ваши раннеры",
       "body": "Где работают Crew и какого размера их песочница.",
-      "context": "Контекст",
       "cpu": "Ядра CPU",
       "cpu_value": "{{n}} CPU",
       "default": "Профиль по умолчанию",
       "default_hint": "Новые Crew используют его, если владелец не выберет другой.",
       "disk": "Диск",
-      "domain": "Домен",
       "edit_title": "Изменить {{name}}",
       "empty_body": "Добавьте профиль, чтобы Crew было где работать.",
       "empty_title": "Нет профилей песочниц",
@@ -24929,24 +24942,19 @@
       "idle_hint": "0 — Crew продолжает работать.",
       "image": "Изображение",
       "image_hint": "Образ контейнера, из которого работает Crew.",
-      "image_pull_secret": "Секрет для загрузки образа",
-      "in_cluster": "Пусто — кластер, в котором работает сервер.",
       "is_default": "По умолчанию",
       "isolation": "Изоляция",
       "isolation_container": "Контейнер",
       "isolation_process": "Процесс",
-      "kubeconfig": "Файл kubeconfig",
       "labels": "Метки раннеров",
       "labels_hint": "Только раннеры со всеми этими метками берут Crew этого профиля.",
       "memory": "Память",
-      "namespace": "Пространство имён",
       "profiles": "Профили",
       "remove_body": "Crew, которые его используют, работают до остановки, а затем им нужен другой профиль.",
       "remove_title": "Удалить {{name}}?",
-      "size": "Размер",
-      "storage_class": "Класс хранилища",
-      "template": "Шаблон",
-      "timeout": "Тайм-аут (секунды)"
+      "retired": "Хостинг удалён",
+      "retired_detail": "Хостинг Kubernetes и E2B удалён. Перенесите его Crew на профиль раннера, затем удалите его.",
+      "size": "Размер"
     },
     "serverSettings": {
       "body": "Задаются в файле конфигурации сервера. Показаны здесь для справки.",
@@ -25199,18 +25207,6 @@
       "role": "Роль",
       "username": "Имя пользователя",
       "username_hint": "Строчные буквы, цифры, '.', '_' и '-'."
-    },
-    "credential": {
-      "owner_kiro_key": "Ваш ключ API Kiro",
-      "kiro_sign_in": "Ваш вход в Kiro",
-      "limited_token": "Ограниченный вход в Claude Code",
-      "harness_key": "Ключ API среды агента",
-      "harness_login": "Ваш вход в {{harness}}",
-      "git_credentials": "Сохранённые учётные данные Git",
-      "github_cli": "Ваш вход в GitHub CLI",
-      "ssh_keys": "Закрытые ключи SSH",
-      "mcp_tokens": "Токены серверов MCP и коннекторов",
-      "other": "Другие сохранённые учётные данные"
     }
   }
 }

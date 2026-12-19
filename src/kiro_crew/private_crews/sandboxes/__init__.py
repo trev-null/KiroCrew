@@ -1,11 +1,11 @@
 """Private Shared Crews: the sandboxes part.
 
-Three backends run a Crew's sandbox, chosen by its profile's ``backend``:
-registered runners (:mod:`.runners`, agent :mod:`.runner_agent`), Kubernetes
-(:mod:`.kubernetes`) and E2B-compatible APIs (:mod:`.e2b`). All three start the
-same thing (:mod:`.base`, the launch contract), a sandbox running
-``kirocrew private-crews join`` (:mod:`.join`), and one reconciler drives them
-(:mod:`.orchestrator`). Contract: ``docs/system-specs/modules/private-crews.md``
+Registered runners run a Crew's sandbox (:mod:`.runners`, agent
+:mod:`.runner_agent`): the server provisions no compute of its own. A runner
+starts what the launch contract says (:mod:`.base`), a sandbox running
+``kirocrew private-crews join`` (:mod:`.join`), and one reconciler drives the
+Crews (:mod:`.orchestrator`). A profile on a removed backend
+(:data:`~kiro_crew.private_crews.config.RETIRED_BACKENDS`) has no backend here. Contract: ``docs/system-specs/modules/private-crews.md``
 section 4.
 """
 
@@ -24,19 +24,11 @@ ORCHESTRATOR_KEY: web.AppKey[SandboxOrchestrator] = web.AppKey("private_crews_or
 
 
 def build_backends(ctx: ServerContext, queue: RunnerQueue) -> dict[str, SandboxBackend]:
-    """One backend per kind the configured profiles use, built only when used."""
-    kinds = {profile.backend for profile in ctx.config.profiles}
+    """The runner backend, when a usable profile names it."""
+    kinds = {profile.backend for profile in ctx.config.profiles if not profile.retired}
     backends: dict[str, SandboxBackend] = {}
     if "runner" in kinds:
         backends["runner"] = RunnerBackend(ctx, queue)
-    if "kubernetes" in kinds:
-        from kiro_crew.private_crews.sandboxes.kubernetes import KubernetesBackend
-
-        backends["kubernetes"] = KubernetesBackend()
-    if "e2b" in kinds:
-        from kiro_crew.private_crews.sandboxes.e2b import E2BBackend
-
-        backends["e2b"] = E2BBackend()
     return backends
 
 
