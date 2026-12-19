@@ -32,7 +32,7 @@ from kiro_crew.private_crews.api_common import (
 )
 from kiro_crew.private_crews.api_openapi import list_of, ref, wrap
 from kiro_crew.private_crews.context import ServerContext
-from kiro_crew.private_crews.pools import model
+from kiro_crew.private_crews.pools import api_transfers, model
 from kiro_crew.private_crews.pools.leases import (
     END_CANCELLED,
     MAX_COMMAND_CHARS,
@@ -54,6 +54,7 @@ from kiro_crew.private_crews.pools.store_pools import (
     Pool,
     RunnerLease,
 )
+from kiro_crew.private_crews.pools.transfers import MAX_COLLECT_PATHS
 from kiro_crew.private_crews.store import GRANTEE_GROUP, GRANTEE_MEMBER, Member
 
 LEASES_KEY = "kiro_crew.private_crews.pools.leases"
@@ -171,6 +172,17 @@ EXEC_BODY: dict[str, Any] = {
             "minimum": 0,
             "maximum": MAX_EXEC_WAIT,
             "description": "How long to wait for it to finish before answering 202.",
+        },
+        "upload_id": {
+            "type": "string",
+            "maxLength": 40,
+            "description": "An upload of this lease to unpack into the folder first.",
+        },
+        "collect": {
+            "type": "array",
+            "maxItems": MAX_COLLECT_PATHS,
+            "items": {"type": "string", "minLength": 1, "maxLength": 512},
+            "description": "Paths in the folder to pack once it ends (GET .../collected).",
         },
     },
 }
@@ -575,6 +587,8 @@ async def exec_in_lease(request: web.Request) -> web.Response:
             member,
             body["command"],
             float(body.get("timeout_seconds", DEFAULT_EXEC_SECONDS)),
+            upload_id=str(body.get("upload_id") or ""),
+            collect=body.get("collect") or (),
         )
     except LeaseError as exc:
         raise _from_lease_error(exc) from None
@@ -863,4 +877,5 @@ ROUTES: list[Route] = [
         tag="pools",
         response=_LEASE,
     ),
+    *api_transfers.ROUTES,
 ]

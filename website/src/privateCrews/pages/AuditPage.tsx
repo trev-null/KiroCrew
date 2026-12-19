@@ -65,6 +65,7 @@ export const ACTION_KEYS: Readonly<Record<string, string>> = {
   'lease.placed': 'privateCrews.auditAction.lease_placed',
   'lease.request': 'privateCrews.auditAction.lease_request',
   'lease.resume': 'privateCrews.auditAction.lease_resume',
+  'lease.upload': 'privateCrews.auditAction.lease_upload',
   'member.kiro_key_removed': 'privateCrews.auditAction.member_kiro_key_removed',
   'member.kiro_key_set': 'privateCrews.auditAction.member_kiro_key_set',
   'member.role': 'privateCrews.auditAction.member_role',

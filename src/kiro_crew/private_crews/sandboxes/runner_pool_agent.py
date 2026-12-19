@@ -18,6 +18,12 @@
   keeps no secret on disk (``--ephemeral``) or the operator accepts that the
   pool's members can read the runner's token (``--unisolated-leases``); the
   agent refuses to start otherwise.
+* :func:`unpack_upload` and :func:`pack_collected` move a command's files: the
+  upload its owner sent is unpacked into the folder before it runs, and the
+  paths it names in ``collect`` are packed once it ends
+  (:mod:`kiro_crew.private_crews.pools.transfers`). Neither reaches outside the
+  folder: extraction uses :func:`tarfile.data_filter`, and a collected path whose
+  real location leaves the folder is skipped.
 * A protection tells the platform not to remove this runner while it holds a
   lease: :class:`EcsProtection` sets ECS task scale-in protection through the
   task's agent endpoint, :class:`KubernetesProtection` raises the pod's
@@ -32,6 +38,7 @@ import os
 import platform
 import ssl
 import sys
+import tarfile
 from pathlib import Path
 from typing import Any, Optional, Protocol
 
@@ -239,6 +246,40 @@ async def run_lease_command(
     return proc.returncode, tail.decode("utf-8", errors="replace"), detail
 
 
+def unpack_upload(archive: Path, folder: Path) -> None:
+    """Extract a command's upload into the lease's folder, over what is there."""
+    try:
+        with tarfile.open(archive, "r:gz") as tar:
+            tar.extractall(folder, filter="data")
+    except (tarfile.TarError, OSError) as exc:
+        raise SandboxError(f"the upload could not be unpacked: {exc}") from None
+
+
+def pack_collected(folder: Path, paths: list[str], out: Path, cap: int) -> list[str]:
+    """Pack each of ``paths`` (relative to ``folder``) into the gzip tar ``out``.
+
+    Returns the paths that were missing or left the folder. Raises
+    :class:`SandboxError` when the archive is larger than ``cap`` bytes.
+    """
+    root = folder.resolve()
+    skipped: list[str] = []
+    with tarfile.open(out, "w:gz") as tar:
+        for rel in paths:
+            path = folder / rel
+            try:
+                real = path.resolve()
+            except OSError:
+                skipped.append(rel)
+                continue
+            if not real.is_relative_to(root) or not path.exists():
+                skipped.append(rel)
+                continue
+            tar.add(path, arcname=rel)
+    if out.stat().st_size > cap:
+        raise SandboxError(f"the collected files are larger than {cap // (1 << 20)} MiB")
+    return skipped
+
+
 class Protection(Protocol):
     name: str
 
@@ -325,6 +366,8 @@ __all__ = [
     "detect_facts",
     "lease_command_argv",
     "lease_command_env",
+    "pack_collected",
     "protection_for",
     "run_lease_command",
+    "unpack_upload",
 ]

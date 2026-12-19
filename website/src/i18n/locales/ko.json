@@ -23112,6 +23112,7 @@
       "crew_viewer_open": "님이 릴레이를 통해 Crew를 엶",
       "lease_end": "러너 임대를 종료함",
       "lease_exec": "러너에서 명령을 실행함",
+      "lease_upload": "러너로 파일을 보냈습니다",
       "lease_failed": "러너 임대를 잃음",
       "lease_hold": "해제된 임대를 위해 러너를 유지함",
       "lease_hold_set": "러너 유지 시간을 변경함",

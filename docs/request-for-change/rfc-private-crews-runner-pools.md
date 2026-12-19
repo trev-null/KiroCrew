@@ -337,15 +337,19 @@ Private Crews runner pools provider:
   class, the facts (`arm64 · macOS 15 · Xcode 16`), free now, waiting now and
   the typical wait (p50 over the last hour), and personal runners. Only what the
   person's membership reaches is listed; nothing about other people's leases.
-- `runner_run` takes `requires` (or a target from the list), a command, a
+- `runner_run` takes `requires` (or a pool from the list), a command, a
   timeout, the paths to send (default: the tracked files of the thread's
-  workspace) and the paths to bring back. It opens an **auxiliary lease** tied
-  to the thread's own lease, copies the named files over (a delta against what
-  that lease already holds), runs the command through the lease exec bridge,
-  streams its output, copies the named results back, and returns the exit code.
-  The auxiliary lease is held for the pool's `hold.minutes`, so the next call
-  reuses its warm workspace and caches; it ends with the thread's lease or when
-  its hold runs out.
+  workspace) and the paths to bring back. It opens an **auxiliary lease** (tied
+  to the thread's own lease when the thread runs on one, so it ends with it),
+  sends the named files as one archive (`POST /api/v1/leases/{id}/uploads`),
+  runs the command with `upload_id` and `collect`, copies the collected archive
+  back into the thread's folder, and returns the exit code and the output's
+  tail. The auxiliary lease is held for the pool's `hold.minutes`, and its
+  `label` names the chat and the requirement, so the next call takes it back
+  with its warm workspace and caches; it ends when its hold runs out. Built: a
+  copy of the whole send each call; a delta against what the lease already
+  holds is a later step (`send: []` already sends nothing and reuses the
+  folder).
 
 What keeps it safe and predictable:
 

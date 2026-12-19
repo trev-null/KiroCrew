@@ -316,6 +316,7 @@ LOCAL_ONLY_CORE_TOOLS: frozenset[str] = frozenset(
         "workflow_run",
         "workflow_rerun_subtree",
         "aws_access",  # hands out this machine's AWS setup to a session running here
+        "runner_run",  # packs files off this machine's disk and unpacks the results here
     }
 )
 #: Whole servers that act on the gateway machine: computer use drives its desktop,

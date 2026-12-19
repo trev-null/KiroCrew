@@ -102,6 +102,13 @@ ROUTES: Final[dict[tuple[str, str], RouteAccess]] = {
     # internal secret for an attested session (handlers/aws_access.py). It confirms an
     # AWS identity only against an approval the permission gate recorded.
     ("POST", "/api/aws-access"): RouteAccess("aws.access.confirm", UNSTABLE),
+    # Strict internal paths: the ``runner_targets`` and ``runner_run`` tools' gateway
+    # legs, called with the internal secret for an attested session, while the
+    # runner_pools preview is on (handlers/private_server_runners.py).
+    ("POST", "/api/private-servers/runner-targets"): RouteAccess(
+        "private_servers.runner_targets", PREVIEW
+    ),
+    ("POST", "/api/private-servers/runner-run"): RouteAccess("private_servers.runner_run", PREVIEW),
     # Strict internal path: the ``permissions`` tool's gateway leg, called with the
     # internal secret for an attested session (handlers/permissions.py). It posts a
     # card and stores nothing; only the owner's press in Slack stores a role or a line.

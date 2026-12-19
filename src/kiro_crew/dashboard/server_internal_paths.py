@@ -84,6 +84,11 @@ _STRICT_INTERNAL_API_PATHS = frozenset(
         # marks an AWS identity confirmed for the caller's attested session, so a
         # dashboard cookie must not reach it. No browser caller.
         "/api/aws-access",
+        # The ``runner_targets`` and ``runner_run`` tools' gateway legs. MCP-only: they
+        # act on a runner pool as the person who connected the server, for the
+        # caller's attested session, so a dashboard cookie must not reach them.
+        "/api/private-servers/runner-targets",
+        "/api/private-servers/runner-run",
         # The ``permissions`` tool's gateway leg (``slack.permission_cards``). MCP-only:
         # it posts a role or permission card for the caller's attested session, so a
         # dashboard cookie must not reach it. No browser caller.

@@ -4423,6 +4423,23 @@ answers `tools/list` from):
   its own permission gate recorded an approval for that very call, so
   a pre-approved call is refused. Local sessions only. Contract:
   [rfc-aws-owner-granted-access](../request-for-change/rfc-aws-owner-granted-access.md) §8)
+- **Borrowed pool runners:** `runner_targets` (optional `server`) lists the
+  machines the person may borrow from the runner pools of a connected Private
+  Shared Crews server: per pool, each kind of machine, how many are free and the
+  typical wait. `runner_run` (`command`; optional `requires`, `pool`, `workdir`,
+  `send`, `bring_back`, `timeout_seconds`, `keep`, `continue`, `server`) packs
+  the files to send in its own process (by default the folder's git-tracked
+  files, each read through `safe_read_file_bytes_nolink`, none whose real path
+  leaves `workdir`), and the gateway borrows an `aux` lease as the person who
+  connected the server, runs the command there and unpacks the `bring_back`
+  paths into `workdir`. A runner the same chat borrowed for the same
+  requirement and is still held is taken back. A long wait answers
+  `waiting` or `running` with a `continue` value, so the tool keeps no state.
+  Strict session identity only, attested by the transport
+  (`handlers/private_server_runners.py`); listed and answered only while the
+  `runner_pools` Feature Preview is on. `runner_run` is local-only, since it
+  reads and writes this machine's disk. Contract:
+  [rfc-private-crews-runner-pools](../request-for-change/rfc-private-crews-runner-pools.md) §4.9)
 - **Sessions and history:** `list_sessions`, `get_chat_session`,
   `search_chat_history`
 - **App Store:** `app_store_search` searches the store's listing for keywords

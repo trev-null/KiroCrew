@@ -40,7 +40,7 @@ from typing import Any, Optional, Sequence
 
 from kiro_crew.private_crews import ids
 from kiro_crew.private_crews.context import ServerContext
-from kiro_crew.private_crews.pools import model, snapshots
+from kiro_crew.private_crews.pools import model, snapshots, transfers
 from kiro_crew.private_crews.pools.placement import Candidate, Plan, PoolView, plan
 from kiro_crew.private_crews.pools.store_execs import LeaseExec
 from kiro_crew.private_crews.pools.store_pools import (
@@ -248,8 +248,10 @@ class LeaseService:
         assert first is not None
         settings = pool_settings(first)
         if kind == LEASE_AUX:
+            # A thread on a lease ties what it borrows to that lease, so the borrow
+            # ends with it; a thread on its own gateway borrows with no parent.
             parent = store.runner_lease(parent_id) if parent_id else None
-            if parent is None or parent.owner_id != member.id or not parent.live:
+            if parent_id and (parent is None or parent.owner_id != member.id or not parent.live):
                 raise LeaseError(
                     400, "invalid_parent", "A borrowed runner hangs off one of your live leases."
                 )
@@ -446,12 +448,33 @@ class LeaseService:
 
     # -- commands ----------------------------------------------------------------------------
     async def exec(
-        self, lease: RunnerLease, member: Member, command: str, timeout: float
+        self,
+        lease: RunnerLease,
+        member: Member,
+        command: str,
+        timeout: float,
+        *,
+        upload_id: str = "",
+        collect: Sequence[str] = (),
     ) -> LeaseExec:
-        return await self.ctx.store.call(self._exec, lease.id, member, command, timeout)
+        return await self.ctx.store.call(
+            self._exec, lease.id, member, command, timeout, upload_id, tuple(collect)
+        )
 
-    def _exec(self, lease_id: str, member: Member, command: str, timeout: float) -> LeaseExec:
-        """Queue ``command`` in the lease's folder on its runner (runs under the store)."""
+    def _exec(
+        self,
+        lease_id: str,
+        member: Member,
+        command: str,
+        timeout: float,
+        upload_id: str = "",
+        collect: tuple[str, ...] = (),
+    ) -> LeaseExec:
+        """Queue ``command`` in the lease's folder on its runner (runs under the store).
+
+        ``upload_id`` names an upload of this lease to unpack first; ``collect`` the
+        paths the runner packs and stores once the command ends (:mod:`.transfers`).
+        """
         store = self.ctx.store
         lease = store.runner_lease(lease_id)
         if lease is None or lease.owner_id != member.id:
@@ -472,13 +495,27 @@ class LeaseService:
             raise LeaseError(
                 400, "invalid_timeout", f"A timeout is 1 to {MAX_EXEC_SECONDS} seconds."
             )
-        made = store.create_exec(lease.id, member.id, command, timeout)
+        if upload_id and not transfers.has_upload(self.ctx, lease.id, upload_id):
+            raise LeaseError(404, "upload_not_found", "No such upload for this lease.")
+        try:
+            paths = transfers.collect_paths(collect)
+        except ValueError as exc:
+            raise LeaseError(400, "invalid_collect", str(exc)) from None
+        made = store.create_exec(
+            lease.id, member.id, command, timeout, upload_id=upload_id, collect=paths
+        )
+        payload: dict[str, Any] = {
+            "lease_id": lease.id,
+            "exec_id": made.id,
+            "command": command,
+            "timeout": timeout,
+        }
+        if upload_id:
+            payload["upload_id"] = upload_id
+        if paths:
+            payload["collect"] = list(paths)
         work_id = store.enqueue_work(
-            lease.runner_id,
-            lease.id,
-            ACTION_LEASE_EXEC,
-            {"lease_id": lease.id, "exec_id": made.id, "command": command, "timeout": timeout},
-            supersede=False,
+            lease.runner_id, lease.id, ACTION_LEASE_EXEC, payload, supersede=False
         )
         store.set_exec_work(made.id, work_id)
         store.update_lease(lease.id, expect=(LEASE_ACTIVE,), last_active_at=self.ctx.clock())
@@ -613,6 +650,7 @@ class LeaseService:
         else:
             self.ctx.audit(actor, "lease.end", lease.id, reason=reason)
         snapshots.remove_for_lease(self.ctx, lease.id)
+        transfers.remove_for_lease(self.ctx, lease.id)
         for exec_id in store.fail_open_execs(lease.id, "The lease ended before the command did."):
             self._exec_finished(exec_id)
         for child in store.runner_leases(parent_id=lease.id):

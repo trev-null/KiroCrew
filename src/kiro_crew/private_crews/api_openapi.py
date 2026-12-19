@@ -323,6 +323,12 @@ LEASE_EXEC = _obj(
         "detail": _STR,
         "created_at": _NUM,
         "finished_at": _NULL_NUM,
+        "upload_id": {"type": ["string", "null"], "description": "Unpacked before it ran."},
+        "collect": {"type": "array", "items": _STR, "description": "Paths packed once it ends."},
+        "collected_bytes": {
+            "type": ["integer", "null"],
+            "description": "Size of the archive of those paths, once the runner stored it.",
+        },
     },
     ("id", "lease_id", "state"),
 )

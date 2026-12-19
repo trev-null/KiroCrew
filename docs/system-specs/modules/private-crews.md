@@ -800,9 +800,10 @@ and the runner-side routes) and `api` (the HTTP routes).
   id) and answers an exec secret (`pcs_lx_`) once. The runner's report turns it
   `active`. `release` holds it for the pool's `hold.minutes` (or ends it past
   `hold.per_person`), `resume` makes it active on the same runner, `DELETE` ends
-  it, queueing `lease_end`. An `aux` lease names a live parent lease of the same
-  person, is capped by `aux.per_person`, and ends with its parent
-  (`parent_ended`).
+  it, queueing `lease_end`. An `aux` lease is a runner a thread borrows for a step:
+  it is capped by `aux.per_person`, and when it names a parent (a live lease of
+  the same person, the thread's own) it ends with it (`parent_ended`); a thread
+  on its own gateway borrows with no parent.
 - **The sweep** (`LeaseService.sweep`, run by the `lease-sweeper` leader every
   `SWEEP_SECONDS` and on every change) ends expired holds, holds leases idle past
   `idle_minutes`, fails leases whose runner is revoked or unseen for
@@ -839,6 +840,21 @@ and the runner-side routes) and `api` (the HTTP routes).
   in memory) unless the operator passes `--unisolated-leases`, and every runner
   makes itself non-dumpable (`platform_compat.make_process_undumpable`) so a
   command cannot read its memory or environment.
+- **Files around a command** (`pools.transfers`, `pools.api_transfers`). The
+  lease's owner sends a gzip tar (`POST /api/v1/leases/{id}/uploads`, at most
+  64 MiB, audited `lease.upload`; a lease keeps its newest four) and names it as
+  the command's `upload_id`; the command's `collect` paths (at most 64, each
+  relative and inside the folder) are packed once it ends. The runner fetches
+  the upload (`GET /runner/v1/leases/{id}/uploads/{upload_id}`), unpacks it over
+  the folder with `tarfile`'s `data` filter, runs the command, packs the
+  `collect` paths (a path whose real location leaves the folder is skipped and
+  named in the command's `detail`) and stores them
+  (`PUT /runner/v1/leases/{id}/execs/{exec_id}/collected`, at most 64 MiB)
+  before it reports; the owner reads them at
+  `GET /api/v1/leases/{id}/exec/{exec_id}/collected`. Only the runner the lease
+  is placed on may fetch or store, and only the owner (not an administrator) may
+  send or read. The files live under `<home>/transfers/<lease id>/`,
+  owner-only, and go when the lease ends.
 - **The runner agent in a pool** (`sandboxes.runner_agent`,
   `sandboxes.runner_pool_agent`). `--enrollment-token` enrolls it; it sends its
   facts with every poll, rotates when a poll says `rotate`, keeps one owner-only
@@ -1435,6 +1451,25 @@ gateway cannot keep is revoked at once, settling the connect `failed` with
 answer is upper case: a refusal the server answered with its own lower-case code
 is mapped (`invalid_grant` → `INVALID_CODE`, `not_found` → `CREW_NOT_FOUND`, any
 other upper-cased, such as `TOKEN_LIMIT`).
+
+**A thread borrows a pool runner.** The same stored sign-in reaches the server's
+runner pools for a chat's agent, through `runner_targets` and `runner_run`
+([mcp](../../architecture/mcp.md)). Their gateway legs,
+`POST /api/private-servers/runner-targets` and `/runner-run`
+(`dashboard/handlers/private_server_runners.py`), are strict internal paths for
+an attested session, answer `feature_off` while the `runner_pools` preview is
+off, and act as the person who connected the server (`private_servers.pool_client`,
+`private_servers.runner_run`): list the pools (`GET /api/v1/pools`); take back
+a held `aux` lease whose `label` names this chat and requirement
+(`Borrowed by a chat <chat hash>.<requirement hash>`), else borrow one
+(`POST /api/v1/leases`, every pool that lends runners or the one named); wait
+for it to be placed; upload the archive the tool packed; run the command with
+`collect`; read the collected archive back; and release the lease with its hold
+(`keep: false` ends it). A call waits at most 280 s and otherwise answers
+`waiting` or `running` with a `continue` value, which the next call passes to
+pick up the same lease and command. Each run is a SEL row
+(`private_servers.runner_run`: server, pool, the command's first 200
+characters). Archives each way are capped at 40 MiB compressed.
 
 **Where an opened Crew shows.** Every place the dashboard opens one of these
 Crews (Settings > Remote Crew's Open, the top bar's Crew pill) goes through

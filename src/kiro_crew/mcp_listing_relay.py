@@ -150,6 +150,7 @@ _LISTING_IMPORTS = (
     "preflight.py",
     "remote_dispatch.py",
     "resource_status.py",
+    "runner_pools/flag.py",
     "security/__init__.py",
     "sel.py",
     "session_directive.py",

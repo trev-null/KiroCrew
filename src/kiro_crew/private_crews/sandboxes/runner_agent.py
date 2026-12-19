@@ -51,6 +51,12 @@ from kiro_crew.private_crews.pools.leases import (
 )
 from kiro_crew.private_crews.pools.runner_routes import DRAIN_PATH, ROTATE_PATH
 from kiro_crew.private_crews.pools.snapshots import SNAPSHOT_PATH
+from kiro_crew.private_crews.pools.transfers import (
+    COLLECTED_PATH,
+    CONTENT_TYPE,
+    MAX_COLLECT_BYTES,
+    UPLOAD_PATH,
+)
 from kiro_crew.private_crews.sandboxes import runner_snapshots
 from kiro_crew.private_crews.sandboxes.base import SandboxError, short_detail
 from kiro_crew.private_crews.sandboxes.runner_engines import (
@@ -68,8 +74,10 @@ from kiro_crew.private_crews.sandboxes.runner_pool_agent import (
     LeaseWorkspaces,
     Protection,
     detect_facts,
+    pack_collected,
     protection_for,
     run_lease_command,
+    unpack_upload,
 )
 from kiro_crew.private_crews.sandboxes.runners import (
     ACTION_DELETE,
@@ -350,7 +358,7 @@ class RunnerAgent:
             if not isinstance(item, dict):
                 continue
             if item.get("action") == ACTION_LEASE_EXEC and isinstance(item.get("id"), int):
-                self._start_exec(item)
+                self._start_exec(item, http)
                 continue
             self._results.append(await self.do(item, http))
         if self._results:
@@ -398,37 +406,57 @@ class RunnerAgent:
         return {"id": work_id, "ok": True, "detail": short_detail(detail)}
 
     # -- lease commands ----------------------------------------------------------------
-    def _start_exec(self, item: dict[str, Any]) -> None:
+    def _start_exec(self, item: dict[str, Any], http: aiohttp.ClientSession) -> None:
         """Run a lease's command in the background; its result goes in a later report."""
         work_id = int(item["id"])
         raw = item.get("payload")
         payload: dict[str, Any] = raw if isinstance(raw, dict) else {}
         lease_id = str(payload.get("lease_id", ""))
-        task = asyncio.ensure_future(self._exec(work_id, item, payload))
+        task = asyncio.ensure_future(self._exec(work_id, item, payload, http))
         self._running[work_id] = (lease_id, task)
 
     async def _exec(
-        self, work_id: int, item: dict[str, Any], payload: dict[str, Any]
+        self,
+        work_id: int,
+        item: dict[str, Any],
+        payload: dict[str, Any],
+        http: Optional[aiohttp.ClientSession] = None,
     ) -> dict[str, Any]:
         lease_id = str(payload.get("lease_id", ""))
         command = payload.get("command")
         timeout = payload.get("timeout")
+        upload_id = str(payload.get("upload_id") or "")
+        raw_collect = payload.get("collect")
+        collect = (
+            [p for p in raw_collect if isinstance(p, str)] if isinstance(raw_collect, list) else []
+        )
+        skipped: list[str] = []
         try:
             if lease_id != item.get("crew_id") or not isinstance(command, str):
                 raise SandboxError("the work names another lease")
             if isinstance(timeout, bool) or not isinstance(timeout, (int, float)):
                 raise SandboxError("the command has no timeout")
+            folder = self.workspaces.path(lease_id)
+            if upload_id:
+                await self._fetch_upload(http, lease_id, upload_id, folder)
             engine = getattr(self.engine, "binary", None)
             code, output, detail = await run_lease_command(
                 command,
-                self.workspaces.path(lease_id),
+                folder,
                 timeout=float(timeout),
                 lease_id=lease_id,
                 engine=engine if self.lease_image else None,
                 image=self.lease_image,
             )
-        except (SandboxError, OSError) as exc:
+            if collect:
+                skipped = await self._store_collected(
+                    http, lease_id, str(payload.get("exec_id") or ""), folder, collect
+                )
+        except (SandboxError, OSError, aiohttp.ClientError, asyncio.TimeoutError) as exc:
             return {"id": work_id, "ok": False, "detail": short_detail(exc)}
+        if skipped:
+            note = "not found in the folder: " + ", ".join(skipped[:8])
+            detail = f"{detail}; {note}" if detail else note
         return {
             "id": work_id,
             "ok": code is not None,
@@ -436,6 +464,69 @@ class RunnerAgent:
             "exit_code": code,
             "output": output,
         }
+
+    def _transfer_url(self, template: str, **parts: str) -> str:
+        return self.server + template.format(**parts)
+
+    async def _fetch_upload(
+        self,
+        http: Optional[aiohttp.ClientSession],
+        lease_id: str,
+        upload_id: str,
+        folder: Path,
+    ) -> None:
+        """Download the command's upload and unpack it into the lease's folder."""
+        if http is None or not ids.UPLOAD_ID_RE.fullmatch(upload_id):
+            raise SandboxError("the command names no upload")
+        archive = self._scratch() / f"{upload_id}.tgz"
+        try:
+            async with http.get(
+                self._transfer_url(UPLOAD_PATH, lease_id=lease_id, upload_id=upload_id),
+                headers={"Authorization": f"Bearer {self._runner_token}"},
+                timeout=aiohttp.ClientTimeout(total=SNAPSHOT_TRANSFER_SECONDS),
+                allow_redirects=False,
+            ) as resp:
+                if resp.status >= 400:
+                    raise SandboxError(f"the upload download answered {resp.status}")
+                with open(archive, "wb", opener=owner_only_opener) as out:
+                    async for chunk in resp.content.iter_chunked(1 << 20):
+                        out.write(chunk)
+            await asyncio.to_thread(unpack_upload, archive, folder)
+        finally:
+            archive.unlink(missing_ok=True)
+
+    async def _store_collected(
+        self,
+        http: Optional[aiohttp.ClientSession],
+        lease_id: str,
+        exec_id: str,
+        folder: Path,
+        paths: list[str],
+    ) -> list[str]:
+        """Pack the command's ``collect`` paths and store them; the paths not found."""
+        if http is None or not ids.EXEC_ID_RE.fullmatch(exec_id):
+            raise SandboxError("the command names no exec id")
+        archive = self._scratch() / f"{exec_id}.out.tgz"
+        try:
+            skipped = await asyncio.to_thread(
+                pack_collected, folder, paths, archive, MAX_COLLECT_BYTES
+            )
+            with open(archive, "rb") as body:
+                async with http.put(
+                    self._transfer_url(COLLECTED_PATH, lease_id=lease_id, exec_id=exec_id),
+                    data=body,
+                    headers={
+                        "Authorization": f"Bearer {self._runner_token}",
+                        "Content-Type": CONTENT_TYPE,
+                    },
+                    timeout=aiohttp.ClientTimeout(total=SNAPSHOT_TRANSFER_SECONDS),
+                    allow_redirects=False,
+                ) as resp:
+                    if resp.status >= 400:
+                        raise SandboxError(f"storing the collected files answered {resp.status}")
+        finally:
+            archive.unlink(missing_ok=True)
+        return skipped
 
     def _harvest(self) -> None:
         """Move finished lease commands' results into the next report."""

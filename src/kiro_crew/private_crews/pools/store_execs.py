@@ -3,13 +3,17 @@
 The table is created by :data:`~kiro_crew.private_crews.pools.store_pools.POOLS_SCHEMA`.
 A row keeps the command, its state (``queued``, ``done``, ``failed``), and once
 the runner reports, the exit code and the tail of its output (at most
-:data:`MAX_OUTPUT_CHARS`). Mixed into :class:`~kiro_crew.private_crews.store.Store`;
+:data:`MAX_OUTPUT_CHARS`). A command may also name an upload to unpack into the
+folder first (``upload_id``) and the paths to pack once it ends (``collect``);
+``collected_bytes`` is ``-1`` until the runner stores that archive
+(:mod:`.transfers`). Mixed into :class:`~kiro_crew.private_crews.store.Store`;
 every method runs under the store.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+import json
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Callable, Optional
 
 from kiro_crew.private_crews import ids
@@ -39,10 +43,17 @@ class LeaseExec:
     detail: str
     created_at: float
     finished_at: float
+    upload_id: str = ""
+    collect: tuple[str, ...] = field(default=())
+    collected_bytes: int = -1
 
     @property
     def finished(self) -> bool:
         return self.state != EXEC_QUEUED
+
+    @property
+    def collected(self) -> bool:
+        return self.collected_bytes >= 0
 
     def to_public(self) -> dict[str, Any]:
         return {
@@ -56,6 +67,9 @@ class LeaseExec:
             "detail": self.detail,
             "created_at": self.created_at,
             "finished_at": self.finished_at or None,
+            "upload_id": self.upload_id or None,
+            "collect": list(self.collect),
+            "collected_bytes": self.collected_bytes if self.collected else None,
         }
 
 
@@ -73,7 +87,18 @@ def _exec(row: sqlite3.Row) -> LeaseExec:
         detail=row["detail"],
         created_at=row["created_at"],
         finished_at=row["finished_at"],
+        upload_id=row["upload_id"],
+        collect=_paths(row["collect"]),
+        collected_bytes=row["collected_bytes"],
     )
+
+
+def _paths(raw: str) -> tuple[str, ...]:
+    try:
+        value = json.loads(raw) if raw else []
+    except ValueError:
+        return ()
+    return tuple(p for p in value if isinstance(p, str)) if isinstance(value, list) else ()
 
 
 class ExecRecords:
@@ -86,12 +111,31 @@ class ExecRecords:
 
         def _all(self, sql: str, args: tuple[Any, ...] = ()) -> list[sqlite3.Row]: ...
 
-    def create_exec(self, lease_id: str, owner_id: str, command: str, timeout: float) -> LeaseExec:
+    def create_exec(
+        self,
+        lease_id: str,
+        owner_id: str,
+        command: str,
+        timeout: float,
+        *,
+        upload_id: str = "",
+        collect: tuple[str, ...] = (),
+    ) -> LeaseExec:
         exec_id = ids.new_exec_id()
         self._run(
             "INSERT INTO lease_execs (id, lease_id, owner_id, command, timeout, state,"
-            " created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
-            (exec_id, lease_id, owner_id, command, timeout, EXEC_QUEUED, self.clock()),
+            " created_at, upload_id, collect) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (
+                exec_id,
+                lease_id,
+                owner_id,
+                command,
+                timeout,
+                EXEC_QUEUED,
+                self.clock(),
+                upload_id,
+                json.dumps(list(collect)) if collect else "",
+            ),
         )
         self._run(
             "DELETE FROM lease_execs WHERE lease_id = ? AND id NOT IN (SELECT id FROM"
@@ -133,6 +177,17 @@ class ExecRecords:
             ),
         )
         return self.lease_exec(exec_id) if changed else None
+
+    def set_exec_collected(self, exec_id: str, size: int) -> bool:
+        """Record the stored archive of a command's ``collect`` paths, once."""
+        return (
+            self._run(
+                "UPDATE lease_execs SET collected_bytes = ? WHERE id = ? AND collect != ''"
+                " AND collected_bytes < 0",
+                (size, exec_id),
+            )
+            > 0
+        )
 
     def fail_open_execs(self, lease_id: str, detail: str) -> list[str]:
         """Fail every queued exec of ``lease_id`` (its lease ended); their ids."""

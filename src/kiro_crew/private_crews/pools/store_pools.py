@@ -135,7 +135,10 @@ CREATE TABLE IF NOT EXISTS lease_execs (
     output TEXT NOT NULL DEFAULT '',
     detail TEXT NOT NULL DEFAULT '',
     created_at REAL NOT NULL,
-    finished_at REAL NOT NULL DEFAULT 0
+    finished_at REAL NOT NULL DEFAULT 0,
+    upload_id TEXT NOT NULL DEFAULT '',
+    collect TEXT NOT NULL DEFAULT '',
+    collected_bytes INTEGER NOT NULL DEFAULT -1
 );
 CREATE INDEX IF NOT EXISTS lease_execs_lease ON lease_execs (lease_id, created_at);
 """

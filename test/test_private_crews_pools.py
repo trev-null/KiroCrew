@@ -285,6 +285,11 @@ async def test_a_borrowed_runner_ends_with_its_thread(tmp_path: Path) -> None:
             {"kind": "aux", "pools": [macs["id"]], "parent_id": parent["id"]},
         )
         assert status == 409 and body["error"]["code"] == "aux_limit"
+        status, body, _ = await w.ada.post(
+            "/api/v1/leases",
+            {"kind": "aux", "pools": [macs["id"]], "parent_id": "l-bxpwtxo5hrcm7wln"},
+        )
+        assert status == 400 and body["error"]["code"] == "invalid_parent"
 
         await w.ada.request("DELETE", f"/api/v1/leases/{parent['id']}")
         _s, body, _ = await w.ada.get(f"/api/v1/leases/{borrowed['id']}")
