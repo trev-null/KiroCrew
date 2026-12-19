@@ -7,6 +7,13 @@ Routes under ``/api/apps/experiments/``:
   ``{"hypothesis": "...", "repos": [<path>, ...]}`` queues an experiment and answers at
   once; the experimenter agent runs it in the background through ``ctx.turns``, so
   every tool it asks for passes the host's own gate under this app's identity.
+* ``GET /projects/{project}/experiments/{experiment}/images/{name}`` answers one of
+  the images the experiment saved (screenshots of the baseline and the variant, or a
+  figure), only one the finished experiment recorded.
+
+The report the agent returns (``report.py``) carries metrics, chart series, a step
+timeline and the images it saved in the experiment's capture folder
+(``captures.py``), so the widgets can show what the experiment looked like.
 
 The widget reads the project's repositories from ``useProjectSpace()`` and sends
 them, so the app needs no access to the gateway's project list. Experiments are kept
@@ -16,7 +23,6 @@ in ``ctx.storage``, one key per project. The app imports nothing from ``kiro_cre
 from __future__ import annotations
 
 import asyncio
-import json
 import re
 import time
 import uuid
@@ -24,6 +30,11 @@ from dataclasses import dataclass
 from typing import Any, Callable
 
 from aiohttp import web
+
+from . import captures
+from .report import VERDICTS, parse_reply
+
+__all__ = ["VERDICTS", "parse_reply", "register_routes"]
 
 AGENT = "experimenter"
 MAX_EXPERIMENTS = 50
@@ -34,8 +45,8 @@ MAX_HYPOTHESIS = 500
 TURN_TIMEOUT_SECS = 1800.0
 # An experiment still "running" this long after it started was cut off by a restart.
 STALE_AFTER_SECS = 3 * 3600
-VERDICTS = ("supported", "refuted", "inconclusive")
 _PROJECT_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
+_ID_RE = re.compile(r"^[0-9a-f]{12}$")
 
 
 @dataclass(frozen=True)
@@ -70,8 +81,15 @@ def _load(ctx: Any, project: str) -> list[dict[str, Any]]:
     return [e for e in items if isinstance(e, dict)] if isinstance(items, list) else []
 
 
+def _data_dir(ctx: Any) -> Any:
+    return getattr(ctx, "data_dir", None)
+
+
 def _save(ctx: Any, project: str, experiments: list[dict[str, Any]]) -> None:
-    ctx.storage.set(_key(project), {"experiments": experiments[:MAX_EXPERIMENTS]})
+    kept = experiments[:MAX_EXPERIMENTS]
+    ctx.storage.set(_key(project), {"experiments": kept})
+    if len(experiments) > len(kept):
+        captures.remove_dropped(_data_dir(ctx), project, kept)
 
 
 def _clean_text(value: object, limit: int) -> str | None:
@@ -89,38 +107,20 @@ def _clean_repos(value: object) -> list[str] | None:
     return [r for r in repos if r is not None]
 
 
-def prompt_for(hypothesis: str, repos: list[str]) -> str:
+def prompt_for(hypothesis: str, repos: list[str], capture_dir: str = "") -> str:
     """The experimenter's request. The hypothesis and paths are quoted as data."""
     lines = ["Test this hypothesis with one small, reversible experiment:", ""]
     lines += [f"> {line}" for line in hypothesis.splitlines() or [hypothesis]]
     lines += ["", "It is about these repositories:", ""]
     lines += [f"- {path}" for path in repos]
+    if capture_dir:
+        lines += [
+            "",
+            "Save any screenshot or figure that shows what the experiment looked like",
+            f"(PNG, JPEG, WebP or GIF, at most 5 MB each) in this folder: {capture_dir}",
+        ]
     lines += ["", "Answer as the run-experiment skill says, ending with the JSON object."]
     return "\n".join(lines)
-
-
-def parse_reply(reply: str) -> dict[str, str]:
-    """The verdict, method, result and next step; ``inconclusive`` when unparsable.
-
-    The skill asks for one JSON object at the end, so the scan starts at the last
-    ``{`` and walks back until an object with a ``verdict`` decodes.
-    """
-    decoder = json.JSONDecoder()
-    starts = [i for i, ch in enumerate(reply) if ch == "{"][-200:]
-    for start in reversed(starts):
-        try:
-            data, _end = decoder.raw_decode(reply, start)
-        except ValueError:
-            continue
-        if isinstance(data, dict) and "verdict" in data:
-            verdict = str(data.get("verdict") or "").lower()
-            return {
-                "verdict": verdict if verdict in VERDICTS else "inconclusive",
-                "method": str(data.get("method") or "")[:2000],
-                "result": str(data.get("result") or "")[:4000],
-                "next": str(data.get("next") or "")[:1000],
-            }
-    return {"verdict": "inconclusive", "method": "", "result": reply.strip()[:4000], "next": ""}
 
 
 async def _update(ctx: Any, project: str, experiment_id: str, **fields: Any) -> None:
@@ -134,10 +134,12 @@ async def _update(ctx: Any, project: str, experiment_id: str, **fields: Any) -> 
 
 async def _run(ctx: Any, project: str, experiment: dict[str, Any]) -> None:
     key = f"{ctx.name}-{project}-{experiment['id']}"
+    folder = captures.folder(_data_dir(ctx), project, experiment["id"])
     try:
+        await asyncio.to_thread(captures.prepare, folder)
         reply = await ctx.turns.run(
             key,
-            prompt_for(experiment["hypothesis"], experiment["repos"]),
+            prompt_for(experiment["hypothesis"], experiment["repos"], str(folder or "")),
             agent=AGENT,
             timeout_secs=TURN_TIMEOUT_SECS,
         )
@@ -151,9 +153,9 @@ async def _run(ctx: Any, project: str, experiment: dict[str, Any]) -> None:
             ctx, project, experiment["id"], status="failed", error=error, finished=time.time()
         )
         return
-    await _update(
-        ctx, project, experiment["id"], status="done", finished=time.time(), **parse_reply(reply)
-    )
+    report = parse_reply(reply)
+    report["images"] = await asyncio.to_thread(captures.collect, folder, report["images"])
+    await _update(ctx, project, experiment["id"], status="done", finished=time.time(), **report)
 
 
 def _with_stale_marked(experiments: list[dict[str, Any]], now: float) -> list[dict[str, Any]]:
@@ -205,6 +207,7 @@ async def start_experiment(request: web.Request, ctx: Any) -> web.Response:
         "method": "",
         "result": "",
         "next": "",
+        "images": [],
     }
     async with _LOCK:
         experiments = _with_stale_marked(_load(ctx, project), time.time())
@@ -219,8 +222,38 @@ async def start_experiment(request: web.Request, ctx: Any) -> web.Response:
     return web.json_response({"ok": True, "experiment": experiment})
 
 
+async def experiment_image(request: web.Request, ctx: Any) -> web.Response:
+    """``GET /projects/{project}/experiments/{experiment}/images/{name}``: one saved image."""
+    project = _project(request)
+    experiment_id = request.match_info.get("experiment", "")
+    name = request.match_info.get("name", "")
+    if project is None or not _ID_RE.fullmatch(experiment_id):
+        return _refuse("bad_project", "Unknown project or experiment id")
+    if ctx.storage is None:
+        return _refuse("storage_off", "App storage is off", 503)
+    experiment = next((e for e in _load(ctx, project) if e.get("id") == experiment_id), None)
+    images = experiment.get("images") if experiment else None
+    if not isinstance(images, list) or not any(
+        isinstance(i, dict) and i.get("file") == name for i in images
+    ):
+        return _refuse("no_image", "The experiment saved no such image", 404)
+    folder = captures.folder(_data_dir(ctx), project, experiment_id)
+    found = await asyncio.to_thread(captures.read, folder, name)
+    if found is None:
+        return _refuse("no_image", "The image is gone", 404)
+    body, kind = found
+    return web.Response(
+        body=body,
+        content_type=kind,
+        headers={"Cache-Control": "private, max-age=86400", "X-Content-Type-Options": "nosniff"},
+    )
+
+
 def register_routes(ctx: Any) -> list[Route]:
     return [
         Route("GET", "/projects/{project}/experiments", list_experiments),
         Route("POST", "/projects/{project}/experiments", start_experiment),
+        Route(
+            "GET", "/projects/{project}/experiments/{experiment}/images/{name}", experiment_image
+        ),
     ]

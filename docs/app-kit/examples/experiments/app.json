@@ -1,18 +1,26 @@
 {
   "name": "experiments",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "displayName": "Experiments",
-  "description": "Tests a project's hypotheses with small, reversible experiments and keeps the verdicts on the project overview",
+  "description": "Tests a project's hypotheses with small, reversible experiments, and shows what each one looked like: screenshots, measurements and charts",
   "author": "kirocrew",
-  "tags": ["example", "projects", "experiments"],
-  "agents": ["agents/experimenter.json"],
-  "skills": ["skills/run-experiment"],
+  "tags": [
+    "example",
+    "projects",
+    "experiments"
+  ],
+  "agents": [
+    "agents/experimenter.json"
+  ],
+  "skills": [
+    "skills/run-experiment"
+  ],
   "contributes": {
     "projectWidgets": [
       {
         "id": "scoreboard",
         "title": "Experiments",
-        "description": "How many hypotheses held up, and the latest verdicts",
+        "description": "How many hypotheses held up, and the latest verdicts with their headline number",
         "icon": "Zap",
         "entry": "widgets/scoreboard.mjs",
         "size": "small",
@@ -20,9 +28,19 @@
         "defaultEnabled": true
       },
       {
+        "id": "gallery",
+        "title": "Experiment gallery",
+        "description": "Screenshots and headline numbers from the latest experiments",
+        "icon": "Layers",
+        "entry": "widgets/gallery.mjs",
+        "size": "medium",
+        "placement": "overview",
+        "defaultEnabled": true
+      },
+      {
         "id": "lab",
         "title": "Experiments",
-        "description": "Propose a hypothesis and read every experiment's method and result",
+        "description": "Propose a hypothesis and read each experiment's report: before and after screenshots, measurements, charts and steps",
         "icon": "Activity",
         "entry": "widgets/lab.mjs",
         "size": "full",
@@ -32,7 +50,9 @@
     ]
   },
   "permissions": {
-    "api": ["/api/apps/experiments"],
+    "api": [
+      "/api/apps/experiments"
+    ],
     "storage": true,
     "agentTurns": true
   },

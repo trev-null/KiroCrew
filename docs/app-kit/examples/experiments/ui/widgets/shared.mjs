@@ -1,4 +1,5 @@
-// Experiments widgets: the experiment list both widgets read, and how a verdict is drawn.
+// Experiments widgets: the experiment list every widget reads, how a verdict is
+// drawn, and how a saved image is fetched.
 //
 // Hand-written ES modules, so the app installs without a build step. React, the
 // SDK and its UI kit come from the host's import map.
@@ -9,6 +10,22 @@ import { Badge } from '@kirocrew/app-sdk/ui'
 export const h = React.createElement
 const POLL_MS = 5000
 const VERDICT_BADGE = { supported: 'ok', refuted: 'err', inconclusive: 'warn' }
+
+/** The CSS colour of each verdict, for SVG marks and tinted bands. */
+export const VERDICT_COLOR = {
+  supported: 'var(--ok)',
+  refuted: 'var(--danger)',
+  inconclusive: 'var(--warn)',
+  running: 'var(--accent)',
+  failed: 'var(--muted)',
+}
+/** Series colours: the baseline is neutral, the variant carries the accent. */
+export const SERIES_COLORS = ['var(--muted)', 'var(--accent)', 'var(--info)', 'var(--warn)']
+
+export function toneOf(experiment) {
+  if (experiment.status !== 'done') return experiment.status
+  return experiment.verdict || 'inconclusive'
+}
 
 /** The project's experiments, polled while one runs, and a way to propose another. */
 export function useExperiments() {
@@ -44,7 +61,66 @@ export function useExperiments() {
       .finally(() => { setStarting(false); void load() })
   }, [api, base, project, load])
 
-  return { project, experiments, error, running, starting, propose }
+  const imageUrl = useCallback((experiment, file) => (base
+    ? `${base}/${encodeURIComponent(experiment.id)}/images/${encodeURIComponent(file)}`
+    : null), [base])
+
+  return { project, experiments, error, running, starting, propose, imageUrl }
+}
+
+/** An object URL for an image the app's API serves, fetched with the app's token. */
+export function useImage(url) {
+  const api = useAppApi()
+  const [src, setSrc] = useState(null)
+  const [failed, setFailed] = useState(false)
+  useEffect(() => {
+    if (!url) return undefined
+    let alive = true
+    let made = null
+    setFailed(false)
+    api.raw(url)
+      .then((resp) => resp.blob())
+      .then((blob) => {
+        if (!alive) return
+        made = URL.createObjectURL(blob)
+        setSrc(made)
+      })
+      .catch(() => { if (alive) setFailed(true) })
+    return () => {
+      alive = false
+      if (made) URL.revokeObjectURL(made)
+    }
+  }, [api, url])
+  return { src, failed }
+}
+
+/** A number with its unit, short. */
+export function fmtValue(value, unit) {
+  if (typeof value !== 'number') return '—'
+  const abs = Math.abs(value)
+  const text = abs >= 100 ? Math.round(value).toLocaleString()
+    : abs >= 10 ? value.toFixed(1).replace(/\.0$/, '')
+      : value.toFixed(2).replace(/\.?0+$/, '')
+  if (!unit) return text
+  return /^[%/]/.test(unit) ? `${text}${unit}` : `${text} ${unit}`
+}
+
+/** How much a metric moved, and whether that is the good direction. */
+export function change(metric) {
+  const { baseline, variant, better } = metric
+  if (typeof baseline !== 'number' || typeof variant !== 'number') return null
+  const pct = baseline === 0 ? null : ((variant - baseline) / Math.abs(baseline)) * 100
+  const improved = better === 'higher' ? variant > baseline : variant < baseline
+  return { pct, improved, same: variant === baseline }
+}
+
+export function duration(experiment) {
+  const { started, finished } = experiment
+  if (typeof started !== 'number') return ''
+  const secs = Math.max(0, Math.round((typeof finished === 'number' ? finished : Date.now() / 1000) - started))
+  if (secs < 60) return `${secs}s`
+  if (secs < 3600) return `${Math.floor(secs / 60)}m ${secs % 60}s`
+  return `${Math.floor(secs / 3600)}h ${Math.floor((secs % 3600) / 60)}m`
 }
 
 export function when(seconds) {

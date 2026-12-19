@@ -110,9 +110,15 @@ so the default project apps are installable examples:
   `ctx.storage`. Overview card: the latest findings and a run button. Tab: every
   review.
 - **Experiments** (`experiments`) takes a hypothesis, has its `experimenter` agent
-  test it with one small, reversible experiment, and keeps the verdict. Overview
-  card: supported, refuted and running counts. Tab: propose and read experiments.
-
+  test it with one small, reversible experiment, and keeps a report: the verdict and
+  confidence, baseline and variant measurements, chart series, a step timeline,
+  findings, and screenshots or figures the agent saved in the experiment's capture
+  folder (`<data_dir>/captures/<project>/<id>/`). Only plain image files in that
+  folder (PNG, JPEG, WebP or GIF by their first bytes, at most 5 MB, never a link)
+  are kept and served, so a path in the agent's reply is never opened. Overview
+  cards: a verdict donut with the latest headline numbers, and a gallery of the
+  latest screenshots. Tab: a list beside each experiment's report, with a
+  before-and-after slider over the baseline and variant screenshots.
 - **Project Pulse** (`project-pulse`) reads the project's repositories with
   read-only, time-bounded git commands. Overview cards: *Checkpoints* (recent commits
   with their agent or author and diff size), *Attribution* (the share of the last 30

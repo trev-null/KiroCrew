@@ -74,14 +74,15 @@ def _ctx(name: str, tmp_path: Path, turns: _Turns | None) -> SimpleNamespace:
     return SimpleNamespace(
         name=name,
         storage=AppStorage(name, tmp_path / "data"),
+        data_dir=tmp_path / "data",
         turns=turns,
         logger=MagicMock(),
     )
 
 
-def _request(project: str, body: Any = None) -> MagicMock:
+def _request(project: str, body: Any = None, **match: str) -> MagicMock:
     request = MagicMock()
-    request.match_info = {"project": project}
+    request.match_info = {"project": project, **match}
     request.json = AsyncMock(return_value=body)
     return request
 
@@ -223,13 +224,134 @@ async def test_experiments_record_a_verdict_and_cap_running_experiments(
 
 def test_experiments_parse_an_unstructured_reply_as_inconclusive(monkeypatch) -> None:
     routes = _routes("experiments", monkeypatch)
-    assert routes.parse_reply("I could not run it.") == {
-        "verdict": "inconclusive",
-        "method": "",
-        "result": "I could not run it.",
-        "next": "",
-    }
+    report = routes.parse_reply("I could not run it.")
+    assert report["verdict"] == "inconclusive" and report["result"] == "I could not run it."
+    assert report["metrics"] == report["charts"] == report["images"] == []
     assert routes.parse_reply('{"verdict": "maybe"}')["verdict"] == "inconclusive"
+
+
+def test_experiments_clean_a_rich_report(monkeypatch) -> None:
+    routes = _routes("experiments", monkeypatch)
+    reply = "Ran it.\n" + json.dumps(
+        {
+            "verdict": "supported",
+            "title": "Cache halves startup",
+            "confidence": 140,
+            "metrics": [
+                {"name": "Cold start", "unit": "ms", "baseline": 412, "variant": 198},
+                {"name": "No numbers"},
+                {"name": "Bad", "baseline": "fast", "variant": True},
+                "junk",
+            ],
+            "charts": [
+                {
+                    "title": "Runs",
+                    "kind": "pie",
+                    "labels": ["1"],
+                    "series": [{"name": "baseline", "values": [1, "x", 3]}],
+                },
+                {"title": "Empty", "series": [{"values": ["a"]}]},
+            ],
+            "steps": [{"label": "Measured", "outcome": "weird"}, {"detail": "no label"}],
+            "images": [
+                {"file": "after.png", "role": "variant", "caption": "After"},
+                {"file": "../../secrets.png"},
+                {"file": "/etc/passwd"},
+                {"file": "notes.txt"},
+                {"file": "after.png"},
+            ],
+            "findings": ["one", 2, ""],
+        }
+    )
+    report = routes.parse_reply(reply)
+    assert report["confidence"] == 100
+    assert report["metrics"] == [
+        {"name": "Cold start", "unit": "ms", "baseline": 412.0, "variant": 198.0, "better": "lower"}
+    ]
+    assert report["charts"] == [
+        {
+            "title": "Runs",
+            "unit": "",
+            "kind": "line",
+            "labels": ["1", "", ""],
+            "series": [{"name": "baseline", "values": [1.0, None, 3.0]}],
+        }
+    ]
+    assert report["steps"] == [{"label": "Measured", "detail": "", "outcome": "info"}]
+    assert report["images"] == [{"file": "after.png", "caption": "After", "role": "variant"}]
+    assert report["findings"] == ["one"]
+
+
+_PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 32
+
+
+@pytest.mark.asyncio
+async def test_experiments_keep_only_real_images_from_their_capture_folder(
+    tmp_path, monkeypatch
+) -> None:
+    """The agent saves images in the folder the prompt names; only plain image files
+    there are kept, and only those are served."""
+    routes = _routes("experiments", monkeypatch)
+    outside = tmp_path / "outside.png"
+    outside.write_bytes(_PNG)
+    report = {
+        "verdict": "supported",
+        "images": [
+            {"file": "before.png", "role": "baseline"},
+            {"file": "link.png"},
+            {"file": "fake.png"},
+            {"file": "missing.png"},
+        ],
+    }
+
+    class _Saving(_Turns):
+        async def run(self, key, text, *, agent="", timeout_secs=None):  # type: ignore[override]
+            folder = Path(text.split("in this folder: ")[1].splitlines()[0])
+            (folder / "before.png").write_bytes(_PNG)
+            (folder / "extra.gif").write_bytes(b"GIF89a" + b"\x00" * 8)
+            (folder / "fake.png").write_bytes(b"not an image")
+            try:
+                (folder / "link.png").symlink_to(outside)
+            except OSError:  # no symlink privilege (Windows): the case is moot there
+                pass
+            return json.dumps(report)
+
+    ctx = _ctx("experiments", tmp_path, _Saving(""))
+    body = {"hypothesis": "h", "repos": ["/a"]}
+    started = json.loads((await routes.start_experiment(_request("p1", body), ctx)).body)
+    await _drain(routes)
+    experiment_id = started["experiment"]["id"]
+    item = json.loads((await routes.list_experiments(_request("p1"), ctx)).body)["experiments"][0]
+    assert [(i["file"], i["role"], i["type"]) for i in item["images"]] == [
+        ("before.png", "baseline", "image/png"),
+        ("extra.gif", "evidence", "image/gif"),
+    ]
+
+    async def image(name: str, exp: str = experiment_id) -> Any:
+        return await routes.experiment_image(_request("p1", experiment=exp, name=name), ctx)
+
+    resp = await image("before.png")
+    assert resp.status == 200 and resp.body == _PNG and resp.content_type == "image/png"
+    for name in ("link.png", "fake.png", "../outside.png", "missing.png"):
+        assert (await image(name)).status == 404, name
+    assert (await image("before.png", exp="../../x")).status == 400
+
+
+@pytest.mark.asyncio
+async def test_experiments_drop_the_captures_of_experiments_past_the_cap(
+    tmp_path, monkeypatch
+) -> None:
+    routes = _routes("experiments", monkeypatch)
+    monkeypatch.setattr(routes, "MAX_EXPERIMENTS", 1)
+    ctx = _ctx("experiments", tmp_path, _Turns('{"verdict": "refuted"}'))
+    body = {"hypothesis": "h", "repos": ["/a"]}
+    first = json.loads((await routes.start_experiment(_request("p1", body), ctx)).body)
+    await _drain(routes)
+    captures = tmp_path / "data" / "captures" / "p1"
+    assert (captures / first["experiment"]["id"]).is_dir()
+    second = json.loads((await routes.start_experiment(_request("p1", body), ctx)).body)
+    await _drain(routes)
+    assert [p.name for p in captures.iterdir()] == [second["experiment"]["id"]]
 
 
 @pytest.mark.asyncio
