@@ -76,7 +76,7 @@ export default function ProjectWidgetCard({ project, widget, app, onHide }: {
           <EyeOff size={14} />
         </IconButton>
       </header>
-      <div className="flex-1 min-h-0 overflow-auto">
+      <div className="flex-1 min-h-0 overflow-auto p-3">
         <ProjectWidgetBody project={project} widget={widget} app={app} placement="overview" />
       </div>
     </section>
