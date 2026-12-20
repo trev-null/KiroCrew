@@ -44,9 +44,16 @@ _STOPPED = "stopped"
 #: The client's state once it stopped itself on a failure it does not retry, such as
 #: a lease refusal.
 _ERROR = "error"
-#: The relay's lease settings (``tunnel.relay_lease_*``), each restart-marked: the
-#: client reads them once, when it starts.
-_LEASE_SETTINGS = ("lease_url", "lease_credential", "lease_token_type", "lease_region")
+#: The relay's lease settings (``tunnel.relay_lease_*`` and
+#: ``tunnel.relay_private_server_url``), each restart-marked: the client reads them
+#: once, when it starts.
+_LEASE_SETTINGS = (
+    "lease_url",
+    "lease_credential",
+    "lease_token_type",
+    "lease_region",
+    "private_server_url",
+)
 
 
 def _passes(settings: Any) -> bool:

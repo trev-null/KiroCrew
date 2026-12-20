@@ -2,9 +2,10 @@
 
 People sign in with the organization's OpenID Connect provider, get Crews that run
 in sandboxes the organization controls, and share team Crews with each other. The
-server speaks the Kiro relay protocol v1 server side, so a hosted Crew reaches it
-with the relay client Crew already ships and attributes every person through the
-Shared Crew primitives unchanged. Contract: ``docs/system-specs/modules/private-crews.md``.
+server is its own service: a hosted Crew holds its endpoint through this server's
+Crew-host API (``/crew-host/v1``, never the Kiro control plane's), carries its
+traffic over the relay client's frame protocol, and attributes every person through
+the Shared Crew primitives unchanged. Contract: ``docs/system-specs/modules/private-crews.md``.
 
 Modules:
 
@@ -14,7 +15,7 @@ Modules:
 * :mod:`~kiro_crew.private_crews.tokens` -- the ES256 key, host and access tokens.
 * :mod:`~kiro_crew.private_crews.oidc` and :mod:`~kiro_crew.private_crews.web_auth` --
   sign-in, sessions, API tokens.
-* :mod:`~kiro_crew.private_crews.lease_service` -- the awsJson lease and viewer calls.
+* :mod:`~kiro_crew.private_crews.crew_host_api` -- the Crew-host API: lease, release, report.
 * :mod:`~kiro_crew.private_crews.relay` -- the host leg and the viewer leg.
 * :mod:`~kiro_crew.private_crews.sandboxes` -- registered runners and the reconciler.
 * :mod:`~kiro_crew.private_crews.api` -- the ``/api/v1`` JSON API.

@@ -405,15 +405,13 @@ class ServerConfig:
         return urlsplit(self.public_url).hostname or ""
 
     @property
-    def lease_url(self) -> str:
-        return self.public_url + "/cps"
-
-    @property
     def host_url(self) -> str:
-        """The relay host dial URL a lease answer names (``wss`` for ``https``)."""
+        """The host connection's URL a lease answer names (``wss`` for ``https``)."""
+        from kiro_crew.private_servers.crew_host_contract import CONNECT_PATH
+
         parts = urlsplit(self.public_url)
         scheme = "wss" if parts.scheme == "https" else "ws"
-        return f"{scheme}://{parts.netloc}/_relay/host"
+        return f"{scheme}://{parts.netloc}{CONNECT_PATH}"
 
     @property
     def is_loopback(self) -> bool:

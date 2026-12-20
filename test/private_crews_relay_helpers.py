@@ -22,12 +22,13 @@ from aiohttp import web
 from kiro_crew.private_crews import ids
 from kiro_crew.private_crews.config import parse_config
 from kiro_crew.private_crews.context import ServerContext
-from kiro_crew.private_crews.lease_service import LEASE_SECONDS, host_token_subject
+from kiro_crew.private_crews.crew_host_api import host_token_subject
 from kiro_crew.private_crews.relay import install
 from kiro_crew.private_crews.relay.host_leg import HostLegTimings
 from kiro_crew.private_crews.relay.hub import RelayHubImpl
 from kiro_crew.private_crews.store import Crew, Member, Store
 from kiro_crew.private_crews.tokens import Signer
+from kiro_crew.private_servers.crew_host_contract import CONNECT_PATH, LEASE_SECONDS
 from kiro_crew.testing.wait import async_wait_until, await_until
 
 ISSUER = "https://crews.example.com"
@@ -146,7 +147,7 @@ class RelayServer:
 
     @property
     def host_url(self) -> str:
-        return f"ws://127.0.0.1:{self.port}/_relay/host"
+        return f"ws://127.0.0.1:{self.port}{CONNECT_PATH}"
 
     async def __aenter__(self) -> "RelayServer":
         self._runner = web.AppRunner(self.app, handle_signals=False)
@@ -173,20 +174,16 @@ class RelayServer:
     def crew_host(self, crew: Crew) -> str:
         return f"{crew.endpoint_id}.{self.ctx.config.crew_domain}"
 
-    async def cps(
-        self, target: str, body: dict[str, Any], *, bearer: str = "", token_type: str = ""
+    async def crew_host_call(
+        self, path: str, body: Any, *, bearer: str = ""
     ) -> tuple[int, dict[str, Any], "aiohttp.typedefs.LooseHeaders"]:
+        """One Crew-host API call (``/crew-host/v1/...``), as a hosted Crew makes it."""
         assert self.session is not None
-        headers = {
-            "Content-Type": "application/x-amz-json-1.0",
-            "X-Amz-Target": f"KiroControlPlaneBearerService.{target}",
-        }
+        headers = {"Content-Type": "application/json"}
         if bearer:
             headers["Authorization"] = f"Bearer {bearer}"
-        if token_type:
-            headers["TokenType"] = token_type
         async with self.session.post(
-            self.base + "/cps", data=json.dumps(body), headers=headers
+            self.base + path, data=json.dumps(body), headers=headers
         ) as response:
             payload = await response.json(content_type=None)
             return response.status, payload, response.headers

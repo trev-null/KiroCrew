@@ -15,8 +15,8 @@ has to know what the Crew holds. This module is the Crew's half:
   ``harness_login:<harness>`` for each agent harness whose own login file
   (``AgentAuthDeclaration.credential_leaves``) is in the home.
 * :class:`CredentialReporter` sends them to the server that launched the Crew
-  (``POST <KIROCREW_PRIVATE_CREWS_URL>/cps``, operation
-  :data:`REPORT_TARGET`, the crew key as bearer, as the lease renewal does) when
+  (``POST <KIROCREW_PRIVATE_CREWS_URL>/crew-host/v1/credentials``, the server's
+  own Crew-host API, the crew key as bearer, as the lease renewal does) when
   the gateway starts and whenever they change, checked every
   :data:`CHECK_SECONDS`. It runs only on a Crew whose launch names its server
   (``hosted_sign_in.hosting``); nothing else ever reports.
@@ -72,7 +72,6 @@ HARNESS_ID_RE = re.compile(r"\A[a-z0-9][a-z0-9_-]{0,31}\Z")
 #: The most labels one report carries.
 MAX_LABELS = 32
 
-REPORT_TARGET = "KiroControlPlaneBearerService.ReportCrewCredentials"
 CHECK_SECONDS = 60.0
 #: A report that failed is retried on the next check; a quiet Crew re-sends this often.
 RESEND_SECONDS = 3600.0
@@ -200,19 +199,14 @@ def _crew_key() -> str:
 async def _post(server_url: str, key: str, labels: Tuple[str, ...]) -> bool:
     import aiohttp
 
-    from kiro_crew.relay_client.lease import AWS_JSON_CONTENT_TYPE
+    from kiro_crew.private_servers.crew_host_contract import CREDENTIALS_PATH
 
-    headers = {
-        "Authorization": f"Bearer {key}",
-        "TokenType": "API_KEY",
-        "X-Amz-Target": REPORT_TARGET,
-        "Content-Type": AWS_JSON_CONTENT_TYPE,
-    }
+    headers = {"Authorization": f"Bearer {key}", "Content-Type": "application/json"}
     body = json.dumps({"credentials": list(labels)})
     timeout = aiohttp.ClientTimeout(total=_REQUEST_TIMEOUT_SECONDS)
     async with aiohttp.ClientSession(timeout=timeout) as session:
         async with session.post(
-            server_url + "/cps", data=body, headers=headers, allow_redirects=False
+            server_url + CREDENTIALS_PATH, data=body, headers=headers, allow_redirects=False
         ) as answer:
             return answer.status == 200
 
@@ -304,7 +298,6 @@ __all__ = [
     "CredentialReporter",
     "HARNESS_LOGIN_PREFIX",
     "MAX_LABELS",
-    "REPORT_TARGET",
     "inventory",
     "is_label",
     "start",

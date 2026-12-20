@@ -35,7 +35,6 @@ from typing import (
     Sequence,
     runtime_checkable,
 )
-from urllib.parse import urlsplit
 
 from kiro_crew.gateway_shutdown_budget import TOTAL_SHUTDOWN_BUDGET_SECS
 from kiro_crew.hosted_drain import ENV_DRAIN_SECONDS, configured_seconds
@@ -49,13 +48,11 @@ from kiro_crew.private_crews.config import (
 )
 from kiro_crew.private_crews.ids import CREW_ID_RE
 from kiro_crew.private_crews.store import Crew
-from kiro_crew.relay_client.protocol import is_loopback_host
 
 # -- the launch environment (spec section 4) -----------------------------------------------
 
 ENV_URL = "KIROCREW_PRIVATE_CREWS_URL"
 ENV_KEY = "KIROCREW_PRIVATE_CREWS_KEY"
-ENV_LEASE_HOSTS = "KIROCREW_RELAY_LEASE_HOSTS"
 ENV_SHARED_CREW_PREVIEW = "KIROCREW_SHARED_CREW_PREVIEW"
 ENV_HOME = "KIROCREW_HOME"
 #: A shared folder's Crew works in that folder: its workspace root.
@@ -230,7 +227,6 @@ def launch_env(
                 env[key] = resolve(value)
         else:
             env[key] = value
-    host = urlsplit(config.public_url).hostname or ""
     env[ENV_URL] = config.public_url
     env[ENV_HOME] = data_home
     env[ENV_EMBED_ORIGINS] = " ".join(config.embedding.allowed_origins)
@@ -240,8 +236,6 @@ def launch_env(
     if crew.folder:
         # On the Crew's own volume, so the folder lives as long as the Crew's data.
         env[ENV_WORKSPACE] = f"{data_home.rstrip('/')}/{FOLDERS_DIR}/{crew.folder}"
-    if host and not is_loopback_host(host):
-        env[ENV_LEASE_HOSTS] = host
     # Any Crew can be shared at any time, so every one attributes and admits people.
     env[ENV_SHARED_CREW_PREVIEW] = "1"
     if crew_key:

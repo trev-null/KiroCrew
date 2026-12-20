@@ -1413,6 +1413,19 @@ class TunnelConfig:
             restart=True,
         ),
     )
+    relay_private_server_url: str = field(
+        default="",
+        metadata=_meta(
+            "Private Server URL",
+            "The Private Shared Crews server this Crew is hosted by, as its origin "
+            "(https://, or http:// only on this machine's loopback). Set by the server "
+            "when it launches the Crew; you never set it by hand. When set, the Crew "
+            "leases from that server's own Crew-host API on Relay Lease Credential "
+            "instead of from any Kiro lease service, and Relay Lease Service URL and "
+            "Relay Lease Region are not used. Empty (the default) for every other Crew.",
+            restart=True,
+        ),
+    )
     relay_lease_region: str = field(
         default="",
         metadata=_meta(

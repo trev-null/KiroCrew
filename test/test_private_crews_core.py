@@ -61,8 +61,7 @@ def minimal(**over: Any) -> dict[str, Any]:
 def test_minimal_config_takes_its_defaults(tmp_path: Path) -> None:
     cfg = parse_config(minimal(), tmp_path)
     assert cfg.crew_domain == "crews.example.com"
-    assert cfg.lease_url == ISSUER + "/cps"
-    assert cfg.host_url == "wss://crews.example.com/_relay/host"
+    assert cfg.host_url == "wss://crews.example.com/crew-host/v1/connect"
     assert cfg.default_profile == "std"
     assert cfg.hosted_ui is True
     assert cfg.crew_url("a" * 26) == "https://" + "a" * 26 + ".crews.example.com"

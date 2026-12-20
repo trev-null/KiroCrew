@@ -1,4 +1,4 @@
-"""The relay's host leg (``GET /_relay/host``), driven frame by frame as a Crew would.
+"""The relay's host leg (``GET /crew-host/v1/connect``), driven frame by frame as a Crew would.
 
 The Crew's side here is a plain WebSocket client the test scripts, so every rule of
 the leg is pinned on its own: the plain 401, hello and ready, replacement, keepalive,
@@ -31,7 +31,6 @@ from private_crews_relay_helpers import (
     until_connected,
 )
 
-from kiro_crew.private_crews.lease_service import LEASE_SECONDS
 from kiro_crew.private_crews.relay.host_leg import HostLegTimings
 from kiro_crew.private_crews.relay.streams import (
     RESPONSE_INITIAL_CREDIT,
@@ -39,6 +38,7 @@ from kiro_crew.private_crews.relay.streams import (
     StreamFailed,
     WsClose,
 )
+from kiro_crew.private_servers.crew_host_contract import CONNECT_PATH, LEASE_SECONDS
 from kiro_crew.relay_client.protocol import REQUEST_CREDIT_INITIAL_BYTES
 from kiro_crew.testing.wait import async_wait_until, await_until
 
@@ -84,7 +84,7 @@ async def _refused_status(server: RelayServer, token: str) -> int:
 
 async def test_no_or_a_bad_token_gets_a_plain_401(server: RelayServer) -> None:
     assert server.session is not None
-    async with server.session.get(server.base + "/_relay/host") as response:
+    async with server.session.get(server.base + CONNECT_PATH) as response:
         assert response.status == 401
         assert "WWW-Authenticate" not in response.headers
     assert await _refused_status(server, "") == 401

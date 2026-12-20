@@ -27,6 +27,7 @@ from kiro_crew.private_crews import (
     api_run_as,
     api_settings,
     connect,
+    crew_host_api,
     setup,
 )
 from kiro_crew.private_crews.api_common import (
@@ -235,6 +236,20 @@ ROUTES: list[Route] = [
                 "crew": ref("Crew"),
             },
         },
+    ),
+    Route(
+        "POST",
+        _PATH_ID + "/access-token",
+        crew_host_api.create_access_token,
+        "createCrewAccessToken",
+        "A short-lived access token that opens the running Crew as a machine viewer",
+        description=(
+            "For a Kiro Crew client's own relay viewer: send the token as "
+            "Kiro-Relay-Authorization: Bearer <token> on the Crew's host name. It lasts "
+            "five minutes; mint the next one after renew_in_seconds. At most 30 a minute "
+            "per person (429 rate_limited with retry_after_seconds)."
+        ),
+        response=crew_host_api.ACCESS_TOKEN_RESPONSE,
     ),
     # -- shares --------------------------------------------------------------------------
     Route(

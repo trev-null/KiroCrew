@@ -1,4 +1,4 @@
-"""The host leg: ``GET /_relay/host``, the WebSocket each hosted Crew holds open.
+"""The host leg: ``GET /crew-host/v1/connect``, the WebSocket each hosted Crew holds open.
 
 A Crew's relay client (``kiro_crew.relay_client``) dials here with the host token
 its lease answer carried. A token that fails any check (signature, type, audience,
@@ -40,7 +40,7 @@ from typing import Any, Callable, Optional, Union
 from aiohttp import WSMsgType, web
 
 from kiro_crew.private_crews.context import ServerContext, context_of
-from kiro_crew.private_crews.lease_service import host_token_subject
+from kiro_crew.private_crews.crew_host_api import host_token_subject
 from kiro_crew.private_crews.relay.restarts import (
     CLOSE_CREW_RESTARTING,
     CLOSE_CREW_RESTARTING_REASON,
@@ -55,6 +55,7 @@ from kiro_crew.private_crews.relay.streams import (
 )
 from kiro_crew.private_crews.store import DESIRED_RUNNING, Crew, Store
 from kiro_crew.private_crews.tokens import HostClaims, TokenRefused
+from kiro_crew.private_servers.crew_host_contract import CONNECT_PATH
 from kiro_crew.relay_client.protocol import (
     CLOSE_DRAIN,
     CLOSE_HANDSHAKE_SECONDS,
@@ -93,7 +94,7 @@ WS_CLOSE_ACCESS_REVOKED = 1008
 #: The failure a viewer's in-flight request ends with when their access ends.
 ERR_ACCESS_REVOKED = "access_revoked"
 
-HOST_PATH = "/_relay/host"
+HOST_PATH = CONNECT_PATH
 #: The relay's lowest protocol version today.
 MIN_PROTOCOL_VERSION = 1
 #: Features this relay agrees when the Crew offers them.
@@ -593,7 +594,7 @@ _STREAM_HANDLERS = {
 
 
 async def handle_host(request: web.Request) -> web.StreamResponse:
-    """``GET /_relay/host``: admit a Crew's host connection and serve it."""
+    """``GET /crew-host/v1/connect``: admit a Crew's host connection and serve it."""
     from kiro_crew.private_crews.relay.hub import RelayHubImpl
 
     ctx = context_of(request.app)

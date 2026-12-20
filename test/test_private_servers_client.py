@@ -604,19 +604,24 @@ async def test_a_local_browser_opens_an_https_crew_through_the_relay_viewer(
             {"id": crew.id, "url": crew_url, "connected": True, "endpoint_id": crew.endpoint_id}
         ]
 
-    async def mint(url: str, bearer: str, endpoint_id: str, **_: Any) -> cps.CrewAccessToken:
-        minted.append((url, endpoint_id))
+    async def mint(url: str, bearer: str, crew_id: str) -> client.AccessGrant:
+        minted.append((url, crew_id))
         assert bearer.startswith("pcs_pat_")
-        return cps.CrewAccessToken("access-token", 2000.0, 240.0, 1700.0)
+        return client.AccessGrant("access-token", expires_in=300.0, renew_in=240.0)
 
     monkeypatch.setattr(ps, "_relay_port", lambda request: ":7999")
     monkeypatch.setattr(client, "list_crews", listed)
-    monkeypatch.setattr(cps, "create_crew_access_token", mint)
+    monkeypatch.setattr(client, "create_access_token", mint)
+
+    async def no_cps(*_: Any, **__: Any) -> None:
+        raise AssertionError("a private server is never called as the Kiro control plane")
+
+    monkeypatch.setattr(cps, "create_crew_access_token", no_cps)
     status, answer = await env.call(
         "POST", f"/api/private-servers/{server['id']}/open", {"crewId": crew.id}
     )
     assert status == 200 and answer["via"] == "relay"
     host = urlsplit(answer["url"]).hostname or ""
     assert host.startswith(browser_origin.RELAY_ORIGIN_PREFIX) and answer["url"].endswith(":7999/")
-    assert minted == [(env.url + "/cps", crew.endpoint_id)]
+    assert minted == [(env.url, crew.id)]
     browser_origin.close_all()

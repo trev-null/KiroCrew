@@ -15,11 +15,16 @@ Private Shared Crews is a self-hosted answer to that question for an organizatio
   Connect or SAML 2.0 identity provider (Okta, Entra ID, Google Workspace,
   Keycloak, ADFS, any compliant issuer). The server is the only authority on who
   is a member.
-* **Relay.** The server speaks the Kiro relay protocol v1, server side: it issues
-  host leases and host tokens, accepts each Crew's host connection, and relays a
-  member's browser to the Crew. A Crew reaches it with the relay client Crew
-  already ships (`kiro_crew.relay_client`), configured by the `tunnel` settings
-  the relay client already reads. Nothing in the Crew changes to be hosted here.
+* **Relay.** The server is its own service, under its own names: it issues host
+  leases and host tokens through its **Crew-host API** (`/crew-host/v1`, section
+  3), accepts each Crew's host connection at `/crew-host/v1/connect`, and relays a
+  member's browser to the Crew. It never answers as, or imitates, the Kiro control
+  plane's service. A hosted Crew leases with its own client for this server
+  (`kiro_crew.private_servers.host_lease`), chosen by
+  `tunnel.relay_private_server_url`; once leased, the Crew's relay client
+  (`kiro_crew.relay_client`) carries the traffic over the relay frame protocol v1,
+  the same frames it speaks to any relay. The Kiro lease client and the Kiro relay
+  are untouched by anything here.
 * **Sandboxes.** The server starts each Crew in a sandbox on a registered runner
   the organization deploys. The server itself provisions no compute.
 * **Sharing.** Every Crew can be shared with people or groups; there is one kind
@@ -239,8 +244,8 @@ owner's is refused until the owner (or the admin sharing it) confirms:
   holds: `kiro_sign_in`, `limited_token`, `harness_key`, `harness_login:<harness>`
   (a harness's own stored sign-in), `git_credentials`, `github_cli`, `ssh_keys`,
   `mcp_tokens`. `hosted_credentials.CredentialReporter` posts the list to the
-  lease service's own operation `KiroControlPlaneBearerService.ReportCrewCredentials`
-  (crew key bearer, `{credentials: [...]}`) when the gateway starts and whenever
+  Crew-host API's `POST /crew-host/v1/credentials` (crew key bearer,
+  `{credentials: [...]}`) when the gateway starts and whenever
   the list changes, checked every `CHECK_SECONDS`; the server keeps it on the Crew row
   (`credentials`, `credentials_at`) and refuses an unknown label. The reporter runs
   only on a hosted Crew, never reads a value, and stops at gateway shutdown.
@@ -445,9 +450,11 @@ There is no per-session access list, because a Crew has none.
 
 ## 3. Relay, server side
 
-The server implements protocol v1 as the relay contract's fixtures
-(`test/fixtures/relay_protocol_v1/`) describe it, the same fixtures the relay
-client is tested against.
+The server's control calls are its own (the Crew-host API below); its host
+connection carries the relay frame protocol v1 that the Crew's relay client speaks
+(`relay_client.protocol`), so the frames are checked against the same fixtures
+(`test/fixtures/relay_protocol_v1/frames`) the client is tested against. The
+fixtures' `backend/` shapes are the Kiro control plane's and are not served here.
 
 ### Tokens (`private_crews.tokens`)
 
@@ -471,38 +478,66 @@ first); the Crew's relay client reads them only from a token that verified
 ([embedding](embedding.md), "Relay-verified grants"). Every other access token
 carries neither, and a Crew grants it nothing embedded.
 
-### Lease service (`private_crews.lease_service`)
+### Crew-host API (`private_crews.crew_host_api`)
 
-`POST <public_url>/cps`, awsJson 1.0, the operation in `X-Amz-Target`
-(`KiroControlPlaneBearerService.<Operation>`), the bearer in `Authorization`.
+The server's own calls for the Crews it hosts, under its own names; the contract
+both sides import is `kiro_crew.private_servers.crew_host_contract`. Each is
+`POST <public_url>/crew-host/v1/...`, a JSON body, and the Crew's crew key
+(`pck_...`) as `Authorization: Bearer`. A refusal is the server's uniform error
+body (`{"error": {code, message}, "code"}`, section 5).
 
-| Operation | Bearer | Answer |
+| Path | Body | Answer |
 |---|---|---|
-| `RenewCrewLease` | crew key, `TokenType: API_KEY` | `endpointId`, `hostUrl`, `crewUrl`, `leaseVersion`, `renewInSeconds`, `leaseExpiresAt`, and `hostToken` + `hostTokenExpiresAt` when a new one is minted |
-| `ReleaseCrewInstanceLease` | crew key | `{}`; the lease ends at once |
-| `ListCrewEndpoints` | member API token | the Crews the member can open, in the fixture's shape, each `crewType: TEAM` |
-| `CreateCrewAccessToken` | member API token | `accessToken`, `expiresAt`, `renewInSeconds` for one Crew the member can open |
-| `ReportCrewCredentials` | crew key | `{}`; keeps the labels the Crew holds (section 2). This server's own operation, not Kiro's |
+| `/crew-host/v1/lease` | `instance_id`, `want_host_token` | `endpoint_id`, `connect_url` (the host connection's `wss://`, or `ws://` on a loopback server), `crew_url`, `lease_expires_at`, `renew_in_seconds`, and `host_token` + `host_token_expires_at` when a new one is minted |
+| `/crew-host/v1/lease/release` | `instance_id` | `{}`; the lease ends at once |
+| `/crew-host/v1/credentials` | `credentials` | `{}`; keeps the labels the Crew holds (section 2) |
 
-A lease is held by one instance (`crewInstanceId`) for 300 s. Another instance's
-renewal while it holds is `IdentityInUseException` with `takeoverAfter`. A stopped
-or deleted Crew, or a revoked key, is `AccessDeniedException` reason
-`CREW_ACCESS_NOT_GRANTED`. A host token is minted when the call leaves out
-`leaseVersion` or the held token has less than 90 s left.
+A lease is held by one instance (`instance_id`) for 300 s. Another instance's
+renewal while it holds is 409 `lease_held` with `retry_after_seconds` (and
+`Retry-After`). A stopped or deleted Crew, a revoked key or a disabled owner is 403
+`crew_not_granted`. A bearer that is not a crew key is 401 `unauthenticated`. A
+host token is minted when the call sets `want_host_token` or the held token has
+less than 90 s left.
 
-`crewUrl` is always the `https://` spelling (`advertised_crew_url`), because the
-Crew and the console's list both accept only an `https://` Crew URL. On a loopback
-`http` dev server the browser opens the Crew at `http://<endpoint>.crews.localhost:<port>`
-instead, so a Crew whose lease URL is a loopback `http` URL registers that `http`
-origin among its allowed origins (`relay_client.protocol.crew_origin` with
-`HostCredential.loopback_http`), and only when the Crew URL's host is a loopback
-name (`localhost`, `*.localhost` or a loopback address). Any other host, and every
-Crew leasing from an `https://` server, keeps the `https://` origin, so a plain
-`http` origin is never trusted off this machine.
+`crew_url` is always the `https://` spelling, because the Crew accepts only an
+`https://` Crew URL. On a loopback `http` dev server the browser opens the Crew at
+`http://<endpoint>.crews.localhost:<port>` instead, so a Crew whose server is a
+loopback `http` URL registers that `http` origin among its allowed origins
+(`relay_client.protocol.crew_origin` with `HostCredential.loopback_http`, which
+only `host_lease` sets), and only when the Crew URL's host is a loopback name
+(`localhost`, `*.localhost` or a loopback address). Any other host, and every Crew
+leasing from an `https://` server, keeps the `https://` origin, so a plain `http`
+origin is never trusted off this machine.
+
+A person's access token for one Crew (a Kiro Crew client opening it with its own
+relay viewer) is the member API's `POST /api/v1/crews/{crew_id}/access-token`
+(section 5): `access_token`, `expires_in`, `renew_in_seconds`, `endpoint_id`, for a
+running, connected Crew the caller can open; 409 `crew_not_running` or
+`crew_not_connected` otherwise, and at most 30 a minute per person (429
+`rate_limited`, `retry_after_seconds`).
+
+Nothing Kiro-control-plane shaped is served: no `/cps`, no `X-Amz-Target`
+operation, no `TokenType` header (`test_nothing_kiro_control_plane_shaped_is_served`).
+
+### The Crew's lease client (`kiro_crew.private_servers.host_lease`)
+
+A Crew whose `tunnel.relay_private_server_url` names its server leases with
+`PrivateServerHostTokenSource`, a client separate from the Kiro lease client
+(`relay_client.lease`), selected in `relay_client.provider.lease_token_source`.
+`RelaySettings.validate` needs only that URL (an `https://` origin, or `http://` on
+loopback: `host_lease.server_url_problem`) and the crew key's reference; the
+built-in lease, its Region and `relay_lease_url` are not used. It keeps the Crew's
+instance ID across restarts (`relay_client.lease.crew_instance_id`), reads the key
+for each call and never logs it, and acts on each answer: 200 hands a new host
+token to the relay client, 401 stops renewals, 403 `crew_not_granted` holds for 60
+s as *cannot host yet*, 409 `lease_held` waits the server's `retry_after_seconds`
+plus up to 20 % jitter, and anything else backs off on the reconnect steps. At stop
+it releases the lease, best effort within 1.5 s.
 
 ### Host leg (`private_crews.relay.host_leg`)
 
-`GET /_relay/host`, upgraded to a WebSocket, `Authorization: Bearer <host token>`.
+`GET /crew-host/v1/connect` (the lease answer's `connect_url`), upgraded to a
+WebSocket, `Authorization: Bearer <host token>`.
 A token that fails its checks (signature, `typ`, `aud`, `iss`, times, an active
 Crew whose endpoint is `ep`, the lease held by `inst`) gets a plain 401 and no
 upgrade. After `hello` the server answers `ready` with `features` empty (no flow
@@ -514,8 +549,10 @@ current one, else close 4401.
 
 The server also agrees one extension of its own, `crew-drain`
 (`relay_client.protocol.FEATURE_CREW_DRAIN`), which the Kiro relay contract does
-not have: a Crew offers it in `hello` only when its launch names a drain bound,
-and only a connection that agreed it is sent `crew-drain`
+not have: a Crew offers it in `hello` only when its launch names a drain bound and
+it leases from this server (`relay_client.provider` passes the drain to the relay
+client only for a token source with `offers_drain`, which only `host_lease` has),
+so it is never offered to the Kiro relay; and only a connection that agreed it is sent `crew-drain`
 (`{deadlineSeconds, reason}`, `reason` `restart` or `stop`) or may send
 `crew-drained` (`{outcome}`, `drained` or `timeout`). Section 4, "Draining before
 a stop", says what they do. A Crew that did not agree it (an older Crew) is
@@ -545,7 +582,8 @@ in:
   `embedding.allowed_origins`, so removing it ends the session at its next request
   (403 `embed_revoked`).
 * **Machine viewer.** `Kiro-Relay-Authorization: Bearer <access token>`, minted by
-  `CreateCrewAccessToken`, as the Kiro relay admits a viewer.
+  `POST /api/v1/crews/{crew_id}/access-token`; the header is the one the Crew's
+  relay viewer already sends.
 
 Every request then checks, in order: the member is active, the Crew is shared with
 them (or theirs), and the Crew holds a host connection (else a small page or
@@ -569,8 +607,9 @@ change end that member's streams on every Crew. A WebSocket closes with 1008
 `access revoked` and the Crew gets its `ws-close`; a request still being answered
 fails and is cancelled on the Crew. An IdP group a member loses applies at their
 next sign-in, as before.
-`test/test_private_crews_relay_e2e.py` runs the shipped relay client, renewing its
-lease against `/cps`, through this server to a Crew web server.
+`test/test_private_crews_relay_e2e.py` runs the shipped relay client, leasing
+through `host_lease` against the Crew-host API, through this server to a Crew web
+server.
 
 ### The Crew switcher inside a Crew (`relay.viewer_crews`)
 
@@ -663,7 +702,6 @@ Every backend starts the same thing: a container or VM that runs
 |---|---|
 | `KIROCREW_PRIVATE_CREWS_URL` | the server's `public_url` |
 | `KIROCREW_PRIVATE_CREWS_KEY` | the Crew's crew key for this launch |
-| `KIROCREW_RELAY_LEASE_HOSTS` | the server's host name, so the relay client's lease host check admits it |
 | `KIROCREW_SHARED_CREW_PREVIEW` | `1`: any Crew can be shared at any time |
 | `KIROCREW_HOME` | the Crew's data home on its persistent volume |
 | `KIROCREW_PRIVATE_CREWS_EMBED_ORIGINS` | the server's `embedding.allowed_origins`, space-separated; always set, empty when none |
@@ -701,14 +739,15 @@ hosted Crew's harness in"); a sign-in made some other way, on the sandbox itself
 is dropped at its next start. kiro-cli's own login,
 which only a Crew whose `agent.acp_backend` selects kiro-cli uses, is outside
 this; such a Crew reads `KIRO_API_KEY` directly. It then sets `tunnel.relay_enabled`,
-`tunnel.relay_lease_url` (`<public_url>/cps`), `tunnel.relay_lease_credential`
-(that `secret://` reference) and `tunnel.relay_lease_token_type` (`API_KEY`)
-through the locked config writer, and in the same write seeds the organization's
+`tunnel.relay_private_server_url` (the `public_url`: the Crew leases through the
+Crew-host API with `host_lease`), `tunnel.relay_lease_credential` (that `secret://`
+reference) and `tunnel.relay_lease_token_type` (`API_KEY`: a team Crew on a crew
+key), and removes a `tunnel.relay_lease_url` or `tunnel.relay_lease_region` an
+older launch wrote, through the locked config writer, and in the same write seeds the organization's
 branding and embedding (below) and, when the launch carries `KIRO_API_KEY`,
 `agent.kas_api_key_sign_in: true` (the default engine signs in with the key only
 then; `join` never turns it off). It then runs `kirocrew gateway` in the foreground
-with the key removed from its environment, `KIROCREW_RELAY_LEASE_HOSTS` naming
-the server and `KIROCREW_SHARED_CREW_PREVIEW=1`. It never prints
+with the key removed from its environment and `KIROCREW_SHARED_CREW_PREVIEW=1`. It never prints
 the key.
 
 What `join` seeds on every start (`sandboxes.join_seed`), each from the
@@ -988,7 +1027,8 @@ started before a change keeps its old bound until its next start.
   (the Crew joins the drain it is running).
 * **The Crew.** `restart_admission.wire` gives a Crew whose launch names a bound
   a `HostedDrain`, and `dashboard.server_runtime.tunnel` publishes its handler
-  to the relay client, which then offers `crew-drain`. A drain takes the
+  to the relay client, which offers `crew-drain` only on a host connection
+  leased from this server (`host_lease`). A drain takes the
   gateway's update pause (holder `"hosted_drain"`, unless another step holds it),
   so no new turn starts and a channel message is spooled as during an update,
   then polls `_in_flight_work_counts` (running turns, sub-agents, workflows,
@@ -1070,6 +1110,7 @@ nested one for clients written to the dashboard's error contract.
 | `GET /api/v1/me/kiro-key`, `PUT`/`DELETE` (session only) | member | the caller's own Kiro API key: `{set, hint, updated_at}`, store or replace, remove |
 | `POST /api/v1/crews/{id}/start`, `/stop` | owner, admin, teammate (start only) | set `desired` |
 | `POST /api/v1/crews/{id}/open` | anyone who can open it | `{url}`: the one-time link, starting a stopped Crew; embedded with `embed_origin` |
+| `POST /api/v1/crews/{id}/access-token` | anyone who can open it | `{access_token, expires_in, renew_in_seconds, endpoint_id}` for a running, connected Crew: a machine viewer's token (section 3, "Crew-host API") |
 | `GET/POST /api/v1/crews/{id}/shares`, `DELETE .../shares/{share_id}` | owner, admin | list, add (409 `personal_credentials_unconfirmed` unless confirmed, section 2), remove |
 | `GET /api/v1/crews/{id}/credentials` | owner, admin | what a teammate's agent could reach once the Crew is shared: `{credentials:[{id, harness?}], reported_at}`, labels only |
 | `GET /api/v1/directory?q=` | member | people and groups to share with |
@@ -1474,8 +1515,9 @@ phone, a remote browser) `redirect_uri` is the paste-a-code value and the
 person types the code into `POST /api/private-servers/connect/finish`. Crews
 come from `/api/v1/crews` per server (`GET /api/private-servers/crews`, with
 `SIGNED_OUT`, `UNREACHABLE` or `SERVER_ERROR` per server instead of a list); an
-open (`POST /api/private-servers/{id}/open`) mints with `CreateCrewAccessToken`
-at `<server>/cps` onto the relay viewer's browser origin for a local browser and
+open (`POST /api/private-servers/{id}/open`) mints with the server's
+`POST /api/v1/crews/{id}/access-token` (`private_servers.client.create_access_token`,
+never the Kiro control plane's call) onto the relay viewer's browser origin for a local browser and
 an `https://` Crew, and otherwise answers the server's one-time ticket link.
 Disconnect revokes the token (`DELETE /api/v1/tokens/{id}`, best effort) and
 forgets the server. A server holds no token the gateway forgot: connecting a
@@ -1528,8 +1570,8 @@ without the bridge hands the link to the system browser as before.
 The client side is the gateway's (`kiro_crew.private_servers`, described in
 [remote-crew](../../../src/kiro_crew/docs/remote-crew.md)): it lists Crews with
 `GET /api/v1/crews` and opens one with `POST /api/v1/crews/{id}/open` or, for a
-desktop browser on an `https` server, through the relay viewer with
-`CreateCrewAccessToken` at `/cps`.
+desktop browser on an `https` server, through the relay viewer with an access
+token from `POST /api/v1/crews/{id}/access-token`.
 
 ### Organization branding and embedding (`server.json`)
 
@@ -1855,7 +1897,7 @@ at 3000 Crews with 3000 people active:
 
 | Source | Rate | What the server does |
 |---|---|---|
-| Lease renewals (`/cps`) | Crews / 57 s, about 53/s | a store read and a lease write; an ES256 host token minted about every fourth renewal |
+| Lease renewals (`/crew-host/v1/lease`) | Crews / 57 s, about 53/s | a store read and a lease write; an ES256 host token minted about every fourth renewal |
 | Host connections | 3000 WebSockets | a ping each way every 25 s; every relayed frame |
 | Viewer streams | 1 SSE and 1 WebSocket per active person, an event every 2 s each (3000/s together) | relay frames both ways, no store call |
 | Relayed HTTP | 1 per person every 10 s (300/s) | viewer `authenticate` (four indexed reads), a fresh access token per request |
