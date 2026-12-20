@@ -8844,7 +8844,14 @@
       "create_on": "Creane una su {{name}}",
       "starts_when_opened": "Si avvia quando la apri",
       "shared_by_you": "Condivisa da te",
-      "signed_in_as_who": "Accesso effettuato come {{who}}"
+      "signed_in_as_who": "Accesso effettuato come {{who}}",
+      "harness_heading": "Accessi per le chat su {{name}}",
+      "harness_not_set": "Non impostato",
+      "harness_use_local": "Usa quelli di questo computer",
+      "harness_enter": "Inserisci",
+      "harness_remove": "Rimuovi",
+      "harness_remove_label": "Rimuovi l'accesso di {{name}}",
+      "harness_save": "Salva"
     },
     "hostedSharedSignIn": {
       "note": "Anche le persone con cui condividi questa Crew ci lavorano, quindi i loro agenti possono usare ciò con cui accedi qui."

@@ -15,7 +15,7 @@ import { useEffect, useId, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, ExternalLink, LogIn } from 'lucide-react'
-import { api, type PrivateServerInfo } from '../api/client'
+import { api, type PrivateServer, type PrivateServerInfo } from '../api/client'
 import {
   CONNECT_STATUS_POLL_MS, PRIVATE_SERVERS_KEY, PRIVATE_SERVER_CREWS_KEY, connectOrigin, expectsPastedCode,
   openInNewTab, privateServerErrorCode, privateServerRefusalText,
@@ -24,6 +24,7 @@ import Modal from './Modal'
 import { Btn, Input } from './ui'
 import ErrorNotice from './ErrorNotice'
 import StatusNotice from './StatusNotice'
+import PrivateServerHarnessSignIns from './PrivateServerHarnessSignIns'
 
 /** A server's mark: its own logo when it has one, else its initial on its accent. */
 export function ServerMark({ name, logoUrl, size = 32 }: { name: string; logoUrl?: string | null; size?: number }) {
@@ -71,7 +72,8 @@ export default function ConnectPrivateServerDialog({ onClose, initialUrl = '' }:
   const [flow, setFlow] = useState<Flow | null>(null)
   const [code, setCode] = useState('')
   const [error, setError] = useState<string | null>(null)
-  const [connectedName, setConnectedName] = useState<string | null>(null)
+  const [connected, setConnected] = useState<PrivateServer | null>(null)
+  const connectedName = connected?.name ?? null
 
   const probe = useMutation({
     mutationFn: (address: string) => api.privateServerProbe(address),
@@ -86,8 +88,8 @@ export default function ConnectPrivateServerDialog({ onClose, initialUrl = '' }:
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  const done = (name: string) => {
-    setConnectedName(name)
+  const done = (row: PrivateServer) => {
+    setConnected(row)
     void queryClient.invalidateQueries({ queryKey: PRIVATE_SERVERS_KEY })
     void queryClient.invalidateQueries({ queryKey: PRIVATE_SERVER_CREWS_KEY })
   }
@@ -103,7 +105,7 @@ export default function ConnectPrivateServerDialog({ onClose, initialUrl = '' }:
   const outcome = status.data
   useEffect(() => {
     if (!polling || !outcome) return
-    if (outcome.status === 'connected') done(outcome.server.name)
+    if (outcome.status === 'connected') done(outcome.server)
     else if (outcome.status === 'failed') setError(privateServerRefusalText(outcome.code, outcome.error))
     else if (outcome.status === 'expired') setError(privateServerRefusalText('FLOW_EXPIRED'))
     // done() only writes state and the query cache.
@@ -129,7 +131,7 @@ export default function ConnectPrivateServerDialog({ onClose, initialUrl = '' }:
   const finish = useMutation({
     mutationFn: () => api.privateServerConnectFinish(flow!.state, code.trim()),
     onMutate: () => setError(null),
-    onSuccess: res => done(res.server.name),
+    onSuccess: res => done(res.server),
     onError: err => {
       const failed = privateServerErrorCode(err)
       setError(privateServerRefusalText(failed))
@@ -270,6 +272,8 @@ export default function ConnectPrivateServerDialog({ onClose, initialUrl = '' }:
         {step === 'done' && (
           <StatusNotice tone="ok" testId="private-server-connected" message={t('components.privateServers.connected', { name: connectedName })} />
         )}
+        {/* Last step: the sign-ins its runners use for your chats, set from this computer. */}
+        {step === 'done' && connected && <PrivateServerHarnessSignIns serverId={connected.id} serverName={connected.name} />}
 
         {/* No hand-off: the typed address or code is an unsaved draft the hand-off would leave. */}
         {error && <ErrorNotice variant="inline" message={error} testId="private-server-connect-error" />}

@@ -9005,7 +9005,14 @@
       "create_on": "Создать на {{name}}",
       "starts_when_opened": "Запустится, когда ты её откроешь",
       "shared_by_you": "Вы поделились",
-      "signed_in_as_who": "Вы вошли как {{who}}"
+      "signed_in_as_who": "Вы вошли как {{who}}",
+      "harness_heading": "Входы для чатов на {{name}}",
+      "harness_not_set": "Не задано",
+      "harness_use_local": "Взять с этого компьютера",
+      "harness_enter": "Ввести",
+      "harness_remove": "Удалить",
+      "harness_remove_label": "Удалить вход {{name}}",
+      "harness_save": "Сохранить"
     },
     "hostedSharedSignIn": {
       "note": "Все, с кем вы поделитесь этой Crew, тоже работают в ней, поэтому их агенты могут пользоваться тем, чем вы здесь входите."

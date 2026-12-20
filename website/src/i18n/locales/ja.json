@@ -8522,7 +8522,14 @@
       "create_on": "{{name}} で作成",
       "starts_when_opened": "開くと起動します",
       "shared_by_you": "自分が共有",
-      "signed_in_as_who": "{{who}} としてサインイン中"
+      "signed_in_as_who": "{{who}} としてサインイン中",
+      "harness_heading": "{{name}} 上のチャットのサインイン",
+      "harness_not_set": "未設定",
+      "harness_use_local": "このコンピューターのものを使う",
+      "harness_enter": "入力",
+      "harness_remove": "削除",
+      "harness_remove_label": "{{name}} のサインインを削除",
+      "harness_save": "保存"
     },
     "hostedSharedSignIn": {
       "note": "この Crew を共有した相手もここで作業するため、相手のエージェントはあなたがここでサインインに使ったものを利用できます。"

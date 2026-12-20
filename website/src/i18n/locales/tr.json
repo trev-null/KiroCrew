@@ -8663,7 +8663,14 @@
       "create_on": "{{name}} üzerinde bir tane oluşturun",
       "starts_when_opened": "Açtığınızda başlar",
       "shared_by_you": "Sizin paylaştığınız",
-      "signed_in_as_who": "{{who}} olarak oturum açıldı"
+      "signed_in_as_who": "{{who}} olarak oturum açıldı",
+      "harness_heading": "{{name}} üzerindeki sohbetler için oturumlar",
+      "harness_not_set": "Ayarlanmadı",
+      "harness_use_local": "Bu bilgisayardakini kullan",
+      "harness_enter": "Gir",
+      "harness_remove": "Kaldır",
+      "harness_remove_label": "{{name}} oturumunu kaldır",
+      "harness_save": "Kaydet"
     },
     "hostedSharedSignIn": {
       "note": "Bu Crew'u paylaştığınız herkes de içinde çalışır; bu yüzden ajanları burada açtığınız oturumu kullanabilir."

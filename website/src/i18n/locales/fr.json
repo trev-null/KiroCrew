@@ -8844,7 +8844,14 @@
       "create_on": "En créer une sur {{name}}",
       "starts_when_opened": "Démarre quand tu l’ouvres",
       "shared_by_you": "Partagée par toi",
-      "signed_in_as_who": "Connecté en tant que {{who}}"
+      "signed_in_as_who": "Connecté en tant que {{who}}",
+      "harness_heading": "Connexions pour les chats sur {{name}}",
+      "harness_not_set": "Non défini",
+      "harness_use_local": "Utiliser ceux de cet ordinateur",
+      "harness_enter": "Saisir",
+      "harness_remove": "Retirer",
+      "harness_remove_label": "Retirer la connexion {{name}}",
+      "harness_save": "Enregistrer"
     },
     "hostedSharedSignIn": {
       "note": "Les personnes avec qui tu partages cette Crew y travaillent aussi, donc leurs agents peuvent utiliser ce avec quoi tu te connectes ici."

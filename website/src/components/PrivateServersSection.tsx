@@ -27,6 +27,7 @@ import { isEmbeddedPane } from '../lib/embedded'
 import { safeHttpUrl } from '../lib/safeUrl'
 import { useConfirm } from './ConfirmDialog'
 import ConnectPrivateServerDialog, { ServerMark } from './ConnectPrivateServerDialog'
+import PrivateServerHarnessSignIns from './PrivateServerHarnessSignIns'
 import { CrewOpenRow } from './SharedCrewsCards'
 import ErrorNotice from './ErrorNotice'
 import StatusNotice from './StatusNotice'
@@ -199,6 +200,11 @@ function ServerCard({ server, crews, crewsLoading, onReconnect, nameIsShared }: 
           </ul>
         )}
       </div>
+      {server.signedIn && status !== 'SIGNED_OUT' && (
+        <div className="mt-3">
+          <PrivateServerHarnessSignIns serverId={server.id} serverName={title} />
+        </div>
+      )}
       {confirmDialog}
     </Card>
   )

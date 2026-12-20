@@ -8683,7 +8683,14 @@
       "create_on": "{{name}} पर एक बनाओ",
       "starts_when_opened": "खोलने पर शुरू होती है",
       "shared_by_you": "तुमने शेयर किया",
-      "signed_in_as_who": "{{who}} के रूप में साइन इन"
+      "signed_in_as_who": "{{who}} के रूप में साइन इन",
+      "harness_heading": "{{name}} पर चैट के साइन-इन",
+      "harness_not_set": "सेट नहीं है",
+      "harness_use_local": "इस कंप्यूटर वाला इस्तेमाल करो",
+      "harness_enter": "डालो",
+      "harness_remove": "हटाओ",
+      "harness_remove_label": "{{name}} का साइन-इन हटाओ",
+      "harness_save": "सेव करो"
     },
     "hostedSharedSignIn": {
       "note": "जिनके साथ तुम यह Crew शेयर करते हो, वे भी इसमें काम करते हैं, इसलिए उनके एजेंट वह इस्तेमाल कर सकते हैं जिससे तुम यहाँ साइन इन करते हो।"

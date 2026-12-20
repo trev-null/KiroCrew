@@ -8522,7 +8522,14 @@
       "create_on": "{{name}}에서 만들기",
       "starts_when_opened": "열면 시작됩니다",
       "shared_by_you": "내가 공유함",
-      "signed_in_as_who": "{{who}}(으)로 로그인됨"
+      "signed_in_as_who": "{{who}}(으)로 로그인됨",
+      "harness_heading": "{{name}}의 채팅용 로그인",
+      "harness_not_set": "설정 안 됨",
+      "harness_use_local": "이 컴퓨터의 값 사용",
+      "harness_enter": "입력",
+      "harness_remove": "제거",
+      "harness_remove_label": "{{name}} 로그인 제거",
+      "harness_save": "저장"
     },
     "hostedSharedSignIn": {
       "note": "이 Crew를 공유한 사람도 여기서 작업하므로, 그들의 에이전트가 내가 여기서 로그인한 정보를 사용할 수 있습니다."

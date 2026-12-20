@@ -8683,7 +8683,14 @@
       "create_on": "Eine auf {{name}} erstellen",
       "starts_when_opened": "Startet, wenn du sie öffnest",
       "shared_by_you": "Von dir geteilt",
-      "signed_in_as_who": "Angemeldet als {{who}}"
+      "signed_in_as_who": "Angemeldet als {{who}}",
+      "harness_heading": "Anmeldungen für Chats auf {{name}}",
+      "harness_not_set": "Nicht festgelegt",
+      "harness_use_local": "Von diesem Computer übernehmen",
+      "harness_enter": "Eingeben",
+      "harness_remove": "Entfernen",
+      "harness_remove_label": "Anmeldung für {{name}} entfernen",
+      "harness_save": "Speichern"
     },
     "hostedSharedSignIn": {
       "note": "Alle, mit denen du diese Crew teilst, arbeiten auch darin, daher können ihre Agenten nutzen, womit du dich hier anmeldest."

@@ -8683,7 +8683,14 @@
       "create_on": "{{name}}-এ একটি তৈরি করো",
       "starts_when_opened": "খুললে চালু হয়",
       "shared_by_you": "আপনি শেয়ার করেছেন",
-      "signed_in_as_who": "{{who}} হিসেবে সাইন ইন করা"
+      "signed_in_as_who": "{{who}} হিসেবে সাইন ইন করা",
+      "harness_heading": "{{name}}-এ চ্যাটের সাইন-ইন",
+      "harness_not_set": "সেট করা নেই",
+      "harness_use_local": "এই কম্পিউটারেরটা ব্যবহার করো",
+      "harness_enter": "লেখো",
+      "harness_remove": "সরাও",
+      "harness_remove_label": "{{name}}-এর সাইন-ইন সরাও",
+      "harness_save": "সেভ করো"
     },
     "hostedSharedSignIn": {
       "note": "যাদের সঙ্গে এই Crew শেয়ার করবেন তারাও এখানে কাজ করে, তাই আপনি এখানে যা দিয়ে সাইন ইন করবেন তাদের এজেন্ট সেটা ব্যবহার করতে পারে।"

@@ -8522,7 +8522,14 @@
       "create_on": "在 {{name}} 上创建一个",
       "starts_when_opened": "打开时启动",
       "shared_by_you": "你已共享",
-      "signed_in_as_who": "已以 {{who}} 身份登录"
+      "signed_in_as_who": "已以 {{who}} 身份登录",
+      "harness_heading": "{{name}} 上聊天的登录",
+      "harness_not_set": "未设置",
+      "harness_use_local": "使用这台电脑上的",
+      "harness_enter": "输入",
+      "harness_remove": "移除",
+      "harness_remove_label": "移除 {{name}} 登录",
+      "harness_save": "保存"
     },
     "hostedSharedSignIn": {
       "note": "共享此 Crew 后，对方也会在其中工作，因此他们的智能体可以使用你在这里登录用的凭据。"

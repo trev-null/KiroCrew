@@ -205,6 +205,8 @@ export type {
   PrivateServerInfo,
   PrivateServerCrew,
   PrivateServerCrews,
+  PrivateServerHarnessProfile,
+  PrivateServerHarnessSignIn,
   HostedCrew,
   HostedCrews,
   PrivateServerConnectStatus,

@@ -8844,7 +8844,14 @@
       "create_on": "Criar uma em {{name}}",
       "starts_when_opened": "Inicia quando você a abre",
       "shared_by_you": "Compartilhada por você",
-      "signed_in_as_who": "Conectado como {{who}}"
+      "signed_in_as_who": "Conectado como {{who}}",
+      "harness_heading": "Logins para chats em {{name}}",
+      "harness_not_set": "Não definido",
+      "harness_use_local": "Usar os deste computador",
+      "harness_enter": "Inserir",
+      "harness_remove": "Remover",
+      "harness_remove_label": "Remover o login de {{name}}",
+      "harness_save": "Salvar"
     },
     "hostedSharedSignIn": {
       "note": "Quem tiver esta Crew compartilhada também trabalha nela, então os agentes dessas pessoas podem usar o que você usar para entrar aqui."
