@@ -980,6 +980,46 @@ and the runner-side routes) and `api` (the HTTP routes).
   is placed on may fetch or store, and only the owner (not an administrator) may
   send or read. The files live under `<home>/transfers/<lease id>/`,
   owner-only, and go when the lease ends.
+- **A chat on a runner pool** (`pools.session_channel`, `sandboxes.session_host`,
+  the contract in `private_servers.session_host_contract`). A chat whose person
+  picked a pool runs its agent on the runner, so it keeps going while their
+  computer is offline. The gateway takes a `workspace` lease for the chat; when
+  the runner starts one it runs a **session host** for it: one harness process
+  per session key over ACP (stdio, newline JSON), started in the lease's
+  container (`runner_lease_shell.LeaseShell`, names only on `docker exec`, values
+  from the client's environment) or folder, with `cwd` the folder, no MCP
+  servers and no file or terminal client capabilities. The host dials
+  `GET /runner/v1/leases/{id}/host` (runner token, that lease's runner only, a
+  new leg replaces the old with close 4409) and redials with backoff; each
+  client attaches at `GET /api/v1/leases/{id}/session` (the lease's owner, or
+  whom the folder share's `admit` hook lets in; a held lease resumes; at most
+  `MAX_CLIENTS_PER_LEASE`; audited `lease.session_attach`). The server strips
+  `client`, `member`, `to` and `env` from a client frame, stamps the first two,
+  and adds the sender's harness sign-in as `env` to `initialize`,
+  `session/new`, `session/load` and `session/prompt` only. The host numbers
+  harness notifications into `.kirocrew-host/history.jsonl` in the folder and
+  replays them after a `hello`'s `since`; a harness permission ask goes to the
+  prompting client, else any client of the sender, else the turn's `mode`
+  (`trust` picks the first allowing option, `ask` holds it until the sender
+  comes back). A prompt whose `env` differs from the running harness's restarts
+  it and loads the session back. A host frame with `running` sessions keeps
+  the lease from going idle. `GET /api/v1/leases/{id}/stream` is the plain
+  command form: one command's stdio spliced to the owner over the runner's
+  `/runner/v1/streams/{channel}` (`lease_stream` work, tag-byte frames,
+  `private_servers.lease_stream_contract`).
+- **Harness sign-ins** (`private_crews.harness_profiles`,
+  `store_harness_profiles`, schema step 3). Each member keeps, per harness, the
+  environment variables that sign it in (`GET /api/v1/me/harness-profile`,
+  `PUT`/`DELETE .../{harness}`, API tokens allowed). Sealed with the server's
+  secret box under `harness-profile:<member>:<harness>`; reads answer names and
+  each value's `secret_hint` only; audits `harness_profile.set`/`.remove` carry
+  names. At most 8 variables of 4,096 characters; a name that changes how a
+  process starts (`PATH`, `HOME`, `LD_*`, `DYLD_*`, `PYTHON*`, `NODE_*`,
+  `KIROCREW_*`, `GIT_*`, `SSH_*`) is refused. `suggested` lists each harness's
+  declared `server_credential_env`. The person sets these from their own
+  computer (`dashboard/handlers/private_server_harness_profile.py`, which can
+  send this computer's vault secret or environment value of each name), and
+  the server hands them to the session host only inside a frame's `env`.
 - **The runner agent in a pool** (`sandboxes.runner_agent`,
   `sandboxes.runner_pool_agent`). `--enrollment-token` enrolls it; it sends its
   facts with every poll, rotates when a poll says `rotate`, keeps one owner-only
@@ -2042,6 +2082,7 @@ memory, so a second process would not see it:
 | Runner long-poll wakes | an `asyncio.Event` |
 | Sign-in rate limits, pending sign-ins, the SAML replay set | dictionaries |
 | The Crew activity buffer | written every 5 s |
+| Lease session channels and command streams (`pools.session_channel`, `pools.streams`) | splice two WebSockets |
 
 Two processes may still share the file on one host for a moment (an old and a
 new server overlapping during a restart). The reconciler runs only while its
