@@ -1,6 +1,6 @@
 ---
 title: Private Shared Crews runs on registered runner pools, not provisioned instances
-status: in-progress
+status: draft
 author: kyonz
 created: 2026-12-19
 last-audited: 2026-12-19
@@ -8,18 +8,23 @@ audited-at: 93fdf07d03
 doc-pr: null
 implementation-prs: []
 tracking-issues: []
-supersedes: []
+supersedes: [rfc-runner-pools]
 superseded-by: []
 ---
 
 # RFC: Private Shared Crews runs on registered runner pools
 
-- Status: in progress. Decided by the repository owner on 2026-12-19: the
+- Status: `draft`. Acceptance requested from a maintainer. The direction (the
   server stops creating compute, runners register with it, runner pools move
-  behind it, and shared folders give several people one workspace.
-- Supersedes the gateway-local design in `rfc-runner-pools.md` (PR 4): a pool's
-  catalog, members and leases live on the server, so several gateways share one
-  pool and its members are the organization's people, not raw ids.
+  behind it, and shared folders give several people one workspace) was chosen by
+  the fork's owner, kyonz, on 2026-12-19; that is not an upstream maintainer's
+  sign-off. A reference implementation is on the fork (`trev-null/KiroCrew`).
+- Depends on [rfc-private-shared-crews.md](rfc-private-shared-crews.md), which
+  proposes the server itself; this document is its Phase 8.
+- Supersedes [rfc-runner-pools.md](rfc-runner-pools.md) before acceptance: a
+  pool's catalog, members and leases live on the server rather than in one
+  gateway, so several gateways share one pool and its members are the
+  organization's people, not raw ids.
 
 ## 1. Summary
 
