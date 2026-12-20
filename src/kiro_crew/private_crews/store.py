@@ -1276,8 +1276,14 @@ class Store(
         target: str = "",
         actor: str = "",
         action_prefix: str = "",
+        since: float = 0,
+        until: float = 0,
     ) -> list[AuditEntry]:
-        """A page of the audit log, newest first; ``action_prefix`` is e.g. ``"crew."``."""
+        """A page of the audit log, newest first; ``action_prefix`` is e.g. ``"crew."``.
+
+        ``since`` and ``until`` bound the entries' time (``since <= at < until``);
+        zero leaves that end open.
+        """
         limit = max(1, min(limit, AUDIT_PAGE_MAX))
         clauses: list[str] = []
         args: list[Any] = []
@@ -1293,6 +1299,12 @@ class Store(
         if action_prefix:
             clauses.append("substr(action, 1, ?) = ?")
             args.extend((len(action_prefix), action_prefix))
+        if since:
+            clauses.append("at >= ?")
+            args.append(since)
+        if until:
+            clauses.append("at < ?")
+            args.append(until)
         where = (" WHERE " + " AND ".join(clauses)) if clauses else ""
         rows = self._all(f"SELECT * FROM audit{where} ORDER BY id DESC LIMIT ?", (*args, limit))
         return [
