@@ -129,7 +129,7 @@ class LeaseStreams:
             await _refuse(
                 ws,
                 contract.CODE_BAD_REQUEST,
-                f"The first frame is {{\"command\": ...}}, 1 to {contract.MAX_COMMAND_CHARS} characters.",
+                f'The first frame is {{"command": ...}}, 1 to {contract.MAX_COMMAND_CHARS} characters.',
             )
             return None
         return command

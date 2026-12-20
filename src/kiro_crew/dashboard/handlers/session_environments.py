@@ -863,6 +863,8 @@ async def api_chat_slot_environment_put(request: web.Request) -> web.Response:
 
                 known[profile] = RUNNER_PROFILE_PROVIDER_ID
                 placement = {"person": person}
+        from kiro_crew.session_environment import session_environments_enabled
+
         if profile not in known and session_environments_enabled():
             from kiro_crew.private_servers.pool_choices import PROVIDER_ID as POOL_PROVIDER
 

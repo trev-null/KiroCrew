@@ -32,7 +32,13 @@ from kiro_crew.private_crews.api_common import (
 )
 from kiro_crew.private_crews.api_openapi import list_of, ref, wrap
 from kiro_crew.private_crews.context import ServerContext
-from kiro_crew.private_crews.pools import api_metrics, api_transfers, model
+from kiro_crew.private_crews.pools import (
+    api_metrics,
+    api_transfers,
+    model,
+    session_channel,
+    streams,
+)
 from kiro_crew.private_crews.pools.leases import (
     END_CANCELLED,
     MAX_COMMAND_CHARS,
@@ -54,7 +60,6 @@ from kiro_crew.private_crews.pools.store_pools import (
     Pool,
     RunnerLease,
 )
-from kiro_crew.private_crews.pools import session_channel, streams
 from kiro_crew.private_crews.pools.transfers import MAX_COLLECT_PATHS
 from kiro_crew.private_crews.store import GRANTEE_GROUP, GRANTEE_MEMBER, Member
 
@@ -897,7 +902,7 @@ ROUTES: list[Route] = [
         "streamLeaseCommand",
         "Run one command in a workspace lease's folder with its stdin and stdout live",
         description=(
-            "A WebSocket. Send {\"command\": ...} first; then binary frames carry a tag byte"
+            'A WebSocket. Send {"command": ...} first; then binary frames carry a tag byte'
             " (0 stdin, 4 stdin closed; 1 stdout, 2 stderr, 3 exit code) and data."
         ),
         tag="pools",

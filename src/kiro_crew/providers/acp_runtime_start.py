@@ -909,12 +909,11 @@ async def _start_kiro_runtime_impl(
             )
         report_start_stage(session_key, "starting_agent")
 
+    from kiro_crew.private_servers.runner_session import PreparedRunnerSession
     from kiro_crew.session_environment import (
         forget_remote_workspace,
         remember_remote_workspace,
     )
-
-    from kiro_crew.private_servers.runner_session import PreparedRunnerSession
 
     if isinstance(remote, PreparedRunnerSession):
         # The agent itself runs on a server runner: no workspace to attach here,

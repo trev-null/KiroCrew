@@ -35,7 +35,6 @@ import json
 import logging
 import os
 from dataclasses import dataclass, field
-from pathlib import Path
 from typing import Any, Callable, Optional
 
 import aiohttp
@@ -243,7 +242,9 @@ class SessionHost:
             if method == "session/new" and isinstance(answer.get("result"), dict):
                 session.acp_session = str(answer["result"].get("sessionId") or "")
                 self._save_session(key, session.acp_session)
-            await self._send({"type": "acp", "session": key, "msg": {**answer, "id": msg_id}, "to": client})
+            await self._send(
+                {"type": "acp", "session": key, "msg": {**answer, "id": msg_id}, "to": client}
+            )
             return
         if method == "session/prompt":
             if env is not None and env != session.env and session.proc is not None:
@@ -320,7 +321,9 @@ class SessionHost:
         waiter: asyncio.Future[dict[str, Any]] = asyncio.get_running_loop().create_future()
         session.waiters[host_id] = waiter
         session.pending[host_id] = (None, None)
-        await self._to_harness(session, {"jsonrpc": "2.0", "id": host_id, "method": method, "params": params})
+        await self._to_harness(
+            session, {"jsonrpc": "2.0", "id": host_id, "method": method, "params": params}
+        )
         return await waiter
 
     async def _to_harness(self, session: _Session, msg: dict[str, Any]) -> None:
@@ -356,7 +359,11 @@ class SessionHost:
                         {
                             "type": "acp",
                             "session": session.key,
-                            "msg": {"jsonrpc": "2.0", "id": client_id, "error": {"code": -32000, "message": "the harness exited"}},
+                            "msg": {
+                                "jsonrpc": "2.0",
+                                "id": client_id,
+                                "error": {"code": -32000, "message": "the harness exited"},
+                            },
                             "to": client,
                         }
                     )
@@ -376,10 +383,21 @@ class SessionHost:
                 waiter.set_result(msg)
                 return
             client, client_id = route
-            if session.turn is not None and session.turn.request_id == client_id and session.turn.client == client:
+            if (
+                session.turn is not None
+                and session.turn.request_id == client_id
+                and session.turn.client == client
+            ):
                 session.turn = None
                 await self._send_state()
-            await self._send({"type": "acp", "session": session.key, "msg": {**msg, "id": client_id}, "to": client})
+            await self._send(
+                {
+                    "type": "acp",
+                    "session": session.key,
+                    "msg": {**msg, "id": client_id},
+                    "to": client,
+                }
+            )
             return
         if method is not None and msg_id is not None:
             await self._ask(session, msg)
@@ -412,7 +430,9 @@ class SessionHost:
             self.seq += 1
             frame = {"type": "acp", "session": key, "msg": msg, "seq": self.seq}
             line = json.dumps(frame)
-            with open(self.dir / HISTORY_FILE, "a", encoding="utf-8", opener=owner_only_opener) as f:
+            with open(
+                self.dir / HISTORY_FILE, "a", encoding="utf-8", opener=owner_only_opener
+            ) as f:
                 f.write(line + "\n")
         await self._send(frame)
 
@@ -426,11 +446,18 @@ class SessionHost:
 
     async def _reply(self, client: str, key: str, msg_id: Any, result: Any) -> None:
         await self._send(
-            {"type": "acp", "session": key, "msg": {"jsonrpc": "2.0", "id": msg_id, "result": result}, "to": client}
+            {
+                "type": "acp",
+                "session": key,
+                "msg": {"jsonrpc": "2.0", "id": msg_id, "result": result},
+                "to": client,
+            }
         )
 
     async def _error(self, client: str, code: str, message: str) -> None:
-        await self._send({"type": contract.TYPE_ERROR, "code": code, "message": message[:500], "to": client})
+        await self._send(
+            {"type": contract.TYPE_ERROR, "code": code, "message": message[:500], "to": client}
+        )
 
     async def _send_state(self) -> None:
         await self._send(
@@ -465,7 +492,9 @@ class SessionHost:
         for session in self.sessions.values():
             if session.turn is not None and session.turn.member == member:
                 for ask in session.asks.values():
-                    await self._send({"type": "acp", "session": session.key, "msg": ask, "to": client})
+                    await self._send(
+                        {"type": "acp", "session": session.key, "msg": ask, "to": client}
+                    )
 
     # -- files ------------------------------------------------------------------------------
     def _last_seq(self) -> int:

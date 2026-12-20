@@ -53,7 +53,11 @@ def _int(value: Any) -> Optional[int]:
 def _machines(pool: dict[str, Any]) -> str:
     """The pool's kinds of machine: ``arm64 · macos 15`` for one, else the first and a count."""
     raw = pool.get("targets")
-    kinds = [facts_text(t.get("facts")) for t in raw if isinstance(t, dict)] if isinstance(raw, list) else []
+    kinds = (
+        [facts_text(t.get("facts")) for t in raw if isinstance(t, dict)]
+        if isinstance(raw, list)
+        else []
+    )
     kinds = [k for k in dict.fromkeys(kinds) if k != "unknown"]
     if not kinds:
         return ""

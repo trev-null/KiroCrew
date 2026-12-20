@@ -35,7 +35,8 @@ from typing import Any, Optional
 
 import aiohttp
 
-from kiro_crew.private_servers import pool_client, session_host_contract as contract
+from kiro_crew.private_servers import pool_client
+from kiro_crew.private_servers import session_host_contract as contract
 from kiro_crew.private_servers.client import USER_AGENT, ServerRefused
 from kiro_crew.private_servers.pool_choices import parse_choice_id
 from kiro_crew.session_environment import SessionEnvironmentUnavailable, report_start_stage
@@ -172,7 +173,9 @@ async def _wait_placed(
         if state not in _WAITING:
             detail = str(lease.get("detail") or lease.get("end_reason") or state)
             raise SessionEnvironmentUnavailable(f"the chat's runner lease {state}: {detail}")
-        report_start_stage(session_key, "waiting_for_runner" if state == "waiting" else "provisioning")
+        report_start_stage(
+            session_key, "waiting_for_runner" if state == "waiting" else "provisioning"
+        )
         if time.monotonic() > deadline:
             raise SessionEnvironmentUnavailable(
                 "no runner in this pool took the chat in time; try again, or pick another pool"
@@ -298,13 +301,22 @@ class RunnerSessionRelay:
                             proxy=_proxy(self.prepared.url),
                         ) as ws:
                             delay = REDIAL_MIN
-                            await ws.send_str(json.dumps({"type": contract.TYPE_HELLO, "since": self.seq}))
+                            await ws.send_str(
+                                json.dumps({"type": contract.TYPE_HELLO, "since": self.seq})
+                            )
                             greeted.set()
                             held = await self._session(ws, outbox, writer, held)
                             if held is None and pipe.done():
                                 return
-                except (aiohttp.ClientError, asyncio.TimeoutError, OSError, SessionEnvironmentUnavailable) as exc:
-                    logger.info("runner session %s: channel lost (%s)", self.name, type(exc).__name__)
+                except (
+                    aiohttp.ClientError,
+                    asyncio.TimeoutError,
+                    OSError,
+                    SessionEnvironmentUnavailable,
+                ) as exc:
+                    logger.info(
+                        "runner session %s: channel lost (%s)", self.name, type(exc).__name__
+                    )
                 if pipe.done() and outbox.empty() and held is None:
                     return
                 await asyncio.sleep(delay)

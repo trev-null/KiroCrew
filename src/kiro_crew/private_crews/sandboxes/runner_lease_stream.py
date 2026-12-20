@@ -68,7 +68,9 @@ async def run_stream(
                 await ws.send_bytes(contract.frame(tag, chunk))
 
         feeder = asyncio.ensure_future(feed())
-        pumps = asyncio.gather(pump(proc.stdout, contract.STDOUT), pump(proc.stderr, contract.STDERR))
+        pumps = asyncio.gather(
+            pump(proc.stdout, contract.STDOUT), pump(proc.stderr, contract.STDERR)
+        )
         try:
             await pumps
             code = await proc.wait()
@@ -102,12 +104,18 @@ async def serve_work(
     lease_id = str(payload.get("lease_id", ""))
     channel = payload.get("channel")
     command = payload.get("command")
-    if lease_id != item.get("crew_id") or not isinstance(channel, str) or not isinstance(command, str):
+    if (
+        lease_id != item.get("crew_id")
+        or not isinstance(channel, str)
+        or not isinstance(command, str)
+    ):
         return {"id": work_id, "ok": False, "detail": "the work names another lease"}
     if not channel.isalnum() or len(channel) > 64:
         return {"id": work_id, "ok": False, "detail": "the stream's channel is malformed"}
     try:
-        code = await run_stream(http, stream_url(server, channel), token, shell_for(lease_id), command)
+        code = await run_stream(
+            http, stream_url(server, channel), token, shell_for(lease_id), command
+        )
     except (aiohttp.ClientError, asyncio.TimeoutError, OSError) as exc:
         return {"id": work_id, "ok": False, "detail": f"the stream failed: {type(exc).__name__}"}
     return {"id": work_id, "ok": True, "detail": f"exit {code}"}

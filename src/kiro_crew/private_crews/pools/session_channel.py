@@ -23,7 +23,6 @@ host connections (private-crews.md, "One node per database").
 
 from __future__ import annotations
 
-import asyncio
 import contextlib
 import json
 import logging
@@ -206,12 +205,15 @@ class SessionChannel:
         member = member_of(request)
         lease_id = request.match_info["lease_id"]
         store = ctx.store
-        lease: Optional[RunnerLease] = (
+        found: Optional[RunnerLease] = (
             await store.call(store.runner_lease, lease_id)
             if ids.LEASE_ID_RE.fullmatch(lease_id)
             else None
         )
-        if lease is None or lease.kind != LEASE_WORKSPACE or not await self.admit(lease, member, None):
+        if found is None or found.kind != LEASE_WORKSPACE:
+            raise not_found("lease")
+        lease: RunnerLease = found
+        if not await self.admit(lease, member, None):
             raise not_found("lease")
         if lease.state == LEASE_HELD:
             try:
@@ -224,7 +226,9 @@ class SessionChannel:
         await ws.prepare(request)
         if lease.state != LEASE_ACTIVE:
             await _close_with(
-                ws, contract.CODE_NOT_RUNNING, "The lease is not on a runner; wait until it is active."
+                ws,
+                contract.CODE_NOT_RUNNING,
+                "The lease is not on a runner; wait until it is active.",
             )
             return ws
         slot = self._slot(lease.id)
@@ -237,7 +241,12 @@ class SessionChannel:
         await store.call(ctx.audit, member, "lease.session_attach", lease.id)
         try:
             if slot.host is None:
-                await _send(ws, _error(contract.CODE_HOST_ABSENT, "The runner's session host is not connected yet."))
+                await _send(
+                    ws,
+                    _error(
+                        contract.CODE_HOST_ABSENT, "The runner's session host is not connected yet."
+                    ),
+                )
             async for msg in ws:
                 if msg.type != WSMsgType.TEXT:
                     if msg.type in (WSMsgType.ERROR, WSMsgType.CLOSE):
@@ -264,7 +273,9 @@ class SessionChannel:
         if frame["type"] == contract.TYPE_ACP:
             session = frame.get("session")
             if not isinstance(session, str) or not _SESSION_KEY_RE.fullmatch(session):
-                await _send(client.ws, _error(contract.CODE_BAD_FRAME, "An acp frame names its session."))
+                await _send(
+                    client.ws, _error(contract.CODE_BAD_FRAME, "An acp frame names its session.")
+                )
                 return
             if not await self.admit(lease, member, frame):
                 return
@@ -276,7 +287,10 @@ class SessionChannel:
                 frame[contract.FIELD_ENV] = env or {}
         frame["client"], frame["member"] = client_id, member.id
         if slot.host is None:
-            await _send(client.ws, _error(contract.CODE_HOST_ABSENT, "The runner's session host is not connected."))
+            await _send(
+                client.ws,
+                _error(contract.CODE_HOST_ABSENT, "The runner's session host is not connected."),
+            )
             return
         await _send(slot.host, json.dumps(frame))
 

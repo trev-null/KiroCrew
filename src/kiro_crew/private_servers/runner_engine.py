@@ -31,7 +31,9 @@ _SPAWN_WAIT_SECONDS = 900.0
 _WATCHERS: set["asyncio.Future[Any]"] = set()
 
 
-async def attach_runner_engine(runtime: Any, prepared: PreparedRunnerSession, session_key: str) -> None:
+async def attach_runner_engine(
+    runtime: Any, prepared: PreparedRunnerSession, session_key: str
+) -> None:
     from kiro_crew.acp.runtime_remote_engine import set_remote_engine
     from kiro_crew.agent_sdk.backends import backend_to_stored
     from kiro_crew.session_environment import report_start_stage

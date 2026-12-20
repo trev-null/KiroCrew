@@ -28,6 +28,7 @@ from kiro_crew.private_crews import (
     api_settings,
     connect,
     crew_host_api,
+    harness_profiles,
     setup,
 )
 from kiro_crew.private_crews.api_common import (
@@ -41,7 +42,6 @@ from kiro_crew.private_crews.api_common import (
 )
 from kiro_crew.private_crews.api_openapi import document, list_of, ref, wrap
 from kiro_crew.private_crews.context import ServerContext
-from kiro_crew.private_crews import harness_profiles
 from kiro_crew.private_crews.pools import api as pools_api
 
 _CREW = wrap("crew", ref("Crew"))
