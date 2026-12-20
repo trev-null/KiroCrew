@@ -25,7 +25,7 @@ export const QK = {
   leases: ['pcs', 'leases'] as const,
   metrics: ['pcs', 'metrics'] as const,
   metricsTokens: ['pcs', 'metrics-tokens'] as const,
-  audit: (actor = '', action = '') => ['pcs', 'audit', actor, action] as const,
+  audit: (actor = '', action = '', since = 0) => ['pcs', 'audit', actor, action, since] as const,
   settings: ['pcs', 'settings'] as const,
   section: (id: string) => ['pcs', 'settings', id] as const,
   accounts: ['pcs', 'accounts'] as const,

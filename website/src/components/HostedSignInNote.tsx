@@ -1,6 +1,24 @@
-import { UsersRound } from 'lucide-react'
+import { useState } from 'react'
+import { Check, Copy, UsersRound } from 'lucide-react'
 import type { HostedSignInBlock } from '../hooks/useHostedSignIn'
 import { i18nT } from '../i18n/t'
+import { copyToClipboard } from '../utils/clipboard'
+import { Btn } from './ui'
+
+/** A teammate's next step: a ready message asking the owner to sign this Crew
+ *  in, naming the page they are on so the owner lands in the right Crew. */
+function AskOwnerButton() {
+  const [copied, setCopied] = useState(false)
+  const copy = async () => {
+    setCopied(await copyToClipboard(i18nT('components.kasLogin.ask_owner_message', { url: window.location.origin })))
+  }
+  return (
+    <Btn type="button" className="mt-2" onClick={() => { void copy() }} data-testid="kas-login-ask-owner">
+      {copied ? <Check className="lucide-inline" aria-hidden="true" /> : <Copy className="lucide-inline" aria-hidden="true" />}
+      {copied ? i18nT('components.kasLogin.ask_owner_copied') : i18nT('components.kasLogin.ask_owner')}
+    </Btn>
+  )
+}
 
 /** Why nobody here may start this hosted Crew's Kiro sign-in, shown in place of
  *  the sign-in choices: a teammate works on the owner's sign-in, and a Crew on a
@@ -25,6 +43,7 @@ export default function HostedSignInNote({ reason, className = '' }: {
         <p className="m-0 mt-0.5 text-[13px] leading-relaxed text-muted">
           {i18nT(ownerOnly ? 'components.kasLogin.sign_in_not_yours_detail' : 'components.kasLogin.sign_in_managed_by_server_detail')}
         </p>
+        {ownerOnly && <AskOwnerButton />}
       </div>
     </div>
   )

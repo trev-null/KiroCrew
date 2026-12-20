@@ -569,7 +569,7 @@ export default function FirstRunHarnessSetup({ status, onDone, onAnswer }: {
             return {
               icon: <HarnessLogo id={KIRO_CLI} size={16} />,
               status: kiroCliHostedOff
-                ? <Badge variant="muted">{hostedUnavailableLabel(kiroProbe)}</Badge>
+                ? <Badge variant="muted" className="!font-body">{hostedUnavailableLabel(kiroProbe)}</Badge>
                 : !cliInstalled
                 ? <Badge variant="muted">{i18nT('components.kiroPrerequisiteGate.agent_not_installed')}</Badge>
                 : cliSignedIn

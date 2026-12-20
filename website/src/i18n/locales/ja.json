@@ -1947,7 +1947,8 @@
       "setup_desc": "共有 Crew は管理者が AWS Management Console で作成・管理します。チーム用に設定するよう管理者に依頼してください。",
       "setup_title": "新しい共有 Crew を設定",
       "section_title": "自分と共有",
-      "open": "開く"
+      "open": "開く",
+      "open_new_window": "新しいウィンドウで開く"
     },
     "warmBriefCard": {
       "asked": "ご依頼",
@@ -4284,7 +4285,10 @@
       "sign_in_not_yours": "この Crew にサインインできるのはオーナーだけです",
       "sign_in_managed_by_server": "この Crew は組織の Kiro サインインを使います",
       "sign_in_not_yours_detail": "オーナーのサインインを使っています。変更が必要ならオーナーに頼んでください。",
-      "sign_in_managed_by_server_detail": "この中では誰も Kiro にサインインしません。どの ID で動かすかは管理者が決めます。"
+      "sign_in_managed_by_server_detail": "この中では誰も Kiro にサインインしません。どの ID で動かすかは管理者が決めます。",
+      "ask_owner": "オーナーへのメッセージをコピー",
+      "ask_owner_copied": "コピーしました。オーナーに貼り付けて送ってください。",
+      "ask_owner_message": "共有 Crew（{{url}}）が Kiro にサインインしていないため、作業を始められません。開いてサインインしてもらえますか？"
     },
     "kiroCliSignInInTerminal": {
       "copy_sign_in": "サインインのコマンドをコピー",
@@ -8517,7 +8521,8 @@
       "refusal_generic": "サーバーとの通信中に問題が発生しました。もう一度お試しください。",
       "create_on": "{{name}} で作成",
       "starts_when_opened": "開くと起動します",
-      "shared_by_you": "自分が共有"
+      "shared_by_you": "自分が共有",
+      "signed_in_as_who": "{{who}} としてサインイン中"
     },
     "hostedSharedSignIn": {
       "note": "この Crew を共有した相手もここで作業するため、相手のエージェントはあなたがここでサインインに使ったものを利用できます。"
@@ -13059,8 +13064,8 @@
         "conductor_worker_guidance": "conductor チャットのワーカーガイダンス",
         "conductor_worker_guidance_desc": "conductor チャットは {{rulesGlobal}}（既定）またはワークスペースの {{rulesProject}} にある conductor.md に従い、{{global}}（既定）またはワークスペースの {{project}} のメモを、説明を見てタスクごとに選んでワーカーに渡せます。ファイルはメモを足すだけで、ツールやアクセスは与えません。",
         "conductor_worker_guidance_doc": "conductor.md と workers/ フォルダーのしくみ",
-        "runner_pools": "ランナープール",
-        "runner_pools_desc": "セッション環境をプールとして共有し、全員のチャットを分散します。プールが混んでいるときは別のプールに切り替えます。",
+        "runner_pools": "環境グループ",
+        "runner_pools_desc": "セッション環境をグループとして共有し、全員のチャットを分散させます。グループが使用中なら別のグループに切り替えます。",
         "runner_pools_needs_environments": "セッション環境が必要"
       },
       "kasBundleCard": {
@@ -19811,10 +19816,8 @@
         "support_url_hint": "設定 > バージョン情報 からヘルプを求める人の案内先です。https:// で始まる必要があります。",
         "theme_color": "ブランドカラー",
         "theme_color_hint": "ブラウザーのツールバーとインストールしたアプリの色です。#0055aa のような 6 桁の 16 進値です。",
-        "color_swatch_label": "ブランドカラーの見本",
         "saved": "保存しました",
         "save_failed": "ブランディング設定を保存できませんでした。",
-        "save": "保存",
         "too_long": "この欄に入力できる長さを超えています。",
         "control_chars": "改行やその他の制御文字を削除してください。",
         "support_url_invalid": "https:// で始まる完全なアドレスを入力してください。",
@@ -19847,7 +19850,9 @@
         "asset_wrong_type": "PNG、JPEG、WebP、ICO のいずれかのファイルを使ってください。",
         "upload_failed": "画像をアップロードできませんでした。",
         "remove_failed": "画像を削除できませんでした。",
-        "no_reason": "ゲートウェイは理由を返しませんでした。"
+        "no_reason": "ゲートウェイは理由を返しませんでした。",
+        "pick_color": "ブランドカラーを選択",
+        "saving": "保存中…"
       },
       "embedding": {
         "owner_only": "埋め込みを管理できるのはこの Crew の所有者だけです。",
@@ -19860,16 +19865,14 @@
         "enabled_description": "オフ: 埋め込みトークンは発行されず、他のサイトはダッシュボードを埋め込めません。",
         "origins_label": "許可するオリジン",
         "origins_description": "1 行に 1 つ（例: https://console.example.com）。https を使用し、http は localhost のみ。パスやワイルドカードは使えません。",
-        "origins_save": "オリジンを保存",
-        "origins_discard": "変更を破棄",
         "origin_invalid": "{{origin}} は有効なオリジンではありません。https://host または https://host:port を使用してください。",
         "origin_duplicate": "{{origin}} が重複しています。",
         "origin_too_many": "オリジンは最大 {{max}} 件までです。",
         "components_label": "コンポーネント",
-        "components_description": "トークンで表示できるもの。すべて許可するには何もチェックしないでください。",
-        "ttl_label": "トークンの有効期間（秒）",
+        "components_description": "トークンで表示できるもの。",
+        "ttl_label": "トークンの有効期間（分）",
         "ttl_description": "発行したトークンの有効期間（{{min}}〜{{max}}）。",
-        "ttl_invalid": "{{min}}〜{{max}} の整数（秒）を入力してください。",
+        "ttl_invalid": "{{min}}〜{{max}} の範囲で分単位の整数を入力してください。",
         "theme_overrides_label": "ホストによるフレームのスタイル変更を許可",
         "theme_overrides_description": "ホストはテーマの許可リストにある色トークンを送信できます。適用はそのフレーム内だけで、保存されることはありません。",
         "section_hosts": "ホストキー",
@@ -19905,7 +19908,10 @@
         "try_mint": "トークンとスニペットを発行",
         "try_failed": "トークンを発行できませんでした。",
         "try_expires": "このトークンの期限: {{when}}",
-        "try_copy": "スニペットをコピー"
+        "try_copy": "スニペットをコピー",
+        "components_all": "すべてのコンポーネント",
+        "components_some": "これらのみ",
+        "components_pick": "トークンで表示できるコンポーネントにチェックを付けてください。1 つもチェックしないうちは、すべて表示できます。"
       }
     },
     "settingsPage": {
@@ -22217,10 +22223,10 @@
     "computeSurvivesStopMicroVm": "わからない場合は、ワークスペースの停止でこのテンプレートのファイルが失われない限り、オンのままにしてください。",
     "checkCoderLogin": "サインインするには、このマシンのターミナルで <code>coder login</code> を実行します。",
     "runners": {
-      "title": "ランナープール",
-      "pools": "プール",
-      "addPool": "プールを追加",
-      "poolId": "プール ID",
+      "title": "環境グループ",
+      "pools": "グループ",
+      "addPool": "グループを追加",
+      "poolId": "グループ ID",
       "name": "名前",
       "maxPerPerson": "1 人あたりの上限",
       "members": "メンバー",
@@ -22229,7 +22235,6 @@
       "capacity": "容量",
       "weight": "重み",
       "addRunner": "ランナーを追加",
-      "savePools": "プールを保存",
       "defaultProfile": "新しいチャットの既定",
       "none": "なし",
       "load": "{{capacity}} 中 {{load}} 使用中",
@@ -22237,7 +22242,7 @@
       "addProfile": "新しいプロファイル",
       "profileId": "プロファイル ID",
       "shared": "全員と共有",
-      "pool": "プール",
+      "pool": "グループ",
       "balancing": "分散方法",
       "strategy": {
         "least_loaded": "最も空いている",
@@ -22247,16 +22252,15 @@
       },
       "spillAt": "次へ進む使用率 %",
       "addRule": "代替ルールを追加",
-      "whenFull": "すべてのプールが使用中のとき",
+      "whenFull": "すべてのグループが使用中のとき",
       "whenFullFail": "開始を拒否",
       "whenFullWait": "待機",
       "waitSecs": "最大待機時間（秒）",
-      "saveProfile": "プロファイルを保存",
       "preview": "配置をプレビュー",
       "deleteProfile": "削除",
       "outcome": {
         "placed": "ルール {{rule}}: {{pool}} の {{runner}} に配置",
-        "pool_missing": "ルール {{rule}}: プール {{pool}} は保存されていません",
+        "pool_missing": "ルール {{rule}}: グループ {{pool}} は保存されていません",
         "not_member": "ルール {{rule}}: {{pool}} のメンバーではありません",
         "person_cap": "ルール {{rule}}: {{pool}} の割り当て分を使用中です",
         "spill": "ルール {{rule}}: {{pool}} は切り替え閾値を超えています",
@@ -22268,26 +22272,45 @@
       "leasesNone": "ランナーを使用中のチャットはありません。",
       "leaseRow": "{{pool}} の {{runner}}（{{person}}）",
       "nobody": "なし",
-      "loadError": "ランナープールを読み込めませんでした。",
-      "off": "ランナープールはオフです。設定 > 開発者 > 機能プレビューでオンにしてください。",
-      "removePool": "プールを削除",
+      "loadError": "環境グループを読み込めませんでした。",
+      "off": "環境グループはオフです。設定 > 開発者 > 機能プレビューでオンにしてください。",
+      "removePool": "グループを削除",
       "removeRunner": "ランナーを削除",
       "removeRule": "ルールを削除",
       "noLimit": "上限なし",
       "noEnvironments": "上でセッション環境を保存すると、ランナーとして追加できます。",
-      "noPools": "先に上でプールを追加してください。",
-      "previewNeedsSave": "変更をプレビューするには保存してください",
-      "discard": "破棄",
+      "noPools": "先に上でグループを追加してください。",
       "deleteConfirm": "「{{name}}」 を削除しますか？",
       "cancel": "キャンセル",
-      "offDeveloperFlag": "ランナープールにはこのゲートウェイのセッション環境が必要です。KIROCREW_DEV_MODE=1 で再起動してください。",
+      "offDeveloperFlag": "環境グループにはこのゲートウェイのセッション環境が必要です。KIROCREW_DEV_MODE=1 で再起動してください。",
       "you": "あなた",
       "ruleFirst": "使用",
       "ruleThen": "次に",
-      "addFirstRule": "プールを追加",
-      "unsaved": "未保存の変更",
+      "addFirstRule": "グループを追加",
       "addMember": "メンバーを追加",
-      "removeMember": "{{name}} を外す"
+      "removeMember": "{{name}} を外す",
+      "environments": "環境",
+      "edit": "編集",
+      "editNamed": "{{name}} を編集",
+      "save": "保存",
+      "advanced": "詳細",
+      "groupSummary": "対象: {{members}} · 1 人あたりの上限: {{limit}}",
+      "removeGroupTitle": "「{{name}}」を削除しますか？",
+      "removeGroupBody": "このグループを指定しているプロファイルは次のルールに進みます。",
+      "spillAtHint": "このグループがこの割合まで埋まると、新しいチャットは次のグループを試します。100 ならすべてのランナーが使用中になるまで使います。",
+      "strategyHint": {
+        "least_loaded": "空きが多い順",
+        "first_free": "順番にランナーを埋める",
+        "round_robin": "順番に交代",
+        "weighted": "各ランナーの重みで分配"
+      },
+      "chain": {
+        "else_refuse": "開始を拒否",
+        "else_wait": "最大 {{time}} 待機",
+        "empty": "まだグループがありません。",
+        "step_until": "{{group}}（{{percent}}% まで）",
+        "label": "フォールバック順"
+      }
     }
   },
   "crewEditorNext": {
@@ -23071,7 +23094,20 @@
       "more": "古いエントリーを表示",
       "subtitle": "サインイン、Crew の変更、共有、設定の変更を新しい順に表示します。",
       "system": "システム",
-      "title": "監査ログ"
+      "title": "監査ログ",
+      "repeated": "×{{n}}",
+      "filter_window": "期間",
+      "window_all": "すべての期間",
+      "window_day": "過去 24 時間",
+      "window_week": "過去 7 日間",
+      "window_month": "過去 30 日間",
+      "export": "CSV をエクスポート",
+      "export_failed": "監査ログをエクスポートできませんでした。",
+      "csv_time": "日時",
+      "csv_who": "実行者",
+      "csv_action": "内容",
+      "csv_target": "対象",
+      "csv_details": "詳細"
     },
     "auditAction": {
       "account_create": "がローカルアカウントを作成しました",
@@ -23342,7 +23378,7 @@
       "since": "{{when}} から",
       "stat_free": "空きスロット",
       "stat_held": "確保中",
-      "stat_kinds": "空きのある種類",
+      "stat_kinds": "空きのあるマシンの種類",
       "stat_yours": "あなたの分",
       "subtitle": "借りられるランナーと、確保しているランナー。",
       "title": "マシン",
@@ -23442,8 +23478,7 @@
       "runners": "ランナー",
       "settings": "設定",
       "machines": "マシン",
-      "monitoring": "モニタリング",
-      "pools": "プール"
+      "monitoring": "モニタリング"
     },
     "notFound": {
       "body": "このページは存在しないか、アクセス権がありません。",
@@ -23470,7 +23505,7 @@
       "delete_named": "{{name}} を削除",
       "delete_title": "{{name}} を削除しますか？",
       "deleted": "{{name}} を削除しました",
-      "desired": "必要なランナー数",
+      "desired": "目標サイズ",
       "drain_failed": "ランナーを変更できませんでした。",
       "drain_named": "{{name}} をドレイン",
       "drained": "{{name}} をドレインしています",
@@ -23521,14 +23556,13 @@
       "scaler_command": "ECS の場合",
       "secret": "シークレット",
       "secret_once": "表示は 1 回だけです。トークンは {{when}} まで有効です。",
-      "spare": "予備スロット",
+      "spare": "待機中の余裕",
       "spare_hint": "需要に先立って空けておくスロット。",
       "stat_free": "空きスロット",
       "stat_online": "オンラインのランナー",
       "stat_pools": "プール",
-      "subtitle": "スレッドと Crew がマシンを借りるランナーのグループ。",
+      "subtitle": "スレッドと Crew が借りるマシンのプール、およびプール外のランナー。",
       "summary": "オンライン: {{online}} · 空き: {{free}}/{{capacity}}",
-      "title": "プール",
       "token_create": "トークンを作成",
       "token_failed": "トークンを作成できませんでした。",
       "token_kind": "トークン",
@@ -23541,7 +23575,9 @@
       "unknown_kind": "不明な種類",
       "used": "{{when}} に使用",
       "uses": "使用回数: {{n}}",
-      "waiting": "待機中"
+      "waiting": "待機中",
+      "drain": "ドレイン",
+      "undrain": "戻す"
     },
     "rename": {
       "failed": "Crew の名前を変更できませんでした。",
@@ -23599,8 +23635,6 @@
       "command_hint": "そのマシンで実行してください。ランナーを登録し、接続を保ちます。",
       "command_once": "このコマンドは {{when}} まで、1 回だけ使えます。",
       "create_command": "コマンドを作成",
-      "empty_body": "ランナープロファイルの Crew を動かすマシンを追加しましょう。",
-      "empty_title": "ランナーはまだありません",
       "isolation_container_hint": "各 Crew はランナー上の専用コンテナで実行されます。マシンに Docker または Podman が必要です。",
       "isolation_process_hint": "各 Crew はコンテナなしでマシン上のプロセスとして直接実行されます。すべての Crew を任せられる信頼できるマシンでのみ使用してください。",
       "labels": "ラベル",
@@ -23618,11 +23652,9 @@
       "remove_title": "{{name}} を削除しますか？",
       "removed": "{{name}} を削除しました",
       "seen": "{{when}} に接続",
-      "stat_in_use": "使用中",
-      "stat_runners": "ランナー",
-      "stat_slots": "オンラインの Crew 枠",
-      "subtitle": "ランナープロファイルの Crew を動かすマシン。",
-      "title": "ランナー"
+      "title": "ランナー",
+      "unpooled": "プール外のランナー",
+      "unpooled_empty": "すべてのランナーがプールに属しています。"
     },
     "sandboxes": {
       "add": "プロファイルを追加",
@@ -23660,7 +23692,9 @@
       "remove_title": "{{name}} を削除しますか？",
       "retired": "削除されたホスティング",
       "retired_detail": "Kubernetes と E2B のホスティングは削除されました。この Crew をランナープロファイルに移してから、削除してください。",
-      "size": "サイズ"
+      "size": "サイズ",
+      "where_process": "ランナー上で直接実行（コンテナなし）",
+      "where_container": "コンテナ {{image}}"
     },
     "serverSettings": {
       "body": "サーバーの設定ファイルで設定されています。参考として表示しています。",
@@ -23713,7 +23747,12 @@
       "source_default": "既定値",
       "source_file": "server.json から",
       "source_saved": "ここで保存",
-      "unsaved": "保存されていない変更があります。"
+      "unsaved": "保存されていない変更があります。",
+      "default_value": "既定: {{value}}",
+      "source_default_hint": "このセクションはまだ保存されていないため、組み込みの既定値が適用されています。ここで保存すると置き換わります。",
+      "source_file_hint": "これらの値は server.json から読み込まれています。ここで保存すると、元に戻すまでファイルより優先されます。",
+      "source_saved_hint": "ここで保存済み。これらの値が組み込みの既定値の代わりに使われます。",
+      "source_saved_file_hint": "ここで保存済み。元に戻すまで server.json より優先されます。"
     },
     "settingsNav": {
       "branding": "ブランディング",
@@ -23805,7 +23844,8 @@
       "password_failed": "ユーザー名とパスワードが一致しません。",
       "sign_in": "サインイン",
       "title": "おかえりなさい",
-      "username": "ユーザー名"
+      "username": "ユーザー名",
+      "dev_open": "開発用サインイン"
     },
     "signInSettings": {
       "acs_url": "アサーションコンシューマーサービス（ACS）URL",
@@ -23882,7 +23922,8 @@
       "type_oidc": "OpenID Connect 方式",
       "type_saml": "SAML",
       "want_signed": "署名付きアサーションを必須にする",
-      "want_signed_hint": "プロバイダーがレスポンス全体にだけ署名する場合のみオフにしてください。"
+      "want_signed_hint": "プロバイダーがレスポンス全体にだけ署名する場合のみオフにしてください。",
+      "current_admins_hint": "セットアップ時やメンバーページで管理者になった人も表示されます。"
     },
     "users": {
       "body": "ここで作成したユーザー名とパスワードでサインインする人。",
@@ -23913,6 +23954,28 @@
       "role": "ロール",
       "username": "ユーザー名",
       "username_hint": "小文字、数字、'.'、'_'、'-'。"
+    },
+    "auditDetail": {
+      "provider_dev": "開発用サインイン",
+      "provider_local": "パスワード",
+      "provider": "{{name}} で",
+      "as_admin": "管理者として",
+      "grantee": "{{name}} と",
+      "credentials_confirmed": "他の人が自分のキーで作業することを確認済み",
+      "folder": "フォルダー {{name}}",
+      "profile": "サンドボックス {{name}}",
+      "run_as_owner": "所有者として実行",
+      "run_as": "{{name}} として実行",
+      "reason_rate_limited": "試行回数が多すぎます",
+      "reason_bad_password": "パスワードが違います",
+      "role_admin": "管理者になりました",
+      "role_member": "メンバーになりました",
+      "pool": "プール {{name}}",
+      "runner": "ランナー {{name}}",
+      "minutes": "{{n}} 分",
+      "seconds": "{{n}} 秒",
+      "attempt": "{{n}} 回目",
+      "other": "{{label}}：{{value}}"
     }
   }
 }

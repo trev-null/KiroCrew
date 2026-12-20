@@ -89,7 +89,12 @@ export function PortalPageHeader({ art, icon, title, subtitle, actions }: {
 
 export interface Stat { label: string; value: string | number | null | undefined; accent?: boolean; tone?: 'ok' | 'warn' | 'danger'; hint?: string }
 
-const TONE: Record<NonNullable<Stat['tone']>, string> = { ok: 'text-ok', warn: 'text-warn', danger: 'text-danger-ink' }
+/**
+ * Colour on a number means "look at this": only a warning or a fault gets one.
+ * `accent` and `ok` stay in the type so callers can say what a number is, but
+ * they draw plain, since a purple or green count on a calm page meant nothing.
+ */
+const TONE: Partial<Record<NonNullable<Stat['tone']>, string>> = { warn: 'text-warn', danger: 'text-danger-ink' }
 
 /**
  * A two-column row on a 320px screen leaves a card about 105px for its label,
@@ -101,12 +106,12 @@ export const STAT_LABEL_NARROW = 'text-[11px] @[22rem]/stats:text-[13px]'
 /** A row of the dashboard's `StatCard`s, rising in one after another. */
 export function StatRow({ stats, testId = 'stat-row' }: { stats: Stat[]; testId?: string }) {
   return (
-    // Two columns, or all of them in one row once the page has room: an
-    // auto-fit track count put three in a row and left the fourth alone under
-    // them on a tablet. Gated on the page column, not the screen.
+    // All of them in one row once the page column has room. Narrower than
+    // that (a phone), the cards become one wrapping line of counts: four cards
+    // in a 2x2 block filled the first screen before the page's own content.
     <div className="@container/stats mb-5" data-testid={testId}>
       <div
-        className="grid grid-cols-2 gap-2.5 @[36rem]/stats:[grid-template-columns:repeat(var(--stat-cols),minmax(0,1fr))]"
+        className="hidden gap-2.5 @[36rem]/stats:grid @[36rem]/stats:[grid-template-columns:repeat(var(--stat-cols),minmax(0,1fr))]"
         style={{ '--stat-cols': stats.length } as CSSProperties}
         data-testid={`${testId}-grid`}
       >
@@ -115,7 +120,6 @@ export function StatRow({ stats, testId = 'stat-row' }: { stats: Stat[]; testId?
             key={s.label}
             label={s.label}
             value={s.value ?? null}
-            accent={s.accent}
             colorClass={s.tone ? TONE[s.tone] : undefined}
             title={s.hint}
             delay={i * 60}
@@ -123,6 +127,14 @@ export function StatRow({ stats, testId = 'stat-row' }: { stats: Stat[]; testId?
           />
         ))}
       </div>
+      <dl className="m-0 flex flex-wrap gap-x-4 gap-y-1 rounded-md border border-border bg-card px-3 py-2 @[36rem]/stats:hidden" data-testid={`${testId}-compact`}>
+        {stats.map(s => (
+          <div key={s.label} className="flex items-baseline gap-1.5">
+            <dt className="text-[12px] text-muted">{s.label}</dt>
+            <dd className={`m-0 text-[14px] font-semibold text-text-strong ${s.tone ? TONE[s.tone] ?? '' : ''}`}>{s.value ?? '—'}</dd>
+          </div>
+        ))}
+      </dl>
     </div>
   )
 }

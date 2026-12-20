@@ -7,15 +7,17 @@
 import { useState } from 'react'
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { motion } from 'framer-motion'
-import { ScrollText } from 'lucide-react'
+import { Download, ScrollText } from 'lucide-react'
 import ErrorNotice from '../../components/ErrorNotice'
 import SimpleSelect from '../../components/SimpleSelect'
 import { Btn } from '../../components/ui'
 import { i18nT } from '../../i18n/t'
 import { portalApi } from '../api'
-import { QK, errorText } from '../queries'
+import { QK, errorText, useServerInfo } from '../queries'
 import { ago, when } from '../time'
-import type { AuditEntry } from '../types'
+import type { AuditEntry, ProviderInfo } from '../types'
+import { downloadBlob } from '../../utils/download'
+import { auditCsv, detailPhrases, groupRuns, type AuditGroup } from './auditDetail'
 import { ART, CardSkeletons, PortalEmpty, PortalPageHeader } from '../art'
 
 const PAGE = 50
@@ -128,14 +130,20 @@ function toneOf(action: string): Tone {
 
 const DOT: Record<Tone, string> = { danger: 'bg-danger', quiet: 'bg-muted', accent: 'bg-accent' }
 
-/** A detail value that names a member, Crew or runner, by its name. */
-function named(value: unknown, labels: Record<string, string>): string {
-  if (typeof value === 'string') return labels[value] ?? value
-  return JSON.stringify(value)
-}
+/** The time windows the log can be cut to, in seconds back from now (0: all of it). */
+const WINDOWS: { seconds: number; key: string }[] = [
+  { seconds: 0, key: 'privateCrews.audit.window_all' },
+  { seconds: 86_400, key: 'privateCrews.audit.window_day' },
+  { seconds: 7 * 86_400, key: 'privateCrews.audit.window_week' },
+  { seconds: 30 * 86_400, key: 'privateCrews.audit.window_month' },
+]
 
-function AuditRow({ entry, labels, index }: { entry: AuditEntry; labels: Record<string, string>; index: number }) {
-  const detail = entry.detail ? Object.entries(entry.detail) : []
+/** The most rows one export reads, a page at a time. */
+const EXPORT_MAX = 5000
+
+function AuditRow({ group, labels, providers, index }: { group: AuditGroup; labels: Record<string, string>; providers: readonly ProviderInfo[]; index: number }) {
+  const { entry, count } = group
+  const detail = detailPhrases(entry, labels, providers)
   // A sign-in names its own actor as its target: said once.
   const target = entry.target && entry.target !== entry.actor ? labels[entry.target] ?? entry.target : ''
   const tone = toneOf(entry.action)
@@ -159,18 +167,15 @@ function AuditRow({ entry, labels, index }: { entry: AuditEntry; labels: Record<
               <span className="font-medium text-text-strong" title={entry.target ?? undefined}>{target}</span>
             </>
           )}
+          {count > 1 && (
+            <span className="ml-1.5 text-muted" data-testid="audit-repeat">{i18nT('privateCrews.audit.repeated', { n: count })}</span>
+          )}
         </div>
         {detail.length > 0 && (
-          <div className="mt-0.5 flex flex-wrap gap-x-3 gap-y-0.5 text-[12px] text-muted">
-            {detail.map(([k, v]) => (
-              <span key={k} className="min-w-0 max-w-full truncate" title={typeof v === 'string' ? v : JSON.stringify(v)}>
-                <span className="text-muted-strong">{k.replace(/_/g, ' ')}</span> {named(v, labels)}
-              </span>
-            ))}
-          </div>
+          <div className="mt-0.5 text-[12px] text-muted" data-testid="audit-detail">{detail.join(' · ')}</div>
         )}
       </div>
-      <div className="shrink-0 text-right text-[12px] text-muted" title={when(entry.at)}>{ago(entry.at)}</div>
+      <div className="shrink-0 text-right text-[12px] text-muted" title={count > 1 ? `${when(group.oldest)} – ${when(entry.at)}` : when(entry.at)}>{ago(entry.at)}</div>
     </motion.div>
   )
 }
@@ -178,17 +183,50 @@ function AuditRow({ entry, labels, index }: { entry: AuditEntry; labels: Record<
 export function AuditPage() {
   const [actor, setActor] = useState('')
   const [category, setCategory] = useState('')
+  const [span, setSpan] = useState(0)
+  const [exporting, setExporting] = useState(false)
+  const [exportError, setExportError] = useState('')
+  // The window's start, fixed when it is picked, so the query key holds still.
+  const [since, setSince] = useState(0)
   const members = useQuery({ queryKey: QK.members, queryFn: portalApi.listMembers, staleTime: 60_000 })
   const audit = useInfiniteQuery({
-    queryKey: QK.audit(actor, category),
-    queryFn: ({ pageParam }) => portalApi.audit(pageParam, PAGE, { actor, action: category }),
+    queryKey: QK.audit(actor, category, since),
+    queryFn: ({ pageParam }) => portalApi.audit(pageParam, PAGE, { actor, action: category, since }),
     initialPageParam: null as number | null,
     getNextPageParam: last => last.nextBefore ?? undefined,
   })
   const entries = audit.data?.pages.flatMap(p => p.entries) ?? []
   const labels = Object.assign({}, ...(audit.data?.pages.map(p => p.labels) ?? [])) as Record<string, string>
   const people = members.data ?? []
-  const filtered = actor !== '' || category !== ''
+  const providers = useServerInfo().data?.providers ?? []
+  const filtered = actor !== '' || category !== '' || span !== 0
+  const groups = groupRuns(entries, labels, providers)
+  const pickWindow = (value: string) => {
+    const seconds = Number(value)
+    setSpan(seconds)
+    setSince(seconds ? Math.floor(Date.now() / 1000) - seconds : 0)
+  }
+  const exportCsv = async () => {
+    setExporting(true)
+    setExportError('')
+    try {
+      const rows: AuditEntry[] = []
+      const names: Record<string, string> = {}
+      let before: number | null = null
+      do {
+        const page = await portalApi.audit(before, 500, { actor, action: category, since })
+        rows.push(...page.entries)
+        Object.assign(names, page.labels)
+        before = page.nextBefore
+      } while (before !== null && rows.length < EXPORT_MAX)
+      const stamp = new Date().toISOString().slice(0, 10)
+      downloadBlob(new Blob([auditCsv(rows, names, actionLabel, providers)], { type: 'text/csv;charset=utf-8' }), `audit-log-${stamp}.csv`)
+    } catch (err) {
+      setExportError(errorText(err, i18nT('privateCrews.audit.export_failed')))
+    } finally {
+      setExporting(false)
+    }
+  }
 
   return (
     <div className="min-h-0 flex-1 overflow-y-auto pb-8" data-testid="audit-page">
@@ -213,7 +251,21 @@ export function AuditPage() {
               onChange={setCategory}
             />
           </div>
+          <div className="min-w-0 flex-1 sm:max-w-[200px]">
+            <SimpleSelect
+              aria-label={i18nT('privateCrews.audit.filter_window')}
+              options={WINDOWS.map(w => String(w.seconds))}
+              optionLabels={WINDOWS.map(w => i18nT(w.key))}
+              value={String(span)}
+              onChange={pickWindow}
+            />
+          </div>
+          <Btn className="sm:ml-auto" busy={exporting} disabled={exporting || entries.length === 0} onClick={() => { void exportCsv() }} data-testid="audit-export">
+            <Download className="lucide-inline" aria-hidden="true" />
+            {i18nT('privateCrews.audit.export')}
+          </Btn>
         </div>
+        <ErrorNotice message={exportError || null} onDismiss={() => setExportError('')} className="mb-3" noHandoffReason="the portal runs no agent" />
         {audit.isPending ? <CardSkeletons count={4} /> : audit.isError && entries.length === 0 ? (
           <ErrorNotice message={errorText(audit.error, i18nT('privateCrews.audit.load_failed'))} noHandoffReason="the portal runs no agent" />
         ) : entries.length === 0 ? (
@@ -221,12 +273,12 @@ export function AuditPage() {
             art={ART.audit}
             icon={<ScrollText size={28} />}
             title={filtered ? i18nT('privateCrews.audit.empty_filtered') : i18nT('privateCrews.audit.empty')}
-            action={filtered ? <Btn onClick={() => { setActor(''); setCategory('') }}>{i18nT('privateCrews.audit.clear_filters')}</Btn> : undefined}
+            action={filtered ? <Btn onClick={() => { setActor(''); setCategory(''); pickWindow('0') }}>{i18nT('privateCrews.audit.clear_filters')}</Btn> : undefined}
           />
         ) : (
           <>
             <div data-settings-box="" className="overflow-hidden rounded-xl border border-border bg-card [&>*]:px-4 [&>*]:py-2.5 [&>*:not(:first-child)]:border-t [&>*:not(:first-child)]:border-border">
-              {entries.map((e, i) => <AuditRow key={e.id} entry={e} labels={labels} index={i} />)}
+              {groups.map((g, i) => <AuditRow key={g.entry.id} group={g} labels={labels} providers={providers} index={i} />)}
             </div>
             {audit.isFetchNextPageError && <ErrorNotice message={errorText(audit.error, i18nT('privateCrews.audit.load_failed'))} className="mt-3" noHandoffReason="the portal runs no agent" />}
             {audit.hasNextPage && (

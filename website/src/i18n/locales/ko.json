@@ -1947,7 +1947,8 @@
       "setup_desc": "공유 Crew는 관리자가 AWS Management Console에서 만들고 관리합니다. 팀용 공유 Crew를 설정해 달라고 관리자에게 요청하세요.",
       "setup_title": "새 공유 Crew 설정",
       "section_title": "나와 공유됨",
-      "open": "열기"
+      "open": "열기",
+      "open_new_window": "새 창에서 열기"
     },
     "warmBriefCard": {
       "asked": "요청하신 일",
@@ -4284,7 +4285,10 @@
       "sign_in_not_yours": "이 Crew는 소유자만 로그인할 수 있습니다",
       "sign_in_managed_by_server": "이 Crew는 조직의 Kiro 로그인을 사용합니다",
       "sign_in_not_yours_detail": "소유자의 로그인을 사용합니다. 바꿔야 하면 소유자에게 요청하세요.",
-      "sign_in_managed_by_server_detail": "이 안에서는 아무도 Kiro에 로그인하지 않습니다. 어떤 ID로 실행할지는 관리자가 정합니다."
+      "sign_in_managed_by_server_detail": "이 안에서는 아무도 Kiro에 로그인하지 않습니다. 어떤 ID로 실행할지는 관리자가 정합니다.",
+      "ask_owner": "소유자에게 보낼 메시지 복사",
+      "ask_owner_copied": "복사했습니다. 소유자에게 붙여 넣으세요.",
+      "ask_owner_message": "{{url}}의 공유 Crew가 Kiro에 로그인되어 있지 않아 작업을 시작할 수 없어요. 열어서 로그인해 주실 수 있나요?"
     },
     "kiroCliSignInInTerminal": {
       "copy_sign_in": "로그인 명령 복사",
@@ -8517,7 +8521,8 @@
       "refusal_generic": "서버와 통신하는 중에 문제가 발생했습니다. 다시 시도하세요.",
       "create_on": "{{name}}에서 만들기",
       "starts_when_opened": "열면 시작됩니다",
-      "shared_by_you": "내가 공유함"
+      "shared_by_you": "내가 공유함",
+      "signed_in_as_who": "{{who}}(으)로 로그인됨"
     },
     "hostedSharedSignIn": {
       "note": "이 Crew를 공유한 사람도 여기서 작업하므로, 그들의 에이전트가 내가 여기서 로그인한 정보를 사용할 수 있습니다."
@@ -13059,8 +13064,8 @@
         "conductor_worker_guidance": "conductor 채팅의 워커 가이드",
         "conductor_worker_guidance_desc": "conductor 채팅은 {{rulesGlobal}}(기본 위치) 또는 작업 공간의 {{rulesProject}} 에 있는 conductor.md 를 따르고, {{global}}(기본 위치) 또는 작업 공간의 {{project}} 의 메모를 작업마다 설명에 따라 골라 워커에게 줄 수 있습니다. 파일은 메모만 더할 뿐, 도구나 접근 권한은 주지 않습니다.",
         "conductor_worker_guidance_doc": "conductor.md와 workers/ 폴더가 작동하는 방식",
-        "runner_pools": "러너 풀",
-        "runner_pools_desc": "세션 환경을 풀로 공유해 모든 사람의 채팅을 분산하고, 풀이 바쁘면 다른 풀로 넘깁니다.",
+        "runner_pools": "환경 그룹",
+        "runner_pools_desc": "세션 환경을 그룹으로 공유해 모든 사람의 채팅을 분산하고, 한 그룹이 바쁘면 다른 그룹으로 넘깁니다.",
         "runner_pools_needs_environments": "세션 환경 필요"
       },
       "kasBundleCard": {
@@ -19811,10 +19816,8 @@
         "support_url_hint": "설정 > 정보에서 도움이 필요한 사람을 안내하는 곳입니다. https://로 시작해야 합니다.",
         "theme_color": "브랜드 색상",
         "theme_color_hint": "브라우저 도구 모음과 설치된 앱에 쓰이는 색입니다. #0055aa 같은 6자리 16진수 값입니다.",
-        "color_swatch_label": "브랜드 색상 견본",
         "saved": "저장됨",
         "save_failed": "브랜딩 설정을 저장하지 못했습니다.",
-        "save": "저장",
         "too_long": "이 필드에 허용된 길이보다 깁니다.",
         "control_chars": "줄바꿈과 기타 제어 문자를 지우세요.",
         "support_url_invalid": "https://로 시작하는 전체 주소를 입력하세요.",
@@ -19847,7 +19850,9 @@
         "asset_wrong_type": "PNG, JPEG, WebP 또는 ICO 파일을 쓰세요.",
         "upload_failed": "이미지를 업로드하지 못했습니다.",
         "remove_failed": "이미지를 제거하지 못했습니다.",
-        "no_reason": "게이트웨이가 이유를 알려 주지 않았습니다."
+        "no_reason": "게이트웨이가 이유를 알려 주지 않았습니다.",
+        "pick_color": "브랜드 색상 선택",
+        "saving": "저장 중…"
       },
       "embedding": {
         "owner_only": "이 Crew의 소유자만 임베딩을 관리할 수 있습니다.",
@@ -19860,16 +19865,14 @@
         "enabled_description": "끄면 임베드 토큰을 발급할 수 없고 다른 사이트에서 대시보드를 프레임으로 넣을 수 없습니다.",
         "origins_label": "허용된 오리진",
         "origins_description": "한 줄에 하나씩 입력하세요(예: https://console.example.com). https를 사용하고 http는 localhost에만 쓰세요. 경로나 와일드카드는 쓸 수 없습니다.",
-        "origins_save": "오리진 저장",
-        "origins_discard": "변경 사항 취소",
         "origin_invalid": "{{origin}}은(는) 올바른 오리진이 아닙니다. https://host 또는 https://host:port를 사용하세요.",
         "origin_duplicate": "{{origin}}이(가) 두 번 나열되었습니다.",
         "origin_too_many": "오리진은 최대 {{max}}개까지 사용할 수 있습니다.",
         "components_label": "구성 요소",
-        "components_description": "토큰이 표시할 수 있는 항목입니다. 모두 허용하려면 아무것도 선택하지 마세요.",
-        "ttl_label": "토큰 유효 기간(초)",
+        "components_description": "토큰이 보여 줄 수 있는 항목.",
+        "ttl_label": "토큰 유효 기간(분)",
         "ttl_description": "발급된 토큰이 작동하는 시간입니다({{min}}~{{max}}).",
-        "ttl_invalid": "{{min}}~{{max}} 사이의 정수 초를 입력하세요.",
+        "ttl_invalid": "{{min}}에서 {{max}} 사이의 분 단위 정수를 입력하세요.",
         "theme_overrides_label": "호스트가 프레임 스타일을 바꾸도록 허용",
         "theme_overrides_description": "호스트는 테마 허용 목록의 색상 토큰을 보낼 수 있습니다. 해당 프레임 안에서만 적용되며 저장되지 않습니다.",
         "section_hosts": "호스트 키",
@@ -19905,7 +19908,10 @@
         "try_mint": "토큰과 스니펫 발급",
         "try_failed": "토큰을 발급하지 못했습니다.",
         "try_expires": "이 토큰은 {{when}}에 만료됩니다.",
-        "try_copy": "스니펫 복사"
+        "try_copy": "스니펫 복사",
+        "components_all": "모든 구성 요소",
+        "components_some": "이것만",
+        "components_pick": "토큰이 보여 줄 구성 요소를 선택하세요. 하나도 선택하지 않으면 토큰이 모두 보여 줄 수 있습니다."
       }
     },
     "settingsPage": {
@@ -22217,10 +22223,10 @@
     "computeSurvivesStopMicroVm": "잘 모르겠다면 켜 두세요. 단, 워크스페이스가 중지될 때 이 템플릿의 파일이 사라진다면 끄세요.",
     "checkCoderLogin": "로그인하려면 이 머신의 터미널에서 <code>coder login</code>을(를) 실행하세요.",
     "runners": {
-      "title": "러너 풀",
-      "pools": "풀",
-      "addPool": "풀 추가",
-      "poolId": "풀 ID",
+      "title": "환경 그룹",
+      "pools": "그룹",
+      "addPool": "그룹 추가",
+      "poolId": "그룹 ID",
       "name": "이름",
       "maxPerPerson": "1인당 한도",
       "members": "멤버",
@@ -22229,7 +22235,6 @@
       "capacity": "용량",
       "weight": "가중치",
       "addRunner": "러너 추가",
-      "savePools": "풀 저장",
       "defaultProfile": "새 채팅 기본값",
       "none": "없음",
       "load": "{{capacity}}개 중 {{load}}개 사용 중",
@@ -22237,7 +22242,7 @@
       "addProfile": "새 프로필",
       "profileId": "프로필 ID",
       "shared": "모두와 공유",
-      "pool": "풀",
+      "pool": "그룹",
       "balancing": "분산 방식",
       "strategy": {
         "least_loaded": "가장 여유 있는 러너",
@@ -22247,16 +22252,15 @@
       },
       "spillAt": "다음으로 넘길 사용률 %",
       "addRule": "대체 규칙 추가",
-      "whenFull": "모든 풀이 사용 중일 때",
+      "whenFull": "모든 그룹이 사용 중일 때",
       "whenFullFail": "시작 거부",
       "whenFullWait": "대기",
       "waitSecs": "최대 대기 시간(초)",
-      "saveProfile": "프로필 저장",
       "preview": "배치 미리 보기",
       "deleteProfile": "삭제",
       "outcome": {
         "placed": "규칙 {{rule}}: {{pool}}의 {{runner}}에 배치됨",
-        "pool_missing": "규칙 {{rule}}: 풀 {{pool}}이(가) 저장되지 않음",
+        "pool_missing": "규칙 {{rule}}: 그룹 {{pool}}이(가) 저장되지 않았습니다",
         "not_member": "규칙 {{rule}}: {{pool}}의 멤버가 아님",
         "person_cap": "규칙 {{rule}}: {{pool}}의 할당량을 이미 사용 중",
         "spill": "규칙 {{rule}}: {{pool}}이(가) 전환 기준을 넘음",
@@ -22268,26 +22272,45 @@
       "leasesNone": "러너를 사용 중인 채팅이 없습니다.",
       "leaseRow": "{{pool}}의 {{runner}}, {{person}}",
       "nobody": "없음",
-      "loadError": "러너 풀을 불러오지 못했습니다.",
-      "off": "러너 풀이 꺼져 있습니다. 설정 > 개발자 > 기능 미리보기에서 켜세요.",
-      "removePool": "풀 제거",
+      "loadError": "환경 그룹을 불러오지 못했습니다.",
+      "off": "환경 그룹이 꺼져 있습니다. 설정 > 개발자 > 기능 미리 보기에서 켜세요.",
+      "removePool": "그룹 제거",
       "removeRunner": "러너 제거",
       "removeRule": "규칙 제거",
       "noLimit": "제한 없음",
       "noEnvironments": "위에서 세션 환경을 저장하면 러너로 추가할 수 있습니다.",
-      "noPools": "먼저 위에서 풀을 추가하세요.",
-      "previewNeedsSave": "변경 사항을 미리 보려면 저장하세요",
-      "discard": "취소",
+      "noPools": "먼저 위에서 그룹을 추가하세요.",
       "deleteConfirm": "‘{{name}}’을(를) 삭제하시겠습니까?",
       "cancel": "취소",
-      "offDeveloperFlag": "러너 풀에는 이 게이트웨이의 세션 환경이 필요합니다. KIROCREW_DEV_MODE=1로 다시 시작하세요.",
+      "offDeveloperFlag": "환경 그룹을 쓰려면 이 게이트웨이에 세션 환경이 필요합니다. KIROCREW_DEV_MODE=1로 다시 시작하세요.",
       "you": "나",
       "ruleFirst": "사용",
       "ruleThen": "다음",
-      "addFirstRule": "풀 추가",
-      "unsaved": "저장되지 않은 변경 사항",
+      "addFirstRule": "그룹 추가",
       "addMember": "사람 추가",
-      "removeMember": "{{name}} 제외"
+      "removeMember": "{{name}} 제외",
+      "environments": "환경",
+      "edit": "편집",
+      "editNamed": "{{name}} 편집",
+      "save": "저장",
+      "advanced": "고급",
+      "groupSummary": "대상: {{members}} · 1인당 한도: {{limit}}",
+      "removeGroupTitle": "“{{name}}”을(를) 제거할까요?",
+      "removeGroupBody": "이 그룹을 지정한 프로필은 다음 규칙으로 넘어갑니다.",
+      "spillAtHint": "이 그룹이 이만큼 차면 새 채팅은 다음 그룹을 시도합니다. 100이면 모든 러너가 사용 중이 될 때까지 사용합니다.",
+      "strategyHint": {
+        "least_loaded": "여유가 많은 순",
+        "first_free": "러너를 순서대로 채움",
+        "round_robin": "차례로 돌아가며",
+        "weighted": "러너별 가중치로 분배"
+      },
+      "chain": {
+        "else_refuse": "시작 거부",
+        "else_wait": "최대 {{time}} 대기",
+        "empty": "아직 그룹이 없습니다.",
+        "step_until": "{{group}}({{percent}}%까지)",
+        "label": "대체 순서"
+      }
     }
   },
   "crewEditorNext": {
@@ -23071,7 +23094,20 @@
       "more": "이전 항목 보기",
       "subtitle": "로그인, Crew 변경, 공유, 설정 변경을 최신순으로 보여 줍니다.",
       "system": "시스템",
-      "title": "감사 로그"
+      "title": "감사 로그",
+      "repeated": "×{{n}}",
+      "filter_window": "기간",
+      "window_all": "전체 기간",
+      "window_day": "최근 24시간",
+      "window_week": "최근 7일",
+      "window_month": "최근 30일",
+      "export": "CSV 내보내기",
+      "export_failed": "감사 로그를 내보낼 수 없습니다.",
+      "csv_time": "시간",
+      "csv_who": "누가",
+      "csv_action": "무슨 일",
+      "csv_target": "대상",
+      "csv_details": "세부 정보"
     },
     "auditAction": {
       "account_create": "님이 로컬 계정을 만듦",
@@ -23342,7 +23378,7 @@
       "since": "{{when}}부터",
       "stat_free": "빈 슬롯",
       "stat_held": "보류 중",
-      "stat_kinds": "빈 종류",
+      "stat_kinds": "사용 가능한 머신 유형",
       "stat_yours": "내 것",
       "subtitle": "빌릴 수 있는 러너와 보유 중인 러너.",
       "title": "머신",
@@ -23442,8 +23478,7 @@
       "runners": "러너",
       "settings": "설정",
       "machines": "머신",
-      "monitoring": "모니터링",
-      "pools": "풀"
+      "monitoring": "모니터링"
     },
     "notFound": {
       "body": "이 페이지가 없거나 접근 권한이 없습니다.",
@@ -23470,7 +23505,7 @@
       "delete_named": "{{name}} 삭제",
       "delete_title": "{{name}}을(를) 삭제하시겠습니까?",
       "deleted": "{{name}} 삭제됨",
-      "desired": "필요한 러너",
+      "desired": "목표 크기",
       "drain_failed": "러너를 변경하지 못했습니다.",
       "drain_named": "{{name}} 드레인",
       "drained": "{{name}} 드레인 중",
@@ -23521,14 +23556,13 @@
       "scaler_command": "ECS에서",
       "secret": "시크릿",
       "secret_once": "한 번만 표시됩니다. 토큰은 {{when}}까지 유효합니다.",
-      "spare": "예비 슬롯",
+      "spare": "유휴 여유분",
       "spare_hint": "수요에 앞서 비워 두는 슬롯.",
       "stat_free": "빈 슬롯",
       "stat_online": "온라인 러너",
       "stat_pools": "풀",
-      "subtitle": "스레드와 Crew가 머신을 빌리는 러너 그룹.",
+      "subtitle": "스레드와 Crew가 빌려 쓰는 머신 풀과 풀 밖의 러너.",
       "summary": "온라인: {{online}} · 비어 있음: {{free}}/{{capacity}}",
-      "title": "풀",
       "token_create": "토큰 만들기",
       "token_failed": "토큰을 만들지 못했습니다.",
       "token_kind": "토큰",
@@ -23541,7 +23575,9 @@
       "unknown_kind": "알 수 없는 종류",
       "used": "{{when}} 사용",
       "uses": "사용 횟수: {{n}}",
-      "waiting": "대기 중"
+      "waiting": "대기 중",
+      "drain": "드레인",
+      "undrain": "되돌리기"
     },
     "rename": {
       "failed": "Crew 이름을 바꾸지 못했습니다.",
@@ -23599,8 +23635,6 @@
       "command_hint": "머신에서 이 명령을 실행하세요. 러너를 등록하고 연결 상태를 유지합니다.",
       "command_once": "이 명령은 {{when}}까지 한 번만 쓸 수 있습니다.",
       "create_command": "명령 만들기",
-      "empty_body": "러너 프로필의 Crew를 실행할 머신을 추가하세요.",
-      "empty_title": "아직 러너가 없습니다",
       "isolation_container_hint": "각 Crew는 러너의 자체 컨테이너에서 실행됩니다. 머신에 Docker 또는 Podman이 필요합니다.",
       "isolation_process_hint": "각 Crew가 컨테이너 없이 머신에서 바로 프로세스로 실행됩니다. 모든 Crew를 맡길 수 있는 신뢰할 수 있는 머신에서만 사용하세요.",
       "labels": "레이블",
@@ -23618,11 +23652,9 @@
       "remove_title": "{{name}}을(를) 삭제하시겠습니까?",
       "removed": "{{name}}을(를) 삭제했습니다",
       "seen": "{{when}} 접속",
-      "stat_in_use": "사용 중",
-      "stat_runners": "러너",
-      "stat_slots": "온라인 Crew 슬롯",
-      "subtitle": "러너 프로필의 Crew를 실행하는 머신입니다.",
-      "title": "러너"
+      "title": "러너",
+      "unpooled": "풀 밖의 러너",
+      "unpooled_empty": "모든 러너가 풀에 속해 있습니다."
     },
     "sandboxes": {
       "add": "프로필 추가",
@@ -23660,7 +23692,9 @@
       "remove_title": "{{name}}을(를) 삭제하시겠습니까?",
       "retired": "제거된 호스팅",
       "retired_detail": "Kubernetes 및 E2B 호스팅이 제거되었습니다. 해당 Crew를 러너 프로필로 옮긴 다음 이 프로필을 제거하세요.",
-      "size": "크기"
+      "size": "크기",
+      "where_process": "러너에서 직접 실행(컨테이너 없음)",
+      "where_container": "컨테이너 {{image}}"
     },
     "serverSettings": {
       "body": "서버 구성 파일에서 설정됩니다. 참고용으로 여기에 표시합니다.",
@@ -23713,7 +23747,12 @@
       "source_default": "기본값",
       "source_file": "server.json에서 가져옴",
       "source_saved": "여기에서 저장됨",
-      "unsaved": "저장하지 않은 변경 사항이 있습니다."
+      "unsaved": "저장하지 않은 변경 사항이 있습니다.",
+      "default_value": "기본값: {{value}}",
+      "source_default_hint": "이 섹션에 저장된 값이 아직 없어 기본값이 적용됩니다. 여기서 저장하면 대체됩니다.",
+      "source_file_hint": "이 값은 server.json에서 옵니다. 여기서 저장하면 되돌릴 때까지 파일보다 우선합니다.",
+      "source_saved_hint": "여기에 저장됨. 이 값이 기본값을 대체합니다.",
+      "source_saved_file_hint": "여기에 저장됨. 되돌릴 때까지 server.json보다 우선합니다."
     },
     "settingsNav": {
       "branding": "브랜딩",
@@ -23805,7 +23844,8 @@
       "password_failed": "사용자 이름과 비밀번호가 일치하지 않습니다.",
       "sign_in": "로그인",
       "title": "다시 오신 것을 환영합니다",
-      "username": "사용자 이름"
+      "username": "사용자 이름",
+      "dev_open": "개발용 로그인"
     },
     "signInSettings": {
       "acs_url": "어설션 소비자 서비스(ACS) URL",
@@ -23882,7 +23922,8 @@
       "type_oidc": "OpenID Connect 방식",
       "type_saml": "SAML",
       "want_signed": "서명된 어설션 요구",
-      "want_signed_hint": "공급자가 응답 전체에만 서명할 때만 끄세요."
+      "want_signed_hint": "공급자가 응답 전체에만 서명할 때만 끄세요.",
+      "current_admins_hint": "설정 중이나 멤버 페이지에서 관리자가 된 사람도 표시됩니다."
     },
     "users": {
       "body": "여기에서 만든 사용자 이름과 비밀번호로 로그인하는 사람들입니다.",
@@ -23913,6 +23954,28 @@
       "role": "역할",
       "username": "사용자 이름",
       "username_hint": "소문자, 숫자, '.', '_', '-'."
+    },
+    "auditDetail": {
+      "provider_dev": "개발용 로그인",
+      "provider_local": "비밀번호",
+      "provider": "{{name}}(으)로",
+      "as_admin": "관리자로",
+      "grantee": "{{name}}와(과)",
+      "credentials_confirmed": "다른 사람이 자신의 키로 작업함을 확인함",
+      "folder": "폴더 {{name}}",
+      "profile": "샌드박스 {{name}}",
+      "run_as_owner": "소유자로 실행",
+      "run_as": "{{name}}(으)로 실행",
+      "reason_rate_limited": "시도 횟수 초과",
+      "reason_bad_password": "잘못된 비밀번호",
+      "role_admin": "이제 관리자",
+      "role_member": "이제 멤버",
+      "pool": "풀 {{name}}",
+      "runner": "러너 {{name}}",
+      "minutes": "{{n}}분",
+      "seconds": "{{n}}초",
+      "attempt": "{{n}}번째 시도",
+      "other": "{{label}}: {{value}}"
     }
   }
 }

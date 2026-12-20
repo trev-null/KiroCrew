@@ -3,8 +3,8 @@
  * (the server's `facts_label`), a lease's state as a badge, and a wait in
  * seconds as a short duration.
  */
-import { Badge } from '../../components/ui'
-import { fmtElapsed } from '../../i18n/format'
+import { Badge } from '../Badge'
+import { fmtBytes, fmtElapsed } from '../../i18n/format'
 import { i18nT } from '../../i18n/t'
 import type { LeaseState, RunnerFacts } from '../types'
 
@@ -26,6 +26,15 @@ export function factsLabel(facts: RunnerFacts | null | undefined): string {
 /** A wait or an age in seconds, or an em dash when there is none. Under a second reads `0s`, not `0.0s`. */
 export function seconds(value: number | null | undefined): string {
   return value === null || value === undefined ? '—' : fmtElapsed(value * 1000, { wholeSeconds: value < 1 || value >= 10 })
+}
+
+/**
+ * A size with a space between number and unit (`0 B`, `5.3 MB`): CLDR's narrow
+ * bytes glue them in English (`0B`), which an admin reads as one token on a
+ * stat tile. A no-break space keeps the unit on the number's line.
+ */
+export function spacedBytes(bytes: number): string {
+  return fmtBytes(bytes).replace(/(\d)(\p{L})/u, '$1\u00A0$2')
 }
 
 const STATE_VARIANT: Record<LeaseState, 'ok' | 'err' | 'warn' | 'aim' | 'muted'> = {

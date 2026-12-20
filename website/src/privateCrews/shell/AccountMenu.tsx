@@ -8,7 +8,8 @@ import { LifeBuoy, LogOut, Moon, Sun } from 'lucide-react'
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
 } from '../../components/ui/dropdown-menu'
-import { Badge, Btn } from '../../components/ui'
+import { Btn } from '../../components/ui'
+import { Badge } from '../Badge'
 import { useTheme } from '../../hooks/useTheme'
 import { NavItem } from '../../shell/nav/navRow'
 import { useWhiteLabel } from '../../whiteLabel/useWhiteLabel'

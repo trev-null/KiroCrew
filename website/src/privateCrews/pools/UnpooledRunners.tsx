@@ -1,20 +1,23 @@
 /**
- * Runners (administrators only): the machines that run Crews for a `runner`
- * sandbox profile, and the one-time registration that adds another.
+ * Runners outside a pool (administrators only), shown on the Runners page under
+ * the pools: the machines that run Crews for a `runner` sandbox profile without
+ * joining a pool, and the one-time registration that adds another. A runner in a
+ * pool shows in its pool's panel instead, so no machine is listed twice.
  */
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { motion } from 'framer-motion'
-import { Boxes, Plus, Server, Trash2 } from 'lucide-react'
+import { Plus, Server, Trash2 } from 'lucide-react'
 import { CopyCommand } from '../../components/agentHarness/CopyCommand'
 import ErrorNotice from '../../components/ErrorNotice'
 import StatusNotice from '../../components/StatusNotice'
 import Modal from '../../components/Modal'
 import { useConfirm } from '../../components/ConfirmDialog'
 import { SettingsField } from '../../components/settings'
-import { Badge, Btn, IconButton, Input } from '../../components/ui'
+import { Btn, IconButton, Input, PanelSectionHeader } from '../../components/ui'
+import { Badge } from '../Badge'
 import SegmentedControl from '../../components/SegmentedControl'
-import { ART, CardSkeletons, PortalEmpty, PortalPageHeader, StatRow } from '../art'
+import { CardSkeletons } from '../art'
 import { fmtNumber } from '../../i18n/format'
 import { i18nT } from '../../i18n/t'
 import { portalApi } from '../api'
@@ -52,9 +55,6 @@ function RunnerRow({ runner, onRemove }: { runner: Runner; onRemove: () => void 
           {isolation && <Badge variant="aim" className="shrink-0" data-testid="runner-isolation">{isolation === 'process' ? i18nT('privateCrews.sandboxes.isolation_process') : i18nT('privateCrews.sandboxes.isolation_container')}</Badge>}
         </div>
         <div className="mt-1 flex flex-wrap items-center gap-1">
-          {runner.pool_name && (
-            <Badge variant="muted" data-testid="runner-pool"><Boxes className="lucide-inline" aria-hidden="true" />{runner.pool_name}</Badge>
-          )}
           {runner.labels.map(l => <Badge key={l} variant="muted">{l}</Badge>)}
           <span className="text-[12px] text-muted" title={when(runner.last_seen_at)}>
             {runner.last_seen_at ? i18nT('privateCrews.runners.seen', { when: ago(runner.last_seen_at) }) : i18nT('privateCrews.runners.never_seen')}
@@ -74,11 +74,10 @@ function RunnerRow({ runner, onRemove }: { runner: Runner; onRemove: () => void 
   )
 }
 
-export function RunnersPage() {
+export function UnpooledRunners({ adding, onOpen, onClose }: { adding: boolean; onOpen: () => void; onClose: () => void }) {
   const client = useQueryClient()
   const runners = useQuery({ queryKey: QK.runners, queryFn: portalApi.listRunners, refetchInterval: 15_000 })
   const { confirm, confirmDialog } = useConfirm()
-  const [adding, setAdding] = useState(false)
   const [labels, setLabels] = useState('')
   const [isolation, setIsolation] = useState<Isolation>('container')
   const [registration, setRegistration] = useState<RegistrationToken | null>(null)
@@ -93,7 +92,7 @@ export function RunnersPage() {
       notify(i18nT('privateCrews.runners.removed', { name: runner.name }))
     },
   })
-  const close = () => { setAdding(false); setRegistration(null); setLabels(''); setIsolation('container'); register.reset() }
+  const close = () => { onClose(); setRegistration(null); setLabels(''); setIsolation('container'); register.reset() }
   const askRemove = async (runner: Runner) => {
     const ok = await confirm({
       title: i18nT('privateCrews.runners.remove_title', { name: runner.name }),
@@ -102,44 +101,24 @@ export function RunnersPage() {
     })
     if (ok) remove.mutate(runner)
   }
-  const all = runners.data ?? []
-
-  const online = all.filter(r => r.online).length
-  const capacity = all.reduce((n, r) => n + (r.online ? r.capacity : 0), 0)
-  const used = all.reduce((n, r) => n + (r.online ? r.load : 0), 0)
-  const addButton = <Btn primary onClick={() => setAdding(true)} data-testid="add-runner"><Plus className="lucide-inline" aria-hidden="true" />{i18nT('privateCrews.runners.add')}</Btn>
+  const unpooled = (runners.data ?? []).filter(r => !r.pool_name)
 
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto pb-8" data-testid="runners-page">
-      <PortalPageHeader
-        art={ART.runners}
-        icon={<Server />}
-        title={i18nT('privateCrews.runners.title')}
-        subtitle={i18nT('privateCrews.runners.subtitle')}
-        actions={all.length > 0 ? addButton : undefined}
-      />
-      <div className="px-4 md:px-6">
-        {all.length > 0 && (
-          <StatRow
-            stats={[
-              { label: i18nT('privateCrews.runners.stat_runners'), value: all.length },
-              { label: i18nT('privateCrews.runners.online'), value: online, tone: online ? 'ok' : 'warn' },
-              { label: i18nT('privateCrews.runners.stat_slots'), value: capacity, accent: true },
-              { label: i18nT('privateCrews.runners.stat_in_use'), value: used },
-            ]}
-          />
-        )}
-        <ErrorNotice message={remove.isError ? errorText(remove.error, i18nT('privateCrews.runners.remove_failed')) : null} className="mb-3" noHandoffReason="the portal runs no agent" />
-        {runners.isPending ? <CardSkeletons count={2} /> : runners.isError ? (
-          <ErrorNotice message={errorText(runners.error, i18nT('privateCrews.runners.load_failed'))} noHandoffReason="the portal runs no agent" />
-        ) : all.length === 0 ? (
-          <PortalEmpty art={ART.runners} icon={<Server size={28} />} title={i18nT('privateCrews.runners.empty_title')} body={i18nT('privateCrews.runners.empty_body')} action={addButton} />
-        ) : (
-          <div data-settings-box="" className="overflow-hidden rounded-xl border border-border bg-card [&>*]:px-4 [&>*]:py-3 [&>*:not(:first-child)]:border-t [&>*:not(:first-child)]:border-border">
-            {all.map(r => <RunnerRow key={r.id} runner={r} onRemove={() => { void askRemove(r) }} />)}
-          </div>
-        )}
-      </div>
+    <section aria-label={i18nT('privateCrews.runners.unpooled')} data-testid="runners-section" className="flex flex-col gap-2">
+      <PanelSectionHeader label={i18nT('privateCrews.runners.unpooled')} count={runners.data ? fmtNumber(unpooled.length) : undefined} className="mt-3" />
+      <ErrorNotice message={remove.isError ? errorText(remove.error, i18nT('privateCrews.runners.remove_failed')) : null} noHandoffReason="the portal runs no agent" />
+      {runners.isPending ? <CardSkeletons count={1} /> : runners.isError ? (
+        <ErrorNotice message={errorText(runners.error, i18nT('privateCrews.runners.load_failed'))} noHandoffReason="the portal runs no agent" />
+      ) : unpooled.length === 0 ? (
+        <div className="flex flex-wrap items-center gap-3 rounded-lg border border-dashed border-border px-4 py-3" data-testid="runners-empty">
+          <p className="m-0 min-w-0 flex-1 text-[13px] text-muted">{i18nT('privateCrews.runners.unpooled_empty')}</p>
+          <Btn onClick={onOpen} data-testid="add-runner"><Plus className="lucide-inline" aria-hidden="true" />{i18nT('privateCrews.runners.add')}</Btn>
+        </div>
+      ) : (
+        <div data-settings-box="" className="overflow-hidden rounded-xl border border-border bg-card [&>*]:px-4 [&>*]:py-3 [&>*:not(:first-child)]:border-t [&>*:not(:first-child)]:border-border">
+          {unpooled.map(r => <RunnerRow key={r.id} runner={r} onRemove={() => { void askRemove(r) }} />)}
+        </div>
+      )}
       <Modal
         open={adding}
         onClose={close}
@@ -166,17 +145,19 @@ export function RunnersPage() {
             <ErrorNotice message={register.isError ? errorText(register.error, i18nT('privateCrews.runners.register_failed')) : null} noHandoffReason="unsaved runner labels" />
             <p className="text-[13px] text-muted">{i18nT('privateCrews.runners.add_hint')}</p>
             <SettingsField label={i18nT('privateCrews.sandboxes.isolation')} description={isolation === 'process' ? i18nT('privateCrews.runners.isolation_process_hint') : i18nT('privateCrews.runners.isolation_container_hint')}>
-              <SegmentedControl<Isolation>
-                layoutId="pcs-runner-isolation"
-                collapse={false}
-                value={isolation}
-                onChange={setIsolation}
-                ariaLabel={i18nT('privateCrews.sandboxes.isolation')}
-                segments={[
-                  { key: 'container', label: i18nT('privateCrews.sandboxes.isolation_container') },
-                  { key: 'process', label: i18nT('privateCrews.sandboxes.isolation_process') },
-                ]}
-              />
+              <div className="flex">
+                <SegmentedControl<Isolation>
+                  layoutId="pcs-runner-isolation"
+                  collapse={false}
+                  value={isolation}
+                  onChange={setIsolation}
+                  ariaLabel={i18nT('privateCrews.sandboxes.isolation')}
+                  segments={[
+                    { key: 'container', label: i18nT('privateCrews.sandboxes.isolation_container') },
+                    { key: 'process', label: i18nT('privateCrews.sandboxes.isolation_process') },
+                  ]}
+                />
+              </div>
             </SettingsField>
             <SettingsField label={i18nT('privateCrews.runners.labels')} description={i18nT('privateCrews.runners.labels_hint')} controlId="pcs-runner-labels">
               <Input id="pcs-runner-labels" value={labels} onChange={e => setLabels(e.target.value)} />
@@ -185,6 +166,6 @@ export function RunnersPage() {
         )}
       </Modal>
       {confirmDialog}
-    </div>
+    </section>
   )
 }
