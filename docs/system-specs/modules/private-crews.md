@@ -991,12 +991,75 @@ and the runner-side routes) and `api` (the HTTP routes).
   lease; the server marks an ephemeral runner draining the moment it places a
   lease there and the sweep removes its row once it is quiet. `--engine none`
   holds leases only: the server places no Crew on a runner reporting it.
+- **Isolation types** (`pools.runner_settings`, the agent's
+  `sandboxes.lease_isolation`). A lease's commands run in one of three:
+  `container` (a fresh `--lease-image` container per command, as above),
+  `container_nested` (the same container with its own container engine, so the
+  work can build and run containers) or `process` (the runner's own user, only
+  with `--ephemeral` or `--unisolated-leases`). The agent reports the ones it
+  can run as `info.agent.isolations`, its primary first (`--lease-isolation`,
+  default `auto`: every one the machine can run), and how it nests an engine as
+  `info.agent.nested` (`--nested`, default `auto`): `sysbox` (Docker with the
+  `sysbox-runc` runtime: the nested container runs as its own root under that
+  runtime's user namespace), `podman` (rootless Podman inside the lease
+  container as uid 1000, with seccomp, AppArmor and the masked `/proc` paths
+  lifted for that container and `/dev/fuse` and `/dev/net/tun` passed when the
+  host has them; picked only when the runner itself runs as uid 1000, since that
+  uid must own the lease folder) or `privileged` (only when the operator names
+  it). `auto` picks Sysbox when Docker has it, else Podman. A nested command runs
+  through the image's `kirocrew-nested-run`
+  (`nested-run.sh` beside the runner image recipe), which starts the engine with its data
+  under the lease folder (so images it pulls persist with the lease), points
+  `DOCKER_HOST` at it, runs the command and stops the engine. The lease's
+  isolation is chosen at placement and sent in `lease_start` (`isolation`); the
+  agent keeps it beside the lease folder, outside what a snapshot packs.
+- **Runner settings** (`api_runners`, `store_runners.update_runner`, schema step
+  3). An admin names a runner, sets its slots (`capacity`, 1 to 256; a one-shot
+  runner stays at 1) and the isolations it is offered for (`settings.isolations`,
+  a subset of what its agent supports, `invalid_isolations` otherwise; `null` goes
+  back to the agent's primary). Placement adds the offered isolations to the
+  runner's facts as `isolations`, and a lease's `requires.isolation` (one or
+  several) matches them: a lease asking for an isolation no runner in its pools is
+  offered for is `unsatisfiable`. A lease that names none runs in the runner's
+  first offered isolation. `recommended_capacity` is the runner's CPUs less one
+  and its memory less 2 GB, divided by the heaviest offered isolation's footprint
+  (`LEASE_FOOTPRINT`: one CPU and 2 GB for `container` and `process`, two and
+  4 GB for `container_nested`), the smaller of the two, between 1 and 64; it is
+  also what the agent registers with when `--capacity` is not given. Audit
+  `runner.update`.
+- **The static pool** (`pools.static_pool`). Every runner serves leases from a
+  pool. One registered by hand with a registration token (`pcreg_`) joins the
+  pool named *Static runners*, which the server makes at start and at the first
+  registration (its id in `meta.static_pool_id`, `everyone` on), and which
+  adopts any runner with no pool. It cannot be deleted (`static_pool`), shows
+  `static: true` to an admin, and stays out of a member's list until a runner
+  serves it. A Crew does not place on a static runner by its pool: its profile's
+  labels still decide.
+- **The runner image** (`deploy/private-crews/Dockerfile.runner`, entry point
+  `runner-entrypoint.sh`). The Kiro Crew image plus Docker, Podman,
+  fuse-overlayfs, slirp4netns and pasta, with subordinate ids for `kirocrew`. At
+  start it picks the engine leases run in: the host's Docker when its socket is
+  mounted, else its own `dockerd` (when the container is privileged or runs
+  under Sysbox), else rootless Podman as `kirocrew` (when the host lets the
+  container nest one), else none; `KIROCREW_RUNNER_ENGINE` overrides the pick.
+  It then runs `kirocrew private-crews runner --engine <engine>` as `kirocrew`
+  with the arguments it was given. `pools.commands` builds the commands an admin
+  is shown: the CLI command (with `--lease-image`) and a `docker run` of the
+  runner image (`KIROCREW_PRIVATE_CREWS_RUNNER_IMAGE`, default
+  `ghcr.io/kirodotdev/kirocrew-runner:stable`) with `--privileged`, the host's
+  hostname (so the runner is named for the machine) and a volume
+  for its state.
 - **Demand.** `GET /runner/v1/pools/{id}/scale` with the pool's scale token
   answers `model.demand`: `desired_runners = clamp(ceil((active + held + waiting
   + spare) / slots_per_runner), min, max)`, and `protected_runners`, the runners
-  holding a lease, which an autoscaler must not remove. `kirocrew private-crews
-  scaler` (`pools.scaler`) reads it and sets an ECS service's desired count with
-  the `aws` command line, or prints each answer as a JSON line.
+  holding a lease, which an autoscaler must not remove (`protected_names`, their
+  names). `kirocrew private-crews scaler` (`pools.scaler`) reads it and, with the
+  `aws` command line, sets an ECS service's desired count (`--ecs-cluster`,
+  `--ecs-service`) or an EC2 Auto Scaling group's desired capacity (`--asg`): it
+  turns scale-in protection on for the group's instances whose runners are busy
+  (a runner on the group is named for its instance id, `i-...`) before it sets
+  the capacity, and off for the idle ones after. Without either it prints each
+  answer as a JSON line.
 - **What a member sees.** `GET /api/v1/pools` lists the pools they may use with
   their targets (distinct fact sets online), free slots, waiting count and typical
   wait, never the settings; `POST /api/v1/pools/preview` answers the plan a
@@ -1481,11 +1544,17 @@ that both registers the routes and generates `openapi.json`):
   as `<provider>:<group>`.
 * Tokens: `{tokens}`; `POST {name}` → `{token, secret}`, the secret shown once.
 * `POST /api/v1/admin/runners/registration-tokens` `{labels?, isolation?}` →
-  `{token, labels, isolation, command, expires_at}`, `command` being `kirocrew
-  private-crews runner --server <public_url> --token <token>` plus `--isolation
-  process` and `--labels <a,b>` when given, so the pasted runner reports the
-  isolation its profiles ask for (a runner that reports another isolation is never
-  picked, and a waiting Crew's `state_detail` names the isolation it waits for).
+  `{token, labels, isolation, command, docker_command, expires_at}`, `command`
+  being `kirocrew private-crews runner --server <public_url> --token <token>
+  --lease-image <runner image>` plus `--labels <a,b>` and `--isolation <x>` when
+  given, and `docker_command` the same runner in the runner image
+  (`pools.commands`). A pool's `enroll` token answers both too, and its `scale`
+  token answers `scaler_commands` (`ecs`, `ec2`) beside `scaler_command`.
+* `GET /api/v1/admin/runners` → `{runners}`; `GET /api/v1/admin/runners/{id}` →
+  `{runner}` with its live `leases` (each with `owner_label`); `PATCH` the same
+  with `{name?, capacity?, isolations?}` → `{runner}`. A runner's view adds
+  `load`, `online`, `pool_name`, `isolations` (`supported`, `offered`, `chosen`,
+  `nested`) and `recommended_capacity` to the record.
   `GET /api/v1/admin/audit?before=&limit=&target=&actor=&action=&since=&until=` →
   `{entries, next_before, labels}`, `action` a prefix such as `crew.`, `since` and
   `until` epoch seconds bounding `since <= at < until` (0 leaves an end open), and
@@ -1733,7 +1802,10 @@ the wildcard Crew names). `deploy/private-crews/runner-pools/` carries runner
 pools: `eks/` (a KEDA `ScaledJob` of ephemeral runners reading the pool's demand
 with its scale token, and a `Deployment` + `ScaledObject` alternative whose
 runners protect themselves with their pod deletion cost) and `ecs/` (a Fargate
-runner task with `--protect ecs`, and the scaler's task, policy and image).
+runner task with `--protect ecs`, and the scaler's task, policy and image) and
+`ec2/` (launch template user data running the runner image under the instance's
+id, and the scaler's IAM policy for `--asg`). `Dockerfile.runner` is the runner
+image (section 4).
 
 Tests: `test/test_private_crews_*.py`.
 
@@ -1879,7 +1951,8 @@ indexes the hot lookups need), then the tables of `store_settings` (`settings`,
 `store_credentials` (`member_credentials`). Step 2 is runner pools
 (`pools.store_pools.POOLS_SCHEMA`: pools, their members and tokens, runner
 leases, lease waits, lease snapshots, lease commands, and the runner columns `pool_id`, `facts`, `token_id`,
-`draining`, `ephemeral` and the rotation overlap). A new table or column is a new step
+`draining`, `ephemeral` and the rotation overlap). Step 3 is the runner's
+`settings_json` (`store_runners.RUNNER_SETTINGS_SCHEMA`). A new table or column is a new step
 at the end, never an edit to a released one. A database from a newer server
 (more steps than this one knows) is refused.
 
@@ -1926,28 +1999,36 @@ or not, its hint, and *Save* or *Remove*; the key is typed into a secret field
 and never shown again. The component `kc-kiro-key` is the same card for a
 console.
 
-Runner pools have three pages (`website/src/privateCrews/pages/`, sharing
-`pools/poolModel.tsx` for a runner's facts label, a lease's state badge and a
-spaced size, `0 B`).
+Runners and their pools have four pages (`website/src/privateCrews/pages/`,
+sharing `pools/poolModel.tsx` for a runner's facts label, a lease's state badge
+and a spaced size, `0 B`).
 *Machines* (`/machines`, every member) lists the person's live leases from
 `GET /api/v1/leases` (the label a thread gave it, its state, the runner, its
 facts and pool, and how long a kept one stays) with *Release* on an active lease
 that has a hold, *Resume* on a kept or saved one and *End* (confirmed) on any
 live one (each a worded button), and a waiting lease says why in words, by pool name (its `detail`, `<pool id>: <outcome>` per pool tried, read by `waitingReason`); under them, the pools `GET /api/v1/pools` lists, each with its free
 slots, typical wait, how long a released runner is kept and its machine kinds
-(`targets`) with their free slots. *Runners* (`/admin/pools`; the old
-`/admin/runners` address redirects there) lists every pool from
-`GET /api/v1/admin/pools`: its size (autoscaled `min`–`max` or fixed), who may
+(`targets`) with their free slots. *Runners* (`/admin/runners`) lists the
+static runners first (each opens its own page) with *Add runner*, which mints a
+registration token and shows its Docker and CLI commands; below them, under
+*Runner pools* (`/admin/pools` and `#pools` land there), every pool but the
+static one from `GET /api/v1/admin/pools`, and *Autoscale a pool* with the steps
+for ECS, EKS and EC2 and the folder under `deploy/private-crews/runner-pools/`
+each uses. A pool shows its size (autoscaled `min`–`max` or fixed), who may
 use it, waiting, kept, typical wait and the runner count its autoscaler wants,
-its runners with *Drain* / *Take back*, and its tokens with *Revoke*; under the
-pools, the runners outside any pool (`pools/UnpooledRunners.tsx`, `GET
-/api/v1/admin/runners` rows with no `pool_name`) with *Add runner*, which mints a
-registration token, and *Remove* (confirmed). A runner in a pool shows only in its
-pool's panel, so no machine is listed on two pages. *Add pool*
+its runners with *Drain* / *Take back* (each opens the runner's page), and its
+tokens with *Revoke*. *Add pool*
 and *Edit* set the name, `everyone`, the hold (`minutes`, `max_minutes`,
 `per_person`) and `autoscale` (`min`, `max`, `spare`) over the pool's other
 settings; a new pool goes straight to *Add runners*, which mints an `enroll`
-token (its one-time command) or a `scale` token (its secret, scale address and the `kirocrew private-crews scaler` command for ECS, `scaler_command`, with the cluster and service left as placeholders).
+token (its Docker and CLI commands) or a `scale` token (its secret, the scale
+address KEDA reads on EKS, and the `kirocrew private-crews scaler` commands for
+ECS and EC2, with the cluster, service or group left as placeholders). A
+runner's page (`/admin/runners/<id>`, `RunnerPage`) shows its state, facts and
+recommended slots, *Drain* / *Take back* and *Remove runner*, its live leases,
+and its settings: name, slots with *Use <recommended>*, and a switch per
+isolation type (one its agent cannot run is off and locked; the last one stays
+on), with a warning when `process`, or a privileged nested engine, is offered.
 *Monitoring* (`/admin/monitoring`) reads `GET /api/v1/metrics` every 10 s: how
 many leases wait and the oldest wait, the worst p95 wait in the last hour, the
 snapshot bytes stored, a row per pool (waiting, oldest wait, p50 and p95, runners

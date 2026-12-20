@@ -40,7 +40,7 @@ from typing import Any, Optional, Sequence
 
 from kiro_crew.private_crews import ids
 from kiro_crew.private_crews.context import ServerContext
-from kiro_crew.private_crews.pools import model, snapshots, transfers
+from kiro_crew.private_crews.pools import model, runner_settings, snapshots, transfers
 from kiro_crew.private_crews.pools.placement import Candidate, Plan, PoolView, plan
 from kiro_crew.private_crews.pools.store_execs import LeaseExec
 from kiro_crew.private_crews.pools.store_pools import (
@@ -170,16 +170,10 @@ class LeaseService:
                 continue
             settings = pool_settings(pool)
             members = tuple(
-                Candidate(
-                    id=r.id,
-                    name=r.name,
-                    capacity=r.capacity,
+                _candidate(
+                    r,
                     used=lease_load.get(r.id, 0) + crew_load.get(r.id, 0),
                     online=self._online(r),
-                    labels=r.labels,
-                    facts=r.facts,
-                    weight=_weight(r),
-                    draining=r.draining,
                 )
                 for r in runners
                 if r.pool_id == pool.id and r.status == "active"
@@ -324,11 +318,21 @@ class LeaseService:
             store.set_pool_cursor(result.pool, result.cursor)
         store.record_wait(result.pool, lease.class_key, lease.kind, now - lease.requested_at)
         payload: dict[str, Any] = {"lease_id": lease.id, "kind": lease.kind, "owner": member.id}
+        runner = store.runner(result.runner)
+        if runner is not None:
+            # Which of the isolations the admin offers this runner for the lease runs in.
+            try:
+                need = model.parse_requires(lease.requires)
+            except model.PoolError:
+                need = model.Requires()
+            offered = runner_settings.offered_isolations(runner.info, runner.settings)
+            isolation = need.isolation_on(offered)
+            if isolation:
+                payload["isolation"] = isolation
         if lease.snapshot_id and snapshots.ready(self.ctx, lease.snapshot_id):
             payload["restore"] = lease.snapshot_id
         store.enqueue_work(result.runner, lease.id, ACTION_LEASE_START, payload)
         self.queue.notify(result.runner)
-        runner = store.runner(result.runner)
         if runner is not None and runner.ephemeral:
             # An ephemeral runner serves one lease: it is spent the moment it has one.
             store.set_runner_draining(runner.id, True)
@@ -828,6 +832,26 @@ class LeaseService:
                 logger.exception("private crews: a lease sweep failed")
             with contextlib.suppress(asyncio.TimeoutError):
                 await asyncio.wait_for(self._wake.wait(), timeout=SWEEP_SECONDS)
+
+
+def _candidate(runner: Runner, *, used: int, online: bool) -> Candidate:
+    """Placement's view of ``runner``: its slots and the isolations it is offered for.
+
+    The offered isolations ride in the facts placement matches (``isolations``),
+    added here from the admin's settings, never from what the runner reports.
+    """
+    offered = runner_settings.offered_isolations(runner.info, runner.settings)
+    return Candidate(
+        id=runner.id,
+        name=runner.name,
+        capacity=runner_settings.effective_capacity(runner.capacity, offered),
+        used=used,
+        online=online,
+        labels=runner.labels,
+        facts={**runner.facts, "isolations": offered},
+        weight=_weight(runner),
+        draining=runner.draining,
+    )
 
 
 def _weight(runner: Runner) -> int:

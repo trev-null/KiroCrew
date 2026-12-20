@@ -24,6 +24,14 @@ export function openCrewPath(id: string, path?: string): string {
   return path ? `${base}?${new URLSearchParams({ path })}` : base
 }
 
+/** One runner's page. */
+export function runnerPath(id: string): string {
+  return `${ROUTES.runners}/${encodeURIComponent(id)}`
+}
+
+/** The Runners page's pools section. */
+export const POOLS_SECTION = 'pools'
+
 export function settingsPath(section?: string): string {
   return section ? `${ROUTES.settings}/${encodeURIComponent(section)}` : ROUTES.settings
 }

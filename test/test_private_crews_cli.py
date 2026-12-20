@@ -13,6 +13,7 @@ import pytest
 from kiro_crew import cli_private_crews
 from kiro_crew.cli_parser_private_crews import register_private_crews_parser
 from kiro_crew.private_crews.config import CONFIG_FILE, load_config
+from kiro_crew.private_crews.pools.commands import DEFAULT_RUNNER_IMAGE
 from kiro_crew.private_crews.store import Store
 from kiro_crew.private_crews.tokens import KEY_DIR, KEY_FILE, Signer
 
@@ -140,7 +141,7 @@ def test_registration_token_prints_the_runner_command(
     token = line.split(" --token ", 1)[1].split(" ", 1)[0]
     assert line == (
         f"kirocrew private-crews runner --server http://localhost:8443 --token {token}"
-        " --labels gpu"
+        f" --lease-image {DEFAULT_RUNNER_IMAGE} --labels gpu"
     )
     store = Store.open(home)
     try:

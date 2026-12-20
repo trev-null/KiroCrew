@@ -154,6 +154,27 @@ RUNNER = _obj(
         "draining": _BOOL,
         "ephemeral": _BOOL,
         "rotated_at": _NULL_NUM,
+        "settings": {"type": "object", "description": "What an admin set on this runner."},
+        "isolations": {
+            "type": "object",
+            "description": "What the runner supports (null when it never said), what it is"
+            " offered for, whether an admin chose that, and how it nests an engine.",
+            "properties": {
+                "supported": {"type": ["array", "null"], "items": _STR},
+                "offered": {"type": "array", "items": _STR},
+                "chosen": _BOOL,
+                "nested": _NULL_STR,
+            },
+        },
+        "recommended_capacity": {
+            "type": ["integer", "null"],
+            "description": "Slots its CPU and memory suggest for what it is offered for.",
+        },
+        "leases": {
+            "type": "array",
+            "items": {"type": "object"},
+            "description": "Leases it holds, on one runner's page.",
+        },
     },
     ("id", "name", "labels", "load", "online"),
 )

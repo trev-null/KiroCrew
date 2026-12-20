@@ -1,5 +1,5 @@
 /**
- * The Pools page's dialogs: create or edit a pool (who may use it, how long a
+ * The Runners page's pool dialogs: create or edit a pool (who may use it, how long a
  * released runner is kept, how it scales), and mint a token that adds runners
  * to it (an enrollment command) or lets an autoscaler read its demand.
  */
@@ -65,7 +65,7 @@ function NumberField({ id, label, hint, value, onChange, min = 0 }: {
   id: string; label: string; hint?: string; value: string; onChange: (v: string) => void; min?: number
 }) {
   return (
-    <SettingsField label={label} hint={hint} controlId={id}>
+    <SettingsField /* no-config-key: a Private Crews server record, not a gateway config path */ label={label} hint={hint} controlId={id}>
       <Input id={id} type="number" inputMode="numeric" min={min} value={value} onChange={e => onChange(e.target.value)} />
     </SettingsField>
   )
@@ -113,10 +113,10 @@ export function PoolDialog({ open, pool, onClose, onSaved }: {
       <form className="flex flex-col gap-3" onSubmit={submit} data-testid="pool-dialog">
         {/* No hand-off: the dialog holds the pool being filled in. */}
         <ErrorNotice message={save.isError ? errorText(save.error, i18nT('privateCrews.pools.save_failed')) : null} noHandoffReason="unsaved pool form" />
-        <SettingsField label={i18nT('privateCrews.pools.name')} controlId="pcs-pool-name">
+        <SettingsField /* no-config-key: a Private Crews server record, not a gateway config path */ label={i18nT('privateCrews.pools.name')} controlId="pcs-pool-name">
           <Input id="pcs-pool-name" value={form.name} onChange={e => set('name')(e.target.value)} maxLength={64} autoFocus={!pool} />
         </SettingsField>
-        <SettingsToggle
+        <SettingsToggle /* no-config-key: a Private Crews server record, not a gateway config path */
           label={i18nT('privateCrews.pools.everyone')}
           description={form.everyone ? undefined : i18nT('privateCrews.pools.everyone_off')}
           checked={form.everyone}
@@ -136,6 +136,22 @@ export function PoolDialog({ open, pool, onClose, onSaved }: {
         {!autoscaled && <StatusNotice tone="info" message={i18nT('privateCrews.pools.fixed_notice')} />}
       </form>
     </Modal>
+  )
+}
+
+/** How to start a runner: in Docker (the runner image), or with the CLI on a machine. */
+export function RunnerCommands({ docker, cli }: { docker?: string; cli: string }) {
+  return (
+    <>
+      {docker && (
+        <SettingsField /* no-config-key: a Private Crews server record, not a gateway config path */ label={i18nT('privateCrews.runners.docker_command')} hint={i18nT('privateCrews.runners.docker_command_hint')}>
+          <CopyCommand><code className="whitespace-pre" data-testid="runner-docker-command">{docker}</code></CopyCommand>
+        </SettingsField>
+      )}
+      <SettingsField /* no-config-key: a Private Crews server record, not a gateway config path */ label={i18nT('privateCrews.runners.cli_command')} hint={i18nT('privateCrews.runners.cli_command_hint')}>
+        <CopyCommand><code data-testid="runner-cli-command">{cli}</code></CopyCommand>
+      </SettingsField>
+    </>
   )
 }
 
@@ -171,20 +187,26 @@ export function TokenDialog({ pool, onClose, onCreated }: { pool: Pool | null; o
       {created ? (
         <div className="flex flex-col gap-3" data-testid="pool-token-created">
           {created.command ? (
-            <>
-              <p className="m-0 text-[13px] text-text">{i18nT('privateCrews.pools.enroll_hint')}</p>
-              <CopyCommand><code>{created.command}</code></CopyCommand>
-            </>
+            <RunnerCommands docker={created.docker_command} cli={created.command} />
           ) : (
             <>
-              <SettingsField label={i18nT('privateCrews.pools.scale_url')}>
+              <SettingsField /* no-config-key: a Private Crews server record, not a gateway config path */ label={i18nT('privateCrews.pools.scale_url')} hint={i18nT('privateCrews.pools.scale_url_hint')}>
                 <CopyCommand><code>{created.scale_url ?? ''}</code></CopyCommand>
               </SettingsField>
-              <SettingsField label={i18nT('privateCrews.pools.secret')}>
+              <SettingsField /* no-config-key: a Private Crews server record, not a gateway config path */ label={i18nT('privateCrews.pools.secret')}>
                 <CopyCommand><code>{created.secret}</code></CopyCommand>
               </SettingsField>
-              {created.scaler_command && (
-                <SettingsField label={i18nT('privateCrews.pools.scaler_command')}>
+              {created.scaler_commands ? (
+                <>
+                  <SettingsField /* no-config-key: a Private Crews server record, not a gateway config path */ label={i18nT('privateCrews.pools.scaler_ecs')}>
+                    <CopyCommand><code>{created.scaler_commands.ecs}</code></CopyCommand>
+                  </SettingsField>
+                  <SettingsField /* no-config-key: a Private Crews server record, not a gateway config path */ label={i18nT('privateCrews.pools.scaler_ec2')}>
+                    <CopyCommand><code>{created.scaler_commands.ec2}</code></CopyCommand>
+                  </SettingsField>
+                </>
+              ) : created.scaler_command && (
+                <SettingsField /* no-config-key: a Private Crews server record, not a gateway config path */ label={i18nT('privateCrews.pools.scaler_command')}>
                   <CopyCommand><code>{created.scaler_command}</code></CopyCommand>
                 </SettingsField>
               )}
@@ -196,7 +218,7 @@ export function TokenDialog({ pool, onClose, onCreated }: { pool: Pool | null; o
         <div className="flex flex-col gap-3">
           {/* No hand-off: the dialog holds the labels being typed. */}
           <ErrorNotice message={mint.isError ? errorText(mint.error, i18nT('privateCrews.pools.token_failed')) : null} noHandoffReason="unsaved token form" />
-          <SettingsField label={i18nT('privateCrews.pools.token_kind')} description={kind === 'enroll' ? i18nT('privateCrews.pools.kind_enroll_hint') : i18nT('privateCrews.pools.kind_scale_hint')}>
+          <SettingsField /* no-config-key: a Private Crews server record, not a gateway config path */ label={i18nT('privateCrews.pools.token_kind')} description={kind === 'enroll' ? i18nT('privateCrews.pools.kind_enroll_hint') : i18nT('privateCrews.pools.kind_scale_hint')}>
             <div className="flex">
               <SegmentedControl<PoolTokenKind>
                 layoutId="pcs-pool-token-kind"
@@ -212,7 +234,7 @@ export function TokenDialog({ pool, onClose, onCreated }: { pool: Pool | null; o
             </div>
           </SettingsField>
           {kind === 'enroll' && (
-            <SettingsField label={i18nT('privateCrews.runners.labels')} description={i18nT('privateCrews.runners.labels_hint')} controlId="pcs-pool-token-labels">
+            <SettingsField /* no-config-key: a Private Crews server record, not a gateway config path */ label={i18nT('privateCrews.runners.labels')} description={i18nT('privateCrews.runners.labels_hint')} controlId="pcs-pool-token-labels">
               <Input id="pcs-pool-token-labels" value={labels} onChange={e => setLabels(e.target.value)} />
             </SettingsField>
           )}

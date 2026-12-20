@@ -192,12 +192,15 @@ class RunnerBackend:
         best: Optional[tuple[float, str, Runner]] = None
         pool_id = str(profile.settings.get("pool") or "")
         lease_load = store.runner_lease_load()
+        static = store.static_pool_id()
         for runner in store.runners():
             if not self._online(runner) or not wanted <= set(runner.labels):
                 continue
             # A pooled runner takes a Crew only for a profile naming its pool, and
             # never while it drains; an ephemeral one never takes a Crew.
-            if runner.pool_id != pool_id or runner.draining or runner.ephemeral:
+            # A static runner is in the static pool and still serves "no pool".
+            in_pool = "" if runner.pool_id == static else runner.pool_id
+            if in_pool != pool_id or runner.draining or runner.ephemeral:
                 continue
             dedicated = runner.info.get(RUNNER_PROCESS_CREW)
             if dedicated and dedicated != crew.id:
@@ -662,7 +665,9 @@ class RunnerApi:
         if isinstance(body.get("info"), dict):
             info["agent"] = _plain(body["info"])
         await store.call(store.runner_seen, runner.id, info)
-        if runner.pool_id and isinstance(body.get("facts"), dict):
+        # Every runner's facts: a pool matches leases on them, and the portal
+        # recommends a runner's capacity from its CPU and memory.
+        if isinstance(body.get("facts"), dict):
             facts = model.runner_facts(body["facts"])
             if facts != runner.facts:
                 await store.call(store.set_runner_facts, runner.id, facts)
