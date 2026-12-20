@@ -1811,9 +1811,10 @@ with the save.
 
 ### First boot (`private_crews.setup`)
 
-A server whose config names no way to make an admin (no `auth.admins`, no
-provider `admin_groups`, no `dev_login`) and has no active admin is in setup
-mode: `/api/v1/info` answers `setup_required: true`, the portal shows only its
+A server whose config names nobody who can sign in as an admin (no provider
+`admin_groups`, and no `auth.admins` beside an identity provider or `dev_login`)
+and has no active admin is in setup mode, so a fresh install, a `--dev` trial
+included, opens on setup rather than a sign-in page with no account behind it: `/api/v1/info` answers `setup_required: true`, the portal shows only its
 setup screen, and every other `/api/v1` call and every `/auth/` route except
 sign-out answers `503 setup_required`.
 

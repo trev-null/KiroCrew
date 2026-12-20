@@ -141,7 +141,9 @@ def cmd_init(args: argparse.Namespace) -> int:
         print("Add a sandbox profile in the portal's settings before anyone creates a Crew.")
     print(f"Start it with: kirocrew private-crews serve --home {home}")
     print(f"Then open {config.public_url}")
-    if not has_admin_path(config):
+    if not has_admin_path(config) and config.is_loopback:
+        print("That page creates the first administrator; on this computer it needs no code.")
+    elif not has_admin_path(config):
         print(
             "On first start the server prints a setup code; enter it on that page to create"
             " the first administrator, then add sign-in providers in Settings."
