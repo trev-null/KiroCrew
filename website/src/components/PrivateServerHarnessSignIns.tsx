@@ -94,7 +94,7 @@ function HarnessRow({ serverId, harness, names, kept, local }: {
                 spellCheck={false}
                 value={values[n] ?? ''}
                 onChange={e => setValues(v => ({ ...v, [n]: e.target.value }))}
-                className="mt-1"
+                className="mt-1 block w-full max-w-md"
                 data-testid="harness-sign-in-value"
               />
             </label>
