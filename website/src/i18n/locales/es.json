@@ -8851,7 +8851,8 @@
       "harness_enter": "Introducir",
       "harness_remove": "Quitar",
       "harness_remove_label": "Quitar el inicio de sesión de {{name}}",
-      "harness_save": "Guardar"
+      "harness_save": "Guardar",
+      "harness_kept_hint": "{{name}} …{{hint}}"
     },
     "hostedSharedSignIn": {
       "note": "Quien tenga acceso compartido a esta Crew también trabaja en ella, así que sus agentes pueden usar aquello con lo que inicies sesión aquí."

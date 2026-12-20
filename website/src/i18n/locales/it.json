@@ -8851,7 +8851,8 @@
       "harness_enter": "Inserisci",
       "harness_remove": "Rimuovi",
       "harness_remove_label": "Rimuovi l'accesso di {{name}}",
-      "harness_save": "Salva"
+      "harness_save": "Salva",
+      "harness_kept_hint": "{{name}} …{{hint}}"
     },
     "hostedSharedSignIn": {
       "note": "Anche le persone con cui condividi questa Crew ci lavorano, quindi i loro agenti possono usare ciò con cui accedi qui."

@@ -8690,7 +8690,8 @@
       "harness_enter": "লেখো",
       "harness_remove": "সরাও",
       "harness_remove_label": "{{name}}-এর সাইন-ইন সরাও",
-      "harness_save": "সেভ করো"
+      "harness_save": "সেভ করো",
+      "harness_kept_hint": "{{name}} …{{hint}}"
     },
     "hostedSharedSignIn": {
       "note": "যাদের সঙ্গে এই Crew শেয়ার করবেন তারাও এখানে কাজ করে, তাই আপনি এখানে যা দিয়ে সাইন ইন করবেন তাদের এজেন্ট সেটা ব্যবহার করতে পারে।"

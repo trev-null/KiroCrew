@@ -8851,7 +8851,8 @@
       "harness_enter": "Saisir",
       "harness_remove": "Retirer",
       "harness_remove_label": "Retirer la connexion {{name}}",
-      "harness_save": "Enregistrer"
+      "harness_save": "Enregistrer",
+      "harness_kept_hint": "{{name}} …{{hint}}"
     },
     "hostedSharedSignIn": {
       "note": "Les personnes avec qui tu partages cette Crew y travaillent aussi, donc leurs agents peuvent utiliser ce avec quoi tu te connectes ici."

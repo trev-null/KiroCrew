@@ -58,7 +58,7 @@ function HarnessRow({ serverId, harness, names, kept, local }: {
         <span className="text-[13px] font-medium text-text-strong min-w-0 flex-1 basis-[8rem]">{name}</span>
         {kept ? (
           <Badge variant="ok" className="text-[12px] px-1.5 py-0" data-testid="harness-sign-in-kept">
-            {kept.variables.map(v => (v.hint ? `${v.name} \u2026${v.hint}` : v.name)).join(', ')}
+            {kept.variables.map(v => (v.hint ? t('components.privateServers.harness_kept_hint', { name: v.name, hint: v.hint }) : v.name)).join(', ')}
           </Badge>
         ) : (
           <Badge variant="muted" className="text-[12px] px-1.5 py-0" data-testid="harness-sign-in-missing">

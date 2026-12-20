@@ -3853,7 +3853,8 @@
       "harness_enter": "Enter",
       "harness_remove": "Remove",
       "harness_remove_label": "Remove the {{name}} sign-in",
-      "harness_save": "Save"
+      "harness_save": "Save",
+      "harness_kept_hint": "{{name}} …{{hint}}"
     },
     "hostedSharedSignIn": {
       "note": "Anyone you share this Crew with works in it too, so their agents can use what you sign in with here."

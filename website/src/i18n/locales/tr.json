@@ -8670,7 +8670,8 @@
       "harness_enter": "Gir",
       "harness_remove": "Kaldır",
       "harness_remove_label": "{{name}} oturumunu kaldır",
-      "harness_save": "Kaydet"
+      "harness_save": "Kaydet",
+      "harness_kept_hint": "{{name}} …{{hint}}"
     },
     "hostedSharedSignIn": {
       "note": "Bu Crew'u paylaştığınız herkes de içinde çalışır; bu yüzden ajanları burada açtığınız oturumu kullanabilir."

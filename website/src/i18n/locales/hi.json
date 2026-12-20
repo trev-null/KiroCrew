@@ -8690,7 +8690,8 @@
       "harness_enter": "डालो",
       "harness_remove": "हटाओ",
       "harness_remove_label": "{{name}} का साइन-इन हटाओ",
-      "harness_save": "सेव करो"
+      "harness_save": "सेव करो",
+      "harness_kept_hint": "{{name}} …{{hint}}"
     },
     "hostedSharedSignIn": {
       "note": "जिनके साथ तुम यह Crew शेयर करते हो, वे भी इसमें काम करते हैं, इसलिए उनके एजेंट वह इस्तेमाल कर सकते हैं जिससे तुम यहाँ साइन इन करते हो।"

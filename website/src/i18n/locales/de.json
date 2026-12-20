@@ -8690,7 +8690,8 @@
       "harness_enter": "Eingeben",
       "harness_remove": "Entfernen",
       "harness_remove_label": "Anmeldung für {{name}} entfernen",
-      "harness_save": "Speichern"
+      "harness_save": "Speichern",
+      "harness_kept_hint": "{{name}} …{{hint}}"
     },
     "hostedSharedSignIn": {
       "note": "Alle, mit denen du diese Crew teilst, arbeiten auch darin, daher können ihre Agenten nutzen, womit du dich hier anmeldest."

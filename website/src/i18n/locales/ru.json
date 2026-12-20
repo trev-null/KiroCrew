@@ -9012,7 +9012,8 @@
       "harness_enter": "Ввести",
       "harness_remove": "Удалить",
       "harness_remove_label": "Удалить вход {{name}}",
-      "harness_save": "Сохранить"
+      "harness_save": "Сохранить",
+      "harness_kept_hint": "{{name}} …{{hint}}"
     },
     "hostedSharedSignIn": {
       "note": "Все, с кем вы поделитесь этой Crew, тоже работают в ней, поэтому их агенты могут пользоваться тем, чем вы здесь входите."

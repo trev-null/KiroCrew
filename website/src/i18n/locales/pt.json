@@ -8851,7 +8851,8 @@
       "harness_enter": "Inserir",
       "harness_remove": "Remover",
       "harness_remove_label": "Remover o login de {{name}}",
-      "harness_save": "Salvar"
+      "harness_save": "Salvar",
+      "harness_kept_hint": "{{name}} …{{hint}}"
     },
     "hostedSharedSignIn": {
       "note": "Quem tiver esta Crew compartilhada também trabalha nela, então os agentes dessas pessoas podem usar o que você usar para entrar aqui."

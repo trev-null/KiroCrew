@@ -8529,7 +8529,8 @@
       "harness_enter": "入力",
       "harness_remove": "削除",
       "harness_remove_label": "{{name}} のサインインを削除",
-      "harness_save": "保存"
+      "harness_save": "保存",
+      "harness_kept_hint": "{{name}} …{{hint}}"
     },
     "hostedSharedSignIn": {
       "note": "この Crew を共有した相手もここで作業するため、相手のエージェントはあなたがここでサインインに使ったものを利用できます。"
