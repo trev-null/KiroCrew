@@ -1008,7 +1008,7 @@ and the runner-side routes) and `api` (the HTTP routes).
   uid must own the lease folder) or `privileged` (only when the operator names
   it). `auto` picks Sysbox when Docker has it, else Podman. A nested command runs
   through the image's `kirocrew-nested-run`
-  (`deploy/private-crews/nested-run.sh`), which starts the engine with its data
+  (`nested-run.sh` beside the runner image recipe), which starts the engine with its data
   under the lease folder (so images it pulls persist with the lease), points
   `DOCKER_HOST` at it, runs the command and stops the engine. The lease's
   isolation is chosen at placement and sent in `lease_start` (`isolation`); the
