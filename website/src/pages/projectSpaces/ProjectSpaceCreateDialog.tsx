@@ -19,6 +19,7 @@ import { membersRosterQuery } from '../../api/membersQuery'
 import { PROJECT_SPACES_QUERY_KEY, projectSpacesApi, type ProjectSpace } from '../../api/projectSpaces'
 import { useInstalledApps } from '../../hooks/panelTabRegistry'
 import { resolveProjectWidgetApps } from './projectWidgets'
+import { useBotLabel } from './useBotLabel'
 
 const errText = (e: unknown): string => (e instanceof Error ? e.message : String(e))
 
@@ -31,6 +32,7 @@ export default function ProjectSpaceCreateDialog({ open, onClose, onCreated }: {
   const { apps } = useInstalledApps()
   const widgetApps = useMemo(() => resolveProjectWidgetApps(apps), [apps])
   const roster = useQuery({ ...membersRosterQuery, enabled: open })
+  const botLabel = useBotLabel(open)
   const [name, setName] = useState('')
   const [description, setDescription] = useState('')
   const [repos, setRepos] = useState<string[]>([])
@@ -188,7 +190,7 @@ export default function ProjectSpaceCreateDialog({ open, onClose, onCreated }: {
                 {(roster.data ?? []).map(row => (
                   <label key={row.slug} className="flex items-center gap-2 rounded-md border border-border px-2.5 py-1 text-sm cursor-pointer">
                     <Checkbox checked={bots.has(row.name)} onChange={() => setBots(toggle(bots, row.name))} />
-                    {row.name}
+                    {botLabel(row.name)}
                   </label>
                 ))}
               </div>

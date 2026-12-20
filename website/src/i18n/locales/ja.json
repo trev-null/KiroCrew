@@ -21182,7 +21182,6 @@
       "folder_name_placeholder": "デザインレビュー",
       "add_folder": "フォルダーを追加",
       "browse_app_store": "App Store を見る",
-      "widget_as_tab": "{{title}}（タブ）",
       "turn_on_app": "このプロジェクトで {{name}} をオンにする",
       "apps_not_installed": "オンですが未インストールまたは無効: {{names}}",
       "create_bot": "Bot を作成",
@@ -21201,7 +21200,10 @@
       "delete_project": "プロジェクトを削除",
       "delete_project_title": "{{name}} を削除しますか？",
       "delete_project_body": "プロジェクトが削除されます。フォルダーとスレッドはサイドバーに残ります。",
-      "delete_project_confirm": "プロジェクトを削除"
+      "delete_project_confirm": "プロジェクトを削除",
+      "app_views": "アプリのビュー",
+      "manage_apps": "アプリを管理",
+      "widget_opens_here": "{{title}}（アプリ内で開きます）"
     }
   },
   "privacyDisclosure": {
@@ -23118,7 +23120,7 @@
       "chat": "チャット",
       "sessions": "セッション",
       "settings": "設定",
-      "projects": "プロジェクト",
+      "projects": "Task Runner",
       "channels": "チャンネル"
     },
     "refused": {

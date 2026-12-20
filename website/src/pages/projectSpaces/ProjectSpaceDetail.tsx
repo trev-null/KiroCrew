@@ -2,8 +2,9 @@
  * One project: its header (name, description, repositories, New thread) and its
  * tabs. Overview draws the widgets of the apps the project turns on beside its
  * recent threads; Threads lists every thread and folder under the project; Apps and
- * Bots choose what the project works with; Settings edits and removes it. A widget
- * declared with `placement: "tab"` gets a tab of its own after the built-in ones.
+ * Bots choose what the project works with; Settings edits and removes it. The tab
+ * bar is fixed: a widget declared with `placement: "tab"` opens inside Apps, under a
+ * row of its own, so turning on another app never grows the bar.
  */
 import { useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
@@ -13,6 +14,7 @@ import { Btn, IconButton, SendBtn, ContentSkeleton } from '../../components/ui'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../components/ui/tabs'
 import { TABS_RAIL_ROW_CLASS } from '../../components/ui/tabsPill'
 import ErrorNotice from '../../components/ErrorNotice'
+import SegmentedControl from '../../components/SegmentedControl'
 import { i18nT } from '../../i18n/t'
 import { api } from '../../api/client'
 import type { ChatFolder } from '../../types'
@@ -57,8 +59,11 @@ export default function ProjectSpaceDetail() {
     )
   }
 
-  const known = (BUILT_IN_TABS as readonly string[]).includes(tab) || tabWidgets.some(w => `${WIDGET_TAB_PREFIX}${w.key}` === tab)
-  const active = known ? tab : 'overview'
+  const widgetTab = tabWidgets.find(w => `${WIDGET_TAB_PREFIX}${w.key}` === tab)
+  const known = (BUILT_IN_TABS as readonly string[]).includes(tab) || !!widgetTab
+  // An app's own tab lives under Apps, so the bar keeps its five tabs.
+  const active = !known ? 'overview' : widgetTab ? 'apps' : tab
+  const appsView = widgetTab ? tab : 'apps'
   const folderList = Array.isArray(folders.data) ? folders.data : []
 
   return (
@@ -102,9 +107,6 @@ export default function ProjectSpaceDetail() {
           <TabsList aria-label={i18nT('pages.projectSpaces.project_sections')}>
             <TabsTrigger value="overview">{i18nT('pages.projectSpaces.tab_overview')}</TabsTrigger>
             <TabsTrigger value="threads">{i18nT('pages.projectSpaces.tab_threads')}</TabsTrigger>
-            {tabWidgets.map(w => (
-              <TabsTrigger key={w.key} value={`${WIDGET_TAB_PREFIX}${w.key}`}>{w.title}</TabsTrigger>
-            ))}
             <TabsTrigger value="apps">{i18nT('pages.projectSpaces.tab_apps')}</TabsTrigger>
             <TabsTrigger value="bots">{i18nT('pages.projectSpaces.tab_bots')}</TabsTrigger>
             <TabsTrigger value="settings">{i18nT('pages.projectSpaces.tab_settings')}</TabsTrigger>
@@ -114,15 +116,26 @@ export default function ProjectSpaceDetail() {
           <ProjectOverviewTab project={p} folders={folderList} widgets={widgets.filter(w => w.placement === 'overview')} widgetApps={widgetApps} onOpenTab={t => navigate(projectSpacePath(p.id, t), { replace: true })} />
         </TabsContent>
         <TabsContent value="threads"><ProjectThreadsTab project={p} folders={folderList} /></TabsContent>
-        {tabWidgets.map(w => {
-          const app = widgetApps.find(a => a.app.name === w.appName)?.app
-          return (
-            <TabsContent key={w.key} value={`${WIDGET_TAB_PREFIX}${w.key}`}>
-              {app && <div className="min-h-[60vh]"><ProjectWidgetBody project={p} widget={w} app={app} placement="tab" /></div>}
-            </TabsContent>
-          )
-        })}
-        <TabsContent value="apps"><ProjectAppsTab project={p} widgetApps={widgetApps} /></TabsContent>
+        <TabsContent value="apps">
+          {tabWidgets.length > 0 && (
+            <div className="flex pt-4" data-testid="project-app-views">
+              <SegmentedControl<string>
+                layoutId="project-app-view"
+                value={appsView}
+                onChange={v => navigate(projectSpacePath(p.id, v), { replace: true })}
+                ariaLabel={i18nT('pages.projectSpaces.app_views')}
+                segments={[
+                  { key: 'apps', label: i18nT('pages.projectSpaces.manage_apps') },
+                  ...tabWidgets.map(w => ({ key: `${WIDGET_TAB_PREFIX}${w.key}`, label: w.title })),
+                ]}
+              />
+            </div>
+          )}
+          {widgetTab ? (() => {
+            const app = widgetApps.find(a => a.app.name === widgetTab.appName)?.app
+            return app ? <div className="min-h-[60vh] pt-4"><ProjectWidgetBody project={p} widget={widgetTab} app={app} placement="tab" /></div> : null
+          })() : <ProjectAppsTab project={p} widgetApps={widgetApps} />}
+        </TabsContent>
         <TabsContent value="bots"><ProjectBotsTab project={p} /></TabsContent>
         <TabsContent value="settings"><ProjectSettingsTab project={p} /></TabsContent>
       </Tabs>

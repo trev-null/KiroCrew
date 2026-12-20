@@ -10162,7 +10162,6 @@
       "folder_name_placeholder": "Design reviews",
       "add_folder": "Add folder",
       "browse_app_store": "Browse the App Store",
-      "widget_as_tab": "{{title}} (tab)",
       "turn_on_app": "Turn on {{name}} for this project",
       "apps_not_installed": "Turned on but not installed or not enabled: {{names}}",
       "create_bot": "Create a Bot",
@@ -10181,7 +10180,10 @@
       "delete_project": "Delete project",
       "delete_project_title": "Delete {{name}}?",
       "delete_project_body": "The project is removed. Its folders and threads stay in the sidebar.",
-      "delete_project_confirm": "Delete project"
+      "delete_project_confirm": "Delete project",
+      "app_views": "App views",
+      "manage_apps": "Manage apps",
+      "widget_opens_here": "{{title}}, opens under Apps"
     }
   },
   "settings": {
@@ -10665,7 +10667,7 @@
       "chat": "Chat",
       "sessions": "Sessions",
       "settings": "Settings",
-      "projects": "Projects",
+      "projects": "Task Runner",
       "channels": "Channels"
     },
     "refused": {

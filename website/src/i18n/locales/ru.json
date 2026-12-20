@@ -22718,7 +22718,6 @@
       "folder_name_placeholder": "Ревью дизайна",
       "add_folder": "Добавить папку",
       "browse_app_store": "Открыть App Store",
-      "widget_as_tab": "{{title}} (вкладка)",
       "turn_on_app": "Включить {{name}} для этого проекта",
       "apps_not_installed": "Включены, но не установлены или отключены: {{names}}",
       "create_bot": "Создать Bot",
@@ -22737,7 +22736,10 @@
       "delete_project": "Удалить проект",
       "delete_project_title": "Удалить {{name}}?",
       "delete_project_body": "Проект будет удалён. Его папки и треды останутся на боковой панели.",
-      "delete_project_confirm": "Удалить проект"
+      "delete_project_confirm": "Удалить проект",
+      "app_views": "Представления приложений",
+      "manage_apps": "Управление приложениями",
+      "widget_opens_here": "{{title}}, открывается в разделе «Приложения»"
     }
   },
   "privacyDisclosure": {
@@ -24699,7 +24701,7 @@
       "chat": "Чат",
       "sessions": "Сеансы",
       "settings": "Настройки",
-      "projects": "Проекты",
+      "projects": "Task Runner",
       "channels": "Каналы"
     },
     "refused": {

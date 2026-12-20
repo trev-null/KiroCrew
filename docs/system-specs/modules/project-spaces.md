@@ -83,12 +83,14 @@ recorded in the SEL audit log.
 An app contributes up to 6 widgets:
 `{id, title, description?, icon?, entry, size, placement, defaultEnabled}`.
 `size` is `small`, `medium`, `large` or `full`; `placement` is `overview` (a card on
-the overview grid) or `tab` (a tab of its own on the project page). The overview
+the overview grid) or `tab` (a view under the project page's Apps tab). The overview
 grid is one column on a phone, two from `md` and four from `xl`; a card spans one,
-two, three or four columns by size, capped at the row, and the grid packs densely
-with cards aligned to their tops, so a short card leaves no stretched blank. A
-widget sizes its own layout by its own width (it is a narrow card on the overview
-and a full-width tab), never the window's. The manifest
+two, three or four columns by size, capped at the row, and `packWidgetSpans` widens
+the last card of a row that would end short, so no row leaves a blank and the cards
+in a row stretch to one height. The project page keeps a fixed set of tabs whatever
+the apps add: a `tab` widget opens under Apps, picked beside *Manage apps*. A
+widget sizes its own layout by its own width (it is a card on the overview
+and full width under Apps), never the window's. The manifest
 check lives in `manifest_project_widgets.py`; the frontend mirrors it in
 `pages/projectSpaces/projectWidgets.ts` and skips a bad declaration with a warning,
 so one app can never take a project page down. The contribution is browser-only
@@ -103,7 +105,10 @@ backend through `useAppApi()` under its declared `permissions.api`, like any pag
 
 A project shows the widgets of the apps in its `apps` list, minus its
 `hidden_widgets`. The create dialog pre-selects every installed, enabled app with a
-widget that declares `defaultEnabled: true`.
+widget that declares `defaultEnabled: true`. A Bot shows under its display name
+(`crewDisplayName`) wherever the project lists it; `bots[]` keeps its name. The
+embedding component list calls the Task Runner's `/projects` page *Task Runner*, so
+it is not confused with this feature.
 
 ## Default apps
 

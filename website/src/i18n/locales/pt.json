@@ -22206,7 +22206,6 @@
       "folder_name_placeholder": "Revisões de design",
       "add_folder": "Adicionar pasta",
       "browse_app_store": "Explorar a App Store",
-      "widget_as_tab": "{{title}} (aba)",
       "turn_on_app": "Ativar {{name}} para este projeto",
       "apps_not_installed": "Ativadas, mas não instaladas ou não habilitadas: {{names}}",
       "create_bot": "Criar um Bot",
@@ -22225,7 +22224,10 @@
       "delete_project": "Excluir projeto",
       "delete_project_title": "Excluir {{name}}?",
       "delete_project_body": "O projeto é removido. As pastas e threads dele continuam na barra lateral.",
-      "delete_project_confirm": "Excluir projeto"
+      "delete_project_confirm": "Excluir projeto",
+      "app_views": "Visões de apps",
+      "manage_apps": "Gerenciar apps",
+      "widget_opens_here": "{{title}}, abre em Apps"
     }
   },
   "privacyDisclosure": {
@@ -24172,7 +24174,7 @@
       "chat": "Conversa",
       "sessions": "Sessões",
       "settings": "Configurações",
-      "projects": "Projetos",
+      "projects": "Task Runner",
       "channels": "Canais"
     },
     "refused": {

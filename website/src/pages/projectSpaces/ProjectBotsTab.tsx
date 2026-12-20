@@ -13,10 +13,12 @@ import { i18nT } from '../../i18n/t'
 import { membersRosterQuery } from '../../api/membersQuery'
 import type { ProjectSpace } from '../../api/projectSpaces'
 import { errText, useProjectUpdate } from './useProjectUpdate'
+import { useBotLabel } from './useBotLabel'
 
 export default function ProjectBotsTab({ project }: { project: ProjectSpace }) {
   const navigate = useNavigate()
   const roster = useQuery(membersRosterQuery)
+  const botLabel = useBotLabel()
   const update = useProjectUpdate(project.id)
   const rows = roster.data ?? []
   const on = new Set(project.bots)
@@ -48,7 +50,7 @@ export default function ProjectBotsTab({ project }: { project: ProjectSpace }) {
               <li key={row.slug} className="flex items-center gap-3 px-3 py-2.5">
                 <Bot size={16} className={row.running ? 'text-accent' : 'text-muted'} />
                 <div className="min-w-0 flex-1">
-                  <div className="text-sm text-text truncate">{row.name}</div>
+                  <div className="text-sm text-text truncate">{botLabel(row.name)}</div>
                   {row.last_message && <div className="text-[12px] text-muted truncate">{row.last_message}</div>}
                 </div>
                 {on.has(row.name) && (
@@ -58,7 +60,7 @@ export default function ProjectBotsTab({ project }: { project: ProjectSpace }) {
                   checked={on.has(row.name)}
                   onChange={v => setBot(row.name, v)}
                   busy={update.isPending}
-                  label={i18nT('pages.projectSpaces.add_bot_to_project', { name: row.name })}
+                  label={i18nT('pages.projectSpaces.add_bot_to_project', { name: botLabel(row.name) })}
                 />
               </li>
             ))}

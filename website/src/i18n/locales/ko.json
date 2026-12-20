@@ -21182,7 +21182,6 @@
       "folder_name_placeholder": "디자인 리뷰",
       "add_folder": "폴더 추가",
       "browse_app_store": "App Store 둘러보기",
-      "widget_as_tab": "{{title}}(탭)",
       "turn_on_app": "이 프로젝트에서 {{name}} 켜기",
       "apps_not_installed": "켜져 있지만 설치되지 않았거나 비활성화됨: {{names}}",
       "create_bot": "Bot 만들기",
@@ -21201,7 +21200,10 @@
       "delete_project": "프로젝트 삭제",
       "delete_project_title": "{{name}}을(를) 삭제하시겠습니까?",
       "delete_project_body": "프로젝트가 제거됩니다. 폴더와 스레드는 사이드바에 남습니다.",
-      "delete_project_confirm": "프로젝트 삭제"
+      "delete_project_confirm": "프로젝트 삭제",
+      "app_views": "앱 보기",
+      "manage_apps": "앱 관리",
+      "widget_opens_here": "{{title}}(앱에서 열림)"
     }
   },
   "privacyDisclosure": {
@@ -23118,7 +23120,7 @@
       "chat": "채팅",
       "sessions": "세션",
       "settings": "설정",
-      "projects": "프로젝트",
+      "projects": "Task Runner",
       "channels": "채널"
     },
     "refused": {

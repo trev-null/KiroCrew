@@ -17,14 +17,43 @@ import type { InstalledApp } from '../../components/appstore/types'
 import type { ProjectSpace } from '../../api/projectSpaces'
 import type { ProjectWidget } from './projectWidgets'
 
-/** Overview grid columns a card spans, per declared size. The grid is one column
- *  on a phone, two from `md` and four from `xl`, so a size never asks for more
- *  columns than the row has: below `xl`, large and full take the whole row. */
-const SPAN: Record<ProjectWidget['size'], string> = {
-  small: 'col-span-1',
-  medium: 'col-span-1 md:col-span-2',
-  large: 'col-span-1 md:col-span-2 xl:col-span-3',
-  full: 'col-span-1 md:col-span-2 xl:col-span-4',
+/** Columns a size asks for on the two-column (`md`) and four-column (`xl`) grid. */
+const WANT: Record<ProjectWidget['size'], { md: number; xl: number }> = {
+  small: { md: 1, xl: 1 },
+  medium: { md: 2, xl: 2 },
+  large: { md: 2, xl: 3 },
+  full: { md: 2, xl: 4 },
+}
+// Whole class names, so the build keeps each of them.
+const MD_SPAN = ['', 'md:col-span-1', 'md:col-span-2'] as const
+const XL_SPAN = ['', 'xl:col-span-1', 'xl:col-span-2', 'xl:col-span-3', 'xl:col-span-4'] as const
+
+/**
+ * Packs widgets into rows in their order and widens the last one of each row to
+ * the row's end, so no row stops short and leaves a hole beside it. Returns each
+ * widget's span per grid width, `[md, xl]`.
+ */
+export function packWidgetSpans(sizes: readonly ProjectWidget['size'][]): Array<{ md: number; xl: number }> {
+  const out = sizes.map(size => ({ ...WANT[size] }))
+  for (const [key, cols] of [['md', 2], ['xl', 4]] as const) {
+    let used = 0
+    let rowEnd = -1
+    out.forEach((span, i) => {
+      if (used + span[key] > cols) {
+        if (rowEnd >= 0) out[rowEnd][key] += cols - used
+        used = 0
+      }
+      used += span[key]
+      rowEnd = i
+      if (used === cols) { used = 0; rowEnd = -1 }
+    })
+    if (rowEnd >= 0 && used > 0) out[rowEnd][key] += cols - used
+  }
+  return out
+}
+
+export function widgetSpanClass(span: { md: number; xl: number }): string {
+  return `col-span-1 ${MD_SPAN[span.md]} ${XL_SPAN[span.xl]}`
 }
 
 export function useAppProjectSpace(project: ProjectSpace, placement: AppProjectSpace['placement']): AppProjectSpace {
@@ -55,16 +84,18 @@ export function ProjectWidgetBody({ project, widget, app, placement }: {
   )
 }
 
-export default function ProjectWidgetCard({ project, widget, app, onHide }: {
+export default function ProjectWidgetCard({ project, widget, app, span, onHide }: {
   project: ProjectSpace
   widget: ProjectWidget
   app: InstalledApp
+  /** The columns `packWidgetSpans` gave this card. */
+  span: { md: number; xl: number }
   onHide: () => void
 }) {
   const appLabel = app.displayName || app.name
   return (
     <section
-      className={`${SPAN[widget.size]} min-w-0 rounded-lg border border-border bg-bg-elevated flex flex-col min-h-[180px] overflow-hidden`}
+      className={`${widgetSpanClass(span)} min-w-0 rounded-lg border border-border bg-bg-elevated flex flex-col min-h-[180px] overflow-hidden`}
       aria-label={widget.title}
       data-testid={`project-widget-${widget.key}`}
     >

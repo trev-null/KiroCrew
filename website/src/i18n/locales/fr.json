@@ -22206,7 +22206,6 @@
       "folder_name_placeholder": "Revues de design",
       "add_folder": "Ajouter le dossier",
       "browse_app_store": "Parcourir l’App Store",
-      "widget_as_tab": "{{title}} (onglet)",
       "turn_on_app": "Activer {{name}} pour ce projet",
       "apps_not_installed": "Activées mais non installées ou désactivées : {{names}}",
       "create_bot": "Créer un Bot",
@@ -22225,7 +22224,10 @@
       "delete_project": "Supprimer le projet",
       "delete_project_title": "Supprimer {{name}} ?",
       "delete_project_body": "Le projet est supprimé. Ses dossiers et ses fils restent dans la barre latérale.",
-      "delete_project_confirm": "Supprimer le projet"
+      "delete_project_confirm": "Supprimer le projet",
+      "app_views": "Vues des apps",
+      "manage_apps": "Gérer les apps",
+      "widget_opens_here": "{{title}}, s'ouvre sous Apps"
     }
   },
   "privacyDisclosure": {
@@ -24172,7 +24174,7 @@
       "chat": "Discussion",
       "sessions": "Sessions",
       "settings": "Paramètres",
-      "projects": "Projets",
+      "projects": "Task Runner",
       "channels": "Canaux"
     },
     "refused": {

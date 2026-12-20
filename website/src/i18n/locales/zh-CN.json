@@ -21182,7 +21182,6 @@
       "folder_name_placeholder": "设计评审",
       "add_folder": "添加文件夹",
       "browse_app_store": "浏览 App Store",
-      "widget_as_tab": "{{title}}（标签页）",
       "turn_on_app": "为此项目启用 {{name}}",
       "apps_not_installed": "已启用但未安装或未开启：{{names}}",
       "create_bot": "创建 Bot",
@@ -21201,7 +21200,10 @@
       "delete_project": "删除项目",
       "delete_project_title": "要删除 {{name}} 吗？",
       "delete_project_body": "项目将被移除。它的文件夹和对话串仍保留在侧边栏中。",
-      "delete_project_confirm": "删除项目"
+      "delete_project_confirm": "删除项目",
+      "app_views": "应用视图",
+      "manage_apps": "管理应用",
+      "widget_opens_here": "{{title}}（在“应用”中打开）"
     }
   },
   "privacyDisclosure": {
@@ -23118,7 +23120,7 @@
       "chat": "聊天",
       "sessions": "会话",
       "settings": "设置",
-      "projects": "项目",
+      "projects": "Task Runner",
       "channels": "频道"
     },
     "refused": {

@@ -21694,7 +21694,6 @@
       "folder_name_placeholder": "Design-Reviews",
       "add_folder": "Ordner hinzufügen",
       "browse_app_store": "App Store durchsuchen",
-      "widget_as_tab": "{{title}} (Tab)",
       "turn_on_app": "{{name}} für dieses Projekt einschalten",
       "apps_not_installed": "Eingeschaltet, aber nicht installiert oder nicht aktiviert: {{names}}",
       "create_bot": "Bot erstellen",
@@ -21713,7 +21712,10 @@
       "delete_project": "Projekt löschen",
       "delete_project_title": "{{name}} löschen?",
       "delete_project_body": "Das Projekt wird entfernt. Seine Ordner und Threads bleiben in der Seitenleiste.",
-      "delete_project_confirm": "Projekt löschen"
+      "delete_project_confirm": "Projekt löschen",
+      "app_views": "App-Ansichten",
+      "manage_apps": "Apps verwalten",
+      "widget_opens_here": "{{title}}, öffnet sich unter Apps"
     }
   },
   "privacyDisclosure": {
@@ -23645,7 +23647,7 @@
       "chat": "Chat",
       "sessions": "Sitzungen",
       "settings": "Einstellungen",
-      "projects": "Projekte",
+      "projects": "Task Runner",
       "channels": "Kanäle"
     },
     "refused": {

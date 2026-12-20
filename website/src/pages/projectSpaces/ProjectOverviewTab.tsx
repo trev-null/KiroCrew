@@ -14,7 +14,7 @@ import { useAppDispatch, useAppSelector } from '../../store'
 import { switchSlot } from '../../store/chatSlice'
 import type { ChatFolder, ChatSlot } from '../../types'
 import type { ProjectSpace } from '../../api/projectSpaces'
-import ProjectWidgetCard from './ProjectWidgetHost'
+import ProjectWidgetCard, { packWidgetSpans } from './ProjectWidgetHost'
 import { folderSubtree, projectThreads } from './projectThreads'
 import type { ProjectWidget, ProjectWidgetApp } from './projectWidgets'
 import { errText, useProjectUpdate } from './useProjectUpdate'
@@ -62,7 +62,7 @@ export default function ProjectOverviewTab({ project, folders, widgets, widgetAp
     <div className="space-y-6 pt-4" data-testid="project-space-overview">
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
         <StatCard label={i18nT('pages.projectSpaces.stat_threads')} value={threads.length} onClick={() => onOpenTab('threads')} />
-        <StatCard label={i18nT('pages.projectSpaces.stat_running')} value={running} accent={running > 0} />
+        <StatCard label={i18nT('pages.projectSpaces.stat_running')} value={running} />
         <StatCard label={i18nT('pages.projectSpaces.stat_apps')} value={project.apps.length} onClick={() => onOpenTab('apps')} />
         <StatCard label={i18nT('pages.projectSpaces.stat_bots')} value={project.bots.length} onClick={() => onOpenTab('bots')} />
       </div>
@@ -87,13 +87,17 @@ export default function ProjectOverviewTab({ project, folders, widgets, widgetAp
             />
           )
           : (
-            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 grid-flow-row-dense items-start gap-4">
-              {widgets.map(w => {
-                const app = widgetApps.find(a => a.app.name === w.appName)?.app
-                return app
-                  ? <ProjectWidgetCard key={w.key} project={project} widget={w} app={app} onHide={() => update.mutate({ hidden_widgets: [...project.hidden_widgets, w.key] })} />
-                  : null
-              })}
+            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 items-stretch gap-4">
+              {(() => {
+                const drawn = widgets.flatMap(w => {
+                  const app = widgetApps.find(a => a.app.name === w.appName)?.app
+                  return app ? [{ w, app }] : []
+                })
+                const spans = packWidgetSpans(drawn.map(d => d.w.size))
+                return drawn.map(({ w, app }, i) => (
+                  <ProjectWidgetCard key={w.key} project={project} widget={w} app={app} span={spans[i]} onHide={() => update.mutate({ hidden_widgets: [...project.hidden_widgets, w.key] })} />
+                ))
+              })()}
             </div>
           )}
       </section>

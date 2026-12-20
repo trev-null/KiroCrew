@@ -22347,6 +22347,11 @@
       "unknown_the_call_never_authenticated": "bilinmiyor — çağrının kimliği hiç doğrulanmadı",
       "webhook_settings_are_unavailable": "Webhook ayarları kullanılamıyor",
       "webhooks": "Webhook'lar"
+    },
+    "projectSpaces": {
+      "app_views": "Uygulama görünümleri",
+      "manage_apps": "Uygulamaları yönet",
+      "widget_opens_here": "{{title}}, Uygulamalar altında açılır"
     }
   },
   "privacyDisclosure": {
@@ -23556,7 +23561,7 @@
       "chat": "Sohbet",
       "sessions": "Oturumlar",
       "settings": "Ayarlar",
-      "projects": "Projeler",
+      "projects": "Task Runner",
       "channels": "Kanallar"
     },
     "refused": {

@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { InstalledApp } from '../components/appstore/types'
 import type { ChatFolder, ChatSlot } from '../types'
 import { folderSubtree, projectThreads } from '../pages/projectSpaces/projectThreads'
+import { packWidgetSpans } from '../pages/projectSpaces/ProjectWidgetHost'
 import {
   MAX_PROJECT_WIDGETS_PER_APP,
   projectWidgetsFor,
@@ -79,5 +80,22 @@ describe('project threads', () => {
     ] as unknown as ChatSlot[]
     const keys = projectThreads(slots, folderSubtree(folders, 'root')).map(s => (s as unknown as { key: string }).key)
     expect(keys).toEqual(['b', 'e', 'a'])
+  })
+})
+
+describe('packWidgetSpans', () => {
+  it('widens the last widget of a row so no row leaves a gap', () => {
+    expect(packWidgetSpans(['small', 'medium', 'small'])).toEqual([
+      { md: 2, xl: 1 }, { md: 2, xl: 2 }, { md: 2, xl: 1 },
+    ])
+    expect(packWidgetSpans(['large', 'small', 'small'])).toEqual([
+      { md: 2, xl: 3 }, { md: 1, xl: 1 }, { md: 1, xl: 4 },
+    ])
+  })
+
+  it('keeps full rows as the sizes asked', () => {
+    expect(packWidgetSpans(['small', 'small', 'medium'])).toEqual([
+      { md: 1, xl: 1 }, { md: 1, xl: 1 }, { md: 2, xl: 2 },
+    ])
   })
 })

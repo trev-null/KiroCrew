@@ -21694,7 +21694,6 @@
       "folder_name_placeholder": "ডিজাইন রিভিউ",
       "add_folder": "ফোল্ডার যোগ করুন",
       "browse_app_store": "App Store দেখুন",
-      "widget_as_tab": "{{title}} (ট্যাব)",
       "turn_on_app": "এই প্রকল্পের জন্য {{name}} চালু করুন",
       "apps_not_installed": "চালু আছে কিন্তু ইনস্টল বা সক্রিয় নয়: {{names}}",
       "create_bot": "Bot তৈরি করুন",
@@ -21713,7 +21712,10 @@
       "delete_project": "প্রকল্প মুছুন",
       "delete_project_title": "{{name}} মুছবেন?",
       "delete_project_body": "প্রকল্পটি সরানো হয়। এর ফোল্ডার আর থ্রেড সাইডবারে থেকে যায়।",
-      "delete_project_confirm": "প্রকল্প মুছুন"
+      "delete_project_confirm": "প্রকল্প মুছুন",
+      "app_views": "অ্যাপ ভিউ",
+      "manage_apps": "অ্যাপ পরিচালনা",
+      "widget_opens_here": "{{title}}, অ্যাপসে খোলে"
     }
   },
   "privacyDisclosure": {
@@ -23645,7 +23647,7 @@
       "chat": "চ্যাট",
       "sessions": "সেশন",
       "settings": "সেটিংস",
-      "projects": "প্রকল্প",
+      "projects": "Task Runner",
       "channels": "চ্যানেল"
     },
     "refused": {

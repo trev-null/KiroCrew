@@ -48,7 +48,7 @@ export default function ProjectAppsTab({ project, widgetApps }: { project: Proje
                   <ul className="mt-1.5 flex flex-wrap gap-1.5">
                     {widgets.map(w => (
                       <li key={w.key} className="rounded-full border border-border px-2 py-0.5 text-[11px] text-muted">
-                        {w.placement === 'tab' ? i18nT('pages.projectSpaces.widget_as_tab', { title: w.title }) : w.title}
+                        {w.placement === 'tab' ? i18nT('pages.projectSpaces.widget_opens_here', { title: w.title }) : w.title}
                       </li>
                     ))}
                   </ul>
