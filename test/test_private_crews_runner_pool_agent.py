@@ -8,7 +8,6 @@ Spec: ``docs/system-specs/modules/private-crews.md`` section 4, Runner pools.
 from __future__ import annotations
 
 import sys
-from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -28,8 +27,8 @@ from kiro_crew.private_crews.sandboxes.runner_agent import (
 )
 from kiro_crew.private_crews.sandboxes.runner_pool_agent import (
     DELETION_COST_ANNOTATION,
+    LEASES_ONLY_ENGINE,
     EcsProtection,
-    LeasesOnlyEngine,
     LeaseWorkspaces,
     detect_facts,
     lease_command_argv,
@@ -37,7 +36,6 @@ from kiro_crew.private_crews.sandboxes.runner_pool_agent import (
     protection_for,
     run_lease_command,
 )
-from kiro_crew.private_crews.sandboxes.runners import RunnerBackend, RunnerQueue
 
 
 class RecordingProtection:
@@ -58,8 +56,7 @@ def _agent(w: World, state_dir: Path, token: str, **kw: Any) -> RunnerAgent:
         labels=[],
         capacity=2,
         state_dir=state_dir,
-        isolation="container",
-        engine=LeasesOnlyEngine(),
+        engine=LEASES_ONLY_ENGINE,
         facts=kw.pop("facts", LINUX),
         **kw,
     )
@@ -256,25 +253,6 @@ def test_the_scaler_checks_its_flags(capsys: pytest.CaptureFixture[str]) -> None
 
 
 @pytest.mark.asyncio
-async def test_a_leases_only_runner_takes_no_crew(tmp_path: Path) -> None:
-    async with world(tmp_path) as w:
-        pool = await pool_of(w, everyone=True)
-        token = await enroll_token(w, pool["id"])
-        agent = _agent(w, tmp_path / "state", token["secret"])
-        async with aiohttp.ClientSession() as http:
-            await agent.register(http)
-            await agent.cycle(http, wait=0)
-        store = w.ctx.store
-        me = store.members_by_email("ada@corp.example")[0]
-        profile = w.ctx.config.profiles[0]
-        pooled = replace(profile, settings={**profile.settings, "pool": pool["id"]})
-        crew = store.create_crew(name="c", owner_id=me.id, profile_id=profile.id, max_per_owner=5)
-        assert RunnerBackend(w.ctx, RunnerQueue())._pick(pooled, crew) is None
-        with pytest.raises(SandboxError, match="leases only"):
-            await LeasesOnlyEngine().start(None)
-
-
-@pytest.mark.asyncio
 async def test_an_expired_hold_saves_parks_and_a_resume_restores_the_folder(
     tmp_path: Path,
 ) -> None:
@@ -421,7 +399,7 @@ async def test_a_command_times_out_and_another_persons_lease_is_not_found(
 
 
 def test_a_pool_runner_must_isolate_lease_commands() -> None:
-    base = {"pooled": True, "engine": "docker", "isolation": "container"}
+    base = {"pooled": True, "engine": "docker"}
     assert "--lease-image" in lease_isolation_problem(
         ephemeral=False, lease_image="", unisolated=False, **base
     )
@@ -431,7 +409,6 @@ def test_a_pool_runner_must_isolate_lease_commands() -> None:
     assert "container engine" in lease_isolation_problem(
         pooled=True,
         engine="none",
-        isolation="container",
         ephemeral=True,
         lease_image="img",
         unisolated=False,

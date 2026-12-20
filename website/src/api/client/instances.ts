@@ -195,57 +195,11 @@ export interface PrivateServerInfo {
   providers: string[]
 }
 
-/** One Crew a private server lists for the person: theirs, or shared with them. */
-export interface PrivateServerCrew {
-  id: string
-  endpointId: string
-  name: string
-  /** Someone else's Crew shared with the person, or their own Crew they shared. */
-  shared: boolean
-  access: 'owner' | 'teammate' | 'admin' | ''
-  ownerName: string
-  state: string
-  connected: boolean
-  lastActivityAt: number | null
-}
-
-/** One Crew a hosted Crew's viewer may open on the same server
- *  (`GET /_kiro/relay/crews`, answered by the server's relay, never the Crew). */
-export interface HostedCrew {
-  id: string
-  name: string
-  /** Shared with anyone: always, for a Crew the viewer does not own. */
-  shared: boolean
-  /** The viewer's role in it. */
-  role: 'owner' | 'teammate'
-  /** Set on a Crew the viewer does not own. */
-  ownerName?: string
-  state: string
-  connected: boolean
-  /** The Crew on screen. */
-  current: boolean
-}
-
-export interface HostedCrews {
-  server: { name: string; portalUrl: string | null }
-  current: HostedCrew
-  crews: HostedCrew[]
-}
-
 /** How a connect the dialog started ended; `pending` while the person signs in. */
 export type PrivateServerConnectStatus =
   | { status: 'pending' | 'expired' }
   | { status: 'connected'; server: PrivateServer }
   | { status: 'failed'; error: string; code: string }
-
-/** One server's Crews, or why it has none: `SIGNED_OUT` (connect again), `UNREACHABLE`, `SERVER_ERROR`. */
-export interface PrivateServerCrews {
-  id: string
-  name: string
-  url: string
-  status: 'OK' | 'SIGNED_OUT' | 'UNREACHABLE' | 'SERVER_ERROR'
-  crews: PrivateServerCrew[]
-}
 
 export function createInstancesEndpoints({ get, post, del, patch, j, jfetch: fetch, jInstancesDisabled, jRelayViewer, jCrewPeerFolders, jInstanceChatSlots, sessionKeyHeader: _sk }: ClientTransport) {
   const registryAndTransfer = {
@@ -287,11 +241,6 @@ export function createInstancesEndpoints({ get, post, del, patch, j, jfetch: fet
       post('/api/private-servers/connect/finish', { state, code }).then(j) as Promise<{ server: PrivateServer }>,
     privateServerDisconnect: (id: string) =>
       del('/api/private-servers/' + encodeURIComponent(id)).then(j) as Promise<{ ok: boolean; revoked: boolean }>,
-    privateServerCrews: () => get('/api/private-servers/crews').then(j) as Promise<{ servers: PrivateServerCrews[] }>,
-    // On a hosted Crew: the viewer's Crews on its server, read from the server's relay.
-    hostedCrews: () => get('/_kiro/relay/crews').then(j) as Promise<HostedCrews>,
-    privateServerOpen: (id: string, crewId: string) =>
-      post('/api/private-servers/' + encodeURIComponent(id) + '/open', { crewId }).then(j) as Promise<{ url: string; via: 'relay' | 'link' }>,
     addInstance: (body: AddInstanceBody) => post('/api/instances', body).then(j) as Promise<InstanceView>,
     updateInstance: (id: string, body: Partial<AddInstanceBody>, opts?: { signal?: AbortSignal }) =>
       patch('/api/instances/' + encodeURIComponent(id), body, undefined, opts?.signal).then(j) as Promise<InstanceView>,

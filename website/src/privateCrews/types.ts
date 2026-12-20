@@ -5,8 +5,6 @@
  * typed; the server may send more.
  */
 
-export type CrewState = 'stopped' | 'provisioning' | 'starting' | 'running' | 'draining' | 'stopping' | 'failed'
-export type CrewAccess = 'owner' | 'teammate' | 'admin'
 export type MemberRole = 'member' | 'admin'
 export type MemberStatus = 'active' | 'disabled'
 
@@ -48,57 +46,7 @@ export interface Me { member: Member; csrf: string }
 
 export interface Person { id: string; name: string; email: string }
 
-export interface Crew {
-  id: string
-  endpoint_id: string
-  name: string
-  owner_id: string
-  owner: Person | null
-  profile_id: string
-  run_as: string
-  run_as_label: string
-  /** Its profile is on removed hosting or gone: it starts again only once moved to a runner profile. */
-  profile_retired?: boolean
-  desired: string
-  state: CrewState
-  state_detail: string
-  connected: boolean
-  /** Wanted running and being restarted: draining, then stopped and started again. */
-  restarting?: boolean
-  url: string
-  access: CrewAccess
-  can_open?: boolean
-  /** A share names the viewer or their group; for an admin apart from `access`. */
-  shared_with_you?: boolean
-  share_count?: number
-  look: { pose: string; bg: string }
-  /** The shared folder its people work in together, when it has one. */
-  folder?: string | null
-  created_at: number
-  updated_at: number
-  last_activity_at: number | null
-}
-
-/** A grant of a Crew; `member` names the person a member grant points at. An `email` grant waits for that address's first sign-in. */
-export interface Share { id: string; grantee_type: 'member' | 'email' | 'group'; grantee: string; label: string; created_at: number; member?: Person }
-
 export interface Directory { members: Person[]; groups: string[] }
-
-export interface Profile { id: string; name: string; backend: string; default?: boolean }
-
-/** One choice of who a Crew runs as. `harnesses` are the agent harnesses (config ids,
- *  `kiro` for Kiro CLI) a service account's keys sign in; empty for `owner`. */
-export interface RunAsChoice { value: string; mode: 'person' | 'owner' | 'service'; name: string; description: string; harnesses: string[] }
-export interface KiroKey { set: boolean; hint: string | null; updated_at: number | null }
-/** A variable a service account may carry to sign agent harnesses in, and which. */
-export interface HarnessCredential { env: string; harnesses: string[] }
-/** `GET /api/v1/run-as`: what the caller may run a Crew on, and the default for a new one. */
-export interface RunAsChoices { default: string; choices: RunAsChoice[]; kiro_key: KiroKey; harness_credentials: HarnessCredential[] }
-
-/** One kind of the owner's own credential a teammate's agent could reach once the Crew is shared. */
-export interface CrewCredential { id: string; harness?: string }
-/** `GET /api/v1/crews/{id}/credentials`: labels, never values. */
-export interface CrewCredentials { credentials: CrewCredential[]; reported_at: number | null }
 
 export interface ApiToken { id: string; name: string; created_at: number; expires_at: number | null; last_used_at: number | null }
 

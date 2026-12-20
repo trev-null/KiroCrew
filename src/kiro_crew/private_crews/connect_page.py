@@ -209,8 +209,8 @@ def _consent_body(config: ServerConfig, connect: ConnectRequest, member: Member,
         f"<div><strong>{_esc(member.name or member.email)}</strong>"
         f"<span>{_esc(member.email)}</span></div></div>"
         "<p>It will be able to:</p>"
-        '<ul class="can"><li>List the Crews you own and the Crews shared with you</li>'
-        "<li>Open them as you</li></ul>"
+        '<ul class="can"><li>See the runner pools you can use</li>'
+        "<li>Lease runners from them as you</li></ul>"
         f'<form method="post" action="{APPROVE_PATH}">{_hidden(connect.fields())}'
         f'<input type="hidden" name="csrf" value="{_esc(csrf)}">'
         '<div class="row"><button class="btn" type="submit" name="decision" value="deny">'

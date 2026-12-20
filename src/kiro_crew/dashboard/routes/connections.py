@@ -318,12 +318,8 @@ def register(app: web.Application) -> None:
         private_servers.api_private_servers_callback,
         allow_head=False,
     )
-    app.router.add_get("/api/private-servers/crews", private_servers.api_private_servers_crews)
     app.router.add_delete(
         "/api/private-servers/{server_id}", private_servers.api_private_server_delete
-    )
-    app.router.add_post(
-        "/api/private-servers/{server_id}/open", private_servers.api_private_server_open
     )
     # A pod's own gateway borrows this host's Crew sign-in (off by default): token
     # auth lets these through only while the preview is on, and the handler admits

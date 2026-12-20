@@ -624,14 +624,6 @@ if (!REMOTE_GATEWAY) contextBridge.exposeInMainWorld("relayCrewAPI", {
   },
 });
 
-// A Crew a Private Shared Crews server hosts, in a window inside the app
-// (private-crew-window.js), never the system browser. `open(url)` takes the link
-// the gateway's open answered and resolves `{ ok }` or `{ ok: false, error }`;
-// main opens only an https link or a loopback http one, on its own Crew domain.
-if (!REMOTE_GATEWAY) contextBridge.exposeInMainWorld("privateCrewAPI", {
-  open: (url) => ipcRenderer.invoke("private-crew:open", String(url || "")),
-});
-
 // Native folder chooser for the project picker's "Open system folder picker"
 // button. The dialog's options are fixed in the main process. `available()`
 // passes nothing and resolves whether this window's gateway runs on this

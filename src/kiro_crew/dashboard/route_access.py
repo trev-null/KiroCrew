@@ -805,29 +805,10 @@ ROUTES: Final[dict[tuple[str, str], RouteAccess]] = {
     # Owner dashboard only (handlers/kas_login.py). Lists the stored company sign-in's
     # Kiro profiles and registers a login that waits for a pick; stores nothing itself.
     ("POST", "/api/kas-login/profiles"): RouteAccess("kas_login.begin_profile_choice", UNSTABLE),
-    # The machine owner, or a hosted Crew's owner through the relay
-    # (handlers/harness_keys.py): which harness keys are stored, by name, and store
-    # one, write-only, under a harness-owned vault name.
+    # The machine owner (handlers/harness_keys.py): which harness keys are stored, by
+    # name, and store one, write-only, under a harness-owned vault name.
     ("GET", "/api/harness-keys"): RouteAccess("harness_keys.list", UNSTABLE),
     ("POST", "/api/harness-keys"): RouteAccess("harness_keys.set", UNSTABLE),
-    ("GET", "/api/harness-limited-login/{backend}"): RouteAccess(
-        "harness_limited_login.read", UNSTABLE
-    ),
-    ("DELETE", "/api/harness-limited-login/{backend}"): RouteAccess(
-        "harness_limited_login.sign_out", UNSTABLE
-    ),
-    ("POST", "/api/harness-limited-login/{backend}/start"): RouteAccess(
-        "harness_limited_login.start", UNSTABLE
-    ),
-    ("POST", "/api/harness-limited-login/{backend}/code"): RouteAccess(
-        "harness_limited_login.code", UNSTABLE
-    ),
-    ("POST", "/api/harness-limited-login/{backend}/token"): RouteAccess(
-        "harness_limited_login.token", UNSTABLE
-    ),
-    ("POST", "/api/harness-limited-login/{backend}/cancel"): RouteAccess(
-        "harness_limited_login.cancel", UNSTABLE
-    ),
     # Branding (white_label/routes.py). Owner dashboard only: read and partially
     # update dashboard.white_label through the locked config write.
     ("GET", "/api/white-label"): RouteAccess("white_label.read", UNSTABLE),
@@ -878,10 +859,6 @@ ROUTES: Final[dict[tuple[str, str], RouteAccess]] = {
     ),
     ("DELETE", "/api/private-servers/{server_id}"): RouteAccess(
         "private_servers.disconnect", UNSTABLE
-    ),
-    ("GET", "/api/private-servers/crews"): RouteAccess("private_servers.crews.read", UNSTABLE),
-    ("POST", "/api/private-servers/{server_id}/open"): RouteAccess(
-        "private_servers.crews.open", UNSTABLE
     ),
     # Owner dashboard only (handlers/kas_api_key.py): save the KIRO_API_KEY the
     # built-in engine signs in with, with its settings, or take it out again.

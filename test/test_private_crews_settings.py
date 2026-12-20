@@ -4,6 +4,7 @@ sealed ``vault:`` secrets, saving and reverting a section, and the lockout guard
 from __future__ import annotations
 
 import copy
+import logging
 import sqlite3
 from pathlib import Path
 
@@ -28,16 +29,14 @@ from kiro_crew.private_crews.settings import (
 )
 from kiro_crew.private_crews.store import SCHEMA_VERSION, Store, StoreError
 
-CLOUD_PROFILE = {
+CLOUD = {
     "id": "cloud",
-    "backend": "runner",
-    "image": "crew:2",
-    "env": {
-        "API_TOKEN": {"set": "live_key_0123456789"},
-        "MODEL_KEY": {"set": "model-secret-abcdefgh"},
-        "PLAIN": "hello",
-    },
+    "name": "Cloud SSO",
+    "issuer": IDP_ISSUER,
+    "client_id": "cloud-client",
+    "client_secret": {"set": "live_key_0123456789"},
 }
+SECRET_NAME = "sign_in.providers.cloud.client_secret"
 
 
 @pytest.fixture
@@ -89,12 +88,18 @@ def test_the_first_step_creates_every_table(home: Path) -> None:
 
 def test_a_saved_section_replaces_only_its_own_keys() -> None:
     source = raw_config()
-    saved = {"sign_in": {"providers": [], "session_hours": 2}, "limits": {"crews_per_member": 9}}
+    saved = {"sign_in": {"providers": [], "session_hours": 2}}
     merged = merged_raw(source, saved)
     assert merged["auth"] == {"providers": [], "session_hours": 2, "dev_login": True}
-    assert merged["limits"] == {"crews_per_member": 9}
-    assert merged["sandboxes"] == source["sandboxes"]
+    assert merged["public_url"] == source["public_url"]
     assert source == raw_config()
+
+
+def test_a_section_this_server_no_longer_has_is_never_merged() -> None:
+    """A hosted-Crews section saved before the upgrade stays in the database, unread."""
+    source = raw_config()
+    saved = {"limits": {"crews_per_member": 9}, "sandboxes": {"profiles": []}}
+    assert merged_raw(source, saved) == source
 
 
 def test_the_file_applies_until_a_section_is_saved(home: Path) -> None:
@@ -102,13 +107,33 @@ def test_the_file_applies_until_a_section_is_saved(home: Path) -> None:
     view = settings.view("sign_in")
     assert view["source"] == "file" and view["file_sets"] is True
     assert view["settings"]["providers"][0]["id"] == "corp"
-    assert settings.view("limits")["source"] == "default"
+    assert settings.view("branding")["source"] == "default"
     local_admin(store)
-    settings.save("limits", {"crews_per_member": 3}, "m-admin")
-    assert settings.view("limits")["source"] == "saved"
-    assert settings.effective().crews_per_member == 3
-    settings.revert("limits")
-    assert settings.effective().crews_per_member == 5
+    settings.save("branding", {"product_name": "Acme Crews"}, "m-admin")
+    assert settings.view("branding")["source"] == "saved"
+    assert settings.effective().branding.product_name == "Acme Crews"
+    settings.revert("branding")
+    assert settings.effective().branding.product_name != "Acme Crews"
+
+
+def test_a_retired_section_saved_before_the_upgrade_still_loads(
+    home: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Old saved docs and old server.json keys load: ignored, never a ConfigError."""
+    raw = raw_config(
+        crew_domain="crews.corp.example",
+        region="us-east-1",
+        sandboxes={"profiles": [{"id": "std", "backend": "runner", "image": "crew:1"}]},
+        limits={"crews_per_member": 3},
+        run_as={"default": "owner"},
+    )
+    with caplog.at_level(logging.WARNING, logger="kiro_crew.private_crews.config"):
+        settings, store = settings_for(home, raw)
+    assert "does not host Crews" in caplog.text
+    store.save_section("limits", {"crews_per_member": 9}, "m-admin")
+    store.save_section("sandboxes", {"profiles": []}, "m-admin")
+    store.save_section("run_as", {"default": "person"}, "m-admin")
+    assert settings.effective().public_url == raw["public_url"]
 
 
 def test_a_bootstrap_key_cannot_be_saved_through_a_section(home: Path) -> None:
@@ -143,25 +168,19 @@ def test_a_save_is_validated_by_the_config_reader(home: Path) -> None:
 def test_a_typed_secret_is_sealed_and_opens_only_through_its_reference(home: Path) -> None:
     settings, store = settings_for(home)
     local_admin(store)
-    profiles = copy.deepcopy(raw_config()["sandboxes"]["profiles"]) + [copy.deepcopy(CLOUD_PROFILE)]
-    config, changed = settings.save("sandboxes", {"profiles": profiles}, "m-admin")
-    assert changed["secrets_set"] == [
-        "sandboxes.profiles.cloud.env.API_TOKEN",
-        "sandboxes.profiles.cloud.env.MODEL_KEY",
-    ]
-    cloud = config.profile("cloud")
-    assert cloud is not None
-    key = cloud.env["API_TOKEN"]
-    assert key == "vault:sandboxes.profiles.cloud.env.API_TOKEN" and isinstance(key, VaultRef)
+    providers = copy.deepcopy(raw_config()["auth"]["providers"]) + [copy.deepcopy(CLOUD)]
+    config, changed = settings.save("sign_in", {"providers": providers}, "m-admin")
+    assert changed["secrets_set"] == [SECRET_NAME]
+    cloud = next(p for p in config.auth.providers if p.id == "cloud")
+    key = cloud.client_secret
+    assert key == "vault:" + SECRET_NAME and isinstance(key, VaultRef)
     assert resolve_secret(key) == "live_key_0123456789"
-    assert resolve_secret(str(cloud.env["MODEL_KEY"])) == "model-secret-abcdefgh"
-    assert cloud.env["PLAIN"] == "hello"
     assert copy.deepcopy(key) is key
     dump = "".join(r["sealed"] + r["hint"] for r in store._all("SELECT * FROM vault"))
     dump += "".join(r["doc_json"] for r in store._all("SELECT * FROM settings"))
-    assert "live_key" not in dump and "model-secret" not in dump
-    view = settings.view("sandboxes")
-    assert view["secrets"]["sandboxes.profiles.cloud.env.API_TOKEN"]["hint"] == "6789"
+    assert "live_key" not in dump
+    view = settings.view("sign_in")
+    assert view["secrets"][SECRET_NAME]["hint"] == "6789"
     assert "live_key" not in repr(view)
 
 
@@ -173,21 +192,26 @@ def test_a_reference_without_its_vault_never_opens() -> None:
 def test_a_reference_to_no_stored_secret_is_refused(home: Path) -> None:
     settings, store = settings_for(home)
     local_admin(store)
-    profile = {**copy.deepcopy(CLOUD_PROFILE), "env": {}}
-    profile["env"]["API_TOKEN"] = "vault:sandboxes.profiles.cloud.env.API_TOKEN"
+    provider = {**copy.deepcopy(CLOUD), "client_secret": "vault:" + SECRET_NAME}
     with pytest.raises(SettingsError, match="does not exist"):
-        settings.save("sandboxes", {"profiles": [profile]}, "m-admin")
+        settings.save("sign_in", {"providers": [provider]}, "m-admin")
 
 
 def test_a_secret_no_longer_named_is_dropped(home: Path) -> None:
     settings, store = settings_for(home)
     local_admin(store)
-    settings.save("sandboxes", {"profiles": [copy.deepcopy(CLOUD_PROFILE)]}, "m-admin")
-    kept = {**copy.deepcopy(CLOUD_PROFILE), "env": {"PLAIN": "x"}}
-    kept["env"]["API_TOKEN"] = "vault:sandboxes.profiles.cloud.env.API_TOKEN"
-    settings.save("sandboxes", {"profiles": [kept]}, "m-admin")
-    assert set(store.vault_entries()) == {"sandboxes.profiles.cloud.env.API_TOKEN"}
-    settings.revert("sandboxes")
+    settings.save("sign_in", {"providers": [copy.deepcopy(CLOUD)]}, "m-admin")
+    assert set(store.vault_entries()) == {SECRET_NAME}
+    plain = {k: v for k, v in CLOUD.items() if k != "client_secret"}
+    settings.save("sign_in", {"providers": [plain]}, "m-admin")
+    assert store.vault_entries() == {}
+
+
+def test_a_revert_drops_the_section_secrets(home: Path) -> None:
+    settings, store = settings_for(home)
+    local_admin(store)
+    settings.save("sign_in", {"providers": [copy.deepcopy(CLOUD)]}, "m-admin")
+    settings.revert("sign_in")
     assert store.vault_entries() == {}
 
 
@@ -208,21 +232,9 @@ def test_a_secret_no_longer_named_is_dropped(home: Path) -> None:
                 "local_login": True,
             },
         ),
-        ("sandboxes", {"profiles": [{**CLOUD_PROFILE, "env": {"STOLEN": "env:AWS_SECRET"}}]}),
         (
-            "sandboxes",
-            {
-                "profiles": [
-                    {
-                        **CLOUD_PROFILE,
-                        "env": {"API_TOKEN": "vault:run_as.service_accounts.bot.env.KIRO_API_KEY"},
-                    }
-                ]
-            },
-        ),
-        (
-            "run_as",
-            {"service_accounts": [{"id": "bot", "env": {"KIRO_API_KEY": "file:/etc/shadow"}}]},
+            "sign_in",
+            {"providers": [{**CLOUD, "client_secret": "env:AWS_SECRET"}], "local_login": True},
         ),
     ],
 )
@@ -243,17 +255,17 @@ def test_a_portal_save_keeps_the_reference_server_json_sets(
 ) -> None:
     monkeypatch.setenv("PC_TEST_FILE_KEY", "operator-set-secret")
     raw = raw_config()
-    raw["sandboxes"]["profiles"][0]["env"] = {"MODEL_KEY": "env:PC_TEST_FILE_KEY"}
+    raw["auth"]["providers"][0]["client_secret"] = "env:PC_TEST_FILE_KEY"
     settings, store = settings_for(home, raw)
     local_admin(store)
-    doc = settings.view("sandboxes")["settings"]
-    doc["profiles"][0]["env"]["PLAIN"] = "added in the portal"
-    settings.save("sandboxes", doc, "m-admin")
+    doc = settings.view("sign_in")["settings"]
+    doc["providers"][0]["name"] = "Renamed in the portal"
+    settings.save("sign_in", doc, "m-admin")
     # The same reference at another field is still the admin's choice, and refused.
     moved = copy.deepcopy(doc)
-    moved["profiles"][0]["env"] = {"OTHER": "env:PC_TEST_FILE_KEY"}
+    moved["providers"].append({**CLOUD, "client_secret": "env:PC_TEST_FILE_KEY"})
     with pytest.raises(SettingsError, match="server.json only"):
-        settings.save("sandboxes", moved, "m-admin")
+        settings.save("sign_in", moved, "m-admin")
 
 
 def test_a_secret_shows_four_characters_only_when_long() -> None:
@@ -295,32 +307,3 @@ def test_the_registry_names_a_component_or_the_generic_editor() -> None:
     assert SECTIONS_BY_ID["sign_in"].component == "kc-settings-sign-in"
     assert SECTIONS_BY_ID["users"].is_config is False
     assert all(s.id.isidentifier() for s in SECTIONS_BY_ID.values())
-
-
-# -- removed hosting ---------------------------------------------------------------------
-
-
-def test_a_save_may_not_add_a_profile_on_removed_hosting(home: Path) -> None:
-    settings, store = settings_for(home)
-    local_admin(store)
-    profiles = copy.deepcopy(raw_config()["sandboxes"]["profiles"])
-    profiles.append({"id": "k8s", "name": "Cluster", "backend": "kubernetes"})
-    with pytest.raises(SettingsError, match="Cluster can't be added") as caught:
-        settings.save("sandboxes", {"profiles": profiles}, "m-admin")
-    assert caught.value.code == "backend_removed"
-
-
-def test_a_retired_profile_already_saved_may_stay(home: Path) -> None:
-    settings, store = settings_for(home)
-    local_admin(store)
-    profiles = copy.deepcopy(raw_config()["sandboxes"]["profiles"])
-    retired = {"id": "k8s", "name": "Cluster", "backend": "kubernetes"}
-    # Saved before the removal: written straight to the store, as an upgrade finds it.
-    store.save_section("sandboxes", {"profiles": profiles + [retired]}, "m-admin")
-    renamed = [{**p, "name": "Renamed"} for p in profiles] + [retired]
-    config, _ = settings.save("sandboxes", {"profiles": renamed}, "m-admin")
-    kept = config.profile("k8s")
-    assert kept is not None and kept.retired
-    switched = profiles + [{"id": "k8s", "name": "Cluster", "backend": "e2b"}]
-    with pytest.raises(SettingsError, match="can't be added"):
-        settings.save("sandboxes", {"profiles": switched}, "m-admin")

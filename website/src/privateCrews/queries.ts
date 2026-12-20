@@ -10,12 +10,6 @@ import type { Me } from './types'
 export const QK = {
   info: ['pcs', 'info'] as const,
   me: ['pcs', 'me'] as const,
-  crews: ['pcs', 'crews'] as const,
-  shares: (crewId: string) => ['pcs', 'shares', crewId] as const,
-  credentials: (crewId: string) => ['pcs', 'credentials', crewId] as const,
-  profiles: ['pcs', 'profiles'] as const,
-  runAs: ['pcs', 'run-as'] as const,
-  kiroKey: ['pcs', 'kiro-key'] as const,
   tokens: ['pcs', 'tokens'] as const,
   members: ['pcs', 'members'] as const,
   runners: ['pcs', 'runners'] as const,

@@ -1,9 +1,10 @@
 /**
  * An administrator's next steps on a new server: the card at the top of the
- * Crews page that walks them from a fresh install to a first running Crew.
+ * Machines page that walks them from a fresh install to a first runner people
+ * can use.
  *
- * Each step reads the server as it is (sign-in providers, sandbox profiles,
- * runners, Crews), so a step ticks itself once it is done wherever it was done
+ * Each step reads the server as it is (sign-in providers, runner pools and
+ * their runners), so a step ticks itself once it is done wherever it was done
  * from, and the card leaves for good once every step is done or the
  * administrator dismisses it on this browser.
  */
@@ -24,14 +25,12 @@ export const SETUP_DISMISSED_KEY = 'pcs-setup-dismissed'
 interface Step { id: string; label: string; hint: string; done: boolean; action: string; go: () => void }
 
 /** The steps still to take, or null while the server's state is loading. */
-export function useSetupSteps(crewCount: number, onNewCrew: () => void): Step[] | null {
+export function useSetupSteps(enabled: boolean): Step[] | null {
   const navigate = useNavigate()
   const info = useServerInfo()
-  const profiles = useQuery({ queryKey: QK.profiles, queryFn: portalApi.profiles, staleTime: 60_000 })
-  const runnerBacked = (profiles.data?.profiles ?? []).some(p => p.backend === 'runner')
-  const runners = useQuery({ queryKey: QK.runners, queryFn: portalApi.listRunners, enabled: runnerBacked, staleTime: 15_000 })
-  if (!info.data || !profiles.data || (runnerBacked && !runners.data)) return null
-  const steps: Step[] = [
+  const pools = useQuery({ queryKey: QK.pools, queryFn: portalApi.listPoolsAdmin, enabled, staleTime: 15_000 })
+  if (!enabled || !info.data || !pools.data) return null
+  return [
     {
       id: 'sign-in',
       label: i18nT('privateCrews.setupSteps.sign_in'),
@@ -41,33 +40,22 @@ export function useSetupSteps(crewCount: number, onNewCrew: () => void): Step[] 
       go: () => navigate(settingsPath('sign_in')),
     },
     {
-      id: 'sandbox',
-      label: i18nT('privateCrews.setupSteps.sandbox'),
-      hint: i18nT('privateCrews.setupSteps.sandbox_hint'),
-      done: profiles.data.profiles.length > 0,
-      action: i18nT('privateCrews.setupSteps.sandbox_action'),
-      go: () => navigate(settingsPath('sandboxes')),
+      id: 'pool',
+      label: i18nT('privateCrews.setupSteps.pool'),
+      hint: i18nT('privateCrews.setupSteps.pool_hint'),
+      done: pools.data.length > 0,
+      action: i18nT('privateCrews.setupSteps.pool_action'),
+      go: () => navigate(ROUTES.pools),
     },
-  ]
-  if (runnerBacked) {
-    steps.push({
+    {
       id: 'runner',
       label: i18nT('privateCrews.setupSteps.runner'),
       hint: i18nT('privateCrews.setupSteps.runner_hint'),
-      done: (runners.data ?? []).some(r => r.online),
+      done: pools.data.some(p => p.runners_online > 0),
       action: i18nT('privateCrews.setupSteps.runner_action'),
-      go: () => navigate(ROUTES.runners),
-    })
-  }
-  steps.push({
-    id: 'crew',
-    label: i18nT('privateCrews.setupSteps.crew'),
-    hint: i18nT('privateCrews.setupSteps.crew_hint'),
-    done: crewCount > 0,
-    action: i18nT('privateCrews.crews.new'),
-    go: onNewCrew,
-  })
-  return steps
+      go: () => navigate(ROUTES.pools),
+    },
+  ]
 }
 
 export function SetupChecklist({ steps, celebrate, onDismiss }: { steps: Step[]; celebrate: boolean; onDismiss: () => void }) {

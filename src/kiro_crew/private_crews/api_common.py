@@ -50,7 +50,6 @@ Handler = Callable[[web.Request], Awaitable[web.StreamResponse]]
 
 _STATUS_FOR_STORE_CODE = {
     "not_found": 404,
-    "crew_limit": 409,
     "last_admin": 409,
     "registration_refused": 403,
     "account_exists": 409,
@@ -83,7 +82,7 @@ def error_response(
     return web.json_response({"error": error, "code": code}, status=status)
 
 
-def not_found(what: str = "Crew") -> ApiError:
+def not_found(what: str) -> ApiError:
     return ApiError(404, "not_found", f"No such {what}.")
 
 
@@ -242,7 +241,7 @@ class Route:
     operation_id: str
     summary: str
     access: str = ACCESS_MEMBER
-    tag: str = "crews"
+    tag: str = "account"
     body: Optional[Mapping[str, Any]] = None
     response: Optional[Mapping[str, Any]] = None
     status: int = 200

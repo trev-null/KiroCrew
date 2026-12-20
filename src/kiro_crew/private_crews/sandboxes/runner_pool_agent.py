@@ -8,9 +8,6 @@
 * :class:`LeaseWorkspaces` keeps one owner-only folder per lease under
   ``<state dir>/leases/<lease id>/work``: made at ``lease_start``, kept while the
   lease is held, removed at ``lease_end``. That folder is the disk a hold keeps.
-* :class:`LeasesOnlyEngine` (``--engine none``) is the engine of a runner that
-  holds leases and never a Crew: a pod or task with no container engine inside.
-  The server places no Crew on a runner reporting it.
 * :func:`run_lease_command` runs a lease's command (``lease_exec``) in its
   folder: inside a fresh container of ``--lease-image`` when the runner has one
   (only the folder mounted, every capability dropped), else as the runner's own
@@ -133,24 +130,9 @@ class LeaseWorkspaces:
         return "workspace removed"
 
 
+#: ``--engine none``: a runner with no container engine (a pod or a task), whose
+#: lease commands run as its own user.
 LEASES_ONLY_ENGINE = "none"
-
-
-class LeasesOnlyEngine:
-    """The engine of a runner that holds leases only."""
-
-    name = LEASES_ONLY_ENGINE
-
-    async def _refuse(self, *_args: Any) -> str:
-        raise SandboxError("this runner holds leases only and runs no Crew")
-
-    start = stop = delete = _refuse
-
-    async def observe(self) -> dict[str, dict[str, str]]:
-        return {}
-
-    async def close(self) -> None:
-        return None
 
 
 def lease_command_env(folder: Path, lease_id: str) -> dict[str, str]:
@@ -359,7 +341,6 @@ __all__ = [
     "EcsProtection",
     "KubernetesProtection",
     "LEASES_ONLY_ENGINE",
-    "LeasesOnlyEngine",
     "LeaseWorkspaces",
     "PROTECTIONS",
     "Protection",

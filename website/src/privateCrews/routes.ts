@@ -4,7 +4,6 @@
  * reload or a shared link lands on the same screen.
  */
 export const ROUTES = {
-  crews: '/crews',
   keys: '/keys',
   machines: '/machines',
   members: '/admin/members',
@@ -18,11 +17,8 @@ export const ROUTES = {
   setPassword: '/set-password',
 } as const
 
-/** The address that opens Crew `id`, landing on `path` inside it when given. */
-export function openCrewPath(id: string, path?: string): string {
-  const base = `${ROUTES.crews}/${encodeURIComponent(id)}/open`
-  return path ? `${base}?${new URLSearchParams({ path })}` : base
-}
+/** Where a signed-in person lands: the runner pools they may use. */
+export const HOME = ROUTES.machines
 
 export function settingsPath(section?: string): string {
   return section ? `${ROUTES.settings}/${encodeURIComponent(section)}` : ROUTES.settings
@@ -30,7 +26,7 @@ export function settingsPath(section?: string): string {
 
 /** The hash routes of the portal before this one, onto today's paths. */
 const LEGACY: Record<string, string> = {
-  crews: ROUTES.crews,
+  crews: HOME,
   tokens: ROUTES.keys,
   'admin/members': ROUTES.members,
   'admin/runners': ROUTES.runners,
@@ -41,21 +37,17 @@ const LEGACY: Record<string, string> = {
 /**
  * The path a legacy `#/...` address means, or null for any other hash. A
  * set-password link (`/#/set-password?token=...`) keeps its query; an open
- * link (`#/open/<id>?path=`) becomes the Crew's open address.
+ * link (`#/open/<id>`) to a Crew, which the server no longer hosts, lands home.
  */
 export function legacyHashRoute(hash: string): string | null {
   if (!hash.startsWith('#/')) return null
   const [rawPath, query = ''] = hash.slice(2).split('?')
   const path = rawPath.replace(/\/+$/, '')
-  const params = new URLSearchParams(query)
-  if (path.startsWith('open/')) {
-    const id = decodeURIComponent(path.slice(5))
-    return id ? openCrewPath(id, params.get('path') || undefined) : ROUTES.crews
-  }
+  if (path.startsWith('open/')) return HOME
   if (path === 'admin/settings' || path.startsWith('admin/settings/')) {
     return settingsPath(path.slice('admin/settings/'.length) || undefined)
   }
-  const target = LEGACY[path] ?? (path === '' ? ROUTES.crews : null)
+  const target = LEGACY[path] ?? (path === '' ? HOME : null)
   if (!target) return null
   return query ? `${target}?${query}` : target
 }

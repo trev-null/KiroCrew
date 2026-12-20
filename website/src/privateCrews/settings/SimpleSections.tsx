@@ -1,6 +1,6 @@
 /**
  * The short settings sections: Branding (the organization's name, colour,
- * logo and the ghost mascot), Limits, the read-only Server section, and the
+ * logo and the ghost mascot), the read-only Server section, and the
  * JSON editor for a section this portal has no form for.
  */
 import { useEffect, useState } from 'react'
@@ -15,7 +15,7 @@ import { i18nT } from '../../i18n/t'
 import { safeLogoUrl } from '../branding'
 import { deriveBrandAccent } from '../../whiteLabel/brandAccent'
 import { useTheme } from '../../hooks/useTheme'
-import { NumberField, PortalSettingsSection, SectionFrame, TextField } from './fields'
+import { PortalSettingsSection, SectionFrame, TextField } from './fields'
 import { type Doc, str, useSectionEditor } from './useSectionEditor'
 
 const HEX = /^#[0-9a-fA-F]{6}$/
@@ -90,19 +90,8 @@ export function BrandingSection() {
   )
 }
 
-export function LimitsSection() {
-  const editor = useSectionEditor('limits')
-  return (
-    <SectionFrame editor={editor} title={i18nT('privateCrews.settingsNav.limits')} description={i18nT('privateCrews.limits.body')}>
-      <SettingsCard>
-        <NumberField doc={editor.doc} field="crews_per_member" onEdit={editor.update} min={1} max={500} label={i18nT('privateCrews.limits.crews_per_member')} description={i18nT('privateCrews.limits.crews_per_member_hint')} />
-      </SettingsCard>
-    </SectionFrame>
-  )
-}
-
 /** The values only `server.json` sets: shown, never edited here. */
-export const BOOTSTRAP_KEYS = ['public_url', 'crew_domain', 'region', 'listen', 'tls', 'trusted_proxies', 'hosted_ui', 'dev_login'] as const
+export const BOOTSTRAP_KEYS = ['public_url', 'region', 'listen', 'tls', 'trusted_proxies', 'hosted_ui', 'dev_login'] as const
 
 export function ServerSection({ bootstrap }: { bootstrap: Record<string, unknown> }) {
   const shown = BOOTSTRAP_KEYS.filter(k => bootstrap[k] !== undefined && bootstrap[k] !== null && bootstrap[k] !== '')

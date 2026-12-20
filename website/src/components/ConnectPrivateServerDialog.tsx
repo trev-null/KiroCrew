@@ -17,7 +17,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, ExternalLink, LogIn } from 'lucide-react'
 import { api, type PrivateServerInfo } from '../api/client'
 import {
-  CONNECT_STATUS_POLL_MS, PRIVATE_SERVERS_KEY, PRIVATE_SERVER_CREWS_KEY, connectOrigin, expectsPastedCode,
+  CONNECT_STATUS_POLL_MS, PRIVATE_SERVERS_KEY, connectOrigin, expectsPastedCode,
   openInNewTab, privateServerErrorCode, privateServerRefusalText,
 } from '../hooks/usePrivateServers'
 import Modal from './Modal'
@@ -89,7 +89,6 @@ export default function ConnectPrivateServerDialog({ onClose, initialUrl = '' }:
   const done = (name: string) => {
     setConnectedName(name)
     void queryClient.invalidateQueries({ queryKey: PRIVATE_SERVERS_KEY })
-    void queryClient.invalidateQueries({ queryKey: PRIVATE_SERVER_CREWS_KEY })
   }
 
   // While the person signs in in the other tab, ask how the connect ended.

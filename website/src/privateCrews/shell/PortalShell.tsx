@@ -12,7 +12,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { useLocation } from 'react-router-dom'
-import { Activity, Boxes, Cpu, Ghost, KeyRound, ScrollText, Server, Settings, Users } from 'lucide-react'
+import { Activity, Boxes, Cpu, KeyRound, ScrollText, Server, Settings, Users } from 'lucide-react'
 import { NavItem, NavRowLayoutKey } from '../../shell/nav/navRow'
 import { RailBrandToggle } from '../../shell/nav/railChrome'
 import { MobileNavGlyph } from '../../shell/topbar/shellHeader'
@@ -34,7 +34,6 @@ interface Destination { path: string; label: string; icon: ReactNode; navId: str
 
 function destinations(member: Member): { main: Destination[]; admin: Destination[] } {
   const main = [
-    { path: ROUTES.crews, label: i18nT('privateCrews.nav.crews'), icon: <Ghost />, navId: 'crews' },
     { path: ROUTES.machines, label: i18nT('privateCrews.nav.machines'), icon: <Cpu />, navId: 'machines' },
     { path: ROUTES.keys, label: i18nT('privateCrews.nav.keys'), icon: <KeyRound />, navId: 'keys' },
   ]

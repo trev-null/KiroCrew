@@ -5,12 +5,11 @@ operation. :func:`install` registers exactly these rows and serves
 ``GET /api/v1/openapi.json`` rendered from them, so the document and the router
 cannot disagree (``test_private_crews_api`` asserts both directions).
 
-The handlers live by subject: :mod:`.api_crews` (Crews, open links, shares),
-:mod:`.api_account` (the caller, profiles, directory, API tokens),
-:mod:`.api_admin` (members, runners, audit), :mod:`.api_settings` (settings
-sections and local accounts, whose rows it keeps itself), :mod:`.api_run_as`
-(what a Crew can run on and the caller's own Kiro key, rows kept there too) and :mod:`.setup`
-(first boot) and :mod:`.connect` (a client's connect code exchange). Authentication, CSRF and the
+The handlers live by subject: :mod:`.api_account` (the caller, directory, API
+tokens), :mod:`.api_admin` (members, runners, audit), :mod:`.api_settings`
+(settings sections and local accounts, whose rows it keeps itself),
+:mod:`.pools.api` (runner pools, rows kept there), :mod:`.setup` (first boot)
+and :mod:`.connect` (a client's connect code exchange). Authentication, CSRF and the
 member's status are checked before a handler runs, by
 :func:`~kiro_crew.private_crews.web_auth.auth_middleware`; each row's ``access``
 is checked by the wrapper :func:`api_common.register` puts around it.
@@ -23,11 +22,8 @@ from aiohttp import web
 from kiro_crew.private_crews import (
     api_account,
     api_admin,
-    api_crews,
-    api_run_as,
     api_settings,
     connect,
-    crew_host_api,
     setup,
 )
 from kiro_crew.private_crews.api_common import (
@@ -42,9 +38,6 @@ from kiro_crew.private_crews.api_common import (
 from kiro_crew.private_crews.api_openapi import document, list_of, ref, wrap
 from kiro_crew.private_crews.context import ServerContext
 from kiro_crew.private_crews.pools import api as pools_api
-
-_CREW = wrap("crew", ref("Crew"))
-_PATH_ID = "/crews/{crew_id}"
 
 
 async def openapi(request: web.Request) -> web.Response:
@@ -124,20 +117,11 @@ ROUTES: list[Route] = [
     ),
     Route(
         "GET",
-        "/profiles",
-        api_account.profiles,
-        "listProfiles",
-        "The sandbox profiles a Crew can run on",
-        tag="crews",
-        response=list_of("profiles", "Profile"),
-    ),
-    Route(
-        "GET",
         "/directory",
         api_account.directory,
         "searchDirectory",
-        "People and groups to share a Crew with",
-        tag="sharing",
+        "People and groups, by name, email or group",
+        tag="account",
         query=(("q", "string", "Text in a name, email or group"), ("limit", "integer", "1-100")),
         response={
             "type": "object",
@@ -146,172 +130,6 @@ ROUTES: list[Route] = [
                 "groups": {"type": "array", "items": {"type": "string"}},
             },
         },
-    ),
-    # -- crews ---------------------------------------------------------------------------
-    Route(
-        "GET",
-        "/crews",
-        api_crews.list_crews,
-        "listCrews",
-        "Crews the caller owns and Crews shared with them",
-        query=(("scope", "string", "mine (default) or all; all is for admins"),),
-        response=list_of("crews", "Crew"),
-    ),
-    Route(
-        "POST",
-        "/crews",
-        api_crews.create_crew,
-        "createCrew",
-        "Create a Crew",
-        body=api_crews.CREATE_CREW_BODY,
-        response=_CREW,
-        status=201,
-    ),
-    Route("GET", _PATH_ID, api_crews.get_crew, "getCrew", "Read a Crew", response=_CREW),
-    Route(
-        "PATCH",
-        _PATH_ID,
-        api_crews.update_crew,
-        "updateCrew",
-        "Rename a Crew or change what it runs on (owner or admin)",
-        description=(
-            "run_as owner can be chosen only by the Crew's owner. A run_as change applies at "
-            "the next start; restart_needed is true when the sandbox is already up."
-        ),
-        body=api_crews.UPDATE_CREW_BODY,
-        response={
-            "type": "object",
-            "properties": {"crew": ref("Crew"), "restart_needed": {"type": "boolean"}},
-            "required": ["crew", "restart_needed"],
-        },
-    ),
-    Route(
-        "DELETE",
-        _PATH_ID,
-        api_crews.delete_crew,
-        "deleteCrew",
-        "Delete a Crew and its sandbox (owner or admin)",
-        status=204,
-    ),
-    Route(
-        "POST",
-        _PATH_ID + "/start",
-        api_crews.start_crew,
-        "startCrew",
-        "Ask for the Crew to run (owner, admin or teammate)",
-        response=_CREW,
-    ),
-    Route(
-        "POST",
-        _PATH_ID + "/restart",
-        api_crews.restart_crew,
-        "restartCrew",
-        "Stop the Crew's sandbox and start it again with its current settings (owner or admin)",
-        response=_CREW,
-    ),
-    Route(
-        "POST",
-        _PATH_ID + "/stop",
-        api_crews.stop_crew,
-        "stopCrew",
-        "Ask for the Crew to stop (owner or admin)",
-        response=_CREW,
-    ),
-    Route(
-        "POST",
-        _PATH_ID + "/open",
-        api_crews.open_crew,
-        "openCrew",
-        "A one-time link that opens the Crew in a browser, starting it if stopped",
-        description=(
-            "The link is valid for 60 seconds and works once. With path set to a "
-            "session's path it opens that session: this is how a session is shared."
-        ),
-        body=api_crews.OPEN_CREW_BODY,
-        response={
-            "type": "object",
-            "properties": {
-                "url": {"type": "string", "format": "uri"},
-                "expires_in": {"type": "integer"},
-                "crew": ref("Crew"),
-            },
-        },
-    ),
-    Route(
-        "POST",
-        _PATH_ID + "/access-token",
-        crew_host_api.create_access_token,
-        "createCrewAccessToken",
-        "A short-lived access token that opens the running Crew as a machine viewer",
-        description=(
-            "For a Kiro Crew client's own relay viewer: send the token as "
-            "Kiro-Relay-Authorization: Bearer <token> on the Crew's host name. It lasts "
-            "five minutes; mint the next one after renew_in_seconds. At most 30 a minute "
-            "per person (429 rate_limited with retry_after_seconds)."
-        ),
-        response=crew_host_api.ACCESS_TOKEN_RESPONSE,
-    ),
-    # -- shares --------------------------------------------------------------------------
-    Route(
-        "GET",
-        _PATH_ID + "/shares",
-        api_crews.list_shares,
-        "listShares",
-        "Who a Crew is shared with (owner or admin)",
-        tag="sharing",
-        response=list_of("shares", "Share"),
-    ),
-    Route(
-        "POST",
-        _PATH_ID + "/shares",
-        api_crews.add_share,
-        "addShare",
-        "Share a Crew with a member (by id or email) or a group (owner or admin)",
-        description=(
-            "A Crew that holds its owner's own credentials (getCrewCredentials) is "
-            "shared only with confirm_personal_credentials: true; without it the answer "
-            "is 409 personal_credentials_unconfirmed, whose error lists them under "
-            "credentials."
-        ),
-        tag="sharing",
-        body=api_crews.ADD_SHARE_BODY,
-        response=wrap("share", ref("Share")),
-        status=201,
-    ),
-    Route(
-        "GET",
-        _PATH_ID + "/credentials",
-        api_crews.get_credentials,
-        "getCrewCredentials",
-        "What a teammate's agent could reach once the Crew is shared (owner or admin)",
-        description=(
-            "Labels only, never a value: the owner's stored Kiro key when the Crew runs "
-            "on its owner, and what the Crew last reported holding (reported_at, null "
-            "before its first report)."
-        ),
-        tag="sharing",
-        response={
-            "type": "object",
-            "properties": {
-                "credentials": {
-                    "type": "array",
-                    "items": {
-                        "type": "object",
-                        "properties": {"id": {"type": "string"}, "harness": {"type": "string"}},
-                    },
-                },
-                "reported_at": {"type": ["number", "null"]},
-            },
-        },
-    ),
-    Route(
-        "DELETE",
-        _PATH_ID + "/shares/{share_id}",
-        api_crews.remove_share,
-        "removeShare",
-        "Stop sharing (owner or admin)",
-        tag="sharing",
-        status=204,
     ),
     # -- tokens --------------------------------------------------------------------------
     Route(
@@ -438,7 +256,6 @@ ROUTES: list[Route] = [
 
 
 ROUTES += api_settings.ROUTES
-ROUTES += api_run_as.ROUTES
 ROUTES += connect.ROUTES
 ROUTES += pools_api.ROUTES
 

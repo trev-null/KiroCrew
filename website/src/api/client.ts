@@ -173,8 +173,6 @@ export type {
   SecretsListResponse,
   SecretUsagePlace,
   SecretsUsageResponse,
-  HarnessLimitedLogin,
-  HarnessLimitedLoginFlow,
 } from './client/security'
 export type {
   RemoteControlState,
@@ -203,10 +201,6 @@ export type {
   RelayViewerAccount,
   PrivateServer,
   PrivateServerInfo,
-  PrivateServerCrew,
-  PrivateServerCrews,
-  HostedCrew,
-  HostedCrews,
   PrivateServerConnectStatus,
 } from './client/instances'
 export { filenameFromDisposition } from './client/instances'

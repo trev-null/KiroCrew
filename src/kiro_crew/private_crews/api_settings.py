@@ -47,7 +47,7 @@ from kiro_crew.private_crews.config import (
     SamlProvider,
     ServerConfig,
 )
-from kiro_crew.private_crews.context import ServerContext, end_viewer_access
+from kiro_crew.private_crews.context import ServerContext
 from kiro_crew.private_crews.oidc import OidcError
 from kiro_crew.private_crews.passwords import (
     PasswordPolicyError,
@@ -74,8 +74,6 @@ from kiro_crew.private_crews.web_auth import SESSION_KEY
 #: The ``server.json`` values the portal shows but never edits.
 BOOTSTRAP_KEYS = (
     "public_url",
-    "crew_domain",
-    "region",
     "listen",
     "tls",
     "trusted_proxies",
@@ -171,7 +169,6 @@ async def list_sections(request: web.Request) -> web.Response:
         sections.append(out)
     bootstrap = {k: service.source[k] for k in BOOTSTRAP_KEYS if k in service.source}
     bootstrap["public_url"] = ctx.config.public_url
-    bootstrap["crew_domain"] = ctx.config.crew_domain
     bootstrap["dev_login"] = ctx.config.auth.dev_login
     return json_ok({"sections": sections, "bootstrap": bootstrap})
 
@@ -343,7 +340,6 @@ async def reset_account(request: web.Request) -> web.Response:
     if token is None:
         raise not_found("local account")
     await call(ctx, ctx.audit, actor, "account.reset", member_id)
-    await end_viewer_access(ctx, member_id)
     return json_ok(_link(ctx, token))
 
 
@@ -366,7 +362,6 @@ async def change_password(request: web.Request) -> web.Response:
     keep = session.csrf if isinstance(session, WebSession) else ""
     await call(ctx, ctx.store.change_local_password, member.id, new_hash, keep)
     await call(ctx, ctx.audit, member, "auth.password_changed", member.id)
-    await end_viewer_access(ctx, member.id)
     return web.Response(status=204)
 
 

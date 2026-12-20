@@ -19,7 +19,7 @@ from kiro_crew.private_crews.api_common import (
     Route,
 )
 from kiro_crew.private_crews.config import ServerConfig
-from kiro_crew.private_crews.store import CREW_STATES, MEMBER_STATUSES, ROLES
+from kiro_crew.private_crews.store import MEMBER_STATUSES, ROLES
 from kiro_crew.private_crews.web_auth import session_cookie_name
 
 OPENAPI_VERSION = "3.1.0"
@@ -54,77 +54,6 @@ MEMBER = _obj(
         "last_seen_at": _NUM,
     },
     ("id", "email", "name", "role", "status"),
-)
-CREW = _obj(
-    {
-        "id": _STR,
-        "endpoint_id": _STR,
-        "name": _STR,
-        "owner_id": _STR,
-        "owner": ref("Person"),
-        "profile_id": _STR,
-        "desired": {"type": "string", "enum": ["running", "stopped"]},
-        "state": {"type": "string", "enum": list(CREW_STATES)},
-        "state_detail": _STR,
-        "run_as": {
-            "type": "string",
-            "description": (
-                "person (each person's work on their own stored Kiro key), owner (the"
-                " owner's own Kiro key or sign-in) or service:<id>."
-            ),
-        },
-        "run_as_label": {
-            "type": "string",
-            "description": (
-                "What it runs on, for a person: Each person, the owner's name or the account's."
-            ),
-        },
-        "folder": {
-            **_NULL_STR,
-            "description": "A shared folder's name: the Crew works in that folder.",
-        },
-        "profile_retired": {
-            **_BOOL,
-            "description": (
-                "Its profile is on removed hosting or gone: it starts again only once"
-                " PATCH /api/v1/crews/{id} moves it to a runner profile."
-            ),
-        },
-        "access": {"type": "string", "enum": ["owner", "admin", "teammate"]},
-        "can_open": _BOOL,
-        "shared_with_you": {
-            **_BOOL,
-            "description": "A share names the caller or their group (an admin's too); false for the owner.",
-        },
-        "connected": _BOOL,
-        "restarting": {
-            **_BOOL,
-            "description": "A restart is under way: draining, or between the old sandbox and the new.",
-        },
-        "url": {"type": "string", "format": "uri"},
-        "share_count": {**_INT, "description": "Present for the owner and admins only."},
-        "look": {
-            **_obj({"pose": _STR, "bg": _STR}, ("pose", "bg")),
-            "description": "The ghost face the portal draws: a pose id and a #rrggbb tile.",
-        },
-        "created_at": _NUM,
-        "updated_at": _NUM,
-        "last_activity_at": _NUM,
-    },
-    ("id", "name", "state", "desired", "access", "can_open", "connected", "url", "owner"),
-)
-SHARE = _obj(
-    {
-        "id": _STR,
-        "crew_id": _STR,
-        "grantee_type": {"type": "string", "enum": ["member", "group", "email"]},
-        "grantee": _STR,
-        "label": _STR,
-        "member": ref("Person"),
-        "granted_by": _STR,
-        "created_at": _NUM,
-    },
-    ("id", "grantee_type", "grantee", "label"),
 )
 TOKEN = _obj(
     {
@@ -169,19 +98,6 @@ AUDIT_ENTRY = _obj(
     },
     ("id", "at", "actor", "action"),
 )
-PROFILE = _obj(
-    {
-        "id": _STR,
-        "name": _STR,
-        "backend": {"type": "string", "enum": ["runner"]},
-        "cpu": _NULL_STR,
-        "memory": _NULL_STR,
-        "disk": _NULL_STR,
-        "idle_stop_minutes": _INT,
-        "default": _BOOL,
-    },
-    ("id", "name", "backend"),
-)
 LOCAL_ACCOUNT = _obj(
     {
         "member_id": _STR,
@@ -216,25 +132,6 @@ SETTINGS_SECTION = _obj(
         },
     },
     ("section", "settings", "source", "file_sets", "secrets"),
-)
-RUN_AS_CHOICE = _obj(
-    {
-        "value": _STR,
-        "mode": {"type": "string", "enum": ["person", "owner", "service"]},
-        "name": _STR,
-        "description": _STR,
-        "harnesses": {
-            "type": "array",
-            "items": _STR,
-            "description": "The agent harnesses (config ids) a service account's env signs"
-            " in; empty for owner.",
-        },
-    },
-    ("value", "mode", "name"),
-)
-KIRO_KEY = _obj(
-    {"set": _BOOL, "hint": _NULL_STR, "updated_at": _NULL_NUM},
-    ("set",),
 )
 ERROR = _obj(
     {"error": _obj({"code": _STR, "message": _STR}, ("code", "message"))},
@@ -358,8 +255,6 @@ METRICS_TOKEN = _obj(
 COMPONENTS: dict[str, Any] = {
     "Person": PERSON,
     "Member": MEMBER,
-    "Crew": CREW,
-    "Share": SHARE,
     "Token": TOKEN,
     "Runner": RUNNER,
     "Pool": POOL,
@@ -368,11 +263,8 @@ COMPONENTS: dict[str, Any] = {
     "LeaseExec": LEASE_EXEC,
     "MetricsToken": METRICS_TOKEN,
     "AuditEntry": AUDIT_ENTRY,
-    "Profile": PROFILE,
     "LocalAccount": LOCAL_ACCOUNT,
     "SettingsSection": SETTINGS_SECTION,
-    "RunAsChoice": RUN_AS_CHOICE,
-    "KiroKey": KIRO_KEY,
     "Error": ERROR,
 }
 

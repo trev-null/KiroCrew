@@ -202,26 +202,3 @@ def test_a_keyed_engine_launch_remembers_which_key_it_was_handed(monkeypatch):
     harness.apply_spawn_env({"KIRO_API_KEY": _KEY}, spawned_binary="node", cli_owned_auth=True)
     harness.apply_spawn_env({"KIRO_API_KEY": _KEY}, spawned_binary="node", cli_owned_auth=False)
     assert harness.spawn_api_key_identity == ""
-
-
-@pytest.mark.asyncio
-async def test_a_hosted_persons_own_key_signs_the_bundle_in_whatever_the_crew_holds(
-    monkeypatch, tmp_path
-):
-    """A Crew hosted on each person (``hosted_person``): the session's key is its sender's."""
-    from dataclasses import replace
-
-    from kiro_crew.hosted_person import ENV_PERSON
-
-    async def never(environ):
-        return False
-
-    monkeypatch.setattr(kas_harness, "_bundle_route_selected", lambda: True)
-    monkeypatch.setattr(kas_bundle, "installed_bundle", lambda: _bundle(tmp_path))
-    monkeypatch.setattr(kas_harness, "api_key_sign_in_applies_off_loop", never)
-    ctx = replace(
-        _spawn_context(tmp_path), extra_env={ENV_PERSON: "m-" + "b" * 26, "KIRO_API_KEY": "bob"}
-    )
-    plan = await kas_harness.KasHarness().resolve_spawn(ctx)
-    assert plan.engine_bundle is True
-    assert plan.host_auth is False

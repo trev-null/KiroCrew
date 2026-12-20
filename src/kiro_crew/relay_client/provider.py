@@ -32,7 +32,6 @@ from kiro_crew.relay_client.client import (
     STATE_STOPPED,
     RelayClient,
 )
-from kiro_crew.relay_client.connection import DrainHandler
 from kiro_crew.relay_client.ingress import CrewIngress, LoopbackIngress
 from kiro_crew.relay_client.lease import (
     DEFAULT_LEASE_REGION,
@@ -103,10 +102,6 @@ class RelaySettings:
     #: Service sources the Crew offers the relay (``relay_client.services``):
     #: ``slack`` while ``slack.transport`` is ``relay``, none otherwise.
     services: Tuple[str, ...] = ()
-    #: The Private Shared Crews server hosting this Crew
-    #: (``tunnel.relay_private_server_url``): set, the Crew leases from that server's
-    #: own Crew-host API (``private_servers.host_lease``), never a Kiro lease service.
-    private_server_url: str = ""
 
     @classmethod
     def from_config(cls, cfg: Any) -> "RelaySettings":
@@ -123,7 +118,6 @@ class RelaySettings:
             lease_token_type=_setting_text(tunnel, "relay_lease_token_type"),
             lease_region=_setting_text(tunnel, "relay_lease_region"),
             services=_offered_services(cfg),
-            private_server_url=_setting_text(tunnel, "relay_private_server_url"),
         )
 
     def validate(self) -> None:
@@ -140,21 +134,7 @@ class RelaySettings:
         empty. With no lease URL and neither name, the Crew leases from the built-in
         URL (:func:`~kiro_crew.relay_client.lease.built_in_lease_url`). An edition
         that names the relay must name both: no name is guessed.
-
-        A Crew a Private Shared Crews server hosts (``private_server_url``) needs
-        only that URL and the reference to its crew key: its relay's names come
-        from the server's lease answers.
         """
-        if self.private_server_url:
-            from kiro_crew.private_servers.host_lease import server_url_problem
-
-            problem = server_url_problem(self.private_server_url)
-            if problem is not None:
-                raise RelaySettingsError(f"tunnel.relay_private_server_url: {problem}")
-            problem = credential_reference_problem(self.lease_credential)
-            if problem is not None:
-                raise RelaySettingsError(problem)
-            return
         if not self.lease_url and not self.uses_built_in_lease:
             for name, value in (
                 ("the relay host URL", self.host_url),
@@ -258,10 +238,9 @@ class RelaySettings:
     def uses_built_in_lease(self) -> bool:
         """Whether the Crew leases from the built-in URL: no lease URL and no relay names.
 
-        An edition that sets ``host_url`` or ``crew_domain`` never gets it, nor does
-        a Crew a Private Shared Crews server hosts.
+        An edition that sets ``host_url`` or ``crew_domain`` never gets it.
         """
-        return not (self.lease_url or self.host_url or self.crew_domain or self.private_server_url)
+        return not (self.lease_url or self.host_url or self.crew_domain)
 
     @property
     def uses_sign_in(self) -> bool:
@@ -417,22 +396,6 @@ def gateway_ingress() -> Optional["GatewayRelayIngress"]:
     return published_relay_ingress()
 
 
-#: The gateway's drain, published by a Crew a Private Shared Crews server
-#: launched (``kiro_crew.hosted_drain``); ``None`` everywhere else, and then the
-#: client never offers the ``crew-drain`` extension. Process state, as above.
-_gateway_drain: Optional[DrainHandler] = None
-
-
-def publish_drain_handler(handler: Optional[DrainHandler]) -> None:
-    """Record the gateway's drain for the relay client to run when the relay asks."""
-    global _gateway_drain
-    _gateway_drain = handler
-
-
-def gateway_drain_handler() -> Optional[DrainHandler]:
-    return _gateway_drain
-
-
 IngressFactory = Callable[[], CrewIngress]
 
 
@@ -506,12 +469,6 @@ class RelayTunnelProvider:
             return
         self._error = ""
         self._ingress = ingress
-        extra: Dict[str, Any] = {}
-        # The drain extension is the Private Shared Crews server's own: offered only
-        # to the relay of a server this Crew leases from, never to the Kiro relay.
-        drain = gateway_drain_handler() if getattr(self._tokens, "offers_drain", False) else None
-        if drain is not None:
-            extra["drain"] = drain
         client = self._client_factory(
             host_url=self._settings.host_url,
             crew_url_for=self._settings.crew_url_for,
@@ -519,7 +476,6 @@ class RelayTunnelProvider:
             ingress=ingress,
             client_version=self._client_version or _crew_version(),
             services=self._settings.services,
-            **extra,
         )
         client.register_callbacks(on_connect=self._on_connect, on_disconnect=self._on_disconnect)
         self._client = client
@@ -609,17 +565,10 @@ def _crew_version() -> str:
 def lease_token_source(settings: RelaySettings) -> Optional[HostTokenSource]:
     """The lease client for *settings*, or ``None`` when an edition names the relay.
 
-    An empty ``lease_url`` leases from the built-in URL for the Crew's Region. A
-    Crew a Private Shared Crews server hosts leases from that server instead, with
-    its own client. Construction does no I/O: the credential, the instance ID and
-    the first call all wait for the relay client's first request for a host token.
+    An empty ``lease_url`` leases from the built-in URL for the Crew's Region.
+    Construction does no I/O: the credential, the instance ID and the first call
+    all wait for the relay client's first request for a host token.
     """
-    if settings.private_server_url:
-        from kiro_crew.private_servers.host_lease import PrivateServerHostTokenSource
-
-        return PrivateServerHostTokenSource(
-            server_url=settings.private_server_url, credential=settings.lease_credential
-        )
     if not settings.lease_url and not settings.uses_built_in_lease:
         return None
     if settings.uses_sign_in:

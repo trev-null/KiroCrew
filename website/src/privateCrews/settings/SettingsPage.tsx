@@ -5,7 +5,7 @@
  */
 import { useMemo, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Boxes, FileJson, Gauge, KeyRound, Palette, Server, ShieldCheck, Users } from 'lucide-react'
+import { FileJson, Palette, Server, ShieldCheck, Users } from 'lucide-react'
 import SidePanelLayout, { type SidePanelTab } from '../../components/SidePanelLayout'
 import ErrorNotice from '../../components/ErrorNotice'
 import { Btn, CardFrameContext, ContentSkeleton } from '../../components/ui'
@@ -13,10 +13,8 @@ import { i18nT } from '../../i18n/t'
 import { portalApi } from '../api'
 import { QK, errorText } from '../queries'
 import { ROUTES } from '../routes'
-import { RunAsSection } from './RunAsSection'
-import { SandboxesSection } from './SandboxesSection'
 import { SignInSection } from './SignInSection'
-import { BrandingSection, JsonSection, LimitsSection, ServerSection } from './SimpleSections'
+import { BrandingSection, JsonSection, ServerSection } from './SimpleSections'
 import { UsersSection } from './UsersSection'
 import { SectionArtContext } from './fields'
 import { ART, type Art } from '../art'
@@ -30,9 +28,6 @@ function known(): Record<string, Known> {
     sign_in: { art: ART.signIn, label: i18nT('privateCrews.settingsNav.sign_in'), icon: <ShieldCheck size={16} />, tile: 'var(--tile-blue)', render: () => <SignInSection /> },
     users: { art: ART.users, label: i18nT('privateCrews.settingsNav.users'), icon: <Users size={16} />, tile: 'var(--tile-green)', render: () => <UsersSection /> },
     branding: { art: ART.branding, label: i18nT('privateCrews.settingsNav.branding'), icon: <Palette size={16} />, tile: 'var(--tile-pink)', render: () => <BrandingSection /> },
-    sandboxes: { art: ART.sandboxes, label: i18nT('privateCrews.settingsNav.sandboxes'), icon: <Boxes size={16} />, tile: 'var(--tile-teal)', render: () => <SandboxesSection /> },
-    run_as: { art: ART.runAs, label: i18nT('privateCrews.settingsNav.run_as'), icon: <KeyRound size={16} />, tile: 'var(--tile-orange)', render: () => <RunAsSection /> },
-    limits: { art: ART.limits, label: i18nT('privateCrews.settingsNav.limits'), icon: <Gauge size={16} />, tile: 'var(--tile-purple)', render: () => <LimitsSection /> },
   }
 }
 

@@ -10,7 +10,7 @@ import pytest
 from private_crews_pool_helpers import LINUX, enroll_token, pool_of, world
 
 from kiro_crew.private_crews.sandboxes.runner_agent import RunnerAgent
-from kiro_crew.private_crews.sandboxes.runner_pool_agent import LeasesOnlyEngine
+from kiro_crew.private_crews.sandboxes.runner_pool_agent import LEASES_ONLY_ENGINE
 
 
 def _value(text: str, series: str) -> float:
@@ -101,8 +101,7 @@ async def test_a_lost_runner_and_an_expired_hold_are_counted(tmp_path: Path) -> 
             labels=[],
             capacity=2,
             state_dir=tmp_path / "state",
-            isolation="container",
-            engine=LeasesOnlyEngine(),
+            engine=LEASES_ONLY_ENGINE,
             facts=LINUX,
         )
         async with aiohttp.ClientSession() as http:

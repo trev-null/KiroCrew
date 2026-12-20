@@ -4,7 +4,9 @@ The portal's audit page (``website/src/privateCrews/pages/AuditPage.tsx``) words
 each action from its ``ACTION_KEYS`` table and shows any other as the raw name,
 so an action added on the server without a row there prints ``crew.lease.start``
 to the administrator. The server's actions are read from its source: every string
-shaped like an action passed to an ``audit`` call.
+shaped like an action passed to an ``audit`` call. The page also words the
+actions of the retired hosted Crews (:data:`RETIRED`): an
+upgraded server's log still holds them.
 """
 
 from __future__ import annotations
@@ -22,6 +24,39 @@ CATALOG = ROOT / "website" / "src" / "i18n" / "locales" / "en.json"
 _ACTION_RE = re.compile(
     r"(auth|account|connect|crew|lease|metrics_token|pool|share|member|runner|settings|setup|token)\.[a-z_]+(\.[a-z_]+)*"
 )
+#: Actions only the retired Crew hosting wrote; old audit rows still carry them.
+RETIRED = {
+    "crew.create",
+    "crew.delete",
+    "crew.delete_failed",
+    "crew.drained",
+    "crew.draining",
+    "crew.failed",
+    "crew.idle_stop",
+    "crew.key_delivered",
+    "crew.launch",
+    "crew.lease.release",
+    "crew.lease.start",
+    "crew.member_key",
+    "crew.move",
+    "crew.open",
+    "crew.rename",
+    "crew.restart",
+    "crew.restarting",
+    "crew.run_as",
+    "crew.start",
+    "crew.start_failed",
+    "crew.stop",
+    "crew.stopped",
+    "crew.stopping",
+    "crew.viewer.open",
+    "member.kiro_key_removed",
+    "member.kiro_key_set",
+    "runner.work_failed",
+    "share.add",
+    "share.claim",
+    "share.remove",
+}
 _ROW_RE = re.compile(r"^\s*'([a-z_.]+)': '(privateCrews\.auditAction\.[a-z_]+)',$", re.M)
 
 
@@ -61,9 +96,9 @@ def page_rows() -> dict[str, str]:
 def test_the_scan_reads_the_server_and_the_page() -> None:
     actions = server_actions()
     # One of each shape: a direct call, a handed-over ctx.audit, a dotted action.
-    assert actions["crew.drained"].endswith("orchestrator.py")
+    assert actions["runner.work_lost"].endswith("runners.py")
     assert actions["token.create"].endswith("api_account.py")
-    assert "crew.lease.start" in actions
+    assert "lease.hold_set" in actions
     assert len(page_rows()) >= len(actions) > 30
 
 
@@ -73,7 +108,11 @@ def test_every_action_the_server_writes_has_a_sentence() -> None:
 
 
 def test_the_page_words_no_action_the_server_never_writes() -> None:
-    assert sorted(set(page_rows()) - set(server_actions())) == []
+    assert sorted(set(page_rows()) - set(server_actions()) - RETIRED) == []
+
+
+def test_no_retired_action_is_written_again() -> None:
+    assert sorted(RETIRED & set(server_actions())) == []
 
 
 def test_each_sentence_is_in_the_catalog() -> None:

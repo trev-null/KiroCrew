@@ -13,14 +13,14 @@ import StatusNotice from '../../components/StatusNotice'
 import { i18nT } from '../../i18n/t'
 import { portalApi } from '../api'
 import { QK, errorText } from '../queries'
-import { ROUTES } from '../routes'
+import { HOME, ROUTES } from '../routes'
 import type { ServerInfo } from '../types'
 import { GateField, GateHeading, GateShell } from './GateShell'
 
 /** Where to land after signing in: the address that asked, never a gate screen. */
 export function nextPath(pathname: string, search: string): string {
   const gates: string[] = [ROUTES.signIn, ROUTES.setup, ROUTES.setPassword]
-  if (pathname === '/' || gates.some(g => pathname.startsWith(g))) return ROUTES.crews
+  if (pathname === '/' || gates.some(g => pathname.startsWith(g))) return HOME
   return `${pathname}${search}`
 }
 

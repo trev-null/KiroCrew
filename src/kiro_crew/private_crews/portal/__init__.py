@@ -42,14 +42,12 @@ ENTRY = "private-crews.html"
 LOGO_FILE = Path(__file__).resolve().parent.parent.parent / "static" / "kirocrew-logo.png"
 
 #: The addresses the portal page answers; the app routes among them in the
-#: browser. ``{tail}`` addresses are the Crew pages and the admin sections.
+#: browser. ``{tail}`` addresses are the admin sections.
 SPA_PATHS = (
     "/",
     "/sign-in",
     "/setup",
     "/set-password",
-    "/crews",
-    "/crews/{tail:.+}",
     "/keys",
     "/machines",
     "/admin",

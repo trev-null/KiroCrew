@@ -1,18 +1,16 @@
 """``kirocrew private-crews``: set up, run and administer a Private Shared Crews server.
 
-* ``init`` writes ``server.json`` under the server's home and creates its signing
-  key. It never overwrites a config without ``--force``, and it validates what it
+* ``init`` writes ``server.json`` under the server's home. It never overwrites a config without ``--force``, and it validates what it
   writes with the reader the server uses, so a config ``init`` writes is one
   ``serve`` accepts. ``--public-url`` (or only ``--port``, for a loopback trial)
   is enough: sign-in providers and everything else are set up in the portal
   after first boot, and the identity provider flags remain for a scripted setup.
 * ``serve`` runs the server in the foreground, printing the setup code while the
   server has no administrator.
-* ``admin setup-code``, ``admin registration-token``, ``admin promote`` and
-  ``admin rotate-keys`` work on the server's own files, for the first admin and
+* ``admin setup-code``, ``admin registration-token`` and ``admin promote`` work on the server's own files, for the first admin and
   for recovery when nobody can sign in.
-* ``runner`` and ``join`` hand the rest of the line to the sandboxes part
-  (``private_crews.sandboxes.runner_agent`` and ``.join``), and ``scaler`` to
+* ``runner`` hands the rest of the line to
+  ``private_crews.sandboxes.runner_agent``, and ``scaler`` to
   ``private_crews.pools.scaler``.
 
 An operator command, not an LLM-facing one: it manages a server, so it has no MCP
@@ -30,7 +28,6 @@ import sys
 from typing import Any, Sequence
 
 RUNNER_MODULE = "kiro_crew.private_crews.sandboxes.runner_agent"
-JOIN_MODULE = "kiro_crew.private_crews.sandboxes.join"
 SCALER_MODULE = "kiro_crew.private_crews.pools.scaler"
 DEV_PROVIDER_NOTE = "Developer sign-in is on: anyone on this computer can sign in as anyone."
 _LABEL_RE = re.compile(r"[a-z0-9][a-z0-9_.-]{0,62}")
@@ -39,16 +36,6 @@ _MAX_REGISTRATION_HOURS = 168
 
 def _err(message: str) -> None:
     print(f"kirocrew private-crews: {message}", file=sys.stderr)
-
-
-def _dev_profile() -> dict[str, Any]:
-    return {
-        "id": "local",
-        "name": "This computer",
-        "backend": "runner",
-        "image": "process",
-        "runner": {"isolation": "process", "labels": []},
-    }
 
 
 def init_config(args: argparse.Namespace) -> dict[str, Any]:
@@ -69,8 +56,6 @@ def init_config(args: argparse.Namespace) -> dict[str, Any]:
         "public_url": public_url,
         "listen": {"host": "127.0.0.1" if args.dev or loopback else "0.0.0.0", "port": port},
     }
-    if args.crew_domain:
-        raw["crew_domain"] = args.crew_domain
     auth: dict[str, Any] = {"admins": [a.strip().lower() for a in args.admin if a.strip()]}
     providers: list[dict[str, Any]] = []
     if args.issuer or args.client_id:
@@ -99,7 +84,6 @@ def init_config(args: argparse.Namespace) -> dict[str, Any]:
         auth["providers"] = providers
     if args.dev:
         auth["dev_login"] = True
-        raw["sandboxes"] = {"profiles": [_dev_profile()], "default_profile": "local"}
     raw["auth"] = auth
     return raw
 
@@ -112,7 +96,6 @@ def cmd_init(args: argparse.Namespace) -> int:
         parse_config,
         server_home,
     )
-    from kiro_crew.private_crews.tokens import Signer
 
     home = server_home(args.home)
     path = home / CONFIG_FILE
@@ -130,15 +113,11 @@ def cmd_init(args: argparse.Namespace) -> int:
         return 2
     mkdirs_owner_only(home)
     write_text_owner_only(path, json.dumps(raw, indent=2) + "\n")
-    Signer.load_or_create(home, config.public_url, config.region)
     print(f"Wrote {path}")
-    print(f"Signing key: {home / 'keys'}")
     if config.auth.dev_login:
         print(DEV_PROVIDER_NOTE)
     from kiro_crew.private_crews.setup import has_admin_path
 
-    if not config.profiles:
-        print("Add a sandbox profile in the portal's settings before anyone creates a Crew.")
     print(f"Start it with: kirocrew private-crews serve --home {home}")
     print(f"Then open {config.public_url}")
     if not has_admin_path(config):
@@ -190,7 +169,7 @@ def cmd_registration_token(args: argparse.Namespace) -> int:
         store.audit("cli", "runner.registration_token", "", labels=list(labels))
     finally:
         store.close()
-    print("Run this on the machine that will run Crews (the token works once):")
+    print("Run this on the machine that will be a runner (the token works once):")
     print()
     print(f"  {runner_command(config.public_url, token, labels=labels)}")
     return 0
@@ -254,18 +233,6 @@ def cmd_promote(args: argparse.Namespace) -> int:
     return 0
 
 
-def cmd_rotate_keys(args: argparse.Namespace) -> int:
-    config = _load(args.home)
-    if config is None:
-        return 2
-    from kiro_crew.private_crews.tokens import Signer
-
-    Signer.rotate(config.home)
-    print("Made a new signing key; the previous one stays published until the next rotation.")
-    print("Restart the server to start signing with it.")
-    return 0
-
-
 def delegate(module: str, argv: Sequence[str]) -> int:
     """Run ``module.main(argv)``; exit 2 with a clear line when the module is missing."""
     try:
@@ -290,8 +257,6 @@ def run(args: argparse.Namespace) -> int:
         return cmd_serve(args)
     if command == "runner":
         return delegate(RUNNER_MODULE, args.pc_args)
-    if command == "join":
-        return delegate(JOIN_MODULE, args.pc_args)
     if command == "scaler":
         return delegate(SCALER_MODULE, args.pc_args)
     if command == "admin":
@@ -299,7 +264,6 @@ def run(args: argparse.Namespace) -> int:
             "setup-code": cmd_setup_code,
             "registration-token": cmd_registration_token,
             "promote": cmd_promote,
-            "rotate-keys": cmd_rotate_keys,
         }[args.pc_admin_command](args)
     _err(f"unknown command {command!r}")
     return 2

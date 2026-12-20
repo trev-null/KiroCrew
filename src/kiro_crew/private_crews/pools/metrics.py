@@ -7,7 +7,7 @@ Monitoring view reads, with each pool's wait p50 and p95 over the last hour.
 
 Every series is labelled by pool (``pool`` id, ``pool_name``) and at most one
 bounded label (a lease state, a runner state, a failure reason): never a person,
-a Crew or a folder, so a scrape leaks no member data and series stay few.
+a lease or a folder, so a scrape leaks no member data and series stay few.
 
 Gauges are read from the store at scrape time. Counters and the wait histogram
 are rows the store bumps as things happen (:mod:`.store_metrics`), so every
@@ -86,7 +86,6 @@ def snapshot(ctx: ServerContext) -> dict[str, Any]:
             age = max(0.0, now - lease.requested_at)
             oldest[pool_id] = max(oldest.get(pool_id, 0.0), age)
     load = store.runner_lease_load()
-    crews = store.runner_load()
     recent: dict[str, list[float]] = {}
     for pool_id, _class, _kind, waited in store.waits_since(now - RECENT_SECONDS):
         recent.setdefault(pool_id, []).append(waited)
@@ -101,7 +100,7 @@ def snapshot(ctx: ServerContext) -> dict[str, Any]:
         for runner in store.runners():
             if runner.pool_id != pool.id or runner.status != "active":
                 continue
-            held = load.get(runner.id, 0) + crews.get(runner.id, 0)
+            held = load.get(runner.id, 0)
             if now - runner.last_seen_at > ONLINE_SECONDS:
                 runners["offline"] += 1
                 continue

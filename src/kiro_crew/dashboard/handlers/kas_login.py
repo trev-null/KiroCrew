@@ -112,39 +112,16 @@ async def _require_machine_owner(request: web.Request, operation: str) -> web.Re
     denied = await _require_owner(request, operation)
     if denied is not None or is_host_owner_dashboard_request(request):
         return denied
-    from kiro_crew.hosted_sign_in import browser_is_remote, hosting
-
-    if hosting() is not None and browser_is_remote(request):
-        # A hosted Crew's relayed owner signs it in; who that is, and a Crew on a
-        # service account, is the hosted gate's (``_refuse_hosted_sign_in``), next.
-        return None
     return await _refuse_not_machine_owner(
         request, operation, "Only the Crew's owner can sign this Crew in to Kiro or out of it."
     )
 
 
-async def _refuse_hosted_sign_in(request: web.Request, operation: str) -> web.Response | None:
-    """The audited refusal of a Kiro sign-in a hosted Crew keeps from this caller.
-
-    On a Crew a Private Shared Crews server hosts, only the Crew's owner signs in,
-    and nobody does on a Crew that runs on the server's service account
-    (:func:`kiro_crew.hosted_sign_in.sign_in_refusal`). ``None`` everywhere else.
-    """
-    from kiro_crew.hosted_sign_in import sign_in_refusal
-
-    refusal = sign_in_refusal(request, kiro_identity=True)
-    if refusal is None:
-        return None
-    await _audit(request, operation, "denied", error=refusal.code)
-    return web.json_response(
-        {"error": refusal.message, "code": refusal.code}, status=refusal.status
-    )
-
-
 def _browser_is_remote(request: web.Request) -> bool:
-    from kiro_crew.hosted_sign_in import browser_is_remote
+    """Whether *request* came through the Kiro relay, from a browser on another machine."""
+    from kiro_crew.dashboard.kiro_relay.caller import published_relay_caller
 
-    return browser_is_remote(request)
+    return published_relay_caller(request) is not None
 
 
 def _caller(request: web.Request) -> str:
@@ -280,9 +257,6 @@ async def api_kas_login_begin_device(request: web.Request) -> web.Response:
     IAM Identity Center portal); other providers ignore them.
     """
     denied = await _require_machine_owner(request, "kas_login_begin_device")
-    if denied is not None:
-        return denied
-    denied = await _refuse_hosted_sign_in(request, "kas_login_begin_device")
     if denied is not None:
         return denied
     service = _service(request)
@@ -505,9 +479,6 @@ async def api_kas_login_logout(request: web.Request) -> web.Response:
     denied = await _require_machine_owner(request, "kas_login_logout")
     if denied is not None:
         return denied
-    denied = await _refuse_hosted_sign_in(request, "kas_login_logout")
-    if denied is not None:
-        return denied
     service = _service(request)
     if service is None:
         return _unavailable()
@@ -600,9 +571,6 @@ async def api_kas_login_begin_loopback(request: web.Request) -> web.Response:
     this install at all.
     """
     denied = await _require_machine_owner(request, "kas_login_begin_loopback")
-    if denied is not None:
-        return denied
-    denied = await _refuse_hosted_sign_in(request, "kas_login_begin_loopback")
     if denied is not None:
         return denied
     service = _service(request)

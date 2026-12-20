@@ -1,19 +1,19 @@
-"""The server's records: members, Crews, shares, credentials, runners and audit.
+"""The server's records: members, sessions, tokens, runners, pools and audit.
 
 One SQLite database, ``<server home>/state.db``, in WAL mode, owner-only. Every
 method is synchronous and short: an indexed lookup or a write of a few rows,
-never a scan that grows with the number of Crews on a request's path. Async
+never a scan that grows with the number of members on a request's path. Async
 callers go through :meth:`Store.call`, which runs the method right on the event
 loop. In WAL mode with ``synchronous = NORMAL`` a commit appends to the WAL file
 and never waits for the disk; the one step that does, the checkpoint, runs on
 the :class:`Checkpointer` thread with its own connection once the server starts
 it (:meth:`Store.start_checkpointer`), so the event loop never waits on an
-``fsync``. Running inline is what lets one process serve thousands of Crews: a
+``fsync``. Running inline is what lets one process serve thousands of runners: a
 hop to a worker thread for each read costs more than the read, and under load
 the worker threads queue behind the interpreter lock while the event loop works.
 One lock still serializes every statement for a caller on another thread, so a
-check and the write it guards (a lease held by another instance, a single-use
-ticket) are one atomic step either way.
+check and the write it guards (a runner lease held by another, a single-use
+token) are one atomic step either way.
 
 A second connection to the same file (the ``kirocrew private-crews admin``
 commands, which write while the server runs) can hold SQLite's write lock. The
@@ -23,8 +23,8 @@ a statement that loses raises ``sqlite3.OperationalError`` (:func:`is_busy`),
 which the API answers ``503 busy``. Any other connection keeps the patient
 default (:data:`BUSY_SECONDS`): the admin commands wait for the server instead.
 
-A secret is never stored: crew keys, API tokens, runner tokens, registration
-tokens, tickets and session ids are kept as their SHA-256 (``ids.secret_digest``),
+A secret is never stored: API tokens, runner tokens, registration tokens and
+session ids are kept as their SHA-256 (``ids.secret_digest``),
 and a lookup is by digest. Rows carry times as UNIX seconds from the injected
 clock, so a test sets time instead of sleeping.
 
@@ -36,8 +36,7 @@ never an edit to a released one, so two changes that each add a step merge as
 two steps. The tables a step adds have their own module when they are a
 responsibility of their own (:mod:`.store_settings` for saved
 settings, sealed secrets and the setup code; :mod:`.store_accounts` for local
-password accounts; :mod:`.store_credentials` for the identity a Crew runs on and
-the keys members store; :mod:`.store_shares` for who a team Crew is shared with; :mod:`.store_runners`
+password accounts; :mod:`.store_runners`
 for registered runners and the work queued for them),
 mixed into :class:`Store`.
 """
@@ -54,23 +53,19 @@ from typing import Any, Callable, Optional, TypeVar
 
 from kiro_crew.owner_only_files import mkdirs_owner_only, restrict_file_to_owner_soft
 from kiro_crew.private_crews import ids
-from kiro_crew.private_crews.config import RUN_AS_OWNER, group_key
+from kiro_crew.private_crews.config import group_key
 from kiro_crew.private_crews.pools.store_execs import ExecRecords
 from kiro_crew.private_crews.pools.store_metrics import METRICS_SCHEMA, MetricRecords
 from kiro_crew.private_crews.pools.store_pools import POOLS_SCHEMA, PoolRecords
 from kiro_crew.private_crews.pools.store_snapshots import SnapshotRecords
 from kiro_crew.private_crews.store_accounts import ACCOUNTS_SCHEMA, AccountRecords
 from kiro_crew.private_crews.store_checkpoint import Checkpointer
-from kiro_crew.private_crews.store_credentials import CREDENTIALS_SCHEMA, CredentialRecords
 from kiro_crew.private_crews.store_runners import (  # noqa: F401 (callers import them from here)
-    RUNNER_PROCESS_CREW,
     Runner,
     RunnerRecords,
     RunnerWork,
 )
 from kiro_crew.private_crews.store_settings import SETTINGS_SCHEMA, SettingsRecords
-from kiro_crew.private_crews.store_shares import ShareRecords
-from kiro_crew.relay_client.access_token import EmbedGrant
 
 DB_FILE = "state.db"
 #: The most audit rows one read returns.
@@ -102,27 +97,16 @@ ROLES = (ROLE_MEMBER, ROLE_ADMIN)
 STATUS_ACTIVE = "active"
 STATUS_DISABLED = "disabled"
 MEMBER_STATUSES = (STATUS_ACTIVE, STATUS_DISABLED)
-DESIRED_RUNNING = "running"
-DESIRED_STOPPED = "stopped"
-#: ``draining``: asked to stop or restart, the Crew lets its running work finish first.
-CREW_STATES = (
-    "stopped",
-    "provisioning",
-    "starting",
-    "running",
-    "draining",
-    "stopping",
-    "failed",
-)
 GRANTEE_MEMBER = "member"
 GRANTEE_GROUP = "group"
-#: A pending share to an email nobody signs in with yet; it grants nothing until
-#: :meth:`Store.claim_email_shares` turns it into a member share at a verified sign-in.
-GRANTEE_EMAIL = "email"
 WORK_STATES = ("queued", "claimed", "done", "failed")
 
 T = TypeVar("T")
 
+#: The schema as first released. Its ``crews``, ``shares``, ``crew_keys``,
+#: ``leases``, ``viewer_sessions``, ``tickets`` and ``member_credentials`` tables
+#: hold the retired hosted Crews, which this server does not run: a released step
+#: is never edited, so they stay, unread, and an upgraded database keeps their rows.
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS members (
@@ -270,11 +254,22 @@ CREATE TABLE IF NOT EXISTS leader_leases (
 );
 """
 
+_CREDENTIALS_SCHEMA = """
+CREATE TABLE IF NOT EXISTS member_credentials (
+    member_id TEXT NOT NULL REFERENCES members (id) ON DELETE CASCADE,
+    kind TEXT NOT NULL,
+    sealed TEXT NOT NULL,
+    hint TEXT NOT NULL DEFAULT '',
+    updated_at REAL NOT NULL,
+    PRIMARY KEY (member_id, kind)
+);
+"""
+
 #: Every schema step, in order; a database at version N has taken the first N.
 #: The first step is the whole schema: the core records, then the tables each
 #: mixed-in records module owns.
 MIGRATIONS: tuple[str, ...] = (
-    _SCHEMA + SETTINGS_SCHEMA + ACCOUNTS_SCHEMA + CREDENTIALS_SCHEMA,
+    _SCHEMA + SETTINGS_SCHEMA + ACCOUNTS_SCHEMA + _CREDENTIALS_SCHEMA,
     # Runner pools: pools, their members and tokens, leases, and the runner
     # columns they add (``pools.store_pools``), and the metrics export's counters
     # and tokens (``pools.store_metrics``).
@@ -358,80 +353,6 @@ class Member:
 
 
 @dataclass(frozen=True)
-class Crew:
-    id: str
-    endpoint_id: str
-    name: str
-    owner_id: str
-    profile_id: str
-    desired: str
-    state: str
-    state_detail: str
-    sandbox: dict[str, Any] = field(compare=False)
-    failures: int
-    created_at: float
-    updated_at: float
-    last_activity_at: float
-    connected_at: float
-    #: ``owner`` or ``service:<id>``: whose Kiro identity the Crew runs on.
-    run_as: str = RUN_AS_OWNER
-    #: The credential labels the Crew last reported holding (never a secret;
-    #: :mod:`.share_credentials`), and when; ``0`` until it first reports.
-    credentials: tuple[str, ...] = ()
-    credentials_at: float = 0.0
-    #: A shared folder's name: the Crew's workspace is that folder
-    #: (``<data home>/folders/<name>``), and it is listed by it. ``""`` for a Crew.
-    folder: str = ""
-
-    def to_public(self) -> dict[str, Any]:
-        return {
-            "id": self.id,
-            "endpoint_id": self.endpoint_id,
-            "name": self.name,
-            "owner_id": self.owner_id,
-            "profile_id": self.profile_id,
-            "desired": self.desired,
-            "state": self.state,
-            "state_detail": self.state_detail,
-            "run_as": self.run_as,
-            "folder": self.folder or None,
-            "created_at": self.created_at,
-            "updated_at": self.updated_at,
-            "last_activity_at": self.last_activity_at,
-        }
-
-
-@dataclass(frozen=True)
-class Share:
-    id: str
-    crew_id: str
-    grantee_type: str
-    grantee: str
-    granted_by: str
-    created_at: float
-
-    def to_public(self) -> dict[str, Any]:
-        return {
-            "id": self.id,
-            "crew_id": self.crew_id,
-            "grantee_type": self.grantee_type,
-            "grantee": self.grantee,
-            "granted_by": self.granted_by,
-            "created_at": self.created_at,
-        }
-
-
-@dataclass(frozen=True)
-class Lease:
-    crew_id: str
-    instance_id: str
-    lease_version: int
-    expires_at: float
-    host_token_jti: str
-    host_token_exp: float
-
-
-@dataclass(frozen=True)
 class ApiToken:
     id: str
     member_id: str
@@ -456,29 +377,6 @@ class WebSession:
     csrf: str = field(repr=False)
     created_at: float
     expires_at: float
-
-
-def _embed_from_row(row: sqlite3.Row) -> Optional[EmbedGrant]:
-    """The embed grant a ticket or viewer session row carries, or ``None``."""
-    origin = row["embed_origin"]
-    components = tuple(c for c in str(row["embed_components"]).split(",") if c)
-    return EmbedGrant(origin, components) if origin and components else None
-
-
-@dataclass(frozen=True)
-class ViewerSession:
-    member_id: str
-    crew_id: str
-    expires_at: float
-    embed: Optional[EmbedGrant] = None
-
-
-@dataclass(frozen=True)
-class Ticket:
-    member_id: str
-    crew_id: str
-    path: str
-    embed: Optional[EmbedGrant] = None
 
 
 @dataclass(frozen=True)
@@ -526,45 +424,9 @@ def _member(row: sqlite3.Row) -> Member:
     )
 
 
-def _crew(row: sqlite3.Row) -> Crew:
-    return Crew(
-        id=row["id"],
-        endpoint_id=row["endpoint_id"],
-        name=row["name"],
-        owner_id=row["owner_id"],
-        profile_id=row["profile_id"],
-        desired=row["desired"],
-        state=row["state"],
-        state_detail=row["state_detail"],
-        sandbox=_loads(row["sandbox_json"], {}),
-        failures=row["failures"],
-        created_at=row["created_at"],
-        updated_at=row["updated_at"],
-        last_activity_at=row["last_activity_at"],
-        connected_at=row["connected_at"],
-        run_as=row["run_as"],
-        credentials=tuple(str(c) for c in _loads(row["credentials_json"], [])),
-        credentials_at=row["credentials_at"],
-        folder=row["folder"],
-    )
-
-
-def _share(row: sqlite3.Row) -> Share:
-    return Share(
-        id=row["id"],
-        crew_id=row["crew_id"],
-        grantee_type=row["grantee_type"],
-        grantee=row["grantee"],
-        granted_by=row["granted_by"],
-        created_at=row["created_at"],
-    )
-
-
 class Store(
     SettingsRecords,
     AccountRecords,
-    CredentialRecords,
-    ShareRecords,
     RunnerRecords,
     PoolRecords,
     SnapshotRecords,
@@ -643,7 +505,7 @@ class Store(
 
         Inline on the event loop, never on a thread: see the module docstring for
         why that never waits on the disk, and for the bounded wait on another
-        connection's lock. ``method`` must stay short; one that scans every Crew
+        connection's lock. ``method`` must stay short; one that scans every row
         does not belong on a request's path, and one that reads a file or opens a
         sealed secret runs with ``asyncio.to_thread`` instead.
         """
@@ -816,10 +678,8 @@ class Store(
                 me = db.execute("SELECT role FROM members WHERE id = ?", (member_id,)).fetchone()
                 if me is not None and me["role"] == ROLE_ADMIN and not admins["n"]:
                     raise StoreError("last_admin", "the server must keep at least one admin")
-                # Every way in ends with the status: sessions, tickets and tokens.
+                # Every way in ends with the status: sessions now, tokens at their next use.
                 db.execute("DELETE FROM web_sessions WHERE member_id = ?", (member_id,))
-                db.execute("DELETE FROM viewer_sessions WHERE member_id = ?", (member_id,))
-                db.execute("DELETE FROM tickets WHERE member_id = ?", (member_id,))
             db.execute("UPDATE members SET status = ? WHERE id = ?", (status, member_id))
         return self.member(member_id)
 
@@ -831,237 +691,6 @@ class Store(
             seen.update(group_key(row["provider"], str(g)) for g in _loads(row["groups_json"], []))
         needle = query.lower()
         return sorted(g for g in seen if needle in g.lower())[:limit]
-
-    # -- crews ----------------------------------------------------------------------
-    def create_crew(
-        self,
-        *,
-        name: str,
-        owner_id: str,
-        profile_id: str,
-        max_per_owner: int,
-        run_as: str = RUN_AS_OWNER,
-        folder: str = "",
-    ) -> Crew:
-        now = self.clock()
-        crew_id = ids.new_crew_id()
-        with self._tx() as db:
-            owned = db.execute(
-                "SELECT COUNT(*) AS n FROM crews WHERE owner_id = ?", (owner_id,)
-            ).fetchone()
-            if owned["n"] >= max_per_owner:
-                raise StoreError("crew_limit", f"each person may own at most {max_per_owner} Crews")
-            db.execute(
-                "INSERT INTO crews (id, endpoint_id, name, owner_id, profile_id, run_as,"
-                " desired, state, created_at, updated_at, folder) VALUES (?, ?, ?, ?, ?, ?,"
-                " 'stopped', 'stopped', ?, ?, ?)",
-                (
-                    crew_id,
-                    ids.new_endpoint_id(),
-                    name,
-                    owner_id,
-                    profile_id,
-                    run_as,
-                    now,
-                    now,
-                    folder,
-                ),
-            )
-            row = db.execute("SELECT * FROM crews WHERE id = ?", (crew_id,)).fetchone()
-        return _crew(row)
-
-    def crew(self, crew_id: str) -> Optional[Crew]:
-        row = self._one("SELECT * FROM crews WHERE id = ?", (crew_id,))
-        return _crew(row) if row else None
-
-    def crew_by_endpoint(self, endpoint_id: str) -> Optional[Crew]:
-        row = self._one("SELECT * FROM crews WHERE endpoint_id = ?", (endpoint_id,))
-        return _crew(row) if row else None
-
-    def all_crews(self) -> list[Crew]:
-        return [_crew(r) for r in self._all("SELECT * FROM crews ORDER BY created_at")]
-
-    def crews_visible_to(self, member: Member) -> list[Crew]:
-        """Crews ``member`` owns, then Crews shared with them or their groups."""
-        groups = list(member.group_keys)
-        marks = ",".join("?" for _ in groups) or "''"
-        # Each arm is an index lookup (crews_owner, shares_grantee), so the cost
-        # follows what the member can see, never how many Crews the server holds.
-        rows = self._all(
-            "SELECT * FROM (SELECT * FROM crews WHERE owner_id = ?"
-            " UNION SELECT c.* FROM shares s JOIN crews c ON c.id = s.crew_id"
-            " WHERE s.grantee_type = 'member' AND s.grantee = ?"
-            " UNION SELECT c.* FROM shares s JOIN crews c ON c.id = s.crew_id"
-            f" WHERE s.grantee_type = 'group' AND s.grantee IN ({marks}))"
-            " ORDER BY owner_id = ? DESC, name",
-            (member.id, member.id, *groups, member.id),
-        )
-        return [_crew(r) for r in rows]
-
-    def can_open(self, member: Member, crew: Crew) -> bool:
-        """Whether ``member`` may reach ``crew`` through the relay now."""
-        if not member.is_active:
-            return False
-        if crew.owner_id == member.id:
-            return True
-        groups = list(member.group_keys)
-        marks = ",".join("?" for _ in groups) or "''"
-        row = self._one(
-            "SELECT 1 FROM shares WHERE crew_id = ? AND ((grantee_type = 'member' AND grantee = ?)"
-            f" OR (grantee_type = 'group' AND grantee IN ({marks}))) LIMIT 1",
-            (crew.id, member.id, *groups),
-        )
-        return row is not None
-
-    def update_crew(self, crew_id: str, **fields: Any) -> Optional[Crew]:
-        allowed = {
-            "name",
-            "desired",
-            "state",
-            "state_detail",
-            "failures",
-            "last_activity_at",
-            "connected_at",
-            "profile_id",
-            "run_as",
-            "credentials_at",
-        }
-        sets: list[str] = []
-        args: list[Any] = []
-        for key, value in fields.items():
-            if key == "sandbox":
-                sets.append("sandbox_json = ?")
-                args.append(json.dumps(value, sort_keys=True))
-            elif key == "credentials":
-                sets.append("credentials_json = ?")
-                args.append(json.dumps(list(value)))
-            elif key in allowed:
-                sets.append(f"{key} = ?")
-                args.append(value)
-            else:
-                raise ValueError(f"not a crew field: {key}")
-        if set(fields) - {"last_activity_at", "connected_at"}:
-            sets.append("updated_at = ?")
-            args.append(self.clock())
-        if sets:
-            self._run(f"UPDATE crews SET {', '.join(sets)} WHERE id = ?", (*args, crew_id))
-        return self.crew(crew_id)
-
-    def touch_crew(self, crew_id: str) -> None:
-        """Record a relayed request now: the idle stop counts from the last one."""
-        self.touch_crews({crew_id: self.clock()})
-
-    def touch_crews(self, touched: dict[str, float]) -> None:
-        """Record the last relayed request of each Crew in ``touched``, in one transaction."""
-        if not touched:
-            return
-        with self._tx() as db:
-            db.executemany(
-                "UPDATE crews SET last_activity_at = ? WHERE id = ? AND last_activity_at < ?",
-                [(at, crew_id, at) for crew_id, at in touched.items()],
-            )
-
-    def delete_crew(self, crew_id: str) -> bool:
-        return self._run("DELETE FROM crews WHERE id = ?", (crew_id,)) > 0
-
-    # -- crew keys and leases --------------------------------------------------------
-    def rotate_crew_key(self, crew_id: str) -> str:
-        """A fresh crew key for one launch; the previous one stops working."""
-        key = ids.new_secret(ids.CREW_KEY_PREFIX)
-        self._run(
-            "INSERT INTO crew_keys (crew_id, digest, created_at) VALUES (?, ?, ?)"
-            " ON CONFLICT (crew_id) DO UPDATE SET digest = excluded.digest,"
-            " created_at = excluded.created_at",
-            (crew_id, ids.secret_digest(key), self.clock()),
-        )
-        return key
-
-    def revoke_crew_key(self, crew_id: str) -> None:
-        with self._tx() as db:
-            db.execute("DELETE FROM crew_keys WHERE crew_id = ?", (crew_id,))
-            db.execute("DELETE FROM leases WHERE crew_id = ?", (crew_id,))
-
-    def crew_for_key(self, key: str) -> Optional[Crew]:
-        row = self._one(
-            "SELECT c.* FROM crews c JOIN crew_keys k ON k.crew_id = c.id WHERE k.digest = ?",
-            (ids.secret_digest(key),),
-        )
-        return _crew(row) if row else None
-
-    def lease(self, crew_id: str) -> Optional[Lease]:
-        row = self._one("SELECT * FROM leases WHERE crew_id = ?", (crew_id,))
-        if row is None:
-            return None
-        return Lease(
-            crew_id=row["crew_id"],
-            instance_id=row["instance_id"],
-            lease_version=row["lease_version"],
-            expires_at=row["expires_at"],
-            host_token_jti=row["host_token_jti"],
-            host_token_exp=row["host_token_exp"],
-        )
-
-    def hold_lease(
-        self, crew_id: str, instance_id: str, ttl: float
-    ) -> tuple[Optional[Lease], Optional[Lease]]:
-        """Take or renew ``crew_id``'s lease for ``instance_id``, atomically.
-
-        Returns ``(held, blocking)``: the lease now held, or ``None`` and the other
-        instance's lease that still holds.
-        """
-        now = self.clock()
-        with self._tx() as db:
-            row = db.execute("SELECT * FROM leases WHERE crew_id = ?", (crew_id,)).fetchone()
-            if row is not None and row["instance_id"] != instance_id and row["expires_at"] > now:
-                blocking = Lease(
-                    crew_id,
-                    row["instance_id"],
-                    row["lease_version"],
-                    row["expires_at"],
-                    row["host_token_jti"],
-                    row["host_token_exp"],
-                )
-                return None, blocking
-            if row is None or row["instance_id"] != instance_id:
-                version = (row["lease_version"] + 1) if row is not None else 1
-                db.execute(
-                    "INSERT INTO leases (crew_id, instance_id, lease_version, expires_at)"
-                    " VALUES (?, ?, ?, ?) ON CONFLICT (crew_id) DO UPDATE SET"
-                    " instance_id = excluded.instance_id, lease_version = excluded.lease_version,"
-                    " expires_at = excluded.expires_at, host_token_jti = '', host_token_exp = 0",
-                    (crew_id, instance_id, version, now + ttl),
-                )
-            else:
-                db.execute(
-                    "UPDATE leases SET expires_at = ? WHERE crew_id = ?", (now + ttl, crew_id)
-                )
-            held = db.execute("SELECT * FROM leases WHERE crew_id = ?", (crew_id,)).fetchone()
-        return (
-            Lease(
-                held["crew_id"],
-                held["instance_id"],
-                held["lease_version"],
-                held["expires_at"],
-                held["host_token_jti"],
-                held["host_token_exp"],
-            ),
-            None,
-        )
-
-    def record_host_token(self, crew_id: str, instance_id: str, jti: str, exp: float) -> None:
-        self._run(
-            "UPDATE leases SET host_token_jti = ?, host_token_exp = ? WHERE crew_id = ?"
-            " AND instance_id = ?",
-            (jti, exp, crew_id, instance_id),
-        )
-
-    def release_lease(self, crew_id: str, instance_id: str) -> bool:
-        return (
-            self._run(
-                "DELETE FROM leases WHERE crew_id = ? AND instance_id = ?", (crew_id, instance_id)
-            )
-            > 0
-        )
 
     # -- API tokens -----------------------------------------------------------------
     def create_api_token(
@@ -1133,7 +762,7 @@ class Store(
             > 0
         )
 
-    # -- web and viewer sessions, tickets ----------------------------------------------
+    # -- web sessions ---------------------------------------------------------------
     def create_web_session(self, member_id: str, ttl: float) -> tuple[str, WebSession]:
         session_id = ids.new_secret("")
         csrf = ids.new_secret("")
@@ -1155,7 +784,7 @@ class Store(
         return WebSession(row["member_id"], row["csrf"], row["created_at"], row["expires_at"])
 
     def end_web_session(self, session_id: str) -> Optional[str]:
-        """End one sign-in and every Crew viewer session of its member; the member id."""
+        """End one sign-in; its member id."""
         digest = ids.secret_digest(session_id)
         with self._tx() as db:
             row = db.execute(
@@ -1164,83 +793,14 @@ class Store(
             if row is None:
                 return None
             db.execute("DELETE FROM web_sessions WHERE digest = ?", (digest,))
-            db.execute("DELETE FROM viewer_sessions WHERE member_id = ?", (row["member_id"],))
         return str(row["member_id"])
-
-    def create_ticket(
-        self,
-        member_id: str,
-        crew_id: str,
-        path: str,
-        ttl: float,
-        embed: Optional[EmbedGrant] = None,
-    ) -> str:
-        ticket = ids.new_secret("")
-        self._run(
-            "INSERT INTO tickets (digest, member_id, crew_id, path, expires_at, embed_origin,"
-            " embed_components) VALUES (?, ?, ?, ?, ?, ?, ?)",
-            (
-                ids.secret_digest(ticket),
-                member_id,
-                crew_id,
-                path,
-                self.clock() + ttl,
-                embed.origin if embed else "",
-                ",".join(embed.components) if embed else "",
-            ),
-        )
-        return ticket
-
-    def redeem_ticket(self, ticket: str, crew_id: str) -> Optional[Ticket]:
-        """Spend a ticket for ``crew_id``: it works once, before it expires."""
-        digest = ids.secret_digest(ticket)
-        with self._tx() as db:
-            row = db.execute(
-                "SELECT * FROM tickets WHERE digest = ? AND crew_id = ? AND expires_at > ?",
-                (digest, crew_id, self.clock()),
-            ).fetchone()
-            db.execute("DELETE FROM tickets WHERE digest = ?", (digest,))
-        if row is None:
-            return None
-        return Ticket(row["member_id"], row["crew_id"], row["path"], _embed_from_row(row))
-
-    def create_viewer_session(
-        self, member_id: str, crew_id: str, ttl: float, embed: Optional[EmbedGrant] = None
-    ) -> str:
-        session_id = ids.new_secret("")
-        now = self.clock()
-        self._run(
-            "INSERT INTO viewer_sessions (digest, member_id, crew_id, created_at, expires_at,"
-            " embed_origin, embed_components) VALUES (?, ?, ?, ?, ?, ?, ?)",
-            (
-                ids.secret_digest(session_id),
-                member_id,
-                crew_id,
-                now,
-                now + ttl,
-                embed.origin if embed else "",
-                ",".join(embed.components) if embed else "",
-            ),
-        )
-        return session_id
-
-    def viewer_session(self, session_id: str, crew_id: str) -> Optional[ViewerSession]:
-        row = self._one(
-            "SELECT * FROM viewer_sessions WHERE digest = ? AND crew_id = ? AND expires_at > ?",
-            (ids.secret_digest(session_id), crew_id, self.clock()),
-        )
-        if row is None:
-            return None
-        return ViewerSession(
-            row["member_id"], row["crew_id"], row["expires_at"], _embed_from_row(row)
-        )
 
     # -- leader leases ---------------------------------------------------------------
     def hold_leader(self, name: str, holder: str, ttl: float) -> bool:
         """Take or keep the lease ``name`` for ``holder``; ``False`` while another holds it.
 
         Lets several server processes share one database while only one of them
-        runs a loop that must run once (the sandbox reconciler).
+        runs a loop that must run once (the lease sweep).
         """
         now = self.clock()
         with self._tx() as db:
@@ -1277,7 +837,7 @@ class Store(
         actor: str = "",
         action_prefix: str = "",
     ) -> list[AuditEntry]:
-        """A page of the audit log, newest first; ``action_prefix`` is e.g. ``"crew."``."""
+        """A page of the audit log, newest first; ``action_prefix`` is e.g. ``"pool."``."""
         limit = max(1, min(limit, AUDIT_PAGE_MAX))
         clauses: list[str] = []
         args: list[Any] = []
@@ -1304,7 +864,7 @@ class Store(
 
     # -- upkeep ---------------------------------------------------------------------
     def prune(self, batch: int = PRUNE_BATCH_ROWS) -> bool:
-        """Drop expired sessions, tickets, registration tokens and old audit rows.
+        """Drop expired sessions, registration tokens and old audit rows.
 
         Deletes at most ``batch`` rows from each table per call and returns
         whether any table had more, so upkeep calls it again (yielding in
@@ -1313,12 +873,9 @@ class Store(
         now = self.clock()
         expired: tuple[tuple[str, str, tuple[Any, ...]], ...] = (
             ("web_sessions", "expires_at <= ?", (now,)),
-            ("viewer_sessions", "expires_at <= ?", (now,)),
-            ("tickets", "expires_at <= ?", (now,)),
             ("password_links", "expires_at <= ?", (now,)),
             ("registration_tokens", "expires_at <= ?", (now,)),
             ("api_tokens", "expires_at != 0 AND expires_at <= ?", (now,)),
-            ("leases", "expires_at <= ?", (now,)),
             ("audit", "at <= ?", (now - AUDIT_RETENTION_SECONDS,)),
             (
                 "runner_work",

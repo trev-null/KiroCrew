@@ -1,6 +1,5 @@
 import { AlertTriangle, CheckCircle2 } from 'lucide-react'
 
-import { hostedUnavailableLabel } from '../../api/acpBackend'
 import type { AcpBackendProbe } from '../../api/client'
 import { Badge } from '../ui'
 import { i18nT } from '../../i18n/t'
@@ -49,10 +48,6 @@ export function AgentStatusBadge({
   if (notOffered) {
     return <Badge variant="muted">{i18nT('pages.developer.agentBackendTab.word_not_offered')}</Badge>
   }
-  // A hosted Crew that cannot sign this harness in: nothing on this machine helps.
-  const hosted = hostedUnavailableLabel(probe)
-  // The longest badge here: on a phone it wraps rather than run past the row's edge.
-  if (hosted) return <Badge variant="muted" className="max-w-full whitespace-normal" data-testid="agent-hosted-unavailable">{hosted}</Badge>
   if (refused) return <SandboxPill off={refused === 'setting'} />
   if (probe.installed === 'missing') {
     // The binary is there, on a release the gateway refuses to start: a fault to

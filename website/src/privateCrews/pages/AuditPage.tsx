@@ -104,8 +104,6 @@ export const ACTION_KEYS: Readonly<Record<string, string>> = {
 const CATEGORIES: { prefix: string; key: string }[] = [
   { prefix: '', key: 'privateCrews.audit.cat_all' },
   { prefix: 'auth.', key: 'privateCrews.audit.cat_auth' },
-  { prefix: 'crew.', key: 'privateCrews.audit.cat_crew' },
-  { prefix: 'share.', key: 'privateCrews.audit.cat_share' },
   { prefix: 'member.', key: 'privateCrews.audit.cat_member' },
   { prefix: 'pool.', key: 'privateCrews.audit.cat_pool' },
   { prefix: 'lease.', key: 'privateCrews.audit.cat_lease' },
@@ -129,7 +127,7 @@ function toneOf(action: string): Tone {
 
 const DOT: Record<Tone, string> = { danger: 'bg-danger', quiet: 'bg-muted', accent: 'bg-accent' }
 
-/** A detail value that names a member, Crew or runner, by its name. */
+/** A detail value that names a member, pool or runner, by its name. */
 function named(value: unknown, labels: Record<string, string>): string {
   if (typeof value === 'string') return labels[value] ?? value
   return JSON.stringify(value)

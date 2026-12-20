@@ -3,8 +3,9 @@
 * ``registration_tokens``: one-time tokens an admin mints; a runner spends one to
   register and gets its own runner token, kept only as a digest.
 * ``runners``: each registered runner, its labels, capacity and last report.
-* ``runner_work``: start, stop and delete items queued for a runner, claimed by
-  its poll and settled by its report.
+* ``runner_work``: a lease's work queued for a runner (``lease_start``,
+  ``lease_exec``, ...), claimed by its poll and settled by its report. Its
+  ``crew_id`` column holds the lease id: the column predates leases.
 
 Mixed into :class:`~kiro_crew.private_crews.store.Store`; every method runs under
 the store's lock like the rest of it.
@@ -23,9 +24,6 @@ if TYPE_CHECKING:
 
     from kiro_crew.private_crews.store import _Transaction
 
-#: The ``info`` key naming the one Crew a process-isolation runner serves; set by
-#: the server at placement, never by the runner.
-RUNNER_PROCESS_CREW = "process_crew"
 _LOST_DETAIL = "the runner took this work and never reported back"
 
 
@@ -176,8 +174,7 @@ class RunnerRecords:
             if row is None:
                 raise StoreError("registration_refused", "the registration token is not valid")
             # The token's labels are what an admin granted: a runner takes them, or
-            # names some of them, never one more, because a label decides which
-            # Crews, and so whose launch secrets, the runner is sent.
+            # names some of them, never one more.
             granted = {str(x) for x in _loads(row["labels_json"], [])}
             extra = set(labels) - granted
             if extra:
@@ -223,60 +220,17 @@ class RunnerRecords:
         return [_runner(r) for r in self._all("SELECT * FROM runners ORDER BY name")]
 
     def runner_seen(self, runner_id: str, info: Optional[dict[str, Any]] = None) -> None:
-        """Mark the runner seen and keep what it says about itself.
-
-        The server-owned :data:`RUNNER_PROCESS_CREW` key is kept from the stored row
-        in the same statement, so a poll that read the runner before it was
-        dedicated never writes the dedication away.
-        """
+        """Mark the runner seen and keep what it says about itself."""
         if info is None:
             self._run("UPDATE runners SET last_seen_at = ? WHERE id = ?", (self.clock(), runner_id))
         else:
-            body = json.dumps(
-                {k: v for k, v in info.items() if k != RUNNER_PROCESS_CREW}, sort_keys=True
-            )
-            path = f"$.{RUNNER_PROCESS_CREW}"
             self._run(
-                "UPDATE runners SET last_seen_at = ?, info_json = CASE"
-                " WHEN json_type(info_json, ?) = 'text'"
-                " THEN json_set(?, ?, json_extract(info_json, ?)) ELSE ? END WHERE id = ?",
-                (self.clock(), path, body, path, path, body, runner_id),
+                "UPDATE runners SET last_seen_at = ?, info_json = ? WHERE id = ?",
+                (self.clock(), json.dumps(info, sort_keys=True), runner_id),
             )
-
-    def dedicate_runner(self, runner_id: str, crew_id: str) -> bool:
-        """Reserve the runner for ``crew_id`` for good; False when it serves another Crew."""
-        path = f"$.{RUNNER_PROCESS_CREW}"
-        return (
-            self._run(
-                "UPDATE runners SET info_json = json_set(info_json, ?, ?) WHERE id = ?"
-                " AND (json_type(info_json, ?) IS NULL OR json_extract(info_json, ?) = ?)",
-                (path, crew_id, runner_id, path, path, crew_id),
-            )
-            > 0
-        )
-
-    def runner_crews(self) -> dict[str, set[str]]:
-        """The Crews placed on each runner, in any state: a stopped one keeps its data there."""
-        rows = self._all(
-            "SELECT json_extract(sandbox_json, '$.runner_id') AS runner_id, id FROM crews"
-            " WHERE json_type(sandbox_json, '$.runner_id') = 'text'"
-        )
-        out: dict[str, set[str]] = {}
-        for row in rows:
-            out.setdefault(str(row["runner_id"]), set()).add(str(row["id"]))
-        return out
 
     def delete_runner(self, runner_id: str) -> bool:
         return self._run("DELETE FROM runners WHERE id = ?", (runner_id,)) > 0
-
-    def runner_load(self) -> dict[str, int]:
-        """Crews each runner holds now: placed there and not stopped."""
-        rows = self._all(
-            "SELECT json_extract(sandbox_json, '$.runner_id') AS runner_id, COUNT(*) AS n"
-            " FROM crews WHERE state != 'stopped'"
-            " AND json_type(sandbox_json, '$.runner_id') = 'text' GROUP BY 1"
-        )
-        return {str(r["runner_id"]): int(r["n"]) for r in rows}
 
     def enqueue_work(
         self,
@@ -287,7 +241,7 @@ class RunnerRecords:
         *,
         supersede: bool = True,
     ) -> int:
-        """Queue ``action`` for ``crew_id``; an earlier queued item for it is superseded.
+        """Queue ``action`` for the lease ``crew_id``; an earlier queued item for it is superseded.
 
         ``supersede=False`` queues beside what is queued (a lease's commands).
         """
@@ -387,9 +341,3 @@ class RunnerRecords:
             )
             updated = db.execute("SELECT * FROM runner_work WHERE id = ?", (work_id,)).fetchone()
         return _work(updated)
-
-    def work_for_crew(self, crew_id: str, limit: int = 20) -> list[RunnerWork]:
-        rows = self._all(
-            "SELECT * FROM runner_work WHERE crew_id = ? ORDER BY id DESC LIMIT ?", (crew_id, limit)
-        )
-        return [_work(r) for r in rows]
