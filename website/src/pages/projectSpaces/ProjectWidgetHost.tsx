@@ -17,12 +17,14 @@ import type { InstalledApp } from '../../components/appstore/types'
 import type { ProjectSpace } from '../../api/projectSpaces'
 import type { ProjectWidget } from './projectWidgets'
 
-/** Overview grid columns a card spans, per declared size. */
+/** Overview grid columns a card spans, per declared size. The grid is one column
+ *  on a phone, two from `md` and four from `xl`, so a size never asks for more
+ *  columns than the row has: below `xl`, large and full take the whole row. */
 const SPAN: Record<ProjectWidget['size'], string> = {
-  small: 'md:col-span-1',
-  medium: 'md:col-span-2',
-  large: 'md:col-span-3',
-  full: 'md:col-span-4',
+  small: 'col-span-1',
+  medium: 'col-span-1 md:col-span-2',
+  large: 'col-span-1 md:col-span-2 xl:col-span-3',
+  full: 'col-span-1 md:col-span-2 xl:col-span-4',
 }
 
 export function useAppProjectSpace(project: ProjectSpace, placement: AppProjectSpace['placement']): AppProjectSpace {
@@ -59,24 +61,28 @@ export default function ProjectWidgetCard({ project, widget, app, onHide }: {
   app: InstalledApp
   onHide: () => void
 }) {
+  const appLabel = app.displayName || app.name
   return (
     <section
-      className={`col-span-1 ${SPAN[widget.size]} rounded-lg border border-border bg-bg-elevated flex flex-col min-h-[180px] overflow-hidden`}
+      className={`${SPAN[widget.size]} min-w-0 rounded-lg border border-border bg-bg-elevated flex flex-col min-h-[180px] overflow-hidden`}
       aria-label={widget.title}
       data-testid={`project-widget-${widget.key}`}
     >
-      <header className="flex items-center gap-2 px-3 py-2 border-b border-border">
-        <span className="text-muted shrink-0">{appIcon(widget.icon)}</span>
+      <header className="flex items-start gap-2 px-3 py-2 border-b border-border">
+        <span className="text-muted shrink-0 mt-0.5">{appIcon(widget.icon)}</span>
         <div className="min-w-0 flex-1">
-          <div className="text-sm font-medium text-text truncate">{widget.title}</div>
-          {widget.description && <div className="text-[12px] text-muted truncate">{widget.description}</div>}
+          <div className="flex items-baseline gap-2 min-w-0">
+            <span className="text-sm font-medium text-text truncate">{widget.title}</span>
+            {/* The app's name only when the title does not already say it. */}
+            {appLabel !== widget.title && <span className="text-[11px] text-muted truncate shrink-[2]">{appLabel}</span>}
+          </div>
+          {widget.description && <div className="text-[12px] text-muted line-clamp-2" title={widget.description}>{widget.description}</div>}
         </div>
-        <span className="text-[11px] text-muted truncate max-w-[40%]">{app.displayName || app.name}</span>
         <IconButton aria-label={i18nT('pages.projectSpaces.hide_widget', { title: widget.title })} onClick={onHide}>
           <EyeOff size={14} />
         </IconButton>
       </header>
-      <div className="flex-1 min-h-0 overflow-auto p-3">
+      <div className="flex-1 min-h-0 min-w-0 overflow-auto p-3">
         <ProjectWidgetBody project={project} widget={widget} app={app} placement="overview" />
       </div>
     </section>

@@ -87,7 +87,7 @@ export default function ProjectOverviewTab({ project, folders, widgets, widgetAp
             />
           )
           : (
-            <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 grid-flow-row-dense items-start gap-4">
               {widgets.map(w => {
                 const app = widgetApps.find(a => a.app.name === w.appName)?.app
                 return app

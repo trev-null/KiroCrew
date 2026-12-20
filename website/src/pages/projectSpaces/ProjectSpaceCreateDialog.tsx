@@ -100,11 +100,11 @@ export default function ProjectSpaceCreateDialog({ open, onClose, onCreated }: {
     >
       <div className="space-y-5" data-testid="project-space-create">
         <label className="block space-y-1.5">
-          <span className="text-sm font-medium text-text">{i18nT('pages.projectSpaces.name')}</span>
-          <Input autoFocus value={name} maxLength={100} onChange={e => setName(e.target.value)} placeholder={i18nT('pages.projectSpaces.name_placeholder')} />
+          <span className="block text-sm font-medium text-text">{i18nT('pages.projectSpaces.name')}</span>
+          <Input className="w-full" autoFocus value={name} maxLength={100} onChange={e => setName(e.target.value)} placeholder={i18nT('pages.projectSpaces.name_placeholder')} />
         </label>
         <label className="block space-y-1.5">
-          <span className="text-sm font-medium text-text">{i18nT('pages.projectSpaces.description_optional')}</span>
+          <span className="block text-sm font-medium text-text">{i18nT('pages.projectSpaces.description_optional')}</span>
           <textarea
             aria-label={i18nT('pages.projectSpaces.description_optional')}
             className="w-full bg-bg-elevated border border-border rounded-md px-3 py-2 text-text text-sm outline-hidden focus-ring resize-y min-h-[72px]"

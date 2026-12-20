@@ -15,7 +15,7 @@ const AGENT_TONE = {
   Codex: { bar: 'bg-ok', chip: 'bg-ok/10 text-ok' },
 }
 const OTHER_AGENT = { bar: 'bg-warn', chip: 'bg-warn/10 text-warn' }
-const PERSON = { bar: 'bg-bg-hover', chip: 'bg-bg-hover text-muted' }
+const PERSON = { bar: 'bg-muted/40', chip: 'bg-bg-hover text-muted' }
 
 export function toneOf(agent) {
   return agent ? AGENT_TONE[agent] || OTHER_AGENT : PERSON

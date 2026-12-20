@@ -132,3 +132,20 @@ export function Verdict({ experiment }) {
   if (experiment.status === 'failed') return h(Badge, { variant: 'muted' }, 'failed')
   return h(Badge, { variant: VERDICT_BADGE[experiment.verdict] || 'muted' }, experiment.verdict || 'inconclusive')
 }
+
+/** A ref and the width of the element it is on, kept current as the element resizes.
+ *  Widgets lay themselves out by their own width, not the window's: the same widget
+ *  is a narrow card on the overview and a full-width tab. */
+export function useWidth() {
+  // A callback ref, so an element that mounts after the first render (a list that
+  // waits for its data) is still observed.
+  const [node, setNode] = useState(null)
+  const [width, setWidth] = useState(0)
+  useEffect(() => {
+    if (!node || typeof ResizeObserver === 'undefined') return undefined
+    const observer = new ResizeObserver((entries) => setWidth(entries[0].contentRect.width))
+    observer.observe(node)
+    return () => observer.disconnect()
+  }, [node])
+  return [setNode, width]
+}

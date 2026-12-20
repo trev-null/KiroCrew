@@ -1236,7 +1236,7 @@ wrapped in a project context: `useProjectSpace()` answers the project it is draw
 | `contributes.projectWidgets[].description` | string | | Optional; shown on the project's **Apps** tab, at most 120 characters |
 | `contributes.projectWidgets[].icon` | string | | Icon name from the [app icon set](#contributespaneltabs--chat-side-panel-tabs) |
 | `contributes.projectWidgets[].entry` | string | | ESM bundle path, relative to the app's `ui/` directory (the same base as `ui.entry`) |
-| `contributes.projectWidgets[].size` | string | `"medium"` | Overview width: `small`, `medium`, `large` or `full` |
+| `contributes.projectWidgets[].size` | string | `"medium"` | Overview width: `small`, `medium`, `large` or `full`: one, two, three or four columns of a grid that has one on a phone, two on a tablet and four on a wide screen. Lay the widget out by its own width, not the window's |
 | `contributes.projectWidgets[].placement` | string | `"overview"` | `overview` (a card on the overview grid) or `tab` (a tab on the project page) |
 | `contributes.projectWidgets[].defaultEnabled` | boolean | `false` | Pre-selects the app when a person creates a project |
 

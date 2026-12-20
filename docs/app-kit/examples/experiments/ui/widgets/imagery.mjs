@@ -34,14 +34,18 @@ export function BeforeAfter({ before, after, urlFor, onOpen }) {
   const [split, setSplit] = useState(50)
   if (a.failed || b.failed) return null
   if (!a.src || !b.src) return h('div', { className: 'w-full', style: { aspectRatio: '16 / 10' } }, h(Skeleton, { className: 'w-full h-full rounded-lg' }))
-  return h('figure', { className: 'm-0 flex flex-col gap-2' },
+  // Capped so a wide tab does not blow a screenshot up past its own size.
+  return h('figure', { className: 'm-0 flex flex-col gap-2 w-full', style: { maxWidth: 960 } },
+    // The labels sit above the picture, not on it, so they never cover the page.
+    h('div', { className: 'flex items-center justify-between text-[11px] font-medium text-muted' },
+      h('span', null, '◀ Before'),
+      h('span', { className: 'text-[10px] font-normal' }, 'drag to compare'),
+      h('span', null, 'After ▶')),
     h('div', { className: 'relative w-full overflow-hidden rounded-lg border border-border bg-bg-hover select-none', style: { aspectRatio: '16 / 10' } },
       h('img', { src: b.src, alt: after.caption || 'After', className: 'absolute inset-0 w-full h-full object-contain', draggable: false }),
       h('div', { className: 'absolute inset-0 overflow-hidden', style: { clipPath: `inset(0 ${100 - split}% 0 0)` } },
         h('img', { src: a.src, alt: before.caption || 'Before', className: 'absolute inset-0 w-full h-full object-contain', draggable: false })),
       h('div', { className: 'absolute top-0 bottom-0 pointer-events-none', style: { left: `${split}%`, width: 2, marginLeft: -1, background: 'var(--accent)' } }),
-      h('span', { className: 'absolute top-2 left-2 rounded-full bg-black/80 text-white text-[10px] px-2 py-0.5' }, 'Before'),
-      h('span', { className: 'absolute top-2 right-2 rounded-full bg-black/80 text-white text-[10px] px-2 py-0.5' }, 'After'),
       h('input', {
         type: 'range', min: 0, max: 100, value: split,
         onChange: (e) => setSplit(Number(e.target.value)),
@@ -84,9 +88,9 @@ export function Imagery({ experiment, urlFor }) {
   return h('div', { className: 'flex flex-col gap-3' },
     pair ? h(BeforeAfter, { before, after, urlFor: url, onOpen: setOpen }) : null,
     rest.length
-      ? h('div', { className: 'grid gap-2', style: { gridTemplateColumns: `repeat(${Math.min(rest.length, pair ? 4 : 3)}, minmax(0, 1fr))` } },
+      ? h('div', { className: 'grid gap-2', style: { gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 200px), 320px))' } },
         rest.map((image) => h('figure', { key: image.file, className: 'm-0 flex flex-col gap-1 min-w-0' },
-          h(Shot, { url: url(image), image, onOpen: setOpen, className: 'w-full', fit: 'cover', label: true }),
+          h(Shot, { url: url(image), image, onOpen: setOpen, className: 'w-full', fit: 'contain', label: true }),
           image.caption ? h('figcaption', { className: 'text-[11px] text-muted line-clamp-2' }, image.caption) : null)))
       : null,
     open ? h(Lightbox, { url: url(open), image: open, onClose: () => setOpen(null) }) : null)

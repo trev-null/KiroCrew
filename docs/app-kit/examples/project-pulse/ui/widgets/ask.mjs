@@ -53,14 +53,14 @@ export default function AskHistory() {
     setDraft('')
   }
   return h('div', { className: 'flex flex-col gap-4' },
-    h('form', { className: 'flex gap-2 items-center', onSubmit: submit },
+    h('form', { className: 'flex flex-wrap gap-2 items-center', onSubmit: submit },
       h(Input, {
         value: draft,
         onChange: (e) => setDraft(e.target.value),
         placeholder: 'Ask about the history, such as "When did upload retries break?"',
         maxLength: 500,
         'aria-label': 'Question about the project history',
-        className: 'flex-1',
+        className: 'flex-1 min-w-48',
       }),
       h(Btn, { primary: true, type: 'submit', busy: asking, disabled: asking || running || !draft.trim() }, running ? 'Searching…' : 'Ask')),
     error ? h('p', { className: 'text-xs text-danger' }, error) : null,
@@ -68,7 +68,7 @@ export default function AskHistory() {
     questions !== null && questions.length === 0
       ? h(EmptyState, { icon: '🔎', title: 'No questions yet', subtitle: 'An agent reads the git history to find when and why something changed. It never changes the repository.' })
       : null,
-    (questions || []).map((q) => h(Card, { key: q.id },
+    (questions || []).map((q) => h(Card, { key: q.id, className: 'p-4 mb-0' },
       h('div', { className: 'flex items-start gap-2' },
         h('span', { className: 'text-sm font-medium text-text flex-1' }, q.question),
         h('span', { className: 'text-xs text-muted shrink-0' }, when(q.started))),

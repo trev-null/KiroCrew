@@ -73,11 +73,11 @@ export default function ProjectSettingsTab({ project }: { project: ProjectSpace 
       <section className="space-y-3">
         <PanelSectionHeader label={i18nT('pages.projectSpaces.details')} />
         <label className="block space-y-1.5">
-          <span className="text-sm font-medium text-text">{i18nT('pages.projectSpaces.name')}</span>
-          <Input value={name} maxLength={100} onChange={e => setName(e.target.value)} />
+          <span className="block text-sm font-medium text-text">{i18nT('pages.projectSpaces.name')}</span>
+          <Input className="w-full" value={name} maxLength={100} onChange={e => setName(e.target.value)} />
         </label>
         <label className="block space-y-1.5">
-          <span className="text-sm font-medium text-text">{i18nT('pages.projectSpaces.description_optional')}</span>
+          <span className="block text-sm font-medium text-text">{i18nT('pages.projectSpaces.description_optional')}</span>
           <textarea
             aria-label={i18nT('pages.projectSpaces.description_optional')}
             className="w-full bg-bg-elevated border border-border rounded-md px-3 py-2 text-text text-sm outline-hidden focus-ring resize-y min-h-[96px]"
@@ -111,9 +111,9 @@ export default function ProjectSettingsTab({ project }: { project: ProjectSpace 
             </li>
           ))}
         </ul>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <Input
-            className="flex-1 font-mono"
+            className="flex-1 min-w-48 font-mono"
             value={repoDraft}
             onChange={e => setRepoDraft(e.target.value)}
             placeholder={i18nT('pages.projectSpaces.repository_path_placeholder')}

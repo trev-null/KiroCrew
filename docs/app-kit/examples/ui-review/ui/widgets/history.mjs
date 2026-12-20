@@ -19,14 +19,14 @@ export default function UiReviewHistory() {
   }
 
   return h('div', { className: 'flex flex-col gap-4' },
-    h('form', { className: 'flex gap-2 items-center', onSubmit: submit },
+    h('form', { className: 'flex flex-wrap gap-2 items-center', onSubmit: submit },
       h(Input, {
         value: focus,
         onChange: (e) => setFocus(e.target.value),
         placeholder: 'Optional focus, such as "the settings pages" or "keyboard access"',
         maxLength: 500,
         'aria-label': 'Review focus',
-        className: 'flex-1',
+        className: 'flex-1 min-w-48',
       }),
       h(Btn, { primary: true, type: 'submit', busy: starting, disabled: running || starting || project.repos.length === 0 },
         running ? 'Reviewing…' : 'Run UI review')),
@@ -35,9 +35,9 @@ export default function UiReviewHistory() {
     reviews !== null && reviews.length === 0
       ? h(EmptyState, { icon: '🔍', title: 'No UI review yet', subtitle: 'Run one above. Each review reads every repository in the project and changes nothing.' })
       : null,
-    (reviews || []).map((review) => h(Card, { key: review.id },
-      h('div', { className: 'flex items-center justify-between gap-2' },
-        h(CardTitle, null, review.focus ? `Review: ${review.focus}` : 'Full review'),
+    (reviews || []).map((review) => h(Card, { key: review.id, className: 'p-4 mb-0' },
+      h('div', { className: 'flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1' },
+        h(CardTitle, { className: 'mb-0' }, review.focus ? `Review: ${review.focus}` : 'Full review'),
         h(StatusLine, { review })),
       review.summary ? h('p', { className: 'text-sm my-2' }, review.summary) : null,
       review.findings.length

@@ -1,6 +1,6 @@
 // Experiments' charts: small SVG drawings of an experiment's numbers. They take
 // their colours from the host theme's CSS variables, so they follow light and dark.
-import { SERIES_COLORS, VERDICT_COLOR, change, fmtValue, h } from './shared.mjs'
+import { SERIES_COLORS, VERDICT_COLOR, change, fmtValue, h, useWidth } from './shared.mjs'
 
 const AXIS = 'var(--border)'
 const LABEL = 'var(--muted)'
@@ -20,7 +20,10 @@ function Legend({ series }) {
 
 /** A line or grouped-bar chart of up to four series over shared labels. */
 export function Chart({ chart, height = 180 }) {
-  const width = 520
+  // Drawn at the width it is shown at, so its labels stay legible on a phone
+  // instead of shrinking with a fixed viewBox.
+  const [ref, measured] = useWidth()
+  const width = Math.max(240, Math.round(measured) || 520)
   const pad = { l: 44, r: 22, t: 10, b: 22 }
   const values = chart.series.flatMap((s) => s.values).filter((v) => typeof v === 'number')
   const lo = Math.min(0, ...values)
@@ -55,7 +58,7 @@ export function Chart({ chart, height = 180 }) {
       ]
     })
 
-  return h('figure', { className: 'flex flex-col gap-1.5 m-0' },
+  return h('figure', { ref, className: 'flex flex-col gap-1.5 m-0 min-w-0' },
     chart.title || chart.unit
       ? h('figcaption', { className: 'text-xs font-medium' }, chart.title,
         chart.unit ? h('span', { className: 'text-muted font-normal' }, `${chart.title ? ' · ' : ''}${chart.unit}`) : null)
@@ -80,8 +83,8 @@ export function MetricCompare({ metric }) {
   const tone = !moved || moved.same ? 'text-muted' : moved.improved ? 'text-ok' : 'text-danger'
   const arrow = !moved || moved.same ? '→' : (metric.variant > metric.baseline ? '▲' : '▼')
   return h('div', { className: 'rounded-lg border border-border p-3 flex flex-col gap-2 min-w-0' },
-    h('div', { className: 'flex items-baseline gap-2 min-w-0' },
-      h('span', { className: 'text-xs text-muted truncate flex-1', title: metric.name }, metric.name),
+    h('div', { className: 'flex items-start gap-2 min-w-0' },
+      h('span', { className: 'text-xs text-muted line-clamp-2 flex-1 min-w-0', title: metric.name }, metric.name),
       moved && moved.pct !== null
         ? h('span', { className: `text-xs font-semibold tabular-nums ${tone}` }, `${arrow} ${Math.abs(moved.pct).toFixed(moved.pct > -10 && moved.pct < 10 ? 1 : 0)}%`)
         : null),

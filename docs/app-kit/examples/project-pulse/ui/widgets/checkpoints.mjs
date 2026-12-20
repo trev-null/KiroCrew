@@ -1,7 +1,7 @@
 // Project Pulse's checkpoints card: the latest commits across every repository of
 // the project, each with the agent or person who wrote it and the size of the change.
 import { EmptyState, Skeleton } from '@kirocrew/app-sdk/ui'
-import { AgentChip, DiffStat, Problem, h, usePulse, when } from './shared.mjs'
+import { AgentChip, DiffStat, Problem, h, toneOf, usePulse, when } from './shared.mjs'
 
 const SHOWN = 8
 
@@ -16,7 +16,7 @@ export default function Checkpoints() {
       ? h(EmptyState, { icon: '🧭', title: 'No commits yet', subtitle: 'Checkpoints appear as work is committed to the project\'s repositories.' })
       : h('ol', { className: 'relative flex flex-col' },
         pulse.checkpoints.slice(0, SHOWN).map((c) => h('li', { key: `${c.repo}:${c.sha}`, className: 'flex gap-3 py-2 border-b border-border last:border-b-0' },
-          h('span', { className: `mt-1.5 w-2 h-2 rounded-full shrink-0 ${c.agent ? 'bg-accent' : 'bg-bg-hover border border-border'}` }),
+          h('span', { className: `mt-1.5 w-2 h-2 rounded-full shrink-0 ${toneOf(c.agent).bar}` }),
           h('div', { className: 'min-w-0 flex-1' },
             h('div', { className: 'flex items-center gap-2 min-w-0' },
               h('span', { className: 'text-sm text-text truncate flex-1', title: c.subject }, c.subject),

@@ -6,7 +6,10 @@ import { useProjectSpace } from '@kirocrew/app-sdk'
 import { Btn, Card, EmptyState, Input, Skeleton } from '@kirocrew/app-sdk/ui'
 import { Chart, ConfidenceRing, MetricCompare, Sparkline } from './charts.mjs'
 import { Imagery, Shot } from './imagery.mjs'
-import { VERDICT_COLOR, Verdict, duration, h, toneOf, useExperiments, when } from './shared.mjs'
+import { VERDICT_COLOR, Verdict, duration, h, toneOf, useExperiments, useWidth, when } from './shared.mjs'
+
+/** Below this width the list sits above the report, as a row that scrolls sideways. */
+const STACK_BELOW = 720
 
 const STEP_MARK = { ok: ['✓', 'var(--ok)'], fail: ['✕', 'var(--danger)'], info: ['•', 'var(--muted)'] }
 
@@ -50,30 +53,30 @@ function Running({ experiment }) {
 }
 
 /** The full report of one experiment. */
-function Report({ experiment, urlFor }) {
+function Report({ experiment, urlFor, compact = false }) {
   const tone = toneOf(experiment)
   const color = VERDICT_COLOR[tone] || 'var(--muted)'
   const metrics = experiment.metrics || []
   const charts = experiment.charts || []
   const steps = experiment.steps || []
   const findings = experiment.findings || []
-  return h(Card, { className: 'overflow-hidden p-0' },
-    h('div', { className: 'flex items-start gap-4 p-4', style: { borderTop: `4px solid ${color}`, background: `color-mix(in srgb, ${color} 8%, transparent)` } },
+  return h(Card, { className: 'overflow-hidden p-0 mb-0 min-w-0' },
+    h('div', { className: `flex items-start ${compact ? 'gap-3 p-3' : 'gap-4 p-4'}`, style: { borderTop: `4px solid ${color}`, background: `color-mix(in srgb, ${color} 8%, transparent)` } },
       h('div', { className: 'flex-1 min-w-0 flex flex-col gap-1.5' },
-        h('div', { className: 'flex items-center gap-2 text-xs text-muted' },
+        h('div', { className: 'flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted' },
           h(Verdict, { experiment }),
           h('span', null, when(experiment.finished || experiment.started)),
           experiment.status !== 'running' ? h('span', null, `· took ${duration(experiment)}`) : null),
-        h('h3', { className: 'text-lg font-semibold leading-snug m-0' }, experiment.title || experiment.hypothesis),
+        h('h3', { className: `${compact ? 'text-base' : 'text-lg'} font-semibold leading-snug m-0 break-words` }, experiment.title || experiment.hypothesis),
         experiment.title
           ? h('p', { className: 'text-sm text-muted m-0', style: { borderLeft: '2px solid var(--border)', paddingLeft: 8 } }, experiment.hypothesis)
           : null),
       experiment.status === 'done'
         ? h('div', { className: 'flex flex-col items-center gap-0.5 shrink-0' },
-          h(ConfidenceRing, { value: experiment.confidence, tone }),
+          h(ConfidenceRing, { value: experiment.confidence, tone, size: compact ? 44 : 56 }),
           h('span', { className: 'text-[10px] text-muted' }, 'confidence'))
         : null),
-    h('div', { className: 'p-4 flex flex-col gap-5' },
+    h('div', { className: `${compact ? 'p-3' : 'p-4'} flex flex-col gap-5 min-w-0` },
       experiment.status === 'running' ? h(Running, { experiment }) : null,
       experiment.status === 'failed' ? h('p', { className: 'text-sm text-danger' }, `Failed: ${experiment.error || 'unknown error'}`) : null,
       (experiment.images || []).length
@@ -81,15 +84,15 @@ function Report({ experiment, urlFor }) {
         : null,
       metrics.length
         ? h('section', null, h(Label, null, 'Measurements'),
-          h('div', { className: 'grid gap-2', style: { gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))' } },
+          h('div', { className: 'grid gap-2', style: { gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 170px), 1fr))' } },
             metrics.map((m, i) => h(MetricCompare, { key: i, metric: m }))))
         : null,
       charts.length
-        ? h('section', { className: 'grid gap-4', style: { gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 620px))' } },
+        ? h('section', { className: 'grid gap-4', style: { gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 280px), 620px))' } },
           charts.map((c, i) => h('div', { key: i, className: 'rounded-lg border border-border p-3' }, h(Chart, { chart: c }))))
         : null,
       findings.length || steps.length
-        ? h('section', { className: 'grid gap-4', style: { gridTemplateColumns: findings.length && steps.length ? 'repeat(auto-fit, minmax(240px, 1fr))' : '1fr' } },
+        ? h('section', { className: 'grid gap-4', style: { gridTemplateColumns: findings.length && steps.length ? 'repeat(auto-fit, minmax(min(100%, 240px), 1fr))' : '1fr' } },
           steps.length ? h('div', null, h(Label, null, 'How it ran'), h(Steps, { steps })) : null,
           findings.length
             ? h('div', null, h(Label, null, 'Findings'),
@@ -98,7 +101,7 @@ function Report({ experiment, urlFor }) {
             : null)
         : null,
       experiment.method || experiment.result || experiment.next
-        ? h('section', { className: 'grid gap-4', style: { gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))' } },
+        ? h('section', { className: 'grid gap-4', style: { gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 220px), 1fr))' } },
           h(Prose, { label: 'Method', text: experiment.method }),
           h(Prose, { label: 'Result', text: experiment.result }),
           experiment.next
@@ -106,7 +109,7 @@ function Report({ experiment, urlFor }) {
               h(Prose, { label: 'Next step', text: experiment.next }))
             : null)
         : null,
-      h('div', { className: 'text-[11px] text-muted' }, `Repositories: ${(experiment.repos || []).join(', ')}`)))
+      h('div', { className: 'text-[11px] text-muted break-all' }, `Repositories: ${(experiment.repos || []).join(', ')}`)))
 }
 
 /** One row of the experiment list: a thumbnail or sparkline, the title and verdict. */
@@ -137,6 +140,7 @@ export default function ExperimentLab() {
   const { experiments, error, starting, propose, imageUrl } = useExperiments()
   const [hypothesis, setHypothesis] = useState('')
   const [selectedId, setSelectedId] = useState(null)
+  const [rootRef, width] = useWidth()
   if (!project) return h(EmptyState, { icon: '🧪', title: 'Open a project to run experiments' })
   const submit = (event) => {
     event.preventDefault()
@@ -149,15 +153,17 @@ export default function ExperimentLab() {
   const list = experiments || []
   const selected = list.find((e) => e.id === selectedId) || list[0]
 
-  return h('div', { className: 'flex flex-col gap-4' },
-    h('form', { className: 'flex gap-2 items-center', onSubmit: submit },
+  const stacked = width > 0 && width < STACK_BELOW
+
+  return h('div', { ref: rootRef, className: 'flex flex-col gap-4 min-w-0' },
+    h('form', { className: 'flex flex-wrap gap-2 items-center', onSubmit: submit },
       h(Input, {
         value: hypothesis,
         onChange: (e) => setHypothesis(e.target.value),
         placeholder: 'Hypothesis, such as "caching the config read halves startup time"',
         maxLength: 500,
         'aria-label': 'Hypothesis',
-        className: 'flex-1',
+        className: 'flex-1 min-w-48',
       }),
       h(Btn, { primary: true, type: 'submit', busy: starting, disabled: starting || !hypothesis.trim() || project.repos.length === 0 },
         'Run experiment')),
@@ -167,9 +173,17 @@ export default function ExperimentLab() {
       ? h(EmptyState, { icon: '🧪', title: 'No experiments yet', subtitle: 'Each experiment is small and reversible: it never changes the project\'s working tree.' })
       : null,
     list.length
-      ? h('div', { className: 'grid gap-4 items-start', style: { gridTemplateColumns: 'minmax(220px, 300px) minmax(0, 1fr)' } },
-        h('div', { className: 'flex flex-col gap-1.5' },
-          list.map((e) => h(Row, { key: e.id, experiment: e, selected: selected && e.id === selected.id, onSelect: setSelectedId, urlFor: imageUrl }))),
-        selected ? h(Report, { key: selected.id, experiment: selected, urlFor: imageUrl }) : null)
+      ? h('div', {
+        className: 'grid gap-4 items-start',
+        style: { gridTemplateColumns: stacked ? 'minmax(0, 1fr)' : 'minmax(220px, 300px) minmax(0, 1fr)' },
+      },
+      h('div', {
+        className: stacked ? 'flex gap-2 overflow-x-auto pb-1' : 'flex flex-col gap-1.5',
+        role: 'list',
+        'aria-label': 'Experiments',
+      },
+      list.map((e) => h('div', { key: e.id, role: 'listitem', className: 'min-w-0', style: stacked ? { flex: '0 0 240px' } : undefined },
+        h(Row, { experiment: e, selected: selected && e.id === selected.id, onSelect: setSelectedId, urlFor: imageUrl })))),
+      selected ? h(Report, { key: selected.id, experiment: selected, urlFor: imageUrl, compact: stacked }) : null)
       : null)
 }

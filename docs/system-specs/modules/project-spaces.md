@@ -83,7 +83,12 @@ recorded in the SEL audit log.
 An app contributes up to 6 widgets:
 `{id, title, description?, icon?, entry, size, placement, defaultEnabled}`.
 `size` is `small`, `medium`, `large` or `full`; `placement` is `overview` (a card on
-the overview grid) or `tab` (a tab of its own on the project page). The manifest
+the overview grid) or `tab` (a tab of its own on the project page). The overview
+grid is one column on a phone, two from `md` and four from `xl`; a card spans one,
+two, three or four columns by size, capped at the row, and the grid packs densely
+with cards aligned to their tops, so a short card leaves no stretched blank. A
+widget sizes its own layout by its own width (it is a narrow card on the overview
+and a full-width tab), never the window's. The manifest
 check lives in `manifest_project_widgets.py`; the frontend mirrors it in
 `pages/projectSpaces/projectWidgets.ts` and skips a bad declaration with a warning,
 so one app can never take a project page down. The contribution is browser-only
