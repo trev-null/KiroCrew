@@ -106,6 +106,17 @@ def _runner_profiles(person: str) -> list[dict[str, object]]:
         return []
 
 
+async def _server_pool_rows() -> list[dict[str, object]]:
+    """The pools of every connected Private Shared Crews server, as picker rows."""
+    from kiro_crew.private_servers.pool_choices import picker_rows
+
+    try:
+        return await picker_rows()
+    except Exception:  # noqa: BLE001 -- an unreadable server list offers no pool
+        logger.warning("private servers: pools unreadable", exc_info=True)
+        return []
+
+
 def _person_for(request: web.Request, slot: object) -> str:
     """Whom a chat's runner use is charged to: its creator, else the caller."""
     from kiro_crew.runner_pools.views import person_of_request, person_of_slot
@@ -545,6 +556,9 @@ async def api_chat_slot_environment_get(request: web.Request) -> web.Response:
     if session_environments_enabled():
         # Empty while the runner_pools preview is off.
         profiles = profiles + await asyncio.to_thread(_runner_profiles, _person_for(request, slot))
+        # A connected Private Shared Crews server's pools, read live; none while
+        # runner pools are off (private_servers.pool_choices).
+        profiles = profiles + await _server_pool_rows()
     placement = await asyncio.to_thread(_choices().placement, key) if choice is not None else {}
     return web.json_response(
         {
@@ -849,6 +863,11 @@ async def api_chat_slot_environment_put(request: web.Request) -> web.Response:
 
                 known[profile] = RUNNER_PROFILE_PROVIDER_ID
                 placement = {"person": person}
+        if profile not in known and session_environments_enabled():
+            from kiro_crew.private_servers.pool_choices import PROVIDER_ID as POOL_PROVIDER
+
+            if profile in {str(p["id"]) for p in await _server_pool_rows()}:
+                known[profile] = POOL_PROVIDER
         if profile not in known:
             return web.json_response(
                 {"error": "profile is not configured", "code": "unknown_profile"}, status=400

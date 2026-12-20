@@ -23083,7 +23083,9 @@
       "stepPending": "pas encore commencé",
       "startingHeader": "Préparation de {{name}}",
       "runnersLoad": "Exécuteurs partagés · {{load}} sur {{capacity}} utilisés",
-      "runnersBusy": "Exécuteurs partagés · tous occupés"
+      "runnersBusy": "Exécuteurs partagés · tous occupés",
+      "serverPool": "{{server}} · {{free}} libres",
+      "serverPoolMachines": "{{server}} · {{machines}} · {{free}} libres"
     },
     "remoteFiles": {
       "panelLoadFailed": "Impossible de charger la vue Fichiers. Vérifie la connexion à la passerelle, puis réessaie.",

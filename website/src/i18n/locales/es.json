@@ -23083,7 +23083,9 @@
       "stepPending": "aún no iniciado",
       "startingHeader": "Preparando {{name}}",
       "runnersLoad": "Runners compartidos · {{load}} de {{capacity}} en uso",
-      "runnersBusy": "Runners compartidos · todos ocupados ahora"
+      "runnersBusy": "Runners compartidos · todos ocupados ahora",
+      "serverPool": "{{server}} · {{free}} libres",
+      "serverPoolMachines": "{{server}} · {{machines}} · {{free}} libres"
     },
     "remoteFiles": {
       "panelLoadFailed": "No se pudo cargar la vista de archivos. Comprueba la conexión con el gateway y vuelve a intentarlo.",

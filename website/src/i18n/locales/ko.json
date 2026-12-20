@@ -22047,7 +22047,9 @@
       "stepPending": "아직 시작 안 함",
       "startingHeader": "{{name}} 준비 중",
       "runnersLoad": "공유 러너 · {{capacity}}개 중 {{load}}개 사용 중",
-      "runnersBusy": "공유 러너 · 지금은 모두 사용 중"
+      "runnersBusy": "공유 러너 · 지금은 모두 사용 중",
+      "serverPool": "{{server}} · {{free}}개 사용 가능",
+      "serverPoolMachines": "{{server}} · {{machines}} · {{free}}개 사용 가능"
     },
     "remoteFiles": {
       "panelLoadFailed": "파일 보기를 불러올 수 없습니다. 게이트웨이 연결을 확인한 후 다시 시도하세요.",

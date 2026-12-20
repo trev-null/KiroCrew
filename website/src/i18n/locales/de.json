@@ -22565,7 +22565,9 @@
       "stepPending": "noch nicht begonnen",
       "startingHeader": "{{name}} wird eingerichtet",
       "runnersLoad": "Geteilte Runner · {{load}} von {{capacity}} belegt",
-      "runnersBusy": "Geteilte Runner · gerade alle belegt"
+      "runnersBusy": "Geteilte Runner · gerade alle belegt",
+      "serverPool": "{{server}} · {{free}} frei",
+      "serverPoolMachines": "{{server}} · {{machines}} · {{free}} frei"
     },
     "remoteFiles": {
       "panelLoadFailed": "Die Dateiansicht konnte nicht geladen werden. Prüfe die Verbindung zum Gateway und versuche es erneut.",

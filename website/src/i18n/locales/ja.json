@@ -22047,7 +22047,9 @@
       "stepPending": "未開始",
       "startingHeader": "{{name}} を準備中",
       "runnersLoad": "共有ランナー · {{capacity}} 中 {{load}} 使用中",
-      "runnersBusy": "共有ランナー · 現在すべて使用中"
+      "runnersBusy": "共有ランナー · 現在すべて使用中",
+      "serverPool": "{{server}} · 空き {{free}}",
+      "serverPoolMachines": "{{server}} · {{machines}} · 空き {{free}}"
     },
     "remoteFiles": {
       "panelLoadFailed": "ファイルビューを読み込めませんでした。ゲートウェイへの接続を確認して、もう一度お試しください。",

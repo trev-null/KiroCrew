@@ -22565,7 +22565,9 @@
       "stepPending": "এখনো শুরু হয়নি",
       "startingHeader": "{{name}} প্রস্তুত হচ্ছে",
       "runnersLoad": "শেয়ার করা রানার · {{capacity}}টির মধ্যে {{load}}টি ব্যবহৃত",
-      "runnersBusy": "শেয়ার করা রানার · এখন সবগুলো ব্যস্ত"
+      "runnersBusy": "শেয়ার করা রানার · এখন সবগুলো ব্যস্ত",
+      "serverPool": "{{server}} · {{free}}টি খালি",
+      "serverPoolMachines": "{{server}} · {{machines}} · {{free}}টি খালি"
     },
     "remoteFiles": {
       "panelLoadFailed": "ফাইল ভিউ লোড করা যায়নি। গেটওয়ের সংযোগ পরীক্ষা করে আবার চেষ্টা করো।",

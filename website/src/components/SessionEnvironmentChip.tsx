@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import EnvironmentHealthCard from './EnvironmentHealthCard'
 import { Popover, PopoverContent, PopoverTrigger } from './ui/popover'
 import { useTranslation } from 'react-i18next'
-import { Check, Cloud, Laptop, Layers, Loader2, Lock } from 'lucide-react'
+import { Check, Cloud, Laptop, Layers, Loader2, Lock, Server } from 'lucide-react'
 import { BoxdIcon, CoderIcon, FlyIcon } from './BrandIcon'
 import { api, type SlotEnvironment } from '../api/client'
 import { ApiError, apiErrorCode } from '../api/apiError'
@@ -23,6 +23,8 @@ import {
 
 /** Radix radio values are strings; this one stands for "no profile". */
 const LOCAL_VALUE = '__local__'
+/** A connected Private Shared Crews server's runner pool. */
+const SERVER_POOL_PROVIDER = 'private_server_pool'
 
 /** Hover-to-open delays: long enough that crossing the shelf does not flash
  *  the card, short enough to feel like a tooltip. */
@@ -107,6 +109,8 @@ function ProviderGlyph({ provider, size }: { provider?: string; size: number }) 
         : null
   // A runner profile places the chat on one of several environments at its start.
   if (provider === 'runner_profile') return <Layers size={size} className="shrink-0 opacity-80" aria-hidden />
+  // A connected server's runner pool: the chat's agent runs on one of its runners.
+  if (provider === SERVER_POOL_PROVIDER) return <Server size={size} className="shrink-0 opacity-80" aria-hidden />
   if (!mark) return <Cloud size={size} className="shrink-0 opacity-80" aria-hidden />
   return (
     <span data-testid={`provider-mark-${provider}`} className="inline-flex shrink-0 items-center" aria-hidden="true">
@@ -309,7 +313,16 @@ function SlotEnvironmentChip({ slot, disabled, compact }: Props) {
                 <ProviderGlyph provider={p.provider} size={14} />
                 <span className="flex flex-col min-w-0 flex-1">
                   <span className="truncate">{p.name}</span>
-                  {p.provider === 'runner_profile'
+                  {p.provider === SERVER_POOL_PROVIDER
+                    ? (
+                      /* A server pool: which server, what machines, and how many are free now. */
+                      <span className="truncate text-[12px] text-muted">
+                        {p.machines
+                          ? t('sessionEnvironments.picker.serverPoolMachines', { server: p.server ?? '', machines: p.machines, free: fmtNumber(p.free ?? 0) })
+                          : t('sessionEnvironments.picker.serverPool', { server: p.server ?? '', free: fmtNumber(p.free ?? 0) })}
+                      </span>
+                    )
+                    : p.provider === 'runner_profile'
                     ? (
                       /* A runner profile has no folder of its own: its pools' load says
                          whether a chat would start now. */

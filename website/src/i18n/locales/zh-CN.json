@@ -22047,7 +22047,9 @@
       "stepPending": "尚未开始",
       "startingHeader": "正在准备 {{name}}",
       "runnersLoad": "共享运行器 · 已用 {{load}}/{{capacity}}",
-      "runnersBusy": "共享运行器 · 当前全部占用"
+      "runnersBusy": "共享运行器 · 当前全部占用",
+      "serverPool": "{{server}} · 空闲 {{free}}",
+      "serverPoolMachines": "{{server}} · {{machines}} · 空闲 {{free}}"
     },
     "remoteFiles": {
       "panelLoadFailed": "无法加载文件视图。请检查与网关的连接，然后重试。",

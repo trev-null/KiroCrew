@@ -22565,7 +22565,9 @@
       "stepPending": "अभी शुरू नहीं हुआ",
       "startingHeader": "{{name}} तैयार हो रहा है",
       "runnersLoad": "साझा रनर · {{capacity}} में से {{load}} उपयोग में",
-      "runnersBusy": "साझा रनर · अभी सभी व्यस्त"
+      "runnersBusy": "साझा रनर · अभी सभी व्यस्त",
+      "serverPool": "{{server}} · {{free}} खाली",
+      "serverPoolMachines": "{{server}} · {{machines}} · {{free}} खाली"
     },
     "remoteFiles": {
       "panelLoadFailed": "फ़ाइलें व्यू लोड नहीं हो सका। गेटवे का कनेक्शन जाँचो, फिर दोबारा कोशिश करो।",

@@ -52,13 +52,19 @@ CONNECTED_COMPUTER_PROVIDER_ID = "connected_computer"
 #: runner profile and not yet placed. Its first start rewrites the row to name
 #: the runner it was placed on (``runner_pools.orchestrator.place_session``).
 RUNNER_PROFILE_PROVIDER_ID = "runner_profile"
+#: ``private_servers.pool_choices.PROVIDER_ID``: a chat whose agent runs on a
+#: connected Private Shared Crews server's runner pool, in a workspace lease.
+PRIVATE_SERVER_POOL_PROVIDER_ID = "private_server_pool"
 CHOICE_PROVIDERS = frozenset(PROVIDER_IDS) | {
     CONNECTED_COMPUTER_PROVIDER_ID,
     RUNNER_PROFILE_PROVIDER_ID,
+    PRIVATE_SERVER_POOL_PROVIDER_ID,
 }
 #: Placement keys a row may carry beside its provider and configuration
-#: (``runner_pools.orchestrator.PLACEMENT_KEYS``), each a short string.
-_PLACEMENT_KEYS = ("pool", "runner_profile", "person")
+#: (``runner_pools.orchestrator.PLACEMENT_KEYS``; ``server`` and ``lease`` name a
+#: server pool chat's workspace lease, ``private_servers.runner_session``), each a
+#: short string.
+_PLACEMENT_KEYS = ("pool", "runner_profile", "person", "server", "lease")
 _PLACEMENT_VALUE_MAX = 256
 #: The provider tag of a row a chat bound to Kiro Cloud Sessions wrote. That
 #: provider was removed; such a row still reads, so the chat is refused with
@@ -621,6 +627,12 @@ async def prepare_for_session(
         from kiro_crew.connected_computers.provider import prepare_connected_session
 
         return await prepare_connected_session(session_key, profile_id)
+    if recorded_provider == PRIVATE_SERVER_POOL_PROVIDER_ID:
+        # The agent itself runs on a server's runner; nothing is prepared here
+        # but the lease it runs in (private_servers.runner_session).
+        from kiro_crew.private_servers.runner_session import prepare_runner_session
+
+        return await prepare_runner_session(choices, session_key, owner_key, profile_id)  # type: ignore[return-value]
     config = live.snapshot()
     if config is None:
         config = await asyncio.to_thread(KiroCrewConfig.load)

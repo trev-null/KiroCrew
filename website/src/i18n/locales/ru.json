@@ -23601,7 +23601,9 @@
       "stepPending": "ещё не начато",
       "startingHeader": "Подготовка {{name}}",
       "runnersLoad": "Общие раннеры · занято {{load}} из {{capacity}}",
-      "runnersBusy": "Общие раннеры · сейчас все заняты"
+      "runnersBusy": "Общие раннеры · сейчас все заняты",
+      "serverPool": "{{server}} · свободно: {{free}}",
+      "serverPoolMachines": "{{server}} · {{machines}} · свободно: {{free}}"
     },
     "remoteFiles": {
       "panelLoadFailed": "Не удалось загрузить вкладку «Файлы». Проверь подключение к шлюзу и попробуй ещё раз.",
