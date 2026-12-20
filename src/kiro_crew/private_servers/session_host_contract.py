@@ -35,8 +35,8 @@ Client to host:
   sender is attached.
 
 The server adds ``"env"`` (:data:`FIELD_ENV`) to the ``acp`` frames that start
-harness work (:data:`ENV_METHODS`: ``session/new``, ``session/load``,
-``session/prompt``) and to no other, so the credential crosses the wire as
+harness work (:data:`ENV_METHODS`: ``initialize``, which may start the harness,
+``session/new``, ``session/load``, ``session/prompt``) and to no other, so the credential crosses the wire as
 rarely as it can: the sender's harness sign-in from their profile, as that
 harness's environment. The host starts a session's harness with it and restarts the
 harness (``session/load``) before a prompt whose ``env`` differs from the one it
@@ -72,7 +72,12 @@ TYPE_ERROR: Final[str] = "error"
 #: The field the server adds to an ``acp`` frame: the sender's harness environment.
 FIELD_ENV: Final[str] = "env"
 #: The ACP methods whose frames the server adds the sender's ``env`` to.
-ENV_METHODS: Final[tuple[str, ...]] = ("session/new", "session/load", "session/prompt")
+ENV_METHODS: Final[tuple[str, ...]] = (
+    "initialize",
+    "session/new",
+    "session/load",
+    "session/prompt",
+)
 #: The longest session key a frame may name.
 MAX_SESSION_KEY_CHARS: Final[int] = 128
 

@@ -1,0 +1,533 @@
+"""A pool runner's session host: the agents of a workspace lease, kept running for its clients.
+
+The protocol is :mod:`kiro_crew.private_servers.session_host_contract`. One
+:class:`SessionHost` per ``workspace`` lease this runner holds keeps the host leg
+open to the server (redialling while the lease lasts) and runs one harness
+process per session over ACP in the lease (:class:`.runner_lease_shell.LeaseShell`).
+Clients attach and leave; the harness, and a turn it is running, do not.
+
+What the host does to the ACP it carries:
+
+* ``initialize``: the first one starts the session's harness; the host tells it
+  the client offers no file system or terminal, so its own tools act in the
+  lease's folder. Later ones are answered from the first answer.
+* ``session/new`` and ``session/load``: the lease's folder is the ``cwd`` and no
+  MCP server is passed (a client's servers are programs on its own machine). A
+  ``session/load`` of the session already live is answered at once; the client's
+  ``hello`` replay gives it what it missed.
+* ``session/prompt``: a prompt whose sign-in (``env``) differs from the one the
+  harness runs on restarts it and loads the conversation again first, so each
+  turn runs on its sender's sign-in. The sender's ``mode`` is kept for the turn.
+* A harness request (a permission ask) goes to the client whose prompt runs,
+  else to the sender's other clients; with none attached, ``trust`` picks the
+  first allowing option and ``ask`` holds the ask until one of theirs attaches.
+* A harness notification is numbered, appended to ``.kirocrew-host/history.jsonl``
+  in the lease's folder (so a snapshot keeps it) and sent to every client.
+
+The sign-in lives only in this process's memory and the harness's environment.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import contextlib
+import json
+import logging
+import os
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any, Callable, Optional
+
+import aiohttp
+
+from kiro_crew.owner_only_files import mkdirs_owner_only, owner_only_opener
+from kiro_crew.private_crews.sandboxes.base import SandboxError
+from kiro_crew.private_crews.sandboxes.runner_lease_shell import LeaseShell
+from kiro_crew.private_servers import session_host_contract as contract
+
+logger = logging.getLogger(__name__)
+
+HOST_DIR = ".kirocrew-host"
+HISTORY_FILE = "history.jsonl"
+SESSIONS_FILE = "sessions.json"
+#: The most history frames one hello replays.
+MAX_REPLAY = 5000
+REDIAL_MIN = 1.0
+REDIAL_MAX = 30.0
+_LINE_LIMIT = contract.MAX_FRAME_BYTES
+_ALLOW_KINDS = ("allow_once", "allow_always")
+
+
+def harness_argv(harness: str) -> list[str]:
+    """How ``harness`` (a stored backend id: ``kiro``, ``claude``, ...) serves ACP on stdio."""
+    from kiro_crew.agent_sdk.backends import backend_from_stored
+    from kiro_crew.agent_sdk.backends_launch import ACP_BACKEND_LAUNCH, ACP_BACKEND_PROCESS_NAMES
+
+    backend = backend_from_stored(harness)
+    if not isinstance(backend, str):
+        raise SandboxError(f"unknown harness {harness!r}")
+    launch = ACP_BACKEND_LAUNCH.get(backend)
+    if launch is not None:
+        return [launch.binary, *launch.acp_args]
+    binary = ACP_BACKEND_PROCESS_NAMES.get(backend)
+    if binary is None:
+        raise SandboxError(f"unknown harness {harness!r}")
+    return [binary, "acp"] if binary == "kiro-cli" else [binary]
+
+
+@dataclass
+class _Turn:
+    client: str
+    member: str
+    mode: str
+    request_id: Any
+
+
+@dataclass
+class _Session:
+    key: str
+    harness: str
+    proc: Optional[asyncio.subprocess.Process] = None
+    env: dict[str, str] = field(default_factory=dict)
+    init_result: Any = None
+    acp_session: str = ""
+    next_id: int = 1
+    #: host request id -> (client id, the client's own id); ``None`` client: the host's.
+    pending: dict[int, tuple[Optional[str], Any]] = field(default_factory=dict)
+    waiters: dict[int, "asyncio.Future[dict[str, Any]]"] = field(default_factory=dict)
+    turn: Optional[_Turn] = None
+    #: Harness requests no client has answered yet, by the harness's id.
+    asks: dict[Any, dict[str, Any]] = field(default_factory=dict)
+    reader: Optional["asyncio.Task[None]"] = None
+
+
+class SessionHost:
+    """The sessions of one workspace lease, and its host leg to the server."""
+
+    def __init__(
+        self,
+        lease_id: str,
+        shell: LeaseShell,
+        url: str,
+        token: Callable[[], str],
+        *,
+        argv_for: Callable[[str], list[str]] = harness_argv,
+    ) -> None:
+        self.lease_id = lease_id
+        self.shell = shell
+        self.url = url
+        self.token = token
+        self.argv_for = argv_for
+        self.sessions: dict[str, _Session] = {}
+        self.clients: dict[str, str] = {}  # client id -> member id
+        self.ws: Optional[aiohttp.ClientWebSocketResponse] = None
+        self.dir = shell.folder / HOST_DIR
+        self.seq = 0
+        self._task: Optional["asyncio.Task[None]"] = None
+        self._stopping = asyncio.Event()
+        self._write = asyncio.Lock()
+        self._locks: dict[str, asyncio.Lock] = {}
+
+    # -- lifecycle --------------------------------------------------------------------------
+    def start(self, http: aiohttp.ClientSession) -> None:
+        mkdirs_owner_only(self.dir)
+        self.seq = self._last_seq()
+        self._task = asyncio.ensure_future(self._dial_forever(http))
+
+    async def stop(self) -> None:
+        self._stopping.set()
+        if self._task is not None:
+            self._task.cancel()
+            await asyncio.gather(self._task, return_exceptions=True)
+        for session in list(self.sessions.values()):
+            await self._kill(session)
+
+    async def _dial_forever(self, http: aiohttp.ClientSession) -> None:
+        delay = REDIAL_MIN
+        while not self._stopping.is_set():
+            try:
+                async with http.ws_connect(
+                    self.url,
+                    headers={"Authorization": f"Bearer {self.token()}"},
+                    max_msg_size=contract.MAX_FRAME_BYTES + 4096,
+                    heartbeat=25.0,
+                ) as ws:
+                    self.ws, delay = ws, REDIAL_MIN
+                    await self._send_state()
+                    async for msg in ws:
+                        if msg.type == aiohttp.WSMsgType.TEXT:
+                            # Each frame in its own task: a harness starting for one
+                            # session must not hold up an answer to another's ask.
+                            # A session's own frames keep their order (its lock).
+                            _keep(asyncio.ensure_future(self._on_frame(msg.data)))
+                        elif msg.type in (aiohttp.WSMsgType.CLOSE, aiohttp.WSMsgType.ERROR):
+                            break
+            except (aiohttp.ClientError, asyncio.TimeoutError, OSError) as exc:
+                logger.info("lease %s: host leg lost (%s)", self.lease_id, type(exc).__name__)
+            finally:
+                self.ws = None
+                self.clients.clear()
+            if self._stopping.is_set():
+                return
+            await asyncio.sleep(delay)
+            delay = min(delay * 2, REDIAL_MAX)
+
+    # -- frames from clients ----------------------------------------------------------------
+    async def _on_frame(self, raw: str) -> None:
+        try:
+            frame = json.loads(raw)
+        except (ValueError, RecursionError):
+            return
+        if not isinstance(frame, dict):
+            return
+        client, member = frame.get("client"), frame.get("member")
+        if not isinstance(client, str) or not isinstance(member, str):
+            return
+        new_client = client not in self.clients
+        self.clients[client] = member
+        if frame.get("type") == contract.TYPE_HELLO:
+            await self._replay(client, frame.get("since"))
+            await self._send_state()
+            return
+        if new_client:
+            await self._send_state()
+        if frame.get("type") != contract.TYPE_ACP:
+            return
+        try:
+            msg = frame.get("msg")
+            if isinstance(msg, dict) and msg.get("method") is None and msg.get("id") is not None:
+                await self._on_acp(client, member, frame)
+                return
+            key = frame.get("session")
+            lock = self._locks.setdefault(key if isinstance(key, str) else "", asyncio.Lock())
+            async with lock:
+                await self._on_acp(client, member, frame)
+        except SandboxError as exc:
+            await self._error(client, contract.CODE_HARNESS, str(exc))
+
+    async def _on_acp(self, client: str, member: str, frame: dict[str, Any]) -> None:
+        key, msg = frame.get("session"), frame.get("msg")
+        if not isinstance(key, str) or not isinstance(msg, dict):
+            return
+        session = self.sessions.get(key)
+        harness = frame.get("harness")
+        if session is None:
+            if not isinstance(harness, str):
+                await self._error(client, contract.CODE_BAD_FRAME, "Name the session's harness.")
+                return
+            session = self.sessions[key] = _Session(key, harness)
+            session.acp_session = self._saved_sessions().get(key, "")
+        env = frame.get(contract.FIELD_ENV)
+        env = env if isinstance(env, dict) else None
+        method, msg_id = msg.get("method"), msg.get("id")
+        if method is None and msg_id is not None:
+            # The client's answer to the harness's ask.
+            ask = session.asks.pop(msg_id, None)
+            if ask is not None and session.proc is not None:
+                await self._to_harness(session, msg)
+            return
+        if method == "initialize":
+            await self._ensure(session, env)
+            await self._reply(client, key, msg_id, session.init_result)
+            return
+        if method in ("session/new", "session/load"):
+            await self._ensure(session, env)
+            if session.acp_session and method == "session/load":
+                await self._reply(client, key, msg_id, {})
+                return
+            params = dict(msg.get("params") or {})
+            params.update(cwd=self.shell.home, mcpServers=[])
+            if method == "session/load" and session.acp_session:
+                params["sessionId"] = session.acp_session
+            answer = await self._call(session, method, params)
+            if method == "session/new" and isinstance(answer.get("result"), dict):
+                session.acp_session = str(answer["result"].get("sessionId") or "")
+                self._save_session(key, session.acp_session)
+            await self._send({"type": "acp", "session": key, "msg": {**answer, "id": msg_id}, "to": client})
+            return
+        if method == "session/prompt":
+            if env is not None and env != session.env and session.proc is not None:
+                await self._restart(session, env)
+            await self._ensure(session, env)
+            mode = frame.get("mode")
+            session.turn = _Turn(
+                client, member, mode if mode in contract.MODES else contract.MODE_ASK, msg_id
+            )
+            await self._send_state()
+        if session.proc is None:
+            await self._ensure(session, env)
+        if msg_id is None:
+            await self._to_harness(session, msg)
+            return
+        host_id = session.next_id
+        session.next_id += 1
+        session.pending[host_id] = (client, msg_id)
+        await self._to_harness(session, {**msg, "id": host_id})
+
+    # -- the harness ------------------------------------------------------------------------
+    async def _ensure(self, session: _Session, env: Optional[dict[str, str]]) -> None:
+        if session.proc is not None and session.proc.returncode is None:
+            return
+        if env is not None:
+            session.env = {str(k): str(v) for k, v in env.items()}
+        session.proc = await self.shell.start(self.argv_for(session.harness), session.env)
+        session.reader = asyncio.ensure_future(self._read(session, session.proc))
+        answer = await self._call(
+            session,
+            "initialize",
+            {
+                "protocolVersion": 1,
+                "clientCapabilities": {
+                    "fs": {"readTextFile": False, "writeTextFile": False},
+                    "terminal": False,
+                },
+            },
+        )
+        if "error" in answer:
+            raise SandboxError(f"the {session.harness} harness did not start: {answer['error']}")
+        session.init_result = answer.get("result")
+        if session.acp_session:
+            # A restarted harness takes the conversation back before anything else.
+            await self._call(
+                session,
+                "session/load",
+                {"sessionId": session.acp_session, "cwd": self.shell.home, "mcpServers": []},
+            )
+
+    async def _restart(self, session: _Session, env: dict[str, str]) -> None:
+        await self._kill(session)
+        session.env = {str(k): str(v) for k, v in env.items()}
+
+    async def _kill(self, session: _Session) -> None:
+        proc, session.proc = session.proc, None
+        if proc is not None and proc.returncode is None:
+            with contextlib.suppress(ProcessLookupError):
+                proc.terminate()
+            try:
+                await asyncio.wait_for(proc.wait(), 10)
+            except asyncio.TimeoutError:
+                with contextlib.suppress(ProcessLookupError):
+                    proc.kill()
+                await proc.wait()
+        if session.reader is not None:
+            session.reader.cancel()
+            await asyncio.gather(session.reader, return_exceptions=True)
+            session.reader = None
+
+    async def _call(self, session: _Session, method: str, params: dict[str, Any]) -> dict[str, Any]:
+        host_id = session.next_id
+        session.next_id += 1
+        waiter: asyncio.Future[dict[str, Any]] = asyncio.get_running_loop().create_future()
+        session.waiters[host_id] = waiter
+        session.pending[host_id] = (None, None)
+        await self._to_harness(session, {"jsonrpc": "2.0", "id": host_id, "method": method, "params": params})
+        return await waiter
+
+    async def _to_harness(self, session: _Session, msg: dict[str, Any]) -> None:
+        proc = session.proc
+        if proc is None or proc.stdin is None:
+            raise SandboxError("the harness is not running")
+        proc.stdin.write(json.dumps({"jsonrpc": "2.0", **msg}).encode("utf-8") + b"\n")
+        with contextlib.suppress(ConnectionError):
+            await proc.stdin.drain()
+
+    async def _read(self, session: _Session, proc: asyncio.subprocess.Process) -> None:
+        assert proc.stdout is not None
+        stderr = asyncio.ensure_future(_drain(proc.stderr))
+        try:
+            while line := await proc.stdout.readline():
+                if len(line) > _LINE_LIMIT:
+                    continue
+                with contextlib.suppress(ValueError, RecursionError):
+                    msg = json.loads(line)
+                    if isinstance(msg, dict):
+                        await self._from_harness(session, msg)
+        finally:
+            stderr.cancel()
+            if session.proc is proc:
+                session.proc = None
+            for host_id, waiter in list(session.waiters.items()):
+                if not waiter.done():
+                    waiter.set_result({"error": {"code": -32000, "message": "the harness exited"}})
+                session.waiters.pop(host_id, None)
+            for host_id, (client, client_id) in list(session.pending.items()):
+                if client is not None:
+                    await self._send(
+                        {
+                            "type": "acp",
+                            "session": session.key,
+                            "msg": {"jsonrpc": "2.0", "id": client_id, "error": {"code": -32000, "message": "the harness exited"}},
+                            "to": client,
+                        }
+                    )
+            session.pending.clear()
+            session.turn = None
+            with contextlib.suppress(Exception):
+                await self._send_state()
+
+    async def _from_harness(self, session: _Session, msg: dict[str, Any]) -> None:
+        method, msg_id = msg.get("method"), msg.get("id")
+        if method is None and msg_id is not None:
+            route = session.pending.pop(msg_id, None) if isinstance(msg_id, int) else None
+            if route is None:
+                return
+            waiter = session.waiters.pop(msg_id, None)
+            if waiter is not None and not waiter.done():
+                waiter.set_result(msg)
+                return
+            client, client_id = route
+            if session.turn is not None and session.turn.request_id == client_id and session.turn.client == client:
+                session.turn = None
+                await self._send_state()
+            await self._send({"type": "acp", "session": session.key, "msg": {**msg, "id": client_id}, "to": client})
+            return
+        if method is not None and msg_id is not None:
+            await self._ask(session, msg)
+            return
+        if method is not None:
+            await self._publish(session.key, msg)
+
+    async def _ask(self, session: _Session, msg: dict[str, Any]) -> None:
+        """A harness request: to the turn's client, else the sender's, else the turn's mode."""
+        turn = session.turn
+        session.asks[msg["id"]] = msg
+        targets = []
+        if turn is not None and turn.client in self.clients:
+            targets = [turn.client]
+        elif turn is not None:
+            targets = [c for c, m in self.clients.items() if m == turn.member]
+        if targets:
+            for client in targets:
+                await self._send({"type": "acp", "session": session.key, "msg": msg, "to": client})
+            return
+        if turn is not None and turn.mode == contract.MODE_TRUST:
+            answer = _trusting_answer(msg)
+            if answer is not None:
+                session.asks.pop(msg["id"], None)
+                await self._to_harness(session, answer)
+        # ``ask`` with nobody here: held until one of the sender's clients says hello.
+
+    async def _publish(self, key: str, msg: dict[str, Any]) -> None:
+        async with self._write:
+            self.seq += 1
+            frame = {"type": "acp", "session": key, "msg": msg, "seq": self.seq}
+            line = json.dumps(frame)
+            with open(self.dir / HISTORY_FILE, "a", encoding="utf-8", opener=owner_only_opener) as f:
+                f.write(line + "\n")
+        await self._send(frame)
+
+    # -- to the server ----------------------------------------------------------------------
+    async def _send(self, frame: dict[str, Any]) -> None:
+        ws = self.ws
+        if ws is None or ws.closed:
+            return
+        with contextlib.suppress(Exception):
+            await ws.send_str(json.dumps(frame))
+
+    async def _reply(self, client: str, key: str, msg_id: Any, result: Any) -> None:
+        await self._send(
+            {"type": "acp", "session": key, "msg": {"jsonrpc": "2.0", "id": msg_id, "result": result}, "to": client}
+        )
+
+    async def _error(self, client: str, code: str, message: str) -> None:
+        await self._send({"type": contract.TYPE_ERROR, "code": code, "message": message[:500], "to": client})
+
+    async def _send_state(self) -> None:
+        await self._send(
+            {
+                "type": contract.TYPE_STATE,
+                "sessions": {
+                    k: {"harness": s.harness, "running": s.turn is not None}
+                    for k, s in self.sessions.items()
+                },
+            }
+        )
+
+    async def _replay(self, client: str, since: Any) -> None:
+        after = since if isinstance(since, int) and not isinstance(since, bool) else 0
+        path = self.dir / HISTORY_FILE
+        if path.is_file():
+            kept: list[str] = []
+            with open(path, encoding="utf-8") as f:
+                for line in f:
+                    try:
+                        seq = json.loads(line).get("seq", 0)
+                    except (ValueError, AttributeError):
+                        continue
+                    if isinstance(seq, int) and seq > after:
+                        kept.append(line)
+                        del kept[:-MAX_REPLAY]
+            for line in kept:
+                with contextlib.suppress(ValueError):
+                    await self._send({**json.loads(line), "to": client})
+        # Asks held for this member reach the client that just came back.
+        member = self.clients.get(client)
+        for session in self.sessions.values():
+            if session.turn is not None and session.turn.member == member:
+                for ask in session.asks.values():
+                    await self._send({"type": "acp", "session": session.key, "msg": ask, "to": client})
+
+    # -- files ------------------------------------------------------------------------------
+    def _last_seq(self) -> int:
+        path = self.dir / HISTORY_FILE
+        last = 0
+        if path.is_file():
+            with open(path, encoding="utf-8") as f:
+                for line in f:
+                    with contextlib.suppress(ValueError, AttributeError):
+                        seq = json.loads(line).get("seq", 0)
+                        if isinstance(seq, int):
+                            last = max(last, seq)
+        return last
+
+    def _saved_sessions(self) -> dict[str, str]:
+        try:
+            saved = json.loads((self.dir / SESSIONS_FILE).read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return {}
+        return {str(k): str(v) for k, v in saved.items()} if isinstance(saved, dict) else {}
+
+    def _save_session(self, key: str, acp_session: str) -> None:
+        saved = self._saved_sessions()
+        saved[key] = acp_session
+        tmp = self.dir / f"{SESSIONS_FILE}.{os.getpid()}.tmp"
+        with open(tmp, "w", encoding="utf-8", opener=owner_only_opener) as f:
+            json.dump(saved, f)
+        os.replace(tmp, self.dir / SESSIONS_FILE)
+
+
+def _trusting_answer(msg: dict[str, Any]) -> Optional[dict[str, Any]]:
+    """The answer ``trust`` gives a permission ask: its first allowing option."""
+    if msg.get("method") != "session/request_permission":
+        return None
+    params = msg.get("params")
+    options = params.get("options") if isinstance(params, dict) else None
+    for option in options if isinstance(options, list) else []:
+        if isinstance(option, dict) and option.get("kind") in _ALLOW_KINDS:
+            return {
+                "id": msg["id"],
+                "result": {"outcome": {"outcome": "selected", "optionId": option.get("optionId")}},
+            }
+    return None
+
+
+async def _drain(stream: Optional[asyncio.StreamReader]) -> None:
+    if stream is None:
+        return
+    while await stream.read(65536):
+        pass
+
+
+_TASKS: set["asyncio.Future[Any]"] = set()
+
+
+def _keep(task: "asyncio.Future[Any]") -> None:
+    _TASKS.add(task)
+    task.add_done_callback(_TASKS.discard)
+
+
+def host_url(server: str, lease_id: str) -> str:
+    return "ws" + server[4:] + contract.HOST_PATH.format(lease_id=lease_id)
+
+
+__all__ = ["HISTORY_FILE", "HOST_DIR", "SessionHost", "harness_argv", "host_url"]
