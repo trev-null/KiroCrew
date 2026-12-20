@@ -24200,7 +24200,8 @@
       "share_claim": "a reçu un Crew partagé à son adresse e-mail",
       "share_remove": "a cessé de partager un Crew",
       "token_create": "a créé un jeton d'API",
-      "token_delete": "a révoqué un jeton d'API"
+      "token_delete": "a révoqué un jeton d'API",
+      "crew_member_key": "a remis à un Crew la clé Kiro d'un membre"
     },
     "branding": {
       "accent_color": "Couleur d'accent",
@@ -24289,7 +24290,8 @@
       "state_stopping": "Arrêt",
       "stop": "Arrêter",
       "only_you": "Toi seul",
-      "folder": "Dossier"
+      "folder": "Dossier",
+      "runs_as_person": "La propre clé de chaque personne"
     },
     "crews": {
       "empty_body": "Une Crew est ton propre agent, qui tourne sur ce serveur. Crées-en une pour commencer.",
@@ -24613,7 +24615,10 @@
       "restart_note": "Une Crew en cours d'exécution prend en compte le changement à son redémarrage.",
       "restart_title": "Redémarrer pour utiliser la nouvelle clé ?",
       "team_usage": "Toutes les personnes avec qui vous partagez ce Crew passent par la clé avec laquelle il s'exécute : leur usage est compté sur cette clé.",
-      "title": "Exécuter {{name}} en tant que"
+      "title": "Exécuter {{name}} en tant que",
+      "person_key": "La propre clé Kiro de chaque personne",
+      "person_usage": "Le travail de chaque personne dans ce Crew utilise la clé Kiro qu'elle a enregistrée dans Clés et jetons : son usage est compté sur sa propre clé.",
+      "person_no_key_yet": "Vous n'avez pas encore enregistré votre clé Kiro. Ajoutez-la dans Clés et jetons ; d'ici là, votre propre travail ici utilise la connexion Kiro du Crew."
     },
     "runAsSettings": {
       "accounts": "Comptes de service",
@@ -24631,7 +24636,7 @@
       "description": "Description",
       "description_hint": "Affiché aux personnes qui choisissent l'identité d'exécution d'une Crew.",
       "edit_title": "Modifier {{name}}",
-      "empty_body": "Chaque Crew utilise la clé de son propriétaire tant que tu n'en ajoutes pas.",
+      "empty_body": "Les Crews utilisent les propres clés des personnes jusqu'à ce que vous ajoutiez un compte de service.",
       "empty_title": "Aucun compte de service",
       "groups": "Réservé aux groupes",
       "groups_hint": "Laisse vide pour le proposer à tout le monde.",
@@ -24645,7 +24650,10 @@
       "remove_body": "Les Crews qui l'utilisent reviennent à leur valeur par défaut au prochain démarrage.",
       "remove_title": "Supprimer {{name}} ?",
       "owner_allowed": "Les Crews peuvent utiliser la propre clé de leur propriétaire",
-      "default_new": "Nouvelles Crews"
+      "default_new": "Nouvelles Crews",
+      "person_title": "La propre clé de chaque personne",
+      "person_hint": "Indique si un Crew peut exécuter le travail de chaque personne avec la clé Kiro qu'elle a enregistrée, pour que personne ne prête sa clé à ses coéquipiers.",
+      "person_allowed": "Les Crews peuvent utiliser la propre clé de chaque personne"
     },
     "runners": {
       "add": "Ajouter un runner",

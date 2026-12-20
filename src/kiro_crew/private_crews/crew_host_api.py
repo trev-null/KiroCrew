@@ -16,6 +16,11 @@ the Kiro control plane's service.
 * ``POST /crew-host/v1/lease/release`` ends the lease at once.
 * ``POST /crew-host/v1/credentials`` keeps the labels of what the Crew's home holds
   (``private_crews.share_credentials``).
+* ``POST /crew-host/v1/member-key`` gives a Crew that runs on each person the Kiro
+  API key the named member stored (``kiro_crew.hosted_person``), under the rules of
+  :func:`~kiro_crew.private_crews.run_as.member_key_for_crew`. Every delivery is an
+  audit row naming the member, never the key, and one Crew asks at most
+  :data:`MEMBER_KEY_LIMIT` times in :data:`MEMBER_KEY_WINDOW_SECONDS`.
 
 A person's access token for one Crew is minted by the member API
 (``POST /api/v1/crews/{crew_id}/access-token``, :func:`create_access_token`), rate
@@ -49,10 +54,12 @@ from kiro_crew.private_servers.crew_host_contract import (
     CODE_INVALID,
     CODE_LEASE_HELD,
     CODE_NOT_GRANTED,
+    CODE_RATE_LIMITED,
     CODE_UNAUTHENTICATED,
     CREDENTIALS_PATH,
     LEASE_PATH,
     LEASE_SECONDS,
+    MEMBER_KEY_PATH,
     RELEASE_PATH,
 )
 from kiro_crew.stream_capped_read import read_capped
@@ -75,6 +82,10 @@ MINT_LIMIT = 30
 MINT_WINDOW_SECONDS = 60.0
 #: Members whose mint history is kept; the oldest is dropped past it.
 MINT_TRACKED_MEMBERS = 10_000
+#: Key requests one Crew may make in :data:`MEMBER_KEY_WINDOW_SECONDS`; the Crew
+#: keeps each key for minutes, so this is far above a busy Crew's need.
+MEMBER_KEY_LIMIT = 60
+MEMBER_KEY_WINDOW_SECONDS = 60.0
 #: The largest request body read.
 REQUEST_MAX_BYTES = 64 * 1024
 MAX_BEARER_CHARS = 4096
@@ -141,11 +152,29 @@ class _Renewal:
 Operation = Callable[[web.Request, ServerContext, Crew], Awaitable[dict[str, Any]]]
 
 
+def _charge(
+    windows: dict[str, deque[float]], who: str, now: float, limit: int, seconds: float
+) -> Optional[int]:
+    """Count one call by *who*; the seconds to wait when the window is full, else ``None``."""
+    window = windows.pop(who, None) or deque()
+    while window and now - window[0] >= seconds:
+        window.popleft()
+    # Re-inserted last, so the dict's order is least recently used first.
+    windows[who] = window
+    while len(windows) > MINT_TRACKED_MEMBERS:
+        windows.pop(next(iter(windows)))
+    if len(window) >= limit:
+        return max(1, math.ceil(seconds - (now - window[0])))
+    window.append(now)
+    return None
+
+
 class CrewHostApi:
     """The ``/crew-host/v1`` handlers."""
 
     def __init__(self, *, rng: Optional[random.Random] = None) -> None:
         self._rng = rng or random.SystemRandom()
+        self._key_asks: dict[str, deque[float]] = {}
 
     def handler(self, operation: Operation) -> Callable[[web.Request], Awaitable[web.Response]]:
         async def handle(request: web.Request) -> web.Response:
@@ -248,6 +277,32 @@ class CrewHostApi:
             )
         return {}
 
+    async def member_key(
+        self, request: web.Request, ctx: ServerContext, crew: Crew
+    ) -> dict[str, Any]:
+        from kiro_crew.private_crews.run_as import MemberKeyRefused, member_key_for_crew
+
+        member_id = (await self._body(request)).get("member_id")
+        if not isinstance(member_id, str) or not ids.MEMBER_ID_RE.fullmatch(member_id):
+            raise _invalid("member_id is missing or malformed.")
+        wait = _charge(
+            self._key_asks, crew.id, ctx.clock(), MEMBER_KEY_LIMIT, MEMBER_KEY_WINDOW_SECONDS
+        )
+        if wait is not None:
+            raise Refusal(
+                429,
+                CODE_RATE_LIMITED,
+                "Too many key requests; try again shortly.",
+                detail={"retry_after_seconds": wait},
+                headers={"Retry-After": str(wait)},
+            )
+        try:
+            key = await ctx.store.call(member_key_for_crew, ctx, crew, member_id)
+        except MemberKeyRefused as refused:
+            raise Refusal(403, refused.code, str(refused)) from None
+        ctx.audit("relay", "crew.member_key", crew.id, member=member_id)
+        return {"kiro_api_key": key}
+
 
 def _owner_active(store: Store, crew: Crew) -> bool:
     owner = store.member(crew.owner_id)
@@ -307,22 +362,14 @@ class MintLimiter:
         self._mints: dict[str, deque[float]] = {}
 
     def charge(self, member_id: str, now: float) -> None:
-        window = self._mints.pop(member_id, None) or deque()
-        while window and now - window[0] >= MINT_WINDOW_SECONDS:
-            window.popleft()
-        # Re-inserted last, so the dict's order is least recently used first.
-        self._mints[member_id] = window
-        while len(self._mints) > MINT_TRACKED_MEMBERS:
-            self._mints.pop(next(iter(self._mints)))
-        if len(window) >= MINT_LIMIT:
-            wait = max(1, math.ceil(MINT_WINDOW_SECONDS - (now - window[0])))
+        wait = _charge(self._mints, member_id, now, MINT_LIMIT, MINT_WINDOW_SECONDS)
+        if wait is not None:
             raise ApiError(
                 429,
-                "rate_limited",
+                CODE_RATE_LIMITED,
                 "Too many access tokens; try again shortly.",
                 {"retry_after_seconds": wait},
             )
-        window.append(now)
 
 
 MINT_LIMITER_EXTRA = "crew_host_mint_limiter"
@@ -387,4 +434,5 @@ def install(app: web.Application, api: Optional[CrewHostApi] = None) -> CrewHost
     app.router.add_post(LEASE_PATH, api.handler(api.renew))
     app.router.add_post(RELEASE_PATH, api.handler(api.release))
     app.router.add_post(CREDENTIALS_PATH, api.handler(api.report))
+    app.router.add_post(MEMBER_KEY_PATH, api.handler(api.member_key))
     return api

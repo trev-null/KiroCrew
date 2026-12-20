@@ -24200,7 +24200,8 @@
       "share_claim": "recebeu um Crew compartilhado com seu e-mail",
       "share_remove": "parou de compartilhar um Crew",
       "token_create": "criou um token de API",
-      "token_delete": "revogou um token de API"
+      "token_delete": "revogou um token de API",
+      "crew_member_key": "entregou a um Crew a chave do Kiro de um membro"
     },
     "branding": {
       "accent_color": "Cor de destaque",
@@ -24289,7 +24290,8 @@
       "state_stopping": "Parando",
       "stop": "Parar",
       "only_you": "Só você",
-      "folder": "Pasta"
+      "folder": "Pasta",
+      "runs_as_person": "A própria chave de cada pessoa"
     },
     "crews": {
       "empty_body": "Uma Crew é o seu próprio agente, rodando neste servidor. Crie uma para começar.",
@@ -24613,7 +24615,10 @@
       "restart_note": "Uma Crew em execução aplica a mudança quando reinicia.",
       "restart_title": "Reiniciar para usar a nova chave?",
       "team_usage": "Todos com quem você compartilhar este Crew usam a chave com que ele roda, então o uso deles conta para essa chave.",
-      "title": "Rodar {{name}} como"
+      "title": "Rodar {{name}} como",
+      "person_key": "A própria chave do Kiro de cada pessoa",
+      "person_usage": "O trabalho de cada pessoa neste Crew usa a chave do Kiro que ela salvou em Chaves e tokens, então conta para a própria chave dela.",
+      "person_no_key_yet": "Você ainda não salvou sua chave do Kiro. Adicione-a em Chaves e tokens; até lá, seu próprio trabalho aqui usa o login do Kiro dentro do Crew."
     },
     "runAsSettings": {
       "accounts": "Contas de serviço",
@@ -24631,7 +24636,7 @@
       "description": "Descrição",
       "description_hint": "Mostrada a quem escolhe com qual conta uma Crew roda.",
       "edit_title": "Editar {{name}}",
-      "empty_body": "Toda Crew roda com a chave do proprietário até você adicionar uma.",
+      "empty_body": "As Crews usam as próprias chaves das pessoas até você adicionar uma conta de serviço.",
       "empty_title": "Nenhuma conta de serviço",
       "groups": "Só para grupos",
       "groups_hint": "Deixe vazio para oferecer a todos.",
@@ -24645,7 +24650,10 @@
       "remove_body": "As Crews que rodam com ela voltam ao padrão na próxima vez que iniciarem.",
       "remove_title": "Remover {{name}}?",
       "owner_allowed": "As Crews podem usar a própria chave do proprietário",
-      "default_new": "Crews novas"
+      "default_new": "Crews novas",
+      "person_title": "A própria chave de cada pessoa",
+      "person_hint": "Se um Crew pode rodar o trabalho de cada pessoa com a chave do Kiro que ela salvou, para que ninguém empreste a própria chave aos colegas.",
+      "person_allowed": "As Crews podem usar a própria chave de cada pessoa"
     },
     "runners": {
       "add": "Adicionar runner",

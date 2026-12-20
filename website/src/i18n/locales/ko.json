@@ -23146,7 +23146,8 @@
       "share_claim": "님이 이메일로 공유된 Crew를 받음",
       "share_remove": "님이 Crew 공유를 해제함",
       "token_create": "님이 API 토큰을 만듦",
-      "token_delete": "님이 API 토큰을 폐기함"
+      "token_delete": "님이 API 토큰을 폐기함",
+      "crew_member_key": "Crew에 멤버의 Kiro 키를 전달함"
     },
     "branding": {
       "accent_color": "강조 색상",
@@ -23235,7 +23236,8 @@
       "state_stopping": "중지 중",
       "stop": "정지",
       "only_you": "나만",
-      "folder": "폴더"
+      "folder": "폴더",
+      "runs_as_person": "각 사람 본인의 키"
     },
     "crews": {
       "empty_body": "Crew는 이 서버에서 실행되는 나만의 에이전트입니다. 하나 만들어 시작해 보세요.",
@@ -23559,7 +23561,10 @@
       "restart_note": "실행 중인 Crew는 다시 시작할 때 변경 사항을 반영합니다.",
       "restart_title": "새 키를 쓰려면 다시 시작할까요?",
       "team_usage": "이 Crew를 공유받은 모든 사람은 Crew가 실행되는 키로 작업하므로, 그들의 사용량은 그 키에 집계됩니다.",
-      "title": "{{name}} 실행 계정"
+      "title": "{{name}} 실행 계정",
+      "person_key": "각 사람 본인의 Kiro 키",
+      "person_usage": "이 Crew에서 각 사람의 작업은 본인이 키와 토큰에 저장한 Kiro 키로 실행되므로, 사용량은 본인의 키에 집계됩니다.",
+      "person_no_key_yet": "아직 Kiro 키를 저장하지 않았습니다. 키와 토큰에서 추가하세요. 그 전까지 여기서 하는 본인의 작업은 Crew 안의 Kiro 로그인을 사용합니다."
     },
     "runAsSettings": {
       "accounts": "서비스 계정",
@@ -23577,7 +23582,7 @@
       "description": "설명",
       "description_hint": "Crew 실행 계정을 고르는 사람에게 표시됩니다.",
       "edit_title": "{{name}} 편집",
-      "empty_body": "하나를 추가하기 전까지 모든 Crew는 소유자 본인의 키로 실행됩니다.",
+      "empty_body": "서비스 계정을 추가하기 전까지 Crew는 각 사람 본인의 키로 실행됩니다.",
       "empty_title": "서비스 계정이 없습니다",
       "groups": "특정 그룹 전용",
       "groups_hint": "비워 두면 모두에게 제공합니다.",
@@ -23591,7 +23596,10 @@
       "remove_body": "이 계정으로 실행되던 Crew는 다음 시작 때 기본값으로 돌아갑니다.",
       "remove_title": "{{name}}을(를) 삭제하시겠습니까?",
       "owner_allowed": "Crew가 소유자 본인의 키로 실행될 수 있음",
-      "default_new": "새 Crew"
+      "default_new": "새 Crew",
+      "person_title": "각 사람 본인의 키",
+      "person_hint": "Crew가 각 사람의 작업을 본인이 저장한 Kiro 키로 실행할 수 있는지 여부입니다. 누구도 자신의 키를 팀원에게 빌려주지 않아도 됩니다.",
+      "person_allowed": "Crew가 각 사람 본인의 키로 실행될 수 있음"
     },
     "runners": {
       "add": "러너 추가",

@@ -23673,7 +23673,8 @@
       "share_claim": "e-postasına paylaşılan bir Crew'u aldı",
       "share_remove": "bir Crew'u paylaşmayı bıraktı",
       "token_create": "bir API token'ı oluşturdu",
-      "token_delete": "bir API token'ını iptal etti"
+      "token_delete": "bir API token'ını iptal etti",
+      "crew_member_key": "bir Crew'a bir üyenin Kiro anahtarını verdi"
     },
     "branding": {
       "accent_color": "Vurgu rengi",
@@ -23762,7 +23763,8 @@
       "state_starting": "Başlatılıyor",
       "state_stopped": "Durduruldu",
       "state_stopping": "Durduruluyor",
-      "stop": "Durdur"
+      "stop": "Durdur",
+      "runs_as_person": "Her kişinin kendi anahtarı"
     },
     "crews": {
       "empty_body": "Crew, bu sunucuda çalışan kendi ajanınızdır. Başlamak için bir tane oluşturun.",
@@ -24086,7 +24088,10 @@
       "restart_note": "Çalışan bir Crew değişikliği yeniden başladığında alır.",
       "restart_title": "Yeni anahtarı kullanmak için yeniden başlatılsın mı?",
       "team_usage": "Bu Crew'u paylaştığınız herkes, onun çalıştığı anahtar üzerinden çalışır; bu yüzden kullanımları o anahtara sayılır.",
-      "title": "{{name}} şu kimlikle çalışsın"
+      "title": "{{name}} şu kimlikle çalışsın",
+      "person_key": "Her kişinin kendi Kiro anahtarı",
+      "person_usage": "Bu Crew'daki her kişinin çalışması, Anahtarlar ve token'lar altında kaydettiği Kiro anahtarıyla yürür; bu yüzden kullanımı kendi anahtarına sayılır.",
+      "person_no_key_yet": "Kiro anahtarınızı henüz kaydetmediniz. Anahtarlar ve token'lar altında ekleyin; o zamana kadar buradaki kendi çalışmanız Crew içindeki Kiro oturumunu kullanır."
     },
     "runAsSettings": {
       "accounts": "Hizmet hesapları",
@@ -24105,7 +24110,7 @@
       "description": "Açıklama",
       "description_hint": "Bir Crew'un kimin adına çalışacağını seçen kişilere gösterilir.",
       "edit_title": "{{name}} düzenle",
-      "empty_body": "Siz bir tane ekleyene kadar her Crew sahibinin kendi anahtarıyla çalışır.",
+      "empty_body": "Bir hizmet hesabı ekleyene kadar Crew'lar kişilerin kendi anahtarlarıyla çalışır.",
       "empty_title": "Hizmet hesabı yok",
       "groups": "Yalnızca gruplar için",
       "groups_hint": "Herkese sunmak için boş bırakın.",
@@ -24118,7 +24123,10 @@
       "owner_hint": "Bir Crew'un sahibinin kendi Kiro anahtarıyla çalışıp çalışamayacağı. Paylaşıldığında, ekip arkadaşlarının içindeki çalışmaları o anahtara sayılır.",
       "owner_title": "Sahibin kendi anahtarı",
       "remove_body": "Bu hesapla çalışan Crew'lar bir sonraki başlatmada varsayılanlarına döner.",
-      "remove_title": "{{name}} kaldırılsın mı?"
+      "remove_title": "{{name}} kaldırılsın mı?",
+      "person_title": "Her kişinin kendi anahtarı",
+      "person_hint": "Bir Crew'un her kişinin çalışmasını kaydettiği Kiro anahtarıyla yürütüp yürütemeyeceği; böylece kimse anahtarını takım arkadaşlarına ödünç vermez.",
+      "person_allowed": "Crew'lar her kişinin kendi anahtarıyla çalışabilir"
     },
     "runners": {
       "add": "Çalıştırıcı ekle",

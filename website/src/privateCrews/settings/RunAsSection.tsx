@@ -1,7 +1,8 @@
 /**
- * Settings > Run as: whose Kiro key a Crew runs with. Its owner's own key (when
- * the server allows it), or a service account the organization holds a key for,
- * and which is the default for a new one. A service account may also hold
+ * Settings > Run as: whose Kiro key a Crew runs with. Each person's own key (the
+ * default), its owner's own key (when the server allows either), or a service
+ * account the organization holds a key for, and which is the default for a new
+ * one; each Crew, a shared folder included, may still pick otherwise. A service account may also hold
  * another agent harness's key (an Anthropic API key for Claude Code), so a
  * shared Crew can run that harness on the organization's key rather than on one
  * person's sign-in.
@@ -106,14 +107,22 @@ function AccountDialog({ initial, editingId, takenIds, secrets, onClose, onApply
   )
 }
 
+/** What the server defaults to when the section names no `default`. */
+function implicitDefault(doc: Doc): string {
+  if (obj(doc.person).allowed !== false) return 'person'
+  return obj(doc.owner).allowed !== false ? 'owner' : ''
+}
+
 /** Leave out what equals the defaults, so a saved section reads like a hand-written one. */
 export function runAsOutgoing(doc: Doc): Doc {
   const out = clone(doc)
-  const owner = obj(out.owner)
-  if (owner.allowed !== false) delete owner.allowed
-  if (Object.keys(owner).length) out.owner = owner; else delete out.owner
-  // `owner` is the default while Crews may run on their owner, so it is not written.
-  if (!str(out.default) || (out.default === 'owner' && !out.owner)) delete out.default
+  for (const name of ['person', 'owner']) {
+    const section = obj(out[name])
+    if (section.allowed !== false) delete section.allowed
+    if (Object.keys(section).length) out[name] = section; else delete out[name]
+  }
+  // The server's own default (`person`, else `owner`, while allowed) is not written.
+  if (!str(out.default) || out.default === implicitDefault(out)) delete out.default
   if (!(Array.isArray(out.service_accounts) && out.service_accounts.length)) delete out.service_accounts
   return out
 }
@@ -125,16 +134,31 @@ export function RunAsSection() {
   const [dialog, setDialog] = useState<{ initial: Doc; index: number | null } | null>(null)
   const accounts = (Array.isArray(doc.service_accounts) ? doc.service_accounts : []).map(obj)
   const ownerAllowed = obj(doc.owner).allowed !== false
+  const personAllowed = obj(doc.person).allowed !== false
   const secrets = view?.secrets ?? {}
 
   const values: string[] = []
   const labels: string[] = []
+  if (personAllowed) { values.push('person'); labels.push(i18nT('privateCrews.runAs.person_key')) }
   if (ownerAllowed) { values.push('owner'); labels.push(i18nT('privateCrews.runAs.owner_key')) }
   for (const a of accounts) {
     if (list(a.groups).length === 0) { values.push(`service:${str(a.id)}`); labels.push(str(a.name) || str(a.id)) }
   }
   // A default that is no longer offered reads as the first that is.
-  const chosenDefault = values.includes(str(doc.default)) ? str(doc.default) : values[0] || ''
+  const wanted = str(doc.default) || implicitDefault(doc)
+  const chosenDefault = values.includes(wanted) ? wanted : values[0] || ''
+  /** Turn each person's or the owner's key on or off; a default it held moves to the next still offered. */
+  const allow = (name: 'person' | 'owner', on: boolean) => update(d => {
+    const section = obj(d[name])
+    section.allowed = on
+    d[name] = section
+    if (on || (str(d.default) || name) !== name) return
+    const next = implicitDefault(d)
+    const first = accounts.find(a => list(a.groups).length === 0)
+    if (next) d.default = next
+    else if (first) d.default = `service:${str(first.id)}`
+    else delete d.default
+  })
   const remove = async (i: number) => {
     const a = accounts[i]
     const ok = await confirm({
@@ -147,21 +171,22 @@ export function RunAsSection() {
 
   return (
     <SectionFrame editor={editor} outgoing={runAsOutgoing} title={i18nT('privateCrews.settingsNav.run_as')} description={i18nT('privateCrews.runAsSettings.body')}>
+      <SettingsGroupHeader title={i18nT('privateCrews.runAsSettings.person_title')} description={i18nT('privateCrews.runAsSettings.person_hint')} />
+      <SettingsCard>
+        {/* no-config-key: a Private Shared Crews server setting, not a Crew config path */}
+        <SettingsToggle
+          label={i18nT('privateCrews.runAsSettings.person_allowed')}
+          checked={personAllowed}
+          onChange={on => allow('person', on)}
+        />
+      </SettingsCard>
       <SettingsGroupHeader title={i18nT('privateCrews.runAsSettings.owner_title')} description={i18nT('privateCrews.runAsSettings.owner_hint')} />
       <SettingsCard>
+        {/* no-config-key: a Private Shared Crews server setting, not a Crew config path */}
         <SettingsToggle
           label={i18nT('privateCrews.runAsSettings.owner_allowed')}
           checked={ownerAllowed}
-          onChange={on => update(d => {
-            const o = obj(d.owner)
-            o.allowed = on
-            d.owner = o
-            // Without the owner, a default of `owner` would leave nothing to start a Crew on.
-            if (!on && (!str(d.default) || d.default === 'owner')) {
-              const first = accounts.find(a => list(a.groups).length === 0)
-              if (first) d.default = `service:${str(first.id)}`; else delete d.default
-            }
-          })}
+          onChange={on => allow('owner', on)}
         />
       </SettingsCard>
       <GroupHeaderRow
@@ -197,6 +222,7 @@ export function RunAsSection() {
       })}
       <SettingsGroupHeader title={i18nT('privateCrews.runAsSettings.defaults_title')} description={i18nT('privateCrews.runAsSettings.defaults_hint')} />
       <SettingsCard>
+        {/* no-config-key: a Private Shared Crews server setting, not a Crew config path */}
         <SettingsField label={i18nT('privateCrews.runAsSettings.default_new')} layout="inline-auto">
           <SimpleSelect
             aria-label={i18nT('privateCrews.runAsSettings.default_new')}

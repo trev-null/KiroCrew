@@ -10694,7 +10694,8 @@
       "share_claim": "received a Crew shared to their email",
       "share_remove": "stopped sharing a Crew",
       "token_create": "created an API token",
-      "token_delete": "revoked an API token"
+      "token_delete": "revoked an API token",
+      "crew_member_key": "gave a Crew a member's Kiro key"
     },
     "branding": {
       "accent_color": "Accent color",
@@ -10783,7 +10784,8 @@
       "state_stopping": "Stopping",
       "stop": "Stop",
       "only_you": "Only you",
-      "folder": "Folder"
+      "folder": "Folder",
+      "runs_as_person": "Each person's own key"
     },
     "crews": {
       "empty_body": "A Crew is your own agent, running on this server. Create one to get started.",
@@ -11107,7 +11109,10 @@
       "restart_note": "A running Crew picks up the change when it restarts.",
       "restart_title": "Restart to use the new key?",
       "team_usage": "Everyone you share this Crew with works through the key it runs as, so their use counts toward that key.",
-      "title": "Run {{name}} as"
+      "title": "Run {{name}} as",
+      "person_key": "Each person's own Kiro key",
+      "person_usage": "Each person's work in this Crew runs on the Kiro key they saved under Keys & tokens, so it counts toward their own key.",
+      "person_no_key_yet": "You haven't saved your Kiro key yet. Add it under Keys & tokens; until then, your own work here uses the Kiro sign-in inside the Crew."
     },
     "runAsSettings": {
       "accounts": "Service accounts",
@@ -11125,7 +11130,7 @@
       "description": "Description",
       "description_hint": "Shown to people choosing who a Crew runs as.",
       "edit_title": "Edit {{name}}",
-      "empty_body": "Every Crew runs on its owner's own key until you add one.",
+      "empty_body": "Crews run on people's own keys until you add one.",
       "empty_title": "No service accounts",
       "groups": "Only for groups",
       "groups_hint": "Leave empty to offer it to everyone.",
@@ -11139,7 +11144,10 @@
       "remove_body": "Crews running as it fall back to their default when they next start.",
       "remove_title": "Remove {{name}}?",
       "owner_allowed": "Crews may run on their owner's own key",
-      "default_new": "New Crews"
+      "default_new": "New Crews",
+      "person_title": "Each person's own key",
+      "person_hint": "Whether a Crew may run each person's work on the Kiro key they saved, so nobody lends their key to teammates.",
+      "person_allowed": "Crews may run on each person's own key"
     },
     "runners": {
       "add": "Add runner",

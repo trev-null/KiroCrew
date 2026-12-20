@@ -1,14 +1,17 @@
 """The ``run_as`` section of the server's config: whose Kiro identity a Crew runs on.
 
-A Crew runs either on its **owner** (the owner's own Kiro API key, stored sealed
-on the server, or, without one, the sign-in the owner completes inside the
-Crew) or on a **service account**: an identity the organization owns, whose
-environment (``KIRO_API_KEY`` and any other credential the Crew's harness reads)
-is a set of secret references resolved only at launch::
+A Crew runs on **each person** (every turn on the Kiro API key of the person who
+sent it, stored sealed on the server; the Crew's own sign-in for the owner when
+the owner stored none), on its **owner** (everyone's work on the owner's key or,
+without one, the sign-in the owner completes inside the Crew) or on a **service
+account**: an identity the organization owns, whose environment
+(``KIRO_API_KEY`` and any other credential the Crew's harness reads) is a set of
+secret references resolved only at launch::
 
     "run_as": {
+      "person": {"allowed": true},
       "owner": {"allowed": true},
-      "default": "service:eng-bot",
+      "default": "person",
       "service_accounts": [
         {"id": "eng-bot", "name": "Engineering bot", "description": "...",
          "env": {"KIRO_API_KEY": "vault:run_as.service_accounts.eng-bot.env.KIRO_API_KEY"},
@@ -16,11 +19,12 @@ is a set of secret references resolved only at launch::
       ]
     }
 
-Every key is optional; with none, every Crew runs on its owner. The reader
+Every key is optional; with none, every Crew runs on each person. The reader
 refuses a value that is not a secret reference, a variable the launch contract
 owns, and a default nobody could use, so a default always works for whoever
-creates a Crew: it is ``owner`` only while Crews may run on their owner, and a
-default service account cannot be limited to groups.
+creates a Crew: it is ``person`` or ``owner`` only while Crews may run that way,
+and a default service account cannot be limited to groups. With no ``default``
+it is ``person`` when allowed, else ``owner`` when allowed.
 
 A ``groups`` entry is ``<provider>:<group>``, the group as that identity provider
 sends it, because two providers can each send a group with the same name. With
@@ -38,6 +42,7 @@ from kiro_crew.private_crews.config import (
     GROUP_KEY_SEP,
     RESERVED_ENV_PREFIXES,
     RUN_AS_OWNER,
+    RUN_AS_PERSON,
     RUN_AS_SERVICE_PREFIX,
     ConfigError,
     RunAsConfig,
@@ -104,14 +109,17 @@ def _service_account(raw: object, index: int, provider_ids: tuple[str, ...]) -> 
     )
 
 
-def _default(value: str, owner_allowed: bool, accounts: Mapping[str, ServiceAccount]) -> str:
+def _default(
+    value: str, allowed: Mapping[str, bool], accounts: Mapping[str, ServiceAccount]
+) -> str:
     where = "run_as.default"
-    if value == RUN_AS_OWNER:
-        if not owner_allowed:
-            raise ConfigError(f"{where} is owner, but Crews may not run on their owner")
+    if value in allowed:
+        if not allowed[value]:
+            whom = "each person's account" if value == RUN_AS_PERSON else "their owner"
+            raise ConfigError(f"{where} is {value}, but Crews may not run on {whom}")
         return value
     if not value.startswith(RUN_AS_SERVICE_PREFIX):
-        raise ConfigError(f"{where} must be owner or service:<id>")
+        raise ConfigError(f"{where} must be person, owner or service:<id>")
     account = accounts.get(value[len(RUN_AS_SERVICE_PREFIX) :])
     if account is None:
         raise ConfigError(f"{where} names no service account")
@@ -122,18 +130,25 @@ def _default(value: str, owner_allowed: bool, accounts: Mapping[str, ServiceAcco
     return value
 
 
+def _allowed(data: Mapping[str, object], key: str) -> bool:
+    where = f"run_as.{key}"
+    section = _obj(data.get(key), where)
+    _known(section, where, ("allowed",))
+    allowed = section.get("allowed", True)
+    if not isinstance(allowed, bool):
+        raise ConfigError(f"{where}.allowed must be true or false")
+    return allowed
+
+
 def run_as_config(raw: object, provider_ids: tuple[str, ...] = ()) -> RunAsConfig:
     """Validate the ``run_as`` section; :class:`ConfigError` names the field.
 
     ``provider_ids`` are the configured identity providers a ``groups`` entry names.
     """
     data = _obj(raw, "run_as")
-    _known(data, "run_as", ("owner", "default", "service_accounts"))
-    owner = _obj(data.get("owner"), "run_as.owner")
-    _known(owner, "run_as.owner", ("allowed",))
-    owner_allowed = owner.get("allowed", True)
-    if not isinstance(owner_allowed, bool):
-        raise ConfigError("run_as.owner.allowed must be true or false")
+    _known(data, "run_as", ("person", "owner", "default", "service_accounts"))
+    person_allowed = _allowed(data, RUN_AS_PERSON)
+    owner_allowed = _allowed(data, RUN_AS_OWNER)
     accounts_raw = data.get("service_accounts", [])
     if not isinstance(accounts_raw, list) or len(accounts_raw) > MAX_SERVICE_ACCOUNTS:
         raise ConfigError(
@@ -145,12 +160,18 @@ def run_as_config(raw: object, provider_ids: tuple[str, ...] = ()) -> RunAsConfi
         raise ConfigError("run_as.service_accounts ids must be unique")
     if "default" in data:
         value = _text(data, "default", "run_as", limit=80)
+    elif person_allowed:
+        value = RUN_AS_PERSON
     elif owner_allowed:
         value = RUN_AS_OWNER
     else:
-        raise ConfigError("run_as.default is required: Crews may not run on their owner")
+        raise ConfigError(
+            "run_as.default is required: Crews may run neither on each person nor on their owner"
+        )
+    allowed = {RUN_AS_PERSON: person_allowed, RUN_AS_OWNER: owner_allowed}
     return RunAsConfig(
         owner_allowed=owner_allowed,
-        default=_default(value, owner_allowed, by_id),
+        person_allowed=person_allowed,
+        default=_default(value, allowed, by_id),
         service_accounts=accounts,
     )

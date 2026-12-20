@@ -16,6 +16,9 @@ Every call is ``POST`` with a JSON body and ``Authorization: Bearer <crew key>``
 * :data:`RELEASE_PATH` -- ``{instance_id}`` ends the lease at once; ``{}``.
 * :data:`CREDENTIALS_PATH` -- ``{credentials: [...]}`` keeps the labels of the
   credentials the Crew holds, for the share warning; ``{}``.
+* :data:`MEMBER_KEY_PATH` -- ``{member_id}`` answers ``{kiro_api_key}``, that
+  member's own stored Kiro key, on a Crew that runs on each person; a refusal's
+  code says why (``run_as.KEY_NOT_STORED`` and its siblings).
 
 The host connection is a WebSocket at :data:`CONNECT_PATH` (the lease answer's
 ``connect_url``), with the host token as its bearer.
@@ -32,6 +35,7 @@ PREFIX = "/crew-host/v1"
 LEASE_PATH = PREFIX + "/lease"
 RELEASE_PATH = PREFIX + "/lease/release"
 CREDENTIALS_PATH = PREFIX + "/credentials"
+MEMBER_KEY_PATH = PREFIX + "/member-key"
 #: The host connection's WebSocket.
 CONNECT_PATH = PREFIX + "/connect"
 
@@ -46,6 +50,7 @@ CODE_NOT_GRANTED = "crew_not_granted"
 CODE_LEASE_HELD = "lease_held"
 CODE_INVALID = "invalid_request"
 CODE_INTERNAL = "internal_error"
+CODE_RATE_LIMITED = "rate_limited"
 
 #: The member API's access token for one Crew a person can open (``/api/v1``).
 ACCESS_TOKEN_PATH = "/api/v1/crews/{crew_id}/access-token"

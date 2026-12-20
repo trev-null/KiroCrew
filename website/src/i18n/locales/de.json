@@ -23673,7 +23673,8 @@
       "share_claim": "hat eine per E-Mail geteilte Crew erhalten",
       "share_remove": "hat eine Freigabe entfernt",
       "token_create": "hat ein API-Token erstellt",
-      "token_delete": "hat ein API-Token widerrufen"
+      "token_delete": "hat ein API-Token widerrufen",
+      "crew_member_key": "hat einer Crew den Kiro-Schlüssel eines Mitglieds gegeben"
     },
     "branding": {
       "accent_color": "Akzentfarbe",
@@ -23762,7 +23763,8 @@
       "state_stopping": "Wird gestoppt",
       "stop": "Stopp",
       "only_you": "Nur du",
-      "folder": "Ordner"
+      "folder": "Ordner",
+      "runs_as_person": "Der eigene Schlüssel jeder Person"
     },
     "crews": {
       "empty_body": "Eine Crew ist dein eigener Agent, der auf diesem Server läuft. Erstelle eine, um loszulegen.",
@@ -24086,7 +24088,10 @@
       "restart_note": "Eine laufende Crew übernimmt die Änderung beim Neustart.",
       "restart_title": "Neu starten, um den neuen Schlüssel zu nutzen?",
       "team_usage": "Alle, mit denen du diese Crew teilst, arbeiten über den Schlüssel, mit dem sie läuft. Ihre Nutzung zählt also auf diesen Schlüssel.",
-      "title": "{{name}} ausführen als"
+      "title": "{{name}} ausführen als",
+      "person_key": "Der eigene Kiro-Schlüssel jeder Person",
+      "person_usage": "Die Arbeit jeder Person in dieser Crew läuft mit dem Kiro-Schlüssel, den sie unter Schlüssel und Tokens gespeichert hat, und zählt daher auf ihren eigenen Schlüssel.",
+      "person_no_key_yet": "Du hast deinen Kiro-Schlüssel noch nicht gespeichert. Füge ihn unter Schlüssel und Tokens hinzu; bis dahin nutzt deine eigene Arbeit hier die Kiro-Anmeldung in der Crew."
     },
     "runAsSettings": {
       "accounts": "Dienstkonten",
@@ -24104,7 +24109,7 @@
       "description": "Beschreibung",
       "description_hint": "Wird Personen gezeigt, die wählen, als wer eine Crew läuft.",
       "edit_title": "{{name}} bearbeiten",
-      "empty_body": "Bis du eines hinzufügst, läuft jede Crew mit dem eigenen Schlüssel ihres Besitzers.",
+      "empty_body": "Crews laufen mit den eigenen Schlüsseln der Personen, bis du ein Dienstkonto hinzufügst.",
       "empty_title": "Keine Dienstkonten",
       "groups": "Nur für Gruppen",
       "groups_hint": "Leer lassen, um es allen anzubieten.",
@@ -24118,7 +24123,10 @@
       "remove_body": "Crews, die damit laufen, fallen beim nächsten Start auf ihren Standard zurück.",
       "remove_title": "{{name}} entfernen?",
       "owner_allowed": "Crews dürfen mit dem eigenen Schlüssel der Person laufen, der sie gehört",
-      "default_new": "Neue Crews"
+      "default_new": "Neue Crews",
+      "person_title": "Der eigene Schlüssel jeder Person",
+      "person_hint": "Ob eine Crew die Arbeit jeder Person mit dem Kiro-Schlüssel ausführen darf, den diese gespeichert hat, sodass niemand den eigenen Schlüssel an Teammitglieder verleiht.",
+      "person_allowed": "Crews dürfen mit dem eigenen Schlüssel jeder Person laufen"
     },
     "runners": {
       "add": "Runner hinzufügen",

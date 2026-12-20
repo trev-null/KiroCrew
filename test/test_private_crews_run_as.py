@@ -67,11 +67,24 @@ def parse(tmp_path: Path, section: Any) -> Any:
 # -- the config ---------------------------------------------------------------------------
 
 
-def test_without_the_section_every_crew_runs_on_its_owner(tmp_path: Path) -> None:
+def test_without_the_section_every_crew_runs_on_each_person(tmp_path: Path) -> None:
     config = parse_config(raw_config(), tmp_path)
+    assert config.run_as.person_allowed is True
     assert config.run_as.owner_allowed is True
-    assert config.run_as.default == "owner"
+    assert config.run_as.default == "person"
     assert config.run_as.service_accounts == ()
+
+
+def test_with_each_person_off_the_default_is_the_owner(tmp_path: Path) -> None:
+    config = parse(tmp_path, run_as_raw(person={"allowed": False}))
+    assert config.run_as.person_allowed is False
+    assert config.run_as.default == "owner"
+
+
+def test_the_owner_stays_a_server_wide_default(tmp_path: Path) -> None:
+    config = parse(tmp_path, run_as_raw(default="owner"))
+    assert config.run_as.default == "owner"
+    assert config.run_as.person_allowed is True
 
 
 def test_a_section_reads_its_accounts_and_defaults(tmp_path: Path) -> None:
@@ -97,7 +110,16 @@ def test_a_section_reads_its_accounts_and_defaults(tmp_path: Path) -> None:
         (run_as_raw(default="service:infra"), "limited to groups"),
         (run_as_raw(default="bot"), "owner or service"),
         (run_as_raw(defaults={"team": "owner"}), "unknown keys"),
-        (run_as_raw(owner={"allowed": False}), "default is required"),
+        (
+            run_as_raw(owner={"allowed": False}, person={"allowed": False}),
+            "default is required",
+        ),
+        (run_as_raw(person={"allowed": "no"}), "true or false"),
+        (run_as_raw(person={"kinds": ["team"]}), "unknown keys"),
+        (
+            run_as_raw(person={"allowed": False}, default="person"),
+            "may not run on each person",
+        ),
         (run_as_raw(owner={"allowed": "no"}), "true or false"),
         (run_as_raw(owner={"kinds": ["team"]}), "unknown keys"),
         (
@@ -162,7 +184,7 @@ def test_a_server_can_keep_every_crew_off_its_owners_account(tmp_path: Path) -> 
     with pytest.raises(rules.RunAsRefused, match="Crews cannot run on their owner"):
         rules.check_choice(ctx.config.run_as, owner, owner.id, "owner")
     names = [c.value for c in rules.choices_for(ctx.config.run_as, owner)]
-    assert names == ["service:eng-bot"]
+    assert names == ["person", "service:eng-bot"]
 
 
 # -- the member's own key ---------------------------------------------------------------
@@ -254,16 +276,23 @@ async def test_choices_list_what_the_caller_may_pick(tmp_path: Path) -> None:
     assert status == 200
     assert "kinds" not in body
     assert body["default"] == "service:eng-bot"
-    assert [c["value"] for c in body["choices"]] == ["owner", "service:eng-bot"]
+    assert [c["value"] for c in body["choices"]] == ["person", "owner", "service:eng-bot"]
     assert body["choices"][0] == {
+        "value": "person",
+        "mode": "person",
+        "name": "Each person",
+        "description": "",
+        "harnesses": [],
+    }
+    assert body["choices"][1] == {
         "value": "owner",
         "mode": "owner",
         "name": "Ada",
         "description": "",
         "harnesses": [],
     }
-    assert body["choices"][1]["description"] == "For the platform team"
-    assert body["choices"][1]["harnesses"] == ["kiro", "kas"]
+    assert body["choices"][2]["description"] == "For the platform team"
+    assert body["choices"][2]["harnesses"] == ["kiro", "kas"]
 
 
 @pytest.mark.asyncio

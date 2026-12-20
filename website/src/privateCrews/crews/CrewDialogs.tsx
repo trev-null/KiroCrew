@@ -30,7 +30,10 @@ function runAsOptions(runAs: RunAsChoices | undefined) {
   return {
     choices,
     values: choices.map(c => c.value),
-    labels: choices.map(c => (c.mode === 'owner' ? i18nT('privateCrews.runAs.owner_key') : c.name)),
+    labels: choices.map(c => (
+      c.mode === 'person' ? i18nT('privateCrews.runAs.person_key')
+        : c.mode === 'owner' ? i18nT('privateCrews.runAs.owner_key') : c.name
+    )),
     sublines: choices.map(c => {
       const names = harnessNames(c)
       const harnesses = names ? i18nT('privateCrews.runAs.harnesses', { names }) : ''
@@ -50,6 +53,14 @@ function HarnessesNotice({ choice }: { choice: RunAsChoice | undefined }) {
       message={i18nT('privateCrews.runAs.harnesses_notice', { account: choice.name, names })}
     />
   )
+}
+
+/** Whose key the work in a Crew on *choice* counts toward: each person's own, or the one it runs as. */
+function UsageNotice({ choice }: { choice: RunAsChoice | undefined }) {
+  const message = choice?.mode === 'person'
+    ? i18nT('privateCrews.runAs.person_usage')
+    : i18nT('privateCrews.runAs.team_usage')
+  return <StatusNotice tone="info" message={message} />
 }
 
 export function CreateCrewDialog({ open, onClose, onCreated }: {
@@ -73,8 +84,10 @@ export function CreateCrewDialog({ open, onClose, onCreated }: {
   useEffect(() => { setRunAsValue(runAs.data?.default ?? '') }, [runAs.data])
   useEffect(() => { if (profiles.data) setProfile(p => p || profiles.data.defaultProfile) }, [profiles.data])
 
-  const ownerKeyMissing = runAs.data && !runAs.data.kiro_key.set
-    && runAs.data.choices.find(c => c.value === runAsValue)?.mode === 'owner'
+  const chosenMode = runAs.data?.choices.find(c => c.value === runAsValue)?.mode
+  const keyMissing = runAs.data && !runAs.data.kiro_key.set
+  const ownerKeyMissing = keyMissing && chosenMode === 'owner'
+  const personKeyMissing = keyMissing && chosenMode === 'person'
 
   const submit = async (e?: FormEvent) => {
     e?.preventDefault()
@@ -143,8 +156,9 @@ export function CreateCrewDialog({ open, onClose, onCreated }: {
               </SettingsField>
             )}
             {ownerKeyMissing && <StatusNotice message={i18nT('privateCrews.runAs.no_key_yet')} />}
+            {personKeyMissing && <StatusNotice message={i18nT('privateCrews.runAs.person_no_key_yet')} />}
             <HarnessesNotice choice={options.choices.find(c => c.value === runAsValue)} />
-            <StatusNotice tone="info" message={i18nT('privateCrews.runAs.team_usage')} />
+            <UsageNotice choice={options.choices.find(c => c.value === runAsValue)} />
           </>
         )}
       </form>
@@ -242,6 +256,7 @@ export function RunAsDialog({ crew, onClose, onSaved }: {
           />
         )}
         <HarnessesNotice choice={options.choices.find(c => c.value === value)} />
+        {value === 'person' && <UsageNotice choice={options.choices.find(c => c.value === value)} />}
         {crew && crew.state !== 'stopped' && <StatusNotice tone="info" message={i18nT('privateCrews.runAs.restart_note')} />}
       </div>
     </Modal>
