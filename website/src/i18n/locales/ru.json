@@ -25285,7 +25285,10 @@
       "recommended": "Рекомендуемые места",
       "leases": "Аренды",
       "no_leases": "Сейчас аренд нет.",
-      "started": "Запущено {{when}}"
+      "started": "Запущено {{when}}",
+      "stat_in_use": "Занято",
+      "stat_runners": "Раннеры",
+      "empty_title": "Раннеров пока нет"
     },
     "sandboxes": {
       "add": "Добавить профиль",

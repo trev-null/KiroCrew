@@ -24758,7 +24758,10 @@
       "recommended": "Plazas recomendadas",
       "leases": "Concesiones",
       "no_leases": "Ahora no hay concesiones.",
-      "started": "Iniciada {{when}}"
+      "started": "Iniciada {{when}}",
+      "stat_in_use": "En uso",
+      "stat_runners": "Runners",
+      "empty_title": "Todavía no hay runners"
     },
     "sandboxes": {
       "add": "Añadir perfil",

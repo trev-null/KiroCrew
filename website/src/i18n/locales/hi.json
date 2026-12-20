@@ -24231,7 +24231,10 @@
       "recommended": "सुझाए गए स्लॉट",
       "leases": "लीज़",
       "no_leases": "अभी कोई लीज़ नहीं।",
-      "started": "{{when}} शुरू हुई"
+      "started": "{{when}} शुरू हुई",
+      "stat_in_use": "उपयोग में",
+      "stat_runners": "रनर",
+      "empty_title": "अभी कोई रनर नहीं"
     },
     "sandboxes": {
       "add": "प्रोफ़ाइल जोड़ो",

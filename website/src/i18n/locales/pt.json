@@ -24758,7 +24758,10 @@
       "recommended": "Vagas recomendadas",
       "leases": "Concessões",
       "no_leases": "Nenhuma concessão no momento.",
-      "started": "Iniciada {{when}}"
+      "started": "Iniciada {{when}}",
+      "stat_in_use": "Em uso",
+      "stat_runners": "Runners",
+      "empty_title": "Nenhum runner ainda"
     },
     "sandboxes": {
       "add": "Adicionar perfil",

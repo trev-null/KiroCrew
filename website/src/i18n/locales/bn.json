@@ -24231,7 +24231,10 @@
       "recommended": "সুপারিশকৃত স্লট",
       "leases": "লিজ",
       "no_leases": "এখন কোনো লিজ নেই।",
-      "started": "{{when}} শুরু হয়েছে"
+      "started": "{{when}} শুরু হয়েছে",
+      "stat_in_use": "ব্যবহৃত",
+      "stat_runners": "রানার",
+      "empty_title": "এখনও কোনো রানার নেই"
     },
     "sandboxes": {
       "add": "প্রোফাইল যোগ করো",

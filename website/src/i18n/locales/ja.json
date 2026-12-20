@@ -23704,7 +23704,10 @@
       "recommended": "推奨枠数",
       "leases": "リース",
       "no_leases": "現在リースはありません。",
-      "started": "{{when}}に開始"
+      "started": "{{when}}に開始",
+      "stat_in_use": "使用中",
+      "stat_runners": "ランナー",
+      "empty_title": "ランナーはまだありません"
     },
     "sandboxes": {
       "add": "プロファイルを追加",

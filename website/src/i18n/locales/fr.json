@@ -24758,7 +24758,10 @@
       "recommended": "Places recommandées",
       "leases": "Baux",
       "no_leases": "Aucun bail en ce moment.",
-      "started": "Démarré {{when}}"
+      "started": "Démarré {{when}}",
+      "stat_in_use": "Utilisées",
+      "stat_runners": "Runners",
+      "empty_title": "Aucun runner pour l'instant"
     },
     "sandboxes": {
       "add": "Ajouter un profil",

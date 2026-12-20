@@ -24231,7 +24231,10 @@
       "recommended": "Empfohlene Plätze",
       "leases": "Leases",
       "no_leases": "Gerade keine Leases.",
-      "started": "Gestartet {{when}}"
+      "started": "Gestartet {{when}}",
+      "stat_in_use": "Belegt",
+      "stat_runners": "Runner",
+      "empty_title": "Noch keine Runner"
     },
     "sandboxes": {
       "add": "Profil hinzufügen",

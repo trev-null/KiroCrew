@@ -23704,7 +23704,10 @@
       "recommended": "권장 슬롯",
       "leases": "임대",
       "no_leases": "지금은 임대가 없습니다.",
-      "started": "{{when}} 시작"
+      "started": "{{when}} 시작",
+      "stat_in_use": "사용 중",
+      "stat_runners": "러너",
+      "empty_title": "아직 러너가 없습니다"
     },
     "sandboxes": {
       "add": "프로필 추가",

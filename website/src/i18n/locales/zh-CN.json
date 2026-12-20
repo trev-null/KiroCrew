@@ -23704,7 +23704,10 @@
       "recommended": "推荐容量",
       "leases": "租约",
       "no_leases": "目前没有租约。",
-      "started": "{{when}}开始"
+      "started": "{{when}}开始",
+      "stat_in_use": "使用中",
+      "stat_runners": "运行器",
+      "empty_title": "还没有运行器"
     },
     "sandboxes": {
       "add": "添加配置",

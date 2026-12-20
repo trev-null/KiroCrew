@@ -24231,7 +24231,10 @@
       "recommended": "Önerilen yuvalar",
       "leases": "Kiralamalar",
       "no_leases": "Şu anda kiralama yok.",
-      "started": "{{when}} başladı"
+      "started": "{{when}} başladı",
+      "stat_in_use": "Kullanımda",
+      "stat_runners": "Çalıştırıcılar",
+      "empty_title": "Henüz çalıştırıcı yok"
     },
     "sandboxes": {
       "add": "Profil ekle",

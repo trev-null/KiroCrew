@@ -11237,7 +11237,10 @@
       "recommended": "Recommended slots",
       "leases": "Leases",
       "no_leases": "No leases right now.",
-      "started": "Started {{when}}"
+      "started": "Started {{when}}",
+      "stat_in_use": "In use",
+      "stat_runners": "Runners",
+      "empty_title": "No runners yet"
     },
     "sandboxes": {
       "add": "Add profile",
