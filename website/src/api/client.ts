@@ -205,6 +205,8 @@ export type {
   PrivateServerInfo,
   PrivateServerCrew,
   PrivateServerCrews,
+  PrivateServerHarnessProfile,
+  PrivateServerHarnessSignIn,
   HostedCrew,
   HostedCrews,
   PrivateServerConnectStatus,
@@ -1089,6 +1091,11 @@ export interface SessionEnvironmentProfile {
   load?: number
   /** Where this person's next chat with it would start, right now. */
   next?: { placed: boolean; pool: string; runner: string }
+  /** A connected server's runner pool (provider `private_server_pool`): the
+   *  server's name, its runners free now, and the kinds of machine in it. */
+  server?: string
+  free?: number | null
+  machines?: string
 }
 
 export interface RemoteDirListing {

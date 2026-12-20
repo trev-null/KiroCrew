@@ -30,6 +30,7 @@ from kiro_crew.private_crews import (
     api_settings,
     connect,
     crew_host_api,
+    harness_profiles,
     setup,
 )
 from kiro_crew.private_crews.api_common import (
@@ -465,6 +466,7 @@ ROUTES += api_settings.ROUTES
 ROUTES += api_run_as.ROUTES
 ROUTES += connect.ROUTES
 ROUTES += pools_api.ROUTES
+ROUTES += harness_profiles.ROUTES
 
 
 def install(app: web.Application, ctx: ServerContext) -> None:

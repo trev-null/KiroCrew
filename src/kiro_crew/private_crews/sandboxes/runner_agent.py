@@ -49,6 +49,7 @@ from kiro_crew.private_crews.pools.leases import (
     ACTION_LEASE_EXEC,
     ACTION_LEASE_SAVE,
     ACTION_LEASE_START,
+    ACTION_LEASE_STREAM,
     LEASE_ACTIONS,
 )
 from kiro_crew.private_crews.pools.runner_routes import DRAIN_PATH, ROTATE_PATH
@@ -58,13 +59,14 @@ from kiro_crew.private_crews.pools.runner_settings import (
     recommended_capacity,
 )
 from kiro_crew.private_crews.pools.snapshots import SNAPSHOT_PATH
+from kiro_crew.private_crews.pools.store_pools import LEASE_WORKSPACE
 from kiro_crew.private_crews.pools.transfers import (
     COLLECTED_PATH,
     CONTENT_TYPE,
     MAX_COLLECT_BYTES,
     UPLOAD_PATH,
 )
-from kiro_crew.private_crews.sandboxes import runner_snapshots
+from kiro_crew.private_crews.sandboxes import runner_lease_stream, runner_snapshots
 from kiro_crew.private_crews.sandboxes.base import SandboxError, short_detail
 from kiro_crew.private_crews.sandboxes.lease_isolation import (
     NESTED_AUTO,
@@ -82,6 +84,7 @@ from kiro_crew.private_crews.sandboxes.runner_engines import (
     check_env,
     crew_id_of,
 )
+from kiro_crew.private_crews.sandboxes.runner_lease_shell import LeaseShell
 from kiro_crew.private_crews.sandboxes.runner_pool_agent import (
     LEASES_ONLY_ENGINE,
     PROTECTIONS,
@@ -103,6 +106,7 @@ from kiro_crew.private_crews.sandboxes.runners import (
     REGISTER_PATH,
     REPORT_PATH,
 )
+from kiro_crew.private_crews.sandboxes.session_host import SessionHost, host_url
 from kiro_crew.relay_client.protocol import is_loopback_host
 
 logger = logging.getLogger(__name__)
@@ -245,6 +249,9 @@ class RunnerAgent:
         self.lease_engine = lease_engine
         #: Lease commands running in the background, by work id, with their lease.
         self._running: dict[int, tuple[str, asyncio.Task[dict[str, Any]]]] = {}
+        #: Each workspace lease's long-lived processes (its container) and agents.
+        self._shells: dict[str, LeaseShell] = {}
+        self._hosts: dict[str, SessionHost] = {}
 
     def __repr__(self) -> str:
         return f"RunnerAgent(server={self.server!r}, name={self.name!r})"
@@ -395,6 +402,9 @@ class RunnerAgent:
             if item.get("action") == ACTION_LEASE_EXEC and isinstance(item.get("id"), int):
                 self._start_exec(item, http)
                 continue
+            if item.get("action") == ACTION_LEASE_STREAM and isinstance(item.get("id"), int):
+                self._start_stream(item, http)
+                continue
             self._results.append(await self.do(item, http))
         if self._results:
             await self._post(
@@ -439,6 +449,51 @@ class RunnerAgent:
             logger.warning("work %s (%s) failed: %s", work_id, action, exc)
             return {"id": work_id, "ok": False, "detail": short_detail(exc)}
         return {"id": work_id, "ok": True, "detail": short_detail(detail)}
+
+    # -- lease streams and session hosts ----------------------------------------------------
+    def shell_for(self, lease_id: str) -> LeaseShell:
+        shell = self._shells.get(lease_id)
+        if shell is None:
+            engine = getattr(self.engine, "binary", None)
+            shell = self._shells[lease_id] = LeaseShell(
+                lease_id,
+                self.workspaces.path(lease_id),
+                engine=engine if self.lease_image else None,
+                image=self.lease_image,
+            )
+        return shell
+
+    def _start_stream(self, item: dict[str, Any], http: aiohttp.ClientSession) -> None:
+        """Serve a lease stream in the background; its result goes in a later report."""
+        work_id = int(item["id"])
+        raw = item.get("payload")
+        payload: dict[str, Any] = raw if isinstance(raw, dict) else {}
+        task = asyncio.ensure_future(
+            runner_lease_stream.serve_work(
+                http, self.server, self._runner_token, work_id, item, payload, self.shell_for
+            )
+        )
+        self._running[work_id] = (str(payload.get("lease_id", "")), task)
+
+    def _start_host(self, lease_id: str, http: Optional[aiohttp.ClientSession]) -> None:
+        if http is None or lease_id in self._hosts:
+            return
+        host = SessionHost(
+            lease_id,
+            self.shell_for(lease_id),
+            host_url(self.server, lease_id),
+            lambda: self._runner_token,
+        )
+        self._hosts[lease_id] = host
+        host.start(http)
+
+    async def _end_lease_processes(self, lease_id: str) -> None:
+        host = self._hosts.pop(lease_id, None)
+        if host is not None:
+            await host.stop()
+        shell = self._shells.pop(lease_id, None)
+        if shell is not None:
+            await shell.end()
 
     # -- lease commands ----------------------------------------------------------------
     def _start_exec(self, item: dict[str, Any], http: aiohttp.ClientSession) -> None:
@@ -611,10 +666,16 @@ class RunnerAgent:
                         )
                     self.workspaces.set_isolation(lease_id, isolation)
                 self._served_lease = True
+                if payload.get("kind") == LEASE_WORKSPACE:
+                    # A chat's lease: its agents run here, reached through the server.
+                    self._start_host(lease_id, http)
             elif action == ACTION_LEASE_SAVE:
                 detail = await self._save(http, lease_id, str(payload.get("snapshot_id")), key)
+            elif action == ACTION_LEASE_STREAM:
+                raise SandboxError("a stream is served in the background, not here")
             else:
                 self._stop_execs(lease_id)
+                await self._end_lease_processes(lease_id)
                 detail = await self.workspaces.end(lease_id)
         except (SandboxError, OSError, aiohttp.ClientError, asyncio.TimeoutError) as exc:
             logger.warning("work %s (%s) failed: %s", work_id, action, exc)
@@ -786,6 +847,8 @@ class RunnerAgent:
         finally:
             for _lease, task in self._running.values():
                 task.cancel()
+            for lease_id in list(self._hosts):
+                await self._hosts.pop(lease_id).stop()
             if owned:
                 await session.close()
             await self.engine.close()

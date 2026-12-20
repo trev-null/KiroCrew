@@ -9005,7 +9005,15 @@
       "create_on": "Создать на {{name}}",
       "starts_when_opened": "Запустится, когда ты её откроешь",
       "shared_by_you": "Вы поделились",
-      "signed_in_as_who": "Вы вошли как {{who}}"
+      "signed_in_as_who": "Вы вошли как {{who}}",
+      "harness_heading": "Входы для чатов на {{name}}",
+      "harness_not_set": "Не задано",
+      "harness_use_local": "Взять с этого компьютера",
+      "harness_enter": "Ввести",
+      "harness_remove": "Удалить",
+      "harness_remove_label": "Удалить вход {{name}}",
+      "harness_save": "Сохранить",
+      "harness_kept_hint": "{{name}} …{{hint}}"
     },
     "hostedSharedSignIn": {
       "note": "Все, с кем вы поделитесь этой Crew, тоже работают в ней, поэтому их агенты могут пользоваться тем, чем вы здесь входите."
@@ -23601,7 +23609,9 @@
       "stepPending": "ещё не начато",
       "startingHeader": "Подготовка {{name}}",
       "runnersLoad": "Общие раннеры · занято {{load}} из {{capacity}}",
-      "runnersBusy": "Общие раннеры · сейчас все заняты"
+      "runnersBusy": "Общие раннеры · сейчас все заняты",
+      "serverPool": "{{server}} · свободно: {{free}}",
+      "serverPoolMachines": "{{server}} · {{machines}} · свободно: {{free}}"
     },
     "remoteFiles": {
       "panelLoadFailed": "Не удалось загрузить вкладку «Файлы». Проверь подключение к шлюзу и попробуй ещё раз.",
@@ -24727,6 +24737,10 @@
       "lease_end": "завершил аренду раннера",
       "lease_exec": "выполнил команду на раннере",
       "lease_upload": "отправил файлы на раннер",
+      "harness_profile_remove": "удалил вход для харнесса",
+      "harness_profile_set": "задал вход для харнесса",
+      "lease_session_attach": "открыл чат на раннере",
+      "lease_stream": "выполнил живую команду на раннере",
       "metrics_token_create": "создал токен метрик",
       "metrics_token_revoke": "отозвал токен метрик",
       "lease_failed": "потерял аренду раннера",

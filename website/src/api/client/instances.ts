@@ -238,6 +238,20 @@ export type PrivateServerConnectStatus =
   | { status: 'connected'; server: PrivateServer }
   | { status: 'failed'; error: string; code: string }
 
+/** A sign-in a private server keeps for the person, for one harness: names and hints, never a value. */
+export interface PrivateServerHarnessSignIn {
+  harness: string
+  variables: { name: string; hint: string | null }[]
+  updated_at: number
+}
+
+/** `GET /api/private-servers/{id}/harness-profile`. `suggested` and `onThisComputer` map a harness id to variable names. */
+export interface PrivateServerHarnessProfile {
+  harnesses: PrivateServerHarnessSignIn[]
+  suggested: Record<string, string[]>
+  onThisComputer: Record<string, string[]>
+}
+
 /** One server's Crews, or why it has none: `SIGNED_OUT` (connect again), `UNREACHABLE`, `SERVER_ERROR`. */
 export interface PrivateServerCrews {
   id: string
@@ -247,7 +261,7 @@ export interface PrivateServerCrews {
   crews: PrivateServerCrew[]
 }
 
-export function createInstancesEndpoints({ get, post, del, patch, j, jfetch: fetch, jInstancesDisabled, jRelayViewer, jCrewPeerFolders, jInstanceChatSlots, sessionKeyHeader: _sk }: ClientTransport) {
+export function createInstancesEndpoints({ get, post, put, del, patch, j, jfetch: fetch, jInstancesDisabled, jRelayViewer, jCrewPeerFolders, jInstanceChatSlots, sessionKeyHeader: _sk }: ClientTransport) {
   const registryAndTransfer = {
     // Instances (multi-instance management) — owner-only, gated by instances.enabled.
     // listInstances throws ApiError(403) when the feature is disabled; callers
@@ -290,6 +304,14 @@ export function createInstancesEndpoints({ get, post, del, patch, j, jfetch: fet
     privateServerCrews: () => get('/api/private-servers/crews').then(j) as Promise<{ servers: PrivateServerCrews[] }>,
     // On a hosted Crew: the viewer's Crews on its server, read from the server's relay.
     hostedCrews: () => get('/_kiro/relay/crews').then(j) as Promise<HostedCrews>,
+    // The harness sign-ins a server keeps for the person, used by chats on its runners.
+    privateServerHarnessProfile: (id: string) =>
+      get('/api/private-servers/' + encodeURIComponent(id) + '/harness-profile').then(j) as Promise<PrivateServerHarnessProfile>,
+    // `env` sends typed values; `fromThisComputer` sends this computer's values for the harness's variables.
+    privateServerSetHarnessSignIn: (id: string, harness: string, body: { env: Record<string, string> } | { fromThisComputer: true }) =>
+      put('/api/private-servers/' + encodeURIComponent(id) + '/harness-profile/' + encodeURIComponent(harness), body).then(j) as Promise<{ harness: PrivateServerHarnessSignIn }>,
+    privateServerRemoveHarnessSignIn: (id: string, harness: string) =>
+      del('/api/private-servers/' + encodeURIComponent(id) + '/harness-profile/' + encodeURIComponent(harness)).then(j) as Promise<{ removed: boolean }>,
     privateServerOpen: (id: string, crewId: string) =>
       post('/api/private-servers/' + encodeURIComponent(id) + '/open', { crewId }).then(j) as Promise<{ url: string; via: 'relay' | 'link' }>,
     addInstance: (body: AddInstanceBody) => post('/api/instances', body).then(j) as Promise<InstanceView>,

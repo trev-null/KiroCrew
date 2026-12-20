@@ -191,6 +191,12 @@ def validate(value: Any, schema: Mapping[str, Any], where: str) -> Any:
         if schema.get("additionalProperties") is True:
             # A free-form document, checked by the reader it is handed to.
             return value
+        each = schema.get("additionalProperties")
+        if isinstance(each, Mapping):
+            # A map: any key, each value checked against one schema.
+            if "maxProperties" in schema and len(value) > schema["maxProperties"]:
+                raise _invalid(where, f"holds at most {schema['maxProperties']} entries")
+            return {k: validate(v, each, f"{where}.{k}") for k, v in value.items()}
         props: Mapping[str, Any] = schema.get("properties", {})
         unknown = sorted(set(value) - set(props))
         if unknown:

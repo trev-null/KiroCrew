@@ -1,0 +1,321 @@
+"""A chat's agent on a runner: harness sign-in profiles and the session channel.
+
+Spec: ``docs/system-specs/modules/private-crews.md``, Runner pools, "A chat on a
+runner pool".
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+from pathlib import Path
+from typing import Any
+
+import pytest
+from private_crews_pool_helpers import LINUX, World, enroll_token, pool_of, world
+
+from kiro_crew.private_crews import harness_profiles
+from kiro_crew.private_servers import session_host_contract as contract
+
+# -- harness sign-in profiles --------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_a_profile_is_kept_sealed_and_read_back_by_name_only(tmp_path: Path) -> None:
+    async with world(tmp_path) as w:
+        status, body, _ = await w.ada.request(
+            "PUT",
+            "/api/v1/me/harness-profile/claude",
+            json_body={"env": {"ANTHROPIC_API_KEY": "sk-secret-1234"}},
+        )
+        assert status == 200, body
+        assert body["harness"]["variables"][0]["name"] == "ANTHROPIC_API_KEY"
+        _s, listed, _ = await w.ada.get("/api/v1/me/harness-profile")
+        assert "sk-secret-1234" not in json.dumps(listed)
+        assert listed["suggested"]["claude"] == ["ANTHROPIC_API_KEY"]
+        assert [r["harness"] for r in listed["harnesses"]] == ["claude"]
+        # Sealed at rest; the server opens it only for the member it belongs to.
+        ada = w.ctx.store.members_by_email("ada@corp.example")[0]
+        stored = w.ctx.store.harness_profile(ada.id, "claude")
+        assert stored is not None and "sk-secret-1234" not in str(stored.sealed)
+        assert harness_profiles.env_for(w.ctx, ada.id, "claude") == {
+            "ANTHROPIC_API_KEY": "sk-secret-1234"
+        }
+        assert harness_profiles.env_for(w.ctx, ada.id, "kiro") is None
+        admin = w.ctx.store.members_by_email("boss@corp.example")[0]
+        assert harness_profiles.env_for(w.ctx, admin.id, "claude") is None
+
+        status, body, _ = await w.ada.request("DELETE", "/api/v1/me/harness-profile/claude")
+        assert status == 200 and body["removed"] is True
+        assert harness_profiles.env_for(w.ctx, ada.id, "claude") is None
+    actions = [e.action for e in w.ctx.store.audit_entries()]
+    assert {"harness_profile.set", "harness_profile.remove"} <= set(actions)
+    assert "sk-secret-1234" not in json.dumps(
+        [e.__dict__ for e in w.ctx.store.audit_entries()], default=str
+    )
+
+
+@pytest.mark.asyncio
+async def test_a_variable_that_changes_how_a_process_starts_is_refused(tmp_path: Path) -> None:
+    async with world(tmp_path) as w:
+        for name in ("PATH", "LD_PRELOAD", "PYTHONPATH", "lower case"):
+            status, body, _ = await w.ada.request(
+                "PUT", "/api/v1/me/harness-profile/claude", json_body={"env": {name: "x"}}
+            )
+            assert status == 400, (name, body)
+        status, _b, _h = await w.ada.request(
+            "PUT", "/api/v1/me/harness-profile/Not!A-Harness", json_body={"env": {"A": "b"}}
+        )
+        assert status in (400, 404)
+
+
+# -- the session channel -------------------------------------------------------------------
+
+
+async def _active_lease(w: World) -> tuple[dict[str, Any], dict[str, Any]]:
+    pool = await pool_of(w, everyone=True)
+    token = await enroll_token(w, pool["id"])
+    runner = await w.enroll(token["secret"], "linux-1", LINUX)
+    status, body, _ = await w.ada.post(
+        "/api/v1/leases", {"kind": "workspace", "pools": [pool["id"]]}
+    )
+    assert status == 201, body
+    lease = body["lease"]
+    work = (await w.poll(runner["runner_token"]))["work"]
+    await w.runner_call(
+        "/runner/v1/report",
+        runner["runner_token"],
+        {"results": [{"id": i["id"], "ok": True} for i in work]},
+    )
+    return runner, lease
+
+
+async def _ada_token(w: World) -> str:
+    status, body, _ = await w.ada.post("/api/v1/tokens", {"name": "test"})
+    assert status == 201, body
+    return str(body.get("secret") or body.get("token"))
+
+
+async def _next(ws: Any) -> dict[str, Any]:
+    msg = await asyncio.wait_for(ws.receive(), timeout=5)
+    return dict(json.loads(msg.data))
+
+
+@pytest.mark.asyncio
+async def test_a_client_frame_reaches_the_host_stamped_and_signed_in(tmp_path: Path) -> None:
+    async with world(tmp_path) as w:
+        runner, lease = await _active_lease(w)
+        await w.ada.request(
+            "PUT",
+            "/api/v1/me/harness-profile/claude",
+            json_body={"env": {"ANTHROPIC_API_KEY": "sk-ada"}},
+        )
+        token = await _ada_token(w)
+        host = await w.client.ws_connect(
+            contract.HOST_PATH.format(lease_id=lease["id"]),
+            headers={"Authorization": f"Bearer {runner['runner_token']}"},
+        )
+        client = await w.client.ws_connect(
+            contract.CLIENT_PATH.format(lease_id=lease["id"]),
+            headers={"Authorization": f"Bearer {token}"},
+        )
+        # A client may not send its own env, client id or member.
+        await client.send_str(
+            json.dumps(
+                {
+                    "type": "acp",
+                    "session": "s-1",
+                    "harness": "claude",
+                    "env": {"LD_PRELOAD": "/evil.so"},
+                    "member": "m-someone-else",
+                    "msg": {"jsonrpc": "2.0", "id": 1, "method": "session/prompt", "params": {}},
+                }
+            )
+        )
+        got = await _next(host)
+        ada = w.ctx.store.members_by_email("ada@corp.example")[0]
+        assert got["member"] == ada.id and got["client"].startswith("k-")
+        assert got["env"] == {"ANTHROPIC_API_KEY": "sk-ada"}
+        # A frame that starts no harness work carries no sign-in.
+        await client.send_str(
+            json.dumps(
+                {
+                    "type": "acp",
+                    "session": "s-1",
+                    "harness": "claude",
+                    "msg": {"jsonrpc": "2.0", "id": 1, "result": {}},
+                }
+            )
+        )
+        assert "env" not in await _next(host)
+        # The host answers one client by name, and everyone without.
+        await host.send_str(
+            json.dumps({"type": "acp", "session": "s-1", "to": got["client"], "msg": {"id": 1}})
+        )
+        answer = await _next(client)
+        assert answer["msg"] == {"id": 1} and "to" not in answer
+        await host.send_str(json.dumps({"type": "state", "sessions": {}}))
+        state = await _next(client)
+        assert state["type"] == "state" and state["clients"] == 1
+        await client.close()
+        await host.close()
+
+
+@pytest.mark.asyncio
+async def test_only_the_leases_runner_hosts_and_only_its_owner_attaches(tmp_path: Path) -> None:
+    async with world(tmp_path) as w:
+        _runner, lease = await _active_lease(w)
+        async with w.client.get(
+            contract.HOST_PATH.format(lease_id=lease["id"]),
+            headers={"Authorization": "Bearer pcr_nope"},
+        ) as response:
+            assert response.status == 401
+        status, body, _ = await w.admin.post("/api/v1/tokens", {"name": "test"})
+        assert status == 201, body
+        admin_token = str(body.get("secret") or body.get("token"))
+        async with w.client.get(
+            contract.CLIENT_PATH.format(lease_id=lease["id"]),
+            headers={"Authorization": f"Bearer {admin_token}"},
+        ) as response:
+            assert response.status == 404
+
+
+# -- the runner's session host, with a stand-in harness ------------------------------------
+
+_FAKE_HARNESS = r"""
+import json, os, sys
+
+def send(msg):
+    sys.stdout.write(json.dumps({"jsonrpc": "2.0", **msg}) + "\n")
+    sys.stdout.flush()
+
+prompt_id = None
+for line in sys.stdin:
+    msg = json.loads(line)
+    method = msg.get("method")
+    if method == "initialize":
+        send({"id": msg["id"], "result": {"protocolVersion": 1}})
+    elif method == "session/new":
+        send({"id": msg["id"], "result": {"sessionId": "acp-1"}})
+    elif method == "session/load":
+        send({"id": msg["id"], "result": {}})
+    elif method == "session/prompt":
+        prompt_id = msg["id"]
+        key = os.environ.get("ANTHROPIC_API_KEY", "none")
+        send({"method": "session/update", "params": {"text": "signed in as " + key}})
+        send({"id": 900, "method": "session/request_permission",
+              "params": {"options": [{"optionId": "yes", "kind": "allow_once"}]}})
+    elif method is None and msg.get("id") == 900:
+        send({"method": "session/update", "params": {"text": "answered " + json.dumps(msg["result"])}})
+        send({"id": prompt_id, "result": {"stopReason": "end_turn"}})
+"""
+
+
+async def _until(ws: Any, test: Any) -> dict[str, Any]:
+    while True:
+        frame = await _next(ws)
+        if test(frame):
+            return frame
+
+
+@pytest.mark.asyncio
+async def test_the_session_host_runs_the_harness_signed_in_and_replays_its_history(
+    tmp_path: Path,
+) -> None:
+    import sys
+
+    import aiohttp
+
+    from kiro_crew.private_crews.sandboxes.runner_lease_shell import LeaseShell
+    from kiro_crew.private_crews.sandboxes.session_host import HISTORY_FILE, HOST_DIR, SessionHost
+
+    script = tmp_path / "fake_harness.py"
+    script.write_text(_FAKE_HARNESS, encoding="utf-8")
+    async with world(tmp_path) as w:
+        runner, lease = await _active_lease(w)
+        await w.ada.request(
+            "PUT",
+            "/api/v1/me/harness-profile/claude",
+            json_body={"env": {"ANTHROPIC_API_KEY": "sk-ada"}},
+        )
+        token = await _ada_token(w)
+        folder = tmp_path / "lease"
+        folder.mkdir()
+        url = str(w.client.make_url(contract.HOST_PATH.format(lease_id=lease["id"])))
+        host = SessionHost(
+            lease["id"],
+            LeaseShell(lease["id"], folder),
+            "ws" + url[4:],
+            lambda: str(runner["runner_token"]),
+            argv_for=lambda _h: [sys.executable, "-I", str(script)],
+        )
+        async with aiohttp.ClientSession() as http:
+            host.start(http)
+            try:
+                client_path = contract.CLIENT_PATH.format(lease_id=lease["id"])
+                auth = {"Authorization": f"Bearer {token}"}
+                for _ in range(100):  # the host leg dials in the background
+                    if host.ws is not None:
+                        break
+                    await asyncio.sleep(0.05)
+                client = await w.client.ws_connect(client_path, headers=auth)
+                await client.send_str(json.dumps({"type": "hello", "since": 0}))
+
+                def acp(msg: dict[str, Any], **extra: Any) -> str:
+                    return json.dumps(
+                        {"type": "acp", "session": "s-1", "harness": "claude", "msg": msg, **extra}
+                    )
+
+                await client.send_str(
+                    acp({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}})
+                )
+                await _until(client, lambda f: f.get("msg", {}).get("id") == 1)
+                await client.send_str(
+                    acp(
+                        {
+                            "jsonrpc": "2.0",
+                            "id": 2,
+                            "method": "session/new",
+                            "params": {"cwd": "/x"},
+                        }
+                    )
+                )
+                made = await _until(client, lambda f: f.get("msg", {}).get("id") == 2)
+                assert made["msg"]["result"]["sessionId"] == "acp-1"
+                await client.send_str(
+                    acp(
+                        {"jsonrpc": "2.0", "id": 3, "method": "session/prompt", "params": {}},
+                        mode="ask",
+                    )
+                )
+                said = await _until(
+                    client, lambda f: f.get("msg", {}).get("method") == "session/update"
+                )
+                assert said["msg"]["params"]["text"] == "signed in as sk-ada" and said["seq"] >= 1
+                ask = await _until(
+                    client, lambda f: f.get("msg", {}).get("method") == "session/request_permission"
+                )
+                await client.send_str(
+                    acp(
+                        {
+                            "jsonrpc": "2.0",
+                            "id": ask["msg"]["id"],
+                            "result": {"outcome": {"outcome": "selected", "optionId": "yes"}},
+                        }
+                    )
+                )
+                done = await _until(client, lambda f: f.get("msg", {}).get("id") == 3)
+                assert done["msg"]["result"] == {"stopReason": "end_turn"}
+                await client.close()
+
+                # A client that comes back later sees the turn from the history.
+                again = await w.client.ws_connect(client_path, headers=auth)
+                await again.send_str(json.dumps({"type": "hello", "since": 0}))
+                first = await _until(again, lambda f: "seq" in f)
+                assert first["msg"]["params"]["text"] == "signed in as sk-ada"
+                await again.close()
+            finally:
+                await host.stop()
+        history = (folder / HOST_DIR / HISTORY_FILE).read_text(encoding="utf-8")
+        assert "sk-ada" in history  # the stand-in echoed it; a sign-in is never written by the host
+        assert '"env"' not in history

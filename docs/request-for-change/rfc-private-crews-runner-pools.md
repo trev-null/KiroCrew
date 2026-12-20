@@ -238,6 +238,18 @@ full) move to the server: an admin defines them, the planner and its strategies
 store's lock, and the picker shows each with live load ("Shared runners · 3 of 8
 in use"). The gateway side stays behind the `runner_pools` Feature Preview.
 
+**As built.** The person asked for a chat on a pool to keep running while their
+computer is offline, so the agent itself runs on the runner rather than only
+the tool server. The picker lists each connected server's pools; a chat placed
+on one takes a `workspace` lease whose runner hosts the chat's harness over ACP
+(the session channel, `/api/v1/leases/{id}/session` ↔
+`/runner/v1/leases/{id}/host`), signed in with the harness sign-in the person
+keeps on that server (`/api/v1/me/harness-profile`, set from their computer).
+The gateway's harness process is a loopback pipe to that channel. No Kiro key
+is needed: any harness the runner image carries works with the sign-in its
+person set. Detail: `private-crews.md`, "A chat on a runner pool", and
+`providers.md`, "Placement and the tool fence".
+
 ### 4.7 Shared folders
 
 A shared folder is a hosted Crew whose workspace is the folder: created on a

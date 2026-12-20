@@ -1,0 +1,346 @@
+"""The session channel, server side: a runner's session host and the clients attached to it.
+
+The protocol is :mod:`kiro_crew.private_servers.session_host_contract`. A runner
+serving a ``workspace`` lease keeps one host leg open
+(``GET /runner/v1/leases/{id}/host``); each client of that lease opens a client
+leg (``GET /api/v1/leases/{id}/session``). The server copies the host's frames
+to every client, or to the one a frame names in ``to``, and passes each client
+frame to the host stamped with the client's socket id and member id. A frame
+that starts harness work (``session/new``, ``session/load``, ``session/prompt``)
+also gets the sender's harness sign-in, ``env``, from their profile
+(:mod:`kiro_crew.private_crews.harness_profiles`); nothing else does, and a
+client's own ``env`` is dropped.
+
+Who may attach and which frames go through is :attr:`SessionChannel.admit`: by
+default only the lease's owner, every frame. A shared folder's rules (its share
+list, one sender at a time) replace it.
+
+The host leg counts as activity: while the host reports a session running, the
+lease's last activity is refreshed, so a turn that runs while every client is
+offline is not held or saved under it. Pairing is in memory, like the relay's
+host connections (private-crews.md, "One node per database").
+"""
+
+from __future__ import annotations
+
+import contextlib
+import json
+import logging
+import re
+import secrets
+import time
+from dataclasses import dataclass, field
+from typing import Any, Awaitable, Callable, Optional
+
+from aiohttp import WSMsgType, web
+
+from kiro_crew.private_crews import ids
+from kiro_crew.private_crews.api_common import ApiError, ctx_of, member_of, not_found
+from kiro_crew.private_crews.context import ServerContext
+from kiro_crew.private_crews.pools.store_pools import (
+    LEASE_ACTIVE,
+    LEASE_HELD,
+    LEASE_PLACED,
+    LEASE_WORKSPACE,
+    RunnerLease,
+)
+from kiro_crew.private_crews.store import Member, Runner
+from kiro_crew.private_servers import session_host_contract as contract
+
+logger = logging.getLogger(__name__)
+
+#: A host leg that is replaced is closed with this code.
+CLOSE_REPLACED = 4409
+#: The lease's last activity is refreshed at most this often while the host runs a turn.
+TOUCH_SECONDS = 60.0
+_WS_LIMIT = contract.MAX_FRAME_BYTES + 4096
+_SESSION_KEY_RE = re.compile(r"[A-Za-z0-9._-]{1,%d}" % contract.MAX_SESSION_KEY_CHARS)
+_STAMPED = ("client", "member", "to", contract.FIELD_ENV)
+
+#: ``admit(lease, member, frame)``: forward the frame (True) or drop it. ``frame`` is
+#: None when the member asks to attach at all.
+Admit = Callable[[RunnerLease, Member, Optional[dict[str, Any]]], Awaitable[bool]]
+#: ``env_for(member_id, harness)``: the member's sign-in for a harness, or None.
+EnvFor = Callable[[str, str], Awaitable[Optional[dict[str, str]]]]
+
+
+async def owner_only(lease: RunnerLease, member: Member, frame: Optional[dict[str, Any]]) -> bool:
+    """The default admission: the lease's owner, every frame."""
+    del frame
+    return lease.owner_id == member.id
+
+
+@dataclass
+class _Client:
+    ws: web.WebSocketResponse
+    member: Member
+
+
+@dataclass
+class _Lease:
+    host: Optional[web.WebSocketResponse] = None
+    runner_id: str = ""
+    clients: dict[str, _Client] = field(default_factory=dict)
+    touched: float = 0.0
+
+
+class SessionChannel:
+    """Host legs and client legs, per lease."""
+
+    def __init__(
+        self,
+        ctx: ServerContext,
+        leases: Any,
+        *,
+        env_for: Optional[EnvFor] = None,
+        admit: Admit = owner_only,
+    ) -> None:
+        self.ctx = ctx
+        self.leases = leases
+        self.admit = admit
+        self.env_for = env_for or self._profile_env
+        self._leases: dict[str, _Lease] = {}
+
+    def _slot(self, lease_id: str) -> _Lease:
+        slot = self._leases.get(lease_id)
+        if slot is None:
+            slot = self._leases[lease_id] = _Lease()
+        return slot
+
+    def _drop_if_idle(self, lease_id: str) -> None:
+        slot = self._leases.get(lease_id)
+        if slot is not None and slot.host is None and not slot.clients:
+            self._leases.pop(lease_id, None)
+
+    async def _profile_env(self, member_id: str, harness: str) -> Optional[dict[str, str]]:
+        from kiro_crew.private_crews import harness_profiles
+
+        store = self.ctx.store
+        return await store.call(harness_profiles.env_for, self.ctx, member_id, harness)
+
+    # -- the runner's host leg ------------------------------------------------------------
+    async def host(self, request: web.Request) -> web.StreamResponse:
+        scheme, _, token = request.headers.get("Authorization", "").partition(" ")
+        store = self.ctx.store
+        runner: Optional[Runner] = None
+        if scheme.lower() == "bearer" and token.strip():
+            runner = await store.call(store.runner_for_token, token.strip())
+        if runner is None:
+            return _plain(401, "unauthorized", "a valid runner token is required")
+        lease_id = request.match_info["lease_id"]
+        lease = (
+            await store.call(store.runner_lease, lease_id)
+            if ids.LEASE_ID_RE.fullmatch(lease_id)
+            else None
+        )
+        if (
+            lease is None
+            or lease.kind != LEASE_WORKSPACE
+            or lease.runner_id != runner.id
+            or lease.state not in LEASE_PLACED
+        ):
+            return _plain(404, "not_found", "No such workspace lease on this runner.")
+        ws = web.WebSocketResponse(autoping=True, heartbeat=25.0, max_msg_size=_WS_LIMIT)
+        if not ws.can_prepare(request).ok:
+            return _plain(426, "upgrade_required", "Open this path as a WebSocket.")
+        await ws.prepare(request)
+        slot = self._slot(lease.id)
+        old = slot.host
+        slot.host, slot.runner_id = ws, runner.id
+        if old is not None and not old.closed:
+            with contextlib.suppress(Exception):
+                await old.close(code=CLOSE_REPLACED, message=b"replaced")
+        try:
+            async for msg in ws:
+                if msg.type != WSMsgType.TEXT:
+                    if msg.type in (WSMsgType.ERROR, WSMsgType.CLOSE):
+                        break
+                    continue
+                await self._from_host(lease, slot, msg.data)
+        finally:
+            if slot.host is ws:
+                slot.host = None
+                await self._broadcast(
+                    slot, _error(contract.CODE_HOST_ABSENT, "The runner's session host left.")
+                )
+            self._drop_if_idle(lease.id)
+        return ws
+
+    async def _from_host(self, lease: RunnerLease, slot: _Lease, raw: str) -> None:
+        frame = _parse(raw)
+        if frame is None:
+            return
+        if frame.get("type") == contract.TYPE_STATE:
+            sessions = frame.get("sessions")
+            running = isinstance(sessions, dict) and any(
+                isinstance(s, dict) and s.get("running") for s in sessions.values()
+            )
+            if running:
+                await self._touch(lease, slot)
+            frame["clients"] = len(slot.clients)
+        target = frame.pop("to", None)
+        text = json.dumps(frame)
+        if isinstance(target, str):
+            client = slot.clients.get(target)
+            if client is not None:
+                await _send(client.ws, text)
+            return
+        await self._broadcast(slot, text)
+
+    async def _touch(self, lease: RunnerLease, slot: _Lease) -> None:
+        now = time.monotonic()
+        if now - slot.touched < TOUCH_SECONDS:
+            return
+        slot.touched = now
+        with contextlib.suppress(Exception):
+            await self.leases.touch(lease)
+
+    async def _broadcast(self, slot: _Lease, text: str) -> None:
+        for client in list(slot.clients.values()):
+            await _send(client.ws, text)
+
+    # -- a client leg ---------------------------------------------------------------------
+    async def client(self, request: web.Request) -> web.StreamResponse:
+        ctx = ctx_of(request)
+        member = member_of(request)
+        lease_id = request.match_info["lease_id"]
+        store = ctx.store
+        found: Optional[RunnerLease] = (
+            await store.call(store.runner_lease, lease_id)
+            if ids.LEASE_ID_RE.fullmatch(lease_id)
+            else None
+        )
+        if found is None or found.kind != LEASE_WORKSPACE:
+            raise not_found("lease")
+        lease: RunnerLease = found
+        if not await self.admit(lease, member, None):
+            raise not_found("lease")
+        if lease.state == LEASE_HELD:
+            try:
+                lease = await self.leases.resume(lease, member)
+            except Exception:  # noqa: BLE001 -- answered below as not running
+                logger.info("lease %s: resume for a client failed", lease.id, exc_info=True)
+        ws = web.WebSocketResponse(autoping=True, heartbeat=25.0, max_msg_size=_WS_LIMIT)
+        if not ws.can_prepare(request).ok:
+            raise ApiError(426, "upgrade_required", "Open this path as a WebSocket.")
+        await ws.prepare(request)
+        if lease.state != LEASE_ACTIVE:
+            await _close_with(
+                ws,
+                contract.CODE_NOT_RUNNING,
+                "The lease is not on a runner; wait until it is active.",
+            )
+            return ws
+        slot = self._slot(lease.id)
+        if len(slot.clients) >= contract.MAX_CLIENTS_PER_LEASE:
+            await _close_with(ws, contract.CODE_TOO_MANY, "Too many clients are attached.")
+            self._drop_if_idle(lease.id)
+            return ws
+        client_id = "k-" + secrets.token_hex(8)
+        slot.clients[client_id] = _Client(ws, member)
+        await store.call(ctx.audit, member, "lease.session_attach", lease.id)
+        try:
+            if slot.host is None:
+                await _send(
+                    ws,
+                    _error(
+                        contract.CODE_HOST_ABSENT, "The runner's session host is not connected yet."
+                    ),
+                )
+            async for msg in ws:
+                if msg.type != WSMsgType.TEXT:
+                    if msg.type in (WSMsgType.ERROR, WSMsgType.CLOSE):
+                        break
+                    continue
+                await self._from_client(lease, slot, client_id, member, msg.data)
+        finally:
+            slot.clients.pop(client_id, None)
+            self._drop_if_idle(lease.id)
+        return ws
+
+    async def _from_client(
+        self, lease: RunnerLease, slot: _Lease, client_id: str, member: Member, raw: str
+    ) -> None:
+        client = slot.clients.get(client_id)
+        frame = _parse(raw)
+        if client is None:
+            return
+        if frame is None or frame.get("type") not in (contract.TYPE_HELLO, contract.TYPE_ACP):
+            await _send(client.ws, _error(contract.CODE_BAD_FRAME, "Send hello or acp frames."))
+            return
+        for key in _STAMPED:
+            frame.pop(key, None)
+        if frame["type"] == contract.TYPE_ACP:
+            session = frame.get("session")
+            if not isinstance(session, str) or not _SESSION_KEY_RE.fullmatch(session):
+                await _send(
+                    client.ws, _error(contract.CODE_BAD_FRAME, "An acp frame names its session.")
+                )
+                return
+            if not await self.admit(lease, member, frame):
+                return
+            msg = frame.get("msg")
+            method = msg.get("method") if isinstance(msg, dict) else None
+            if method in contract.ENV_METHODS:
+                harness = frame.get("harness")
+                env = await self.env_for(member.id, harness) if isinstance(harness, str) else None
+                frame[contract.FIELD_ENV] = env or {}
+        frame["client"], frame["member"] = client_id, member.id
+        if slot.host is None:
+            await _send(
+                client.ws,
+                _error(contract.CODE_HOST_ABSENT, "The runner's session host is not connected."),
+            )
+            return
+        await _send(slot.host, json.dumps(frame))
+
+    def install(self, app: web.Application) -> None:
+        app.router.add_get(contract.HOST_PATH, self.host)
+
+
+def _parse(raw: Any) -> Optional[dict[str, Any]]:
+    if not isinstance(raw, str) or len(raw) > contract.MAX_FRAME_BYTES:
+        return None
+    try:
+        frame = json.loads(raw)
+    except (ValueError, RecursionError):
+        return None
+    return frame if isinstance(frame, dict) else None
+
+
+def _error(code: str, message: str) -> str:
+    return json.dumps({"type": contract.TYPE_ERROR, "code": code, "message": message})
+
+
+async def _send(ws: web.WebSocketResponse, text: str) -> None:
+    if ws.closed:
+        return
+    with contextlib.suppress(Exception):
+        await ws.send_str(text)
+
+
+async def _close_with(ws: web.WebSocketResponse, code: str, message: str) -> None:
+    await _send(ws, _error(code, message))
+    with contextlib.suppress(Exception):
+        await ws.close()
+
+
+def _plain(status: int, code: str, message: str) -> web.Response:
+    return web.json_response(
+        {"error": {"code": code, "message": message}, "code": code},
+        status=status,
+        headers={"Cache-Control": "no-store"},
+    )
+
+
+async def client_session(request: web.Request) -> web.StreamResponse:
+    """The ``GET /leases/{id}/session`` route: the server's :class:`SessionChannel`."""
+    from kiro_crew.private_crews.pools.api import leases_of
+
+    channel = getattr(leases_of(ctx_of(request)), "sessions", None)
+    if not isinstance(channel, SessionChannel):
+        raise ApiError(503, "unavailable", "Runner pools are not running on this server.")
+    return await channel.client(request)
+
+
+__all__ = ["CLOSE_REPLACED", "SessionChannel", "TOUCH_SECONDS", "client_session", "owner_only"]

@@ -31,7 +31,14 @@ from kiro_crew.private_crews.api_common import (
 )
 from kiro_crew.private_crews.api_openapi import list_of, ref, wrap
 from kiro_crew.private_crews.context import ServerContext
-from kiro_crew.private_crews.pools import api_metrics, api_transfers, commands, model
+from kiro_crew.private_crews.pools import (
+    api_metrics,
+    api_transfers,
+    commands,
+    model,
+    session_channel,
+    streams,
+)
 from kiro_crew.private_crews.pools.leases import (
     END_CANCELLED,
     MAX_COMMAND_CHARS,
@@ -896,5 +903,31 @@ ROUTES: list[Route] = [
         response=_LEASE,
     ),
     *api_transfers.ROUTES,
+    Route(
+        "GET",
+        _LEASE_PATH + "/stream",
+        streams.owner_stream,
+        "streamLeaseCommand",
+        "Run one command in a workspace lease's folder with its stdin and stdout live",
+        description=(
+            'A WebSocket. Send {"command": ...} first; then binary frames carry a tag byte'
+            " (0 stdin, 4 stdin closed; 1 stdout, 2 stderr, 3 exit code) and data."
+        ),
+        tag="pools",
+        extra={"responses": {"101": {"description": "Switched to a WebSocket."}}},
+    ),
+    Route(
+        "GET",
+        _LEASE_PATH + "/session",
+        session_channel.client_session,
+        "attachLeaseSession",
+        "Attach to the agent sessions the lease's runner hosts",
+        description=(
+            "A WebSocket carrying the session channel's JSON frames: hello, then acp frames"
+            " naming a session; the host's acp, state and error frames come back."
+        ),
+        tag="pools",
+        extra={"responses": {"101": {"description": "Switched to a WebSocket."}}},
+    ),
     *api_metrics.ROUTES,
 ]
