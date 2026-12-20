@@ -67,9 +67,8 @@ Verified at `cb92d48181`:
   Session Manager path (`shared-crew.md` section 1). A team Crew on the Kiro relay
   admits whoever the relay mints an access token for (`RelayTunnelProvider`,
   `is_team_crew` in `relay_client/provider.py`).
-- The relay client already accepts a lease host other than Kiro's:
-  `KIROCREW_RELAY_LEASE_HOSTS` is read by the relay client's lease host check. No
-  server other than Kiro's implements the server side of the protocol.
+- The relay client leases its endpoint only from Kiro's control plane. No
+  server other than Kiro's implements the relay's server side.
 - `relay_client/access_token.py` verifies a relayed access token against the
   issuer's key set. Nothing in the Crew can tell a self-hosted issuer's owner from
   its teammates: every relayed person on a team Crew is a teammate.
@@ -167,16 +166,22 @@ tested against (`test/fixtures/relay_protocol_v1/`):
 - **Tokens.** One ES256 key pair, published at `/.well-known/jwks.json`. Host and
   access tokens carry `kind: team`, because every Crew here can be shared; the relay
   wire is unchanged.
-- **Lease service.** `POST /cps` answers the four lease and access operations the
-  relay client calls, in the shape it already parses.
-- **Host leg and viewer leg.** `GET /_relay/host` takes the Crew's WebSocket.
+- **Crew-host API.** The server's own JSON API under `/crew-host/v1/` (`lease`,
+  `lease/release`, `credentials`, `member-key`, crew key as bearer) leases the
+  endpoint and mints host tokens. It never answers under Kiro's control-plane
+  operation names: a Crew whose tunnel names `relay_private_server_url` uses a
+  separate lease client (`private_servers/host_lease.py`), and the Kiro lease
+  client is unchanged. Viewer access tokens come from
+  `POST /api/v1/crews/{id}/access-token`.
+- **Host leg and viewer leg.** `GET /crew-host/v1/connect` takes the Crew's WebSocket.
   Requests to `<endpoint>.<crew_domain>` are relayed to it after the viewer's
   ticket or API token is checked; every relayed request carries a fresh access
   token for the member, and the Crew verifies it before it stamps the caller.
 - **One extension, negotiated.** `crew-drain` lets the server ask a Crew to let
   running work finish before a stop or restart. A Crew offers it in `hello` only
-  when its launch names a drain bound, and the server sends it only on a connection
-  that agreed it. A Crew on the Kiro relay never offers it.
+  when it connects through the crew-host lease client and its launch names a drain
+  bound, and the server sends it only on a connection that agreed it. A Crew on the
+  Kiro relay never offers it.
 
 ### 6.4 How a hosted Crew tells its owner apart
 
@@ -225,7 +230,7 @@ On `person` the Crew follows [rfc-per-person-execution](rfc-per-person-execution
 R5 and R7 for the hosted case: it never holds a teammate's key at launch; before a
 turn claims its session it names the sender (a Kiro relay teammate is the member
 the relay named), asks the server for that member's key with
-`GetMemberCredential` (crew key as bearer; only on a `person` Crew, only for a
+`POST /crew-host/v1/member-key` (crew key as bearer; only on a `person` Crew, only for a
 member who may open it now, audited per delivery, rate-limited per Crew), and
 runs the turn in an agent process of that person's own. When someone else writes
 in the chat, the process is replaced and the new one picks the conversation up
@@ -331,11 +336,12 @@ the checkpointer thread).
    that depends on `kiro-crew` for `join`? Core keeps one version of the relay
    contract on both sides; a separate distribution keeps 33k lines of server code
    out of every gateway install. Phase 1 can take either shape.
-2. **May a server other than Kiro's speak relay protocol v1?** The server answers
-   the lease operations under the names the relay client already sends
-   (`KiroControlPlaneBearerService.*`). Should those names stay, so the relay client
-   needs no second code path, or should the server get its own operation names and
-   the client a second, explicit lease transport?
+2. **May a server other than Kiro's speak relay protocol v1?** Decided for the
+   lease side: the server has its own crew-host API and the Crew a second,
+   explicit lease client, so nothing answers under Kiro's operation names. Still
+   open: the relay frames and token `typ`/`aud` values stay those of relay
+   protocol v1, because the Crew's relay connection and token verifier are shared.
+   Should a self-hosted server get its own frame protocol name too?
 3. **Is `crew-drain` a relay contract extension the maintainers want to own?** If
    so, its frames belong in `test/fixtures/relay_protocol_v1/`; if not, it stays
    a server-specific feature behind its negotiation, as the fork has it.

@@ -36,8 +36,8 @@ token, a code or the verifier.
 * ``POST /api/private-servers/{server_id}/open`` ``{crewId}``: a URL that opens
   the Crew in a new tab. In a browser on this machine, for a Crew at an
   ``https://`` address, it is the relay viewer's own origin for this open
-  (``relay_viewer.browser_origin``), its access token minted with
-  ``CreateCrewAccessToken`` at the server's ``/cps``. Anywhere else (a phone, a
+  (``relay_viewer.browser_origin``), its access token minted by the server's
+  ``POST /api/v1/crews/{id}/access-token``. Anywhere else (a phone, a
   remote browser, a loopback trial server) it is the server's one-time link
   (``POST /api/v1/crews/{id}/open``), which signs that browser in to that Crew.
 """
@@ -48,7 +48,6 @@ import asyncio
 import hashlib
 import logging
 import re
-import time
 from contextvars import copy_context
 from typing import Any, Callable, Optional, TypeVar
 from urllib.parse import urlencode, urlsplit
@@ -522,15 +521,26 @@ def _relay_port(request: web.Request) -> Optional[str]:
     return port if (port[1:] or "80") in served else None
 
 
+#: The relay viewer's refusal code for each of the server's (``relay_viewer.browser_origin``
+#: renews on a passing one and closes on a sign-out); any other is a plain refusal.
+_VIEWER_CODES = {
+    "SIGNED_OUT": "SIGNED_OUT",
+    "UNREACHABLE": "UNREACHABLE",
+    "SERVER_ERROR": "SERVICE_ERROR",
+    "rate_limited": "THROTTLED",
+    "crew_not_connected": "CREW_OFFLINE",
+}
+
+
 async def _relay_open(
     request: web.Request, row: dict[str, str], crew: dict[str, Any], crew_url: str, port: str
 ) -> Optional[str]:
     """Open *crew* on the relay viewer's own origin; its URL, or ``None`` to use a link."""
-    from kiro_crew.private_servers import store
+    from kiro_crew.private_servers import client, store
     from kiro_crew.relay_viewer import browser_origin, cps
 
     endpoint = crew["endpoint_id"]
-    cps_url = row["url"] + "/cps"
+    crew_id = str(crew["id"])
     at = browser_origin.epoch()
 
     async def current() -> tuple[str, str]:
@@ -543,10 +553,12 @@ async def _relay_open(
         token, marker = await current()
         if expected and marker != expected:
             raise cps.CpsRefused(cps.SIGNED_OUT, "the private server was connected again")
-        grant = await cps.create_crew_access_token(cps_url, token, endpoint)
-        now = grant.server_date if grant.server_date is not None else time.time()
-        renew = grant.renew_in_seconds or max(0.0, grant.expires_at - now - 60.0)
-        return grant.access_token, renew, max(0.0, grant.expires_at - now), marker
+        try:
+            grant = await client.create_access_token(row["url"], token, crew_id)
+        except client.ServerRefused as exc:
+            code = _VIEWER_CODES.get(exc.code, cps.ACCESS_DENIED)
+            raise cps.CpsRefused(code, str(exc), status=exc.status) from None
+        return grant.access_token, grant.renew_in, grant.expires_in, marker
 
     async def marker_now() -> Optional[str]:
         try:

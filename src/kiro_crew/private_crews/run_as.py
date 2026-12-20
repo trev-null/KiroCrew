@@ -7,7 +7,7 @@ A Crew's ``run_as`` is one of:
   (``PUT /api/v1/me/kiro-key``, sealed in ``member_credentials`` under the
   context ``member-kiro-key:<member id>``); the launch hands over no key at all,
   and the Crew fetches the sender's key when it starts that person's agent
-  (:func:`member_key_for_crew`, the lease service's ``GetMemberCredential``), so
+  (:func:`member_key_for_crew`, the Crew-host API's ``/crew-host/v1/member-key``), so
   the key lives only in that person's agent process. A teammate who stored no key
   is asked to store one; their turn never falls back to another account. The
   owner's own turns, and work nobody sent (schedules), run on the owner's stored
@@ -307,7 +307,7 @@ class MemberKeyRefused(Exception):
         self.code = code
 
 
-#: ``GetMemberCredential`` refusal reasons, which the Crew turns into what the
+#: ``/crew-host/v1/member-key`` refusal codes, which the Crew turns into what the
 #: person reads.
 KEY_NOT_PERSON = "CREW_NOT_ON_PERSON"
 KEY_NOT_MEMBER = "MEMBER_CANNOT_OPEN_CREW"

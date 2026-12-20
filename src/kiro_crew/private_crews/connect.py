@@ -2,7 +2,7 @@
 
 A Kiro Crew gateway (the desktop app, a dashboard in a browser, a phone's browser
 on a remote gateway) lists this server's Crews and opens them with a member API
-token (``pcs_pat_...``), the same bearer ``/cps`` and ``/api/v1`` accept. This
+token (``pcs_pat_...``), the bearer ``/api/v1`` accepts. This
 module is how the client gets one without the person copying a secret: an
 authorization code with PKCE (RFC 7636, ``S256`` only), the shape every native
 app sign-in has.

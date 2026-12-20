@@ -18,17 +18,19 @@ Every sandbox backend starts this with the launch environment of spec section 4
    container image's own entrypoint seeds (``agent.sandbox: auto``, plus the
    unsandboxed opt-in only when ``KIROCREW_ALLOW_UNSANDBOXED=1`` says so);
 5. writes the relay settings through the locked config writer:
-   ``tunnel.relay_enabled``, ``tunnel.relay_lease_url`` (``<url>/cps``),
-   ``tunnel.relay_lease_credential`` and ``tunnel.relay_lease_token_type``
-   (``API_KEY``); in the same write, the organization's branding from the
+   ``tunnel.relay_enabled``, ``tunnel.relay_private_server_url`` (the server's
+   origin: the Crew leases through the server's own Crew-host API,
+   ``private_servers.host_lease``), ``tunnel.relay_lease_credential`` and
+   ``tunnel.relay_lease_token_type`` (``API_KEY``: a team Crew on a crew key), and
+   removes any ``tunnel.relay_lease_url`` and ``tunnel.relay_lease_region`` an
+   older launch wrote; in the same write, the organization's branding from the
    server's public ``/api/v1/info`` (``dashboard.white_label`` and its
    ``managed_fields``) and the consoles the launch contract allows to embed the
    Crew (``dashboard.embedding``), both from :mod:`.join_seed`, so an
    organization's change reaches the Crew at its next start; and, when the
    launch carries ``KIRO_API_KEY``, ``agent.kas_api_key_sign_in``;
-6. runs ``kirocrew gateway`` in the foreground with ``KIROCREW_RELAY_LEASE_HOSTS``
-   naming the server and, for a team Crew, ``KIROCREW_SHARED_CREW_PREVIEW=1``, and
-   with the key taken out of its environment. On POSIX the gateway replaces this
+6. runs ``kirocrew gateway`` in the foreground with
+   ``KIROCREW_SHARED_CREW_PREVIEW=1`` and with the key taken out of its environment. On POSIX the gateway replaces this
    process (under ``tini`` when this process is a container's PID 1, so the
    gateway's children are reaped); on Windows it is a child this process waits on.
 
@@ -53,17 +55,12 @@ from kiro_crew.private_crews.sandboxes import join_identity, join_seed
 from kiro_crew.private_crews.sandboxes.base import (
     ENV_HOME,
     ENV_KEY,
-    ENV_LEASE_HOSTS,
     ENV_RUN_AS,
     ENV_SHARED_CREW_PREVIEW,
     ENV_URL,
 )
-from kiro_crew.relay_client.lease import (
-    SECRET_URI_PREFIX,
-    TOKEN_TYPE_API_KEY,
-    lease_url_problem,
-)
-from kiro_crew.relay_client.protocol import is_loopback_host
+from kiro_crew.private_servers.host_lease import server_url_problem
+from kiro_crew.relay_client.lease import SECRET_URI_PREFIX, TOKEN_TYPE_API_KEY
 
 #: The vault entry the crew key is stored under.
 VAULT_NAME = "private-crews-crew-key"
@@ -86,10 +83,6 @@ class Launch:
     key: str = field(repr=False)
 
     @property
-    def lease_url(self) -> str:
-        return self.url + "/cps"
-
-    @property
     def host(self) -> str:
         return urlsplit(self.url).hostname or ""
 
@@ -108,7 +101,7 @@ def read_launch(environ: Mapping[str, str]) -> Launch:
         raise JoinError(f"{ENV_URL} does not parse") from None
     if parts.path or parts.query or parts.fragment or parts.username is not None:
         raise JoinError(f"{ENV_URL} must be the server's origin, with no path")
-    problem = lease_url_problem(url + "/cps")
+    problem = server_url_problem(url)
     if problem is not None:
         raise JoinError(f"{ENV_URL}: {problem}")
     if not _KEY_RE.fullmatch(key):
@@ -166,11 +159,14 @@ def write_config(
         tunnel.update(
             {
                 "relay_enabled": True,
-                "relay_lease_url": launch.lease_url,
+                "relay_private_server_url": launch.url,
                 "relay_lease_credential": CREDENTIAL_REF,
                 "relay_lease_token_type": TOKEN_TYPE_API_KEY,
             }
         )
+        # An older launch leased through a Kiro-shaped lease URL; nothing reads it now.
+        tunnel.pop("relay_lease_url", None)
+        tunnel.pop("relay_lease_region", None)
         if branding is not None:
             previous_logo[0] = join_seed.apply_branding(current, branding)
         join_seed.apply_embedding(current, origins)
@@ -192,14 +188,9 @@ def write_config(
 
 
 def gateway_env(launch: Launch, environ: Mapping[str, str]) -> dict[str, str]:
-    """The gateway's environment: the launch's, less the key, plus what the relay needs."""
+    """The gateway's environment: the launch's, less the key, plus what sharing needs."""
     env = {k: v for k, v in environ.items() if k != ENV_KEY}
     env[ENV_HOME] = str(launch.home)
-    if not is_loopback_host(launch.host):
-        hosts = [h.strip() for h in env.get(ENV_LEASE_HOSTS, "").split(",") if h.strip()]
-        if launch.host.lower() not in (h.lower() for h in hosts):
-            hosts.append(launch.host.lower())
-        env[ENV_LEASE_HOSTS] = ",".join(hosts)
     env[ENV_SHARED_CREW_PREVIEW] = "1"
     return env
 

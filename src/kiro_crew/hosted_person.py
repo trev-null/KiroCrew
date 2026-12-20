@@ -11,8 +11,8 @@ session (``dashboard.chat_turn.turn_admission``), :func:`apply_turn_identity`:
   owner, the local operator, and work no person sent (a schedule, a sub-agent's
   report, a channel message) are the owner;
 * asks the server for that person's own stored Kiro API key
-  (``POST <KIROCREW_PRIVATE_CREWS_URL>/cps``, operation :data:`MEMBER_KEY_TARGET`,
-  the crew key as bearer, as the lease renewal does), kept in memory for
+  (``POST <KIROCREW_PRIVATE_CREWS_URL>/crew-host/v1/member-key``, the server's own
+  Crew-host API, the crew key as bearer, as the lease renewal does), kept in memory for
   :data:`KEY_TTL_SECONDS`;
 * puts the key, and the member's id as :data:`ENV_PERSON`, in the session's
   ``extra_env``, so the agent process that runs the turn is that person's own
@@ -48,8 +48,7 @@ logger = logging.getLogger(__name__)
 #: Names the person whose agent process this is, in a session's ``extra_env``.
 ENV_PERSON = "KIROCREW_HOSTED_PERSON"
 ENV_KIRO_API_KEY = "KIRO_API_KEY"
-MEMBER_KEY_TARGET = "KiroControlPlaneBearerService.GetMemberCredential"
-#: The server's refusal reason when the member stored no key (``run_as.KEY_NOT_STORED``).
+#: The server's refusal code when the member stored no key (``run_as.KEY_NOT_STORED``).
 REASON_KEY_NOT_STORED = "MEMBER_KEY_NOT_STORED"
 RUN_AS_PERSON_PREFIX = "person:"
 #: How long a fetched key is reused before the server is asked again.
@@ -126,19 +125,14 @@ class FetchRefused(Exception):
 async def _post_member_key(server_url: str, crew_key: str, member_id: str) -> str:
     import aiohttp
 
-    from kiro_crew.relay_client.lease import AWS_JSON_CONTENT_TYPE
+    from kiro_crew.private_servers.crew_host_contract import MEMBER_KEY_PATH
 
-    headers = {
-        "Authorization": f"Bearer {crew_key}",
-        "TokenType": "API_KEY",
-        "X-Amz-Target": MEMBER_KEY_TARGET,
-        "Content-Type": AWS_JSON_CONTENT_TYPE,
-    }
+    headers = {"Authorization": f"Bearer {crew_key}", "Content-Type": "application/json"}
     timeout = aiohttp.ClientTimeout(total=_REQUEST_TIMEOUT_SECONDS)
     async with aiohttp.ClientSession(timeout=timeout) as session:
         async with session.post(
-            server_url + "/cps",
-            data=json.dumps({"memberId": member_id}),
+            server_url + MEMBER_KEY_PATH,
+            data=json.dumps({"member_id": member_id}),
             headers=headers,
             allow_redirects=False,
         ) as answer:
@@ -150,8 +144,10 @@ async def _post_member_key(server_url: str, crew_key: str, member_id: str) -> st
             if not isinstance(body, dict):
                 body = {}
             if answer.status != 200:
-                raise FetchRefused(answer.status, str(body.get("reason") or ""))
-            key = body.get("kiroApiKey")
+                error = body.get("error")
+                code = error.get("code") if isinstance(error, dict) else None
+                raise FetchRefused(answer.status, code if isinstance(code, str) else "")
+            key = body.get("kiro_api_key")
             if not isinstance(key, str) or not key.strip() or len(key) > _MAX_KEY_CHARS:
                 raise FetchRefused(answer.status, "malformed")
             return key.strip()
@@ -296,7 +292,6 @@ async def apply_turn_identity(
 
 __all__ = [
     "ENV_PERSON",
-    "MEMBER_KEY_TARGET",
     "PersonKeyUnavailable",
     "PersonKeys",
     "apply_turn_identity",

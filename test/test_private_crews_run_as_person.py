@@ -22,10 +22,11 @@ from private_crews_relay_helpers import relay_context, running_crew
 
 from kiro_crew.private_crews import run_as as rules
 from kiro_crew.private_crews.config import RunAsConfig
-from kiro_crew.private_crews.lease_service import MEMBER_KEY_LIMIT
+from kiro_crew.private_crews.crew_host_api import MEMBER_KEY_LIMIT
 from kiro_crew.private_crews.sandboxes import base
 from kiro_crew.private_crews.sandboxes.join import JoinError, read_launch
 from kiro_crew.private_crews.share_credentials import credentials_of
+from kiro_crew.private_servers.crew_host_contract import MEMBER_KEY_PATH
 
 ADA_KEY = "ada-kiro-key-value-0001"
 BOB_KEY = "bob-kiro-key-value-0002"
@@ -156,8 +157,8 @@ def _person_crew(server: RelayServer) -> tuple[Any, Any, Any, str]:
 
 
 async def _ask(server: RelayServer, key: str, member_id: object) -> tuple[int, dict[str, Any]]:
-    status, body, _ = await server.cps(
-        "GetMemberCredential", {"memberId": member_id}, bearer=key, token_type="API_KEY"
+    status, body, _ = await server.crew_host_call(
+        MEMBER_KEY_PATH, {"member_id": member_id}, bearer=key
     )
     return status, body
 
@@ -165,8 +166,8 @@ async def _ask(server: RelayServer, key: str, member_id: object) -> tuple[int, d
 @pytest.mark.asyncio
 async def test_a_person_crew_gets_each_members_own_key(server: RelayServer) -> None:
     crew, ada, bob, key = _person_crew(server)
-    assert await _ask(server, key, ada.id) == (200, {"kiroApiKey": ADA_KEY})
-    assert await _ask(server, key, bob.id) == (200, {"kiroApiKey": BOB_KEY})
+    assert await _ask(server, key, ada.id) == (200, {"kiro_api_key": ADA_KEY})
+    assert await _ask(server, key, bob.id) == (200, {"kiro_api_key": BOB_KEY})
     rows = [e for e in server.ctx.store.audit_entries(limit=20) if e.action == "crew.member_key"]
     assert sorted(r.detail["member"] for r in rows) == sorted([ada.id, bob.id])
     assert all(r.target == crew.id for r in rows)
@@ -180,18 +181,20 @@ async def test_a_key_is_refused_unless_every_rule_holds(server: RelayServer) -> 
     eve = relay_member(store, "eve")
     rules.store_member_key(server.ctx, eve, "eve-kiro-key-value-0003")
     status, body = await _ask(server, key, eve.id)
-    assert (status, body["reason"]) == (403, rules.KEY_NOT_MEMBER)
+    assert (status, body["error"]["code"]) == (403, rules.KEY_NOT_MEMBER)
     store.delete_member_credential(bob.id, rules.KIRO_API_KEY_KIND)
     status, body = await _ask(server, key, bob.id)
-    assert (status, body["reason"]) == (403, rules.KEY_NOT_STORED)
+    assert (status, body["error"]["code"]) == (403, rules.KEY_NOT_STORED)
     store.update_crew(crew.id, run_as="owner")
     status, body = await _ask(server, key, ada.id)
-    assert (status, body["reason"]) == (403, rules.KEY_NOT_PERSON)
+    assert (status, body["error"]["code"]) == (403, rules.KEY_NOT_PERSON)
     status, body = await _ask(server, key, "not-a-member")
-    assert (status, body["__type"]) == (400, "ValidationException")
+    assert (status, body["error"]["code"]) == (400, "invalid_request")
     # A member's API token is not a crew key.
     _, token = store.create_api_token(ada.id, "cli")
-    status, _body, _ = await server.cps("GetMemberCredential", {"memberId": ada.id}, bearer=token)
+    status, _body, _ = await server.crew_host_call(
+        MEMBER_KEY_PATH, {"member_id": ada.id}, bearer=token
+    )
     assert status == 401
 
 
@@ -201,4 +204,4 @@ async def test_one_crew_asks_a_bounded_number_of_times(server: RelayServer) -> N
     for _ in range(MEMBER_KEY_LIMIT):
         assert (await _ask(server, key, ada.id))[0] == 200
     status, body = await _ask(server, key, ada.id)
-    assert (status, body["__type"]) == (429, "ThrottlingException")
+    assert (status, body["error"]["code"]) == (429, "rate_limited")

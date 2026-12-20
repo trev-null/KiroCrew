@@ -4,7 +4,7 @@ The Crew's half (``kiro_crew.hosted_person``): who sent a turn, fetching that
 person's key from the server, the session env that carries it, the switch to a
 new agent process when someone else writes in the chat, and the KAS spawn plan
 signing in with that key. The server's half is test_private_crews_run_as_person;
-the fetch is also run here against that server's real ``/cps``.
+the fetch is also run here against that server's real Crew-host API.
 """
 
 from __future__ import annotations
