@@ -115,9 +115,37 @@ export interface Runner {
   online: boolean
   /** The pool it enrolled into; absent for a runner registered outside a pool. */
   pool_name?: string | null
+  pool_id?: string | null
+  facts?: RunnerFacts
+  draining?: boolean
+  ephemeral?: boolean
+  /** What an admin set on it: the isolations it is offered for. */
+  settings?: { isolations?: RunnerIsolation[] }
+  isolations?: RunnerIsolations
+  /** The slots its CPU and memory suggest for what it is offered for. */
+  recommended_capacity?: number | null
+  /** One runner's page: the leases it holds. */
+  leases?: (RunnerLease & { owner_label?: string | null })[]
 }
 
-export interface RegistrationToken { token: string; command: string; expires_at: number }
+/** How a lease's commands run on a runner (`pools.runner_settings`). */
+export type RunnerIsolation = 'container' | 'container_nested' | 'process'
+
+export interface RunnerIsolations {
+  /** What its agent can run; null when it never said. */
+  supported: RunnerIsolation[] | null
+  /** What placement may use it for. */
+  offered: RunnerIsolation[]
+  /** Whether an admin chose `offered` (else it is the agent's primary). */
+  chosen: boolean
+  /** How it gives a nested lease its own engine. */
+  nested: 'sysbox' | 'podman' | 'privileged' | null
+}
+
+/** A change to one runner; `isolations: null` goes back to its primary. */
+export interface RunnerChange { name?: string; capacity?: number; isolations?: RunnerIsolation[] | null }
+
+export interface RegistrationToken { token: string; command: string; docker_command?: string; expires_at: number }
 
 export interface AuditEntry {
   id: number
@@ -208,12 +236,15 @@ export interface PoolDemand {
   desired_slots: number
   desired_runners: number
   protected_runners: string[]
+  protected_names?: string[]
 }
 
 /** A runner pool: what a member sees, and (administrators) its settings, runners and demand. */
 export interface Pool {
   id: string
   name: string
+  /** The pool every hand-registered runner serves. */
+  static?: boolean
   runners_online: number
   capacity: number
   in_use: number
@@ -249,7 +280,15 @@ export interface PoolToken {
 }
 
 /** A new pool token: its secret is shown once, with the command or scale address that uses it. */
-export interface NewPoolToken { token: PoolToken; secret: string; command?: string; scale_url?: string; scaler_command?: string }
+export interface NewPoolToken {
+  token: PoolToken
+  secret: string
+  command?: string
+  docker_command?: string
+  scale_url?: string
+  scaler_command?: string
+  scaler_commands?: { ecs: string; ec2: string }
+}
 
 export type LeaseState = 'waiting' | 'starting' | 'active' | 'held' | 'saving' | 'parked' | 'ended' | 'failed'
 

@@ -31,7 +31,9 @@ import json
 import logging
 import os
 import platform
+import shutil
 import signal
+import subprocess  # nosec B404 - docker info, argv only
 import sys
 from pathlib import Path
 from typing import Any, Awaitable, Callable, Optional, Sequence
@@ -50,6 +52,11 @@ from kiro_crew.private_crews.pools.leases import (
     LEASE_ACTIONS,
 )
 from kiro_crew.private_crews.pools.runner_routes import DRAIN_PATH, ROTATE_PATH
+from kiro_crew.private_crews.pools.runner_settings import (
+    ISOLATION_CONTAINER,
+    ISOLATION_PROCESS,
+    recommended_capacity,
+)
 from kiro_crew.private_crews.pools.snapshots import SNAPSHOT_PATH
 from kiro_crew.private_crews.pools.transfers import (
     COLLECTED_PATH,
@@ -59,6 +66,14 @@ from kiro_crew.private_crews.pools.transfers import (
 )
 from kiro_crew.private_crews.sandboxes import runner_snapshots
 from kiro_crew.private_crews.sandboxes.base import SandboxError, short_detail
+from kiro_crew.private_crews.sandboxes.lease_isolation import (
+    NESTED_AUTO,
+    NESTED_CHOICES,
+    parse_isolations,
+    pick_nested,
+    supported_isolations,
+    sysbox_in,
+)
 from kiro_crew.private_crews.sandboxes.runner_engines import (
     ContainerEngine,
     Engine,
@@ -189,6 +204,9 @@ class RunnerAgent:
         facts: Optional[dict[str, Any]] = None,
         protection: Optional[Protection] = None,
         lease_image: str = "",
+        lease_isolations: Sequence[str] = (),
+        nested: str = "",
+        lease_engine: str = "",
     ) -> None:
         problem = server_url_problem(server)
         if problem:
@@ -218,6 +236,13 @@ class RunnerAgent:
         self._served_lease = False
         self._protected: Optional[bool] = None
         self.lease_image = lease_image
+        #: What lease commands may run in here, the primary first (``lease_isolation``).
+        self.lease_isolations = tuple(lease_isolations) or (
+            ISOLATION_CONTAINER if lease_image else ISOLATION_PROCESS,
+        )
+        self.nested = nested
+        #: The container engine lease containers run on when Crews use none.
+        self.lease_engine = lease_engine
         #: Lease commands running in the background, by work id, with their lease.
         self._running: dict[int, tuple[str, asyncio.Task[dict[str, Any]]]] = {}
 
@@ -233,6 +258,9 @@ class RunnerAgent:
             "machine": platform.machine(),
             "engine": self.engine.name,
             "isolation": self.isolation,
+            # What an admin may offer this runner's leases (``pools.runner_settings``).
+            "isolations": list(self.lease_isolations),
+            "nested": self.nested or None,
         }
 
     # -- the server ------------------------------------------------------------------
@@ -446,7 +474,8 @@ class RunnerAgent:
             folder = self.workspaces.path(lease_id)
             if upload_id:
                 await self._fetch_upload(http, lease_id, upload_id, folder)
-            engine = getattr(self.engine, "binary", None)
+            engine = getattr(self.engine, "binary", None) or self.lease_engine or None
+            isolation = self.workspaces.isolation(lease_id) or self.lease_isolations[0]
             code, output, detail = await run_lease_command(
                 command,
                 folder,
@@ -454,6 +483,8 @@ class RunnerAgent:
                 lease_id=lease_id,
                 engine=engine if self.lease_image else None,
                 image=self.lease_image,
+                isolation=isolation,
+                nested=self.nested,
             )
             if collect:
                 skipped = await self._store_collected(
@@ -571,6 +602,14 @@ class RunnerAgent:
                     detail = await self._restore(http, lease_id, restore, key)
                 else:
                     detail = await self.workspaces.start(lease_id)
+                isolation = str(payload.get("isolation") or "")
+                if isolation:
+                    if isolation not in self.lease_isolations:
+                        raise SandboxError(
+                            f"this runner runs leases in {', '.join(self.lease_isolations)},"
+                            f" not {isolation}"
+                        )
+                    self.workspaces.set_isolation(lease_id, isolation)
                 self._served_lease = True
             elif action == ACTION_LEASE_SAVE:
                 detail = await self._save(http, lease_id, str(payload.get("snapshot_id")), key)
@@ -816,8 +855,24 @@ def build_parser() -> argparse.ArgumentParser:
         "--capacity",
         type=int,
         default=None,
-        help=f"the most Crews it runs at once (default {DEFAULT_CAPACITY};"
-        " a process runner holds one)",
+        help="the most Crews or leases it holds at once (default: what its CPU and memory"
+        f" recommend, else {DEFAULT_CAPACITY}; a process runner holds one). An admin can"
+        " change it on the runner's page",
+    )
+    parser.add_argument(
+        "--lease-isolation",
+        default="auto",
+        help="auto (everything this runner can run lease commands in) or a comma-separated"
+        " list of container, container_nested and process; the first is the one it is"
+        " offered for until an admin offers it for more on its page",
+    )
+    parser.add_argument(
+        "--nested",
+        choices=NESTED_CHOICES,
+        default=NESTED_AUTO,
+        help="how a container_nested lease gets its own engine: auto (sysbox when Docker"
+        " has it, else rootless podman), sysbox, podman, privileged (root on this host)"
+        " or off",
     )
     parser.add_argument("--state-dir", default=str(DEFAULT_STATE_DIR), help="where it keeps state")
     parser.add_argument("--isolation", choices=("container", "process"), default="container")
@@ -860,14 +915,36 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             engine = LeasesOnlyEngine()
         else:
             engine = ContainerEngine(args.engine, state_dir)
+        facts = detect_facts(engine.name, gpu=args.gpu)
         if not token and RunnerState(state_dir).load(_origin(args.server)) is None:
             raise AgentError(
                 f"--token or --enrollment-token (or {TOKEN_ENV}) is required to register"
             )
         if args.ephemeral and not token.startswith(ids.POOL_ENROLL_TOKEN_PREFIX):
             raise AgentError("--ephemeral needs a pool enrollment token (pcs_pool_...)")
+        lease_engine = shutil.which(args.engine) if args.engine in ("docker", "podman") else None
+        nested = (
+            pick_nested(
+                args.nested,
+                engine=args.engine,
+                has_sysbox=_docker_has_sysbox(lease_engine) if args.engine == "docker" else False,
+                uid=os.getuid() if hasattr(os, "getuid") else None,
+            )
+            if lease_engine and args.lease_image
+            else ""
+        )
+        lease_isolations = supported_isolations(
+            parse_isolations(args.lease_isolation),
+            lease_image=args.lease_image,
+            engine=lease_engine or "",
+            nested=nested,
+            process_ok=args.ephemeral or args.unisolated_leases,
+        )
+        if capacity is None:
+            capacity = recommended_capacity(facts, lease_isolations[:1]) or DEFAULT_CAPACITY
         problem = lease_isolation_problem(
-            pooled=token.startswith(ids.POOL_ENROLL_TOKEN_PREFIX),
+            # A registered runner serves leases too: it joins the static runners' pool.
+            pooled=token.startswith((ids.POOL_ENROLL_TOKEN_PREFIX, ids.REGISTRATION_TOKEN_PREFIX)),
             ephemeral=args.ephemeral,
             lease_image=args.lease_image,
             engine=args.engine,
@@ -881,19 +958,41 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             token=token,
             name=args.name,
             labels=labels,
-            capacity=DEFAULT_CAPACITY if capacity is None else capacity,
+            capacity=capacity,
             state_dir=state_dir,
             isolation=args.isolation,
             engine=engine,
             ephemeral=args.ephemeral,
-            facts=detect_facts(engine.name, gpu=args.gpu),
+            facts=facts,
             protection=protection_for(args.protect),
             lease_image=args.lease_image,
+            lease_isolations=lease_isolations,
+            nested=nested,
+            lease_engine=lease_engine or "",
         )
     except (AgentError, SandboxError, OSError) as exc:
         print(f"kirocrew private-crews runner: {short_detail(exc)}", file=sys.stderr)
         return EXIT_USAGE
     return asyncio.run(_serve(agent))
+
+
+def _docker_has_sysbox(binary: Optional[str]) -> bool:
+    """Whether this machine's Docker has the Sysbox runtime, for nested leases."""
+    if not binary:
+        return False
+    try:
+        done = subprocess.run(
+            [binary, "info", "--format", "{{json .Runtimes}}"],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=20,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return done.returncode == 0 and sysbox_in(done.stdout)
 
 
 def lease_isolation_problem(

@@ -86,6 +86,7 @@ export const ACTION_KEYS: Readonly<Record<string, string>> = {
   'runner.registration_token': 'privateCrews.auditAction.runner_registration_token',
   'runner.rotate': 'privateCrews.auditAction.runner_rotate',
   'runner.undrain': 'privateCrews.auditAction.runner_undrain',
+  'runner.update': 'privateCrews.auditAction.runner_update',
   'runner.work_failed': 'privateCrews.auditAction.runner_work_failed',
   'runner.work_lost': 'privateCrews.auditAction.runner_work_lost',
   'settings.revert': 'privateCrews.auditAction.settings_revert',

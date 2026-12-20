@@ -14,7 +14,7 @@ import { apiTransport } from '../api/apiTransport'
 import type {
   ApiToken, AuditEntry, Crew, CrewCredentials, Directory, KiroKey, LocalAccount, Me, Member, MetricsSnapshot,
   MetricsToken, NewPoolToken, PasswordLink, Pool, PoolSettings, PoolToken, PoolTokenKind, Profile,
-  RegistrationToken, RunAsChoices, Runner, RunnerLease, ServerInfo, SettingsDoc, SettingsList, SettingsView,
+  RegistrationToken, RunAsChoices, Runner, RunnerChange, RunnerLease, ServerInfo, SettingsDoc, SettingsList, SettingsView,
   SetupState, Share,
 } from './types'
 
@@ -220,9 +220,12 @@ export class PrivateCrewsApi {
     return answer.member ?? answer
   }
   listRunners = async () => (await this.request<{ runners?: Runner[] }>('GET', '/api/v1/admin/runners')).runners ?? []
-  createRegistrationToken = (labels: string[], isolation: 'container' | 'process' = 'container') =>
-    this.request<RegistrationToken>('POST', '/api/v1/admin/runners/registration-tokens', { body: { ...(labels.length ? { labels } : {}), isolation } })
+  createRegistrationToken = (labels: string[]) =>
+    this.request<RegistrationToken>('POST', '/api/v1/admin/runners/registration-tokens', { body: labels.length ? { labels } : {} })
   removeRunner = (id: string) => this.request<void>('DELETE', `/api/v1/admin/runners/${enc(id)}`)
+  getRunner = async (id: string) => (await this.request<{ runner: Runner }>('GET', `/api/v1/admin/runners/${enc(id)}`)).runner
+  updateRunner = async (id: string, change: RunnerChange) =>
+    (await this.request<{ runner: Runner }>('PATCH', `/api/v1/admin/runners/${enc(id)}`, { body: change })).runner
   audit = async (before?: number | null, limit = 50, filter: { actor?: string; action?: string } = {}) => {
     const query = { before, limit, actor: filter.actor || undefined, action: filter.action || undefined }
     const answer = await this.request<{ entries?: AuditEntry[]; next_before?: number | null; labels?: Record<string, string> }>('GET', '/api/v1/admin/audit', { query })

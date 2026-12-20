@@ -26,18 +26,17 @@ from kiro_crew.private_crews.api_common import (
     query_text,
     read_body,
 )
-from kiro_crew.private_crews.context import ServerContext, end_viewer_access
+from kiro_crew.private_crews.context import end_viewer_access
+from kiro_crew.private_crews.pools.commands import cli_command, docker_command
+from kiro_crew.private_crews.pools.runner_settings import ISOLATIONS
 from kiro_crew.private_crews.store import (
     AUDIT_PAGE_MAX,
     MEMBER_STATUSES,
     ROLES,
     Member,
-    Runner,
     Store,
 )
 
-#: A runner that has not polled for this long is shown offline.
-RUNNER_ONLINE_SECONDS = 120
 DEFAULT_REGISTRATION_HOURS = 24
 MAX_REGISTRATION_HOURS = 168
 _LABEL_PATTERN = r"[a-z0-9][a-z0-9_.-]{0,62}"
@@ -63,8 +62,9 @@ REGISTRATION_TOKEN_BODY: dict[str, Any] = {
         },
         "isolation": {
             "type": "string",
-            "enum": ["container", "process"],
-            "description": "How the runner runs Crews; it must match the profiles it serves.",
+            "enum": list(ISOLATIONS),
+            "description": "The isolation the runner is started for; an admin can offer it"
+            " for more of what it supports on its page.",
         },
         "expires_in_hours": {
             "type": "integer",
@@ -80,19 +80,14 @@ def runner_command(
 ) -> str:
     """The ready-to-paste command that registers a runner with ``token``.
 
-    ``isolation`` and ``labels`` are spelled out so the runner reports what the
-    profiles it serves ask for: a runner started without ``--isolation process``
-    registers as a container runner, and a process profile never places on it.
+    It runs lease commands in the runner image (``pools.commands``), so the
+    runner it registers can serve the static runners' pool's leases.
+    ``isolation`` names how it runs Crews when that is not a container.
     """
-    parts = [
-        f"kirocrew private-crews runner --server {shlex.quote(public_url)}",
-        f"--token {shlex.quote(token)}",
-    ]
+    command = cli_command(public_url, "--token", token, labels=labels)
     if isolation and isolation != "container":
-        parts.append(f"--isolation {shlex.quote(isolation)}")
-    if labels:
-        parts.append(f"--labels {shlex.quote(','.join(labels))}")
-    return " ".join(parts)
+        command += f" --isolation {shlex.quote(isolation)}"
+    return command
 
 
 # -- members ---------------------------------------------------------------------------
@@ -135,30 +130,6 @@ async def update_member(request: web.Request) -> web.Response:
 # -- runners ---------------------------------------------------------------------------
 
 
-def _runner_views_sync(ctx: ServerContext, store: Store) -> list[dict[str, Any]]:
-    # A runner's slots hold Crews and, for a pool's runner, leases: both are its load.
-    crews = store.runner_load()
-    leases = store.runner_lease_load()
-    pools = {p.id: p.name for p in store.pools()}
-    now = ctx.clock()
-
-    def view(runner: Runner) -> dict[str, Any]:
-        out = runner.to_public()
-        out["load"] = crews.get(runner.id, 0) + leases.get(runner.id, 0)
-        out["pool_name"] = pools.get(runner.pool_id or "")
-        out["online"] = bool(
-            runner.status == "active" and now - runner.last_seen_at <= RUNNER_ONLINE_SECONDS
-        )
-        return out
-
-    return [view(r) for r in store.runners()]
-
-
-async def list_runners(request: web.Request) -> web.Response:
-    ctx = ctx_of(request)
-    return json_ok({"runners": await call(ctx, _runner_views_sync, ctx, ctx.store)})
-
-
 async def delete_runner(request: web.Request) -> web.Response:
     ctx = ctx_of(request)
     actor = member_of(request)
@@ -191,6 +162,9 @@ async def create_registration_token(request: web.Request) -> web.Response:
             "isolation": isolation,
             "command": runner_command(
                 ctx.config.public_url, token, labels=labels, isolation=isolation
+            ),
+            "docker_command": docker_command(
+                ctx.config.public_url, "--token", token, labels=labels
             ),
         },
         created=True,

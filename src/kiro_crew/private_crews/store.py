@@ -64,6 +64,7 @@ from kiro_crew.private_crews.store_checkpoint import Checkpointer
 from kiro_crew.private_crews.store_credentials import CREDENTIALS_SCHEMA, CredentialRecords
 from kiro_crew.private_crews.store_runners import (  # noqa: F401 (callers import them from here)
     RUNNER_PROCESS_CREW,
+    RUNNER_SETTINGS_SCHEMA,
     Runner,
     RunnerRecords,
     RunnerWork,
@@ -279,6 +280,8 @@ MIGRATIONS: tuple[str, ...] = (
     # columns they add (``pools.store_pools``), and the metrics export's counters
     # and tokens (``pools.store_metrics``).
     POOLS_SCHEMA + METRICS_SCHEMA,
+    # Per-runner settings an admin edits in the portal (``store_runners``).
+    RUNNER_SETTINGS_SCHEMA,
 )
 SCHEMA_VERSION = len(MIGRATIONS)
 

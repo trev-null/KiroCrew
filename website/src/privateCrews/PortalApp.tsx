@@ -15,7 +15,7 @@ import { brandingFromInfo } from './branding'
 import { applyBrandAccent } from '../whiteLabel/brandAccent'
 import { BootScreen } from './GhostLoader'
 import { errorText, useMe, useServerInfo, useSignOutOnUnauthorized } from './queries'
-import { ROUTES } from './routes'
+import { POOLS_SECTION, ROUTES } from './routes'
 import { PortalShell } from './shell/PortalShell'
 import { SignInPage } from './pages/SignInPage'
 import { SetupPage } from './pages/SetupPage'
@@ -26,7 +26,7 @@ import { KeysPage } from './pages/KeysPage'
 import { MembersPage } from './pages/MembersPage'
 import { RunnersPage } from './pages/RunnersPage'
 import { MachinesPage } from './pages/MachinesPage'
-import { PoolsPage } from './pages/PoolsPage'
+import { RunnerPage } from './pages/RunnerPage'
 import { MonitoringPage } from './pages/MonitoringPage'
 import { AuditPage } from './pages/AuditPage'
 import { NotFoundPage } from './pages/NotFoundPage'
@@ -48,7 +48,8 @@ function MemberRoutes({ member }: { member: Member }) {
         <Route path={ROUTES.keys} element={<KeysPage />} />
         <Route path={ROUTES.members} element={<AdminOnly member={member}><MembersPage self={member} /></AdminOnly>} />
         <Route path={ROUTES.runners} element={<AdminOnly member={member}><RunnersPage /></AdminOnly>} />
-        <Route path={ROUTES.pools} element={<AdminOnly member={member}><PoolsPage /></AdminOnly>} />
+        <Route path={`${ROUTES.runners}/:id`} element={<AdminOnly member={member}><RunnerPage /></AdminOnly>} />
+        <Route path={ROUTES.pools} element={<Navigate replace to={`${ROUTES.runners}#${POOLS_SECTION}`} />} />
         <Route path={ROUTES.monitoring} element={<AdminOnly member={member}><MonitoringPage /></AdminOnly>} />
         <Route path={ROUTES.audit} element={<AdminOnly member={member}><AuditPage /></AdminOnly>} />
         <Route path={`${ROUTES.settings}/*`} element={<AdminOnly member={member}><SettingsPage /></AdminOnly>} />

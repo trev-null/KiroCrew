@@ -31,6 +31,7 @@ from kiro_crew.crew_avatar_seed import default_icon_avatar
 from kiro_crew.private_crews import api
 from kiro_crew.private_crews.api_common import API_PREFIX, api_errors
 from kiro_crew.private_crews.context import ServerContext
+from kiro_crew.private_crews.pools.commands import DEFAULT_RUNNER_IMAGE
 from kiro_crew.private_crews.store import (
     BUSY_SECONDS,
     DB_FILE,
@@ -885,15 +886,17 @@ async def test_runner_registration_list_and_removal(tmp_path: Path) -> None:
         assert body["labels"] == ["eu-1", "gpu"]
         assert body["command"] == (
             f"kirocrew private-crews runner --server {PUBLIC_URL} --token {body['token']}"
-            " --labels eu-1,gpu"
+            f" --lease-image {DEFAULT_RUNNER_IMAGE} --labels eu-1,gpu"
         )
+        assert body["docker_command"].startswith("docker run -d --name kirocrew-runner")
+        assert f"--token {body['token']}" in body["docker_command"]
         status, process, _ = await admin.post(
             "/api/v1/admin/runners/registration-tokens", {"isolation": "process"}
         )
         assert status == 201
         assert process["command"] == (
             f"kirocrew private-crews runner --server {PUBLIC_URL} --token {process['token']}"
-            " --isolation process"
+            f" --lease-image {DEFAULT_RUNNER_IMAGE} --isolation process"
         )
         runner, _secret = e.ctx.store.register_runner(
             body["token"], name="box-1", labels=(), capacity=2, info={}
