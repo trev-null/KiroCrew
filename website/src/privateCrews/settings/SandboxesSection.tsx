@@ -10,8 +10,10 @@ import SegmentedControl from '../../components/SegmentedControl'
 import SimpleSelect from '../../components/SimpleSelect'
 import { useConfirm } from '../../components/ConfirmDialog'
 import { SettingsCard, SettingsField, SettingsGroupHeader } from '../../components/settings'
-import { Badge, Btn, Checkbox, EmptyState, IconButton, Input } from '../../components/ui'
+import { Btn, Checkbox, IconButton, Input } from '../../components/ui'
+import { Badge } from '../Badge'
 import { i18nT } from '../../i18n/t'
+import { ART, PortalEmpty } from '../art'
 import type { StoredSecret } from '../types'
 import { Advanced, CardHead, CARD_TITLE_ROW, GroupHeaderRow, ListField, NumberField, SectionFrame, TextField } from './fields'
 import { type Doc, ID_PATTERN, clone, isStored, obj, secretValue, str, useSectionEditor } from './useSectionEditor'
@@ -80,11 +82,12 @@ export function EnvEditor({ env, secrets, onChange }: { env: Doc; secrets: Recor
   )
 }
 
-function ProfileDialog({ initial, editingId, takenIds, secrets, onClose, onApply }: {
+function ProfileDialog({ initial, editingId, takenIds, secrets, defaults, onClose, onApply }: {
   initial: Doc | null
   editingId: string | null
   takenIds: string[]
   secrets: Record<string, StoredSecret>
+  defaults?: Record<string, number>
   onClose: () => void
   onApply: (p: Doc) => void
 }) {
@@ -153,7 +156,7 @@ function ProfileDialog({ initial, editingId, takenIds, secrets, onClose, onApply
           <TextField doc={draft} field="cpu" onEdit={edit} label={i18nT('privateCrews.sandboxes.cpu')} />
           <TextField doc={draft} field="memory" onEdit={edit} label={i18nT('privateCrews.sandboxes.memory')} />
           <TextField doc={draft} field="disk" onEdit={edit} label={i18nT('privateCrews.sandboxes.disk')} />
-          <NumberField doc={draft} field="idle_stop_minutes" onEdit={edit} min={0} max={10080} label={i18nT('privateCrews.sandboxes.idle')} description={i18nT('privateCrews.sandboxes.idle_hint')} />
+          <NumberField doc={draft} field="idle_stop_minutes" onEdit={edit} fallback={defaults?.idle_stop_minutes} min={0} max={10080} label={i18nT('privateCrews.sandboxes.idle')} description={i18nT('privateCrews.sandboxes.idle_hint')} />
         </div>
         <Advanced>
           <SettingsField label={i18nT('privateCrews.sandboxes.env')} description={i18nT('privateCrews.sandboxes.env_hint')}>
@@ -198,13 +201,13 @@ export function SandboxesSection() {
         )}
       />
       {profiles.length === 0 ? (
-        <EmptyState icon={<Boxes size={26} />} title={i18nT('privateCrews.sandboxes.empty_title')} subtitle={i18nT('privateCrews.sandboxes.empty_body')} />
+        <PortalEmpty art={ART.sandboxes} icon={<Boxes size={26} />} title={i18nT('privateCrews.sandboxes.empty_title')} body={i18nT('privateCrews.sandboxes.empty_body')} />
       ) : profiles.map((p, i) => {
         const id = str(p.id)
         const retired = isRetired(p)
         const process = str(obj(p.runner).isolation) === 'process'
         const size = [str(p.cpu) && i18nT('privateCrews.sandboxes.cpu_value', { n: str(p.cpu) }), str(p.memory), str(p.disk)].filter(Boolean).join(' · ')
-        const where = process ? i18nT('privateCrews.sandboxes.isolation_process') : str(p.image)
+        const where = process ? i18nT('privateCrews.sandboxes.where_process') : str(p.image) ? i18nT('privateCrews.sandboxes.where_container', { image: str(p.image) }) : ''
         return (
           <SettingsCard key={id || i} index={i}>
             <CardHead
@@ -235,6 +238,7 @@ export function SandboxesSection() {
         editingId={dialog && dialog.index !== null ? str(dialog.initial.id) : null}
         takenIds={ids.filter((_, i) => i !== dialog?.index)}
         secrets={view?.secrets ?? {}}
+        defaults={view?.defaults}
         onClose={() => setDialog(null)}
         onApply={p => {
           const index = dialog?.index ?? null

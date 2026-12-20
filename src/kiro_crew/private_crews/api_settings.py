@@ -28,6 +28,7 @@ from typing import Any, Optional
 
 from aiohttp import web
 
+from kiro_crew.private_crews import config as config_module
 from kiro_crew.private_crews import ids
 from kiro_crew.private_crews.api_common import (
     ACCESS_ADMIN,
@@ -147,8 +148,19 @@ def _urls(config: ServerConfig) -> dict[str, str]:
     }
 
 
+#: What an unset number reads as, so the portal shows the value in force
+#: instead of an empty field. Keyed by the setting's own name in any section.
+_NUMBER_DEFAULTS: dict[str, int] = {
+    "session_hours": config_module.DEFAULT_SESSION_HOURS,
+    "crews_per_member": config_module.DEFAULT_CREWS_PER_MEMBER,
+    "idle_stop_minutes": config_module.DEFAULT_IDLE_STOP_MINUTES,
+    "clock_skew_seconds": config_module.DEFAULT_SAML_CLOCK_SKEW_SECONDS,
+}
+
+
 def _view(ctx: ServerContext, section_id: str) -> dict[str, Any]:
     view = settings_of(ctx).view(section_id)
+    view["defaults"] = dict(_NUMBER_DEFAULTS)
     if section_id == "sign_in":
         view["urls"] = _urls(ctx.config)
         view["dev_login"] = ctx.config.auth.dev_login

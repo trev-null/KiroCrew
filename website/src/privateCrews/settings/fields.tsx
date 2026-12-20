@@ -9,12 +9,14 @@ import { AnimatePresence, motion } from 'framer-motion'
 import { RotateCcw, Settings } from 'lucide-react'
 import { CopyCommand } from '../../components/agentHarness/CopyCommand'
 import ErrorNotice from '../../components/ErrorNotice'
+import InfoTip from '../../components/InfoTip'
 import StatusNotice from '../../components/StatusNotice'
 import { SecretField } from '../../components/SecretField'
 import { useConfirm } from '../../components/ConfirmDialog'
 import { useSidePanelLeaveGuard } from '../../components/SidePanelLayout'
 import { SETTINGS_CONTENT_MAX_W, SettingsField, SettingsGroupHeader, SettingsInput } from '../../components/settings'
-import { Badge, Btn, FormSkeleton } from '../../components/ui'
+import { Btn, FormSkeleton } from '../../components/ui'
+import { Badge } from '../Badge'
 import { i18nT } from '../../i18n/t'
 import { notify } from '../notify'
 import { errorText } from '../queries'
@@ -63,10 +65,18 @@ function SourceBadge({ editor }: { editor: SectionEditor }) {
   const label = view.source === 'saved'
     ? i18nT('privateCrews.settings.source_saved')
     : view.source === 'file' ? i18nT('privateCrews.settings.source_file') : i18nT('privateCrews.settings.source_default')
+  // What the label means for the admin about to edit: whether saving here
+  // overrides server.json, or already has.
+  const meaning = view.source === 'saved'
+    ? (view.file_sets ? i18nT('privateCrews.settings.source_saved_file_hint') : i18nT('privateCrews.settings.source_saved_hint'))
+    : view.source === 'file' ? i18nT('privateCrews.settings.source_file_hint') : i18nT('privateCrews.settings.source_default_hint')
   return (
-    <Badge variant={view.source === 'saved' ? 'ok' : view.source === 'file' ? 'aim' : 'muted'} title={view.updated_at ? when(view.updated_at) : undefined} data-testid="settings-source">
-      {label}
-    </Badge>
+    <span className="inline-flex items-center gap-1">
+      <Badge variant={view.source === 'saved' ? 'ok' : view.source === 'file' ? 'aim' : 'muted'} title={view.updated_at ? when(view.updated_at) : undefined} data-testid="settings-source">
+        {label}
+      </Badge>
+      <InfoTip text={meaning} />
+    </span>
   )
 }
 
@@ -135,12 +145,24 @@ export function SectionFrame({ editor, title, description, children, outgoing, r
           </div>
         )}
       </PortalSettingsSection>
-      {view && !readOnly && (
+      {/* The bar comes up with something to act on (unsaved edits, a refused
+          save, or saved values that can be reverted) and goes away with it: a
+          greyed Save on every untouched section read as a broken button. */}
+      <AnimatePresence initial={false}>
+      {view && !readOnly && (editor.dirty || !!editor.saveError || view.source === 'saved') && (
         // On the cards' own edges (they span the content width; only headings
         // take the 16px inset). The status takes its own line on a phone and the
         // buttons one more, right-aligned, never a line each: the section's
         // pb-24 keeps the last field clear of the bar at the end of the scroll.
-        <div className={`sticky bottom-3 z-10 mt-4 ${SETTINGS_CONTENT_MAX_W}`} data-testid="settings-save-bar">
+        <motion.div
+          key="save-bar"
+          initial={{ opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: 12 }}
+          transition={{ duration: 0.18 }}
+          className={`sticky bottom-3 z-10 mt-4 ${SETTINGS_CONTENT_MAX_W}`}
+          data-testid="settings-save-bar"
+        >
           <div className="flex flex-wrap items-center gap-2 rounded-xl border border-border bg-card/95 px-4 py-2.5 shadow-lg backdrop-blur-xs">
             <span className="min-w-0 basis-full text-[12px] text-muted sm:basis-auto sm:flex-1">
               {editor.dirty
@@ -157,13 +179,16 @@ export function SectionFrame({ editor, title, description, children, outgoing, r
                 </Btn>
               )}
               {editor.dirty && <Btn onClick={editor.reset}>{i18nT('privateCrews.settings.discard')}</Btn>}
-              <Btn primary disabled={!editor.dirty || editor.saving} busy={editor.saving} onClick={() => { void save() }} data-testid="settings-save">
-                {i18nT('privateCrews.common.save')}
-              </Btn>
+              {(editor.dirty || !!editor.saveError) && (
+                <Btn primary disabled={!editor.dirty || editor.saving} busy={editor.saving} onClick={() => { void save() }} data-testid="settings-save">
+                  {i18nT('privateCrews.common.save')}
+                </Btn>
+              )}
             </div>
           </div>
-        </div>
+        </motion.div>
       )}
+      </AnimatePresence>
       {confirmDialog}
     </div>
   )
@@ -216,12 +241,14 @@ export function requiredLabel(label: string): string {
 }
 
 /** A text value of the document, removed when emptied. */
-export function TextField({ doc, field, onEdit, label, description, multiline, disabled, required, error }: {
+export function TextField({ doc, field, onEdit, label, description, multiline, disabled, required, error, placeholder }: {
   doc: Doc
   field: string
   onEdit: (fn: (d: Doc) => void) => void
   label: string
   description?: string
+  /** The value in force while the field is empty. */
+  placeholder?: string
   multiline?: boolean
   disabled?: boolean
   /** Marked in the label; the form refuses to apply without it. */
@@ -238,6 +265,7 @@ export function TextField({ doc, field, onEdit, label, description, multiline, d
       // No hand-off: the field holds the unsaved draft being fixed.
       after={error ? <ErrorNotice id={errorId} variant="inline" message={error} testId="field-error" noHandoffReason="unsaved form field" /> : undefined}
       value={str(doc[field])}
+      placeholder={placeholder}
       multiline={multiline}
       disabled={disabled}
       onChange={v => onEdit(d => setOrDelete(d, field, v))}
@@ -246,7 +274,7 @@ export function TextField({ doc, field, onEdit, label, description, multiline, d
 }
 
 /** A whole number of the document, kept within `min`..`max`. */
-export function NumberField({ doc, field, onEdit, label, description, min, max }: {
+export function NumberField({ doc, field, onEdit, label, description, min, max, fallback }: {
   doc: Doc
   field: string
   onEdit: (fn: (d: Doc) => void) => void
@@ -254,12 +282,15 @@ export function NumberField({ doc, field, onEdit, label, description, min, max }
   description?: string
   min: number
   max: number
+  /** The value in force while the field is empty, shown in its place. */
+  fallback?: number
 }) {
   const value = typeof doc[field] === 'number' ? String(doc[field]) : ''
   return (
     <SettingsInput
       label={label}
       description={description}
+      placeholder={fallback === undefined ? undefined : i18nT('privateCrews.settings.default_value', { value: fallback })}
       type="number"
       min={min}
       max={max}

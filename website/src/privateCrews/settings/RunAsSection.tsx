@@ -13,8 +13,10 @@ import Modal from '../../components/Modal'
 import SimpleSelect from '../../components/SimpleSelect'
 import { useConfirm } from '../../components/ConfirmDialog'
 import { SettingsCard, SettingsField, SettingsGroupHeader, SettingsToggle } from '../../components/settings'
-import { Badge, Btn, EmptyState, IconButton } from '../../components/ui'
+import { Btn, IconButton } from '../../components/ui'
+import { Badge } from '../Badge'
 import { i18nT } from '../../i18n/t'
+import { ART, PortalEmpty } from '../art'
 import type { StoredSecret } from '../types'
 import { CardHead, CARD_TITLE_ROW, GroupHeaderRow, ListField, SecretDocField, SectionFrame, TextField } from './fields'
 import { type Doc, ID_PATTERN, clone, isStored, list, obj, str, useSectionEditor } from './useSectionEditor'
@@ -199,7 +201,7 @@ export function RunAsSection() {
         )}
       />
       {accounts.length === 0 ? (
-        <EmptyState icon={<KeyRound size={26} />} title={i18nT('privateCrews.runAsSettings.empty_title')} subtitle={i18nT('privateCrews.runAsSettings.empty_body')} />
+        <PortalEmpty art={ART.runAs} icon={<KeyRound size={26} />} title={i18nT('privateCrews.runAsSettings.empty_title')} body={i18nT('privateCrews.runAsSettings.empty_body')} />
       ) : accounts.map((a, i) => {
         const id = str(a.id)
         return (

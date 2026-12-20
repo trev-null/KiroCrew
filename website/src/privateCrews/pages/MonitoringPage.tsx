@@ -15,7 +15,8 @@ import { useConfirm } from '../../components/ConfirmDialog'
 import { SettingsField } from '../../components/settings'
 import { Btn, IconButton, Input, PanelSectionHeader } from '../../components/ui'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../../components/ui/table'
-import { fmtBytes, fmtNumber } from '../../i18n/format'
+import { fmtNumber } from '../../i18n/format'
+import { spacedBytes } from '../pools/poolModel'
 import { i18nT } from '../../i18n/t'
 import { ART, CardSkeletons, PortalEmpty, PortalPageHeader, StatRow } from '../art'
 import { portalApi } from '../api'
@@ -216,8 +217,8 @@ export function MonitoringPage() {
               stats={[
                 { label: i18nT('privateCrews.monitoring.stat_waiting'), value: waiting, tone: waiting ? 'warn' : 'ok' },
                 { label: i18nT('privateCrews.monitoring.oldest_wait'), value: waiting ? seconds(oldest) : '—', tone: oldest >= 300 ? 'danger' : undefined },
-                { label: i18nT('privateCrews.monitoring.stat_p95'), value: p95s.length ? seconds(Math.max(...p95s)) : '—', accent: true },
-                { label: i18nT('privateCrews.monitoring.stat_snapshots'), value: fmtBytes(data.snapshot_stored_bytes) },
+                { label: i18nT('privateCrews.monitoring.stat_p95'), value: p95s.length ? seconds(Math.max(...p95s)) : '—' },
+                { label: i18nT('privateCrews.monitoring.stat_snapshots'), value: spacedBytes(data.snapshot_stored_bytes) },
               ]}
             />
             <PanelSectionHeader label={i18nT('privateCrews.monitoring.pools')} count={fmtNumber(data.pools.length)} className="mb-2" />
