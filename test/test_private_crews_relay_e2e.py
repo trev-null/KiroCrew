@@ -1,8 +1,8 @@
 """The relay end to end: the shipped relay client, this server, and a Crew's web server.
 
 The Crew side is the REAL ``kiro_crew.relay_client``: a ``RelayClient`` whose host
-token comes from a ``LeaseHostTokenSource`` renewing against this server's ``/cps``
-on loopback, handing requests to a Crew web server behind the gateway's own relay
+token comes from the private server lease client (``PrivateServerHostTokenSource``)
+renewing against this server's Crew-host API on loopback, handing requests to a Crew web server behind the gateway's own relay
 ingress layers (``FakeCrew``). The access-token verifier reads this server's key
 set through an injected fetch, so nothing leaves loopback.
 
@@ -36,10 +36,10 @@ from relay_client_helpers import FakeCrew, TopRng
 
 from kiro_crew.dashboard.kiro_relay.caller import RelayCallerKind
 from kiro_crew.private_crews.store import Crew, Member
+from kiro_crew.private_servers.host_lease import PrivateServerHostTokenSource
 from kiro_crew.relay_client.access_token import AccessTokenVerifier
 from kiro_crew.relay_client.client import STATE_CONNECTED, RelayClient
 from kiro_crew.relay_client.ingress import LoopbackIngress
-from kiro_crew.relay_client.lease import TOKEN_TYPE_API_KEY, LeaseHostTokenSource
 from kiro_crew.relay_client.protocol import WS_MESSAGE_MAX_BYTES
 from kiro_crew.relay_client.token_source import (
     ConnectedPeople,
@@ -62,9 +62,9 @@ async def _parked(delay: float) -> None:
 
 
 class LoopbackDial:
-    """A host token source that dials *url* in place of the lease answer's ``hostUrl``."""
+    """A host token source that dials *url* in place of the lease answer's ``connect_url``."""
 
-    def __init__(self, source: LeaseHostTokenSource, url: str) -> None:
+    def __init__(self, source: PrivateServerHostTokenSource, url: str) -> None:
         self.source = source
         self.url = url
 
@@ -181,12 +181,10 @@ async def open_world(tmp_path: Path, clock: Clock) -> AsyncIterator[World]:
             assert url == "https://crews.example.com/.well-known/jwks.json"
             return json.dumps(signer.key_set()).encode()
 
-        lease = LeaseHostTokenSource(
-            lease_url=server.base + "/cps",
+        lease = PrivateServerHostTokenSource(
+            server_url=server.base,
             credential="secret://PC_TEST_CREW_KEY",
             read_credential=lambda _ref: crew_key,
-            token_type=TOKEN_TYPE_API_KEY,
-            crew_version="0.0.0-test",
             home=tmp_path / "crew",
             rng=TopRng(),
             sleep=_parked,

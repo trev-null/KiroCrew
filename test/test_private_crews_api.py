@@ -567,8 +567,12 @@ async def test_sharing_a_crew_holding_the_owners_key_needs_a_confirmation(tmp_pa
         )
         assert status == 200
         crew = await make_crew(ada)
+        # On each person (the default) nothing of the owner's rides in: put it on hers.
         e.ctx.store.update_crew(
-            crew["id"], credentials=("harness_login:claude", "ssh_keys"), credentials_at=5.0
+            crew["id"],
+            run_as="owner",
+            credentials=("harness_login:claude", "ssh_keys"),
+            credentials_at=5.0,
         )
         base = f"/api/v1/crews/{crew['id']}"
         status, held, _ = await ada.get(base + "/credentials")
@@ -937,6 +941,28 @@ async def test_the_audit_log_pages_newest_first_with_labels(tmp_path: Path) -> N
         assert {x["actor_label"] for x in by_ada["entries"]} == {"ada"}
         _s, crews, _h = await admin.get("/api/v1/admin/audit", params={"action": "crew."})
     assert [x["action"] for x in crews["entries"]] == ["crew.create"] * 3
+
+
+@pytest.mark.asyncio
+async def test_the_audit_log_reads_a_time_window(tmp_path: Path) -> None:
+    async with env(tmp_path) as e:
+        admin = await e.person(ADMIN_EMAIL)
+        ada = await e.person("ada@corp.example")
+        await make_crew(ada, "Early")
+        middle = int(e.clock.now) + 50
+        e.clock.now += 100
+        await make_crew(ada, "Late")
+        params = {"action": "crew."}
+        _s, after, _h = await admin.get(
+            "/api/v1/admin/audit", params={**params, "since": str(middle)}
+        )
+        _s, before, _h = await admin.get(
+            "/api/v1/admin/audit", params={**params, "until": str(middle)}
+        )
+        status, bad, _h = await admin.get("/api/v1/admin/audit", params={"since": "soon"})
+    assert [after["labels"][x["target"]] for x in after["entries"]] == ["Late"]
+    assert [before["labels"][x["target"]] for x in before["entries"]] == ["Early"]
+    assert status == 400 and bad["error"]["code"] == "invalid_request"
 
 
 # -- the OpenAPI document --------------------------------------------------------------

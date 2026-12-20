@@ -117,6 +117,7 @@ def group_key(provider: str, group: str) -> str:
 
 
 RUN_AS_OWNER = "owner"
+RUN_AS_PERSON = "person"
 RUN_AS_SERVICE_PREFIX = "service:"
 
 
@@ -303,14 +304,16 @@ class ServiceAccount:
 class RunAsConfig:
     """Whose Kiro identity a Crew runs on (read by :mod:`.config_run_as`).
 
-    A Crew's ``run_as`` is ``owner`` (its owner's own key or sign-in) or
-    ``service:<id>`` (one of :attr:`service_accounts`). ``owner_allowed`` says
-    whether a Crew may run on its owner at all; ``default`` is the choice a new
-    Crew takes when its creator names none.
+    A Crew's ``run_as`` is ``person`` (each person's turns on their own key),
+    ``owner`` (everyone's work on its owner's key or sign-in) or ``service:<id>``
+    (one of :attr:`service_accounts`). ``person_allowed`` and ``owner_allowed`` say
+    whether a Crew may run that way at all; ``default`` is the choice a new Crew
+    takes when its creator names none.
     """
 
     owner_allowed: bool = True
-    default: str = RUN_AS_OWNER
+    default: str = RUN_AS_PERSON
+    person_allowed: bool = True
     service_accounts: tuple[ServiceAccount, ...] = ()
 
     def service(self, service_id: str) -> Optional[ServiceAccount]:
@@ -405,15 +408,13 @@ class ServerConfig:
         return urlsplit(self.public_url).hostname or ""
 
     @property
-    def lease_url(self) -> str:
-        return self.public_url + "/cps"
-
-    @property
     def host_url(self) -> str:
-        """The relay host dial URL a lease answer names (``wss`` for ``https``)."""
+        """The host connection's URL a lease answer names (``wss`` for ``https``)."""
+        from kiro_crew.private_servers.crew_host_contract import CONNECT_PATH
+
         parts = urlsplit(self.public_url)
         scheme = "wss" if parts.scheme == "https" else "ws"
-        return f"{scheme}://{parts.netloc}/_relay/host"
+        return f"{scheme}://{parts.netloc}{CONNECT_PATH}"
 
     @property
     def is_loopback(self) -> bool:

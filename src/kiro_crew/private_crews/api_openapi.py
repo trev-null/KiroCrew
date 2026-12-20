@@ -68,11 +68,16 @@ CREW = _obj(
         "state_detail": _STR,
         "run_as": {
             "type": "string",
-            "description": "owner (the owner's own Kiro key or sign-in) or service:<id>.",
+            "description": (
+                "person (each person's work on their own stored Kiro key), owner (the"
+                " owner's own Kiro key or sign-in) or service:<id>."
+            ),
         },
         "run_as_label": {
             "type": "string",
-            "description": "What it runs on, for a person: the owner's name or the account's.",
+            "description": (
+                "What it runs on, for a person: Each person, the owner's name or the account's."
+            ),
         },
         "folder": {
             **_NULL_STR,
@@ -215,7 +220,7 @@ SETTINGS_SECTION = _obj(
 RUN_AS_CHOICE = _obj(
     {
         "value": _STR,
-        "mode": {"type": "string", "enum": ["owner", "service"]},
+        "mode": {"type": "string", "enum": ["person", "owner", "service"]},
         "name": _STR,
         "description": _STR,
         "harnesses": {

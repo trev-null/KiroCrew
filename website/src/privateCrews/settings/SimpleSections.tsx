@@ -15,16 +15,10 @@ import { i18nT } from '../../i18n/t'
 import { safeLogoUrl } from '../branding'
 import { deriveBrandAccent } from '../../whiteLabel/brandAccent'
 import { useTheme } from '../../hooks/useTheme'
+import ColorSwatchPicker, { themeAccentHex } from '../../components/ColorSwatchPicker'
 import { NumberField, PortalSettingsSection, SectionFrame, TextField } from './fields'
 import { type Doc, str, useSectionEditor } from './useSectionEditor'
 
-const HEX = /^#[0-9a-fA-F]{6}$/
-
-/** The theme's own accent, for the colour picker before one is chosen. */
-function themeAccent(): string {
-  const value = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim()
-  return HEX.test(value) ? value : '#000000'
-}
 
 function BrandPreview({ doc }: { doc: Doc }) {
   const name = str(doc.product_name) || getProductName()
@@ -62,17 +56,11 @@ export function BrandingSection() {
   return (
     <SectionFrame editor={editor} title={i18nT('privateCrews.settingsNav.branding')} description={i18nT('privateCrews.branding.body')}>
       <SettingsCard>
-        <TextField doc={doc} field="product_name" onEdit={update} label={i18nT('privateCrews.branding.product_name')} description={i18nT('privateCrews.branding.product_name_hint')} />
+        <TextField doc={doc} field="product_name" onEdit={update} placeholder={getProductName()} label={i18nT('privateCrews.branding.product_name')} description={i18nT('privateCrews.branding.product_name_hint')} />
         <SettingsField label={i18nT('privateCrews.branding.accent_color')} description={i18nT('privateCrews.branding.accent_hint')} controlId="pcs-accent">
           <div className="flex items-center gap-2">
-            <input
-              type="color"
-              aria-label={i18nT('privateCrews.branding.pick_color')}
-              value={HEX.test(color) ? color : themeAccent()}
-              onChange={e => update(d => { d.accent_color = e.target.value })}
-              className="h-9 w-11 shrink-0 cursor-pointer rounded-md border border-border bg-transparent p-0.5"
-            />
-            <Input id="pcs-accent" className="font-mono" value={color} onChange={e => update(d => { if (e.target.value) d.accent_color = e.target.value; else delete d.accent_color })} />
+            <ColorSwatchPicker label={i18nT('privateCrews.branding.pick_color')} value={color} onChange={hex => update(d => { d.accent_color = hex })} />
+            <Input id="pcs-accent" className="font-mono" placeholder={themeAccentHex()} value={color} onChange={e => update(d => { if (e.target.value) d.accent_color = e.target.value; else delete d.accent_color })} />
           </div>
         </SettingsField>
         <TextField doc={doc} field="logo_url" onEdit={update} label={i18nT('privateCrews.branding.logo_url')} description={i18nT('privateCrews.branding.logo_hint')} />
@@ -95,7 +83,7 @@ export function LimitsSection() {
   return (
     <SectionFrame editor={editor} title={i18nT('privateCrews.settingsNav.limits')} description={i18nT('privateCrews.limits.body')}>
       <SettingsCard>
-        <NumberField doc={editor.doc} field="crews_per_member" onEdit={editor.update} min={1} max={500} label={i18nT('privateCrews.limits.crews_per_member')} description={i18nT('privateCrews.limits.crews_per_member_hint')} />
+        <NumberField doc={editor.doc} field="crews_per_member" onEdit={editor.update} fallback={editor.view?.defaults?.crews_per_member} min={1} max={500} label={i18nT('privateCrews.limits.crews_per_member')} description={i18nT('privateCrews.limits.crews_per_member_hint')} />
       </SettingsCard>
     </SectionFrame>
   )

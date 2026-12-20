@@ -86,25 +86,40 @@ describe('EmbeddingPanel', () => {
     await waitFor(() => expect(m.updateEmbeddingConfig).toHaveBeenCalledWith({ enabled: false }))
   })
 
-  it('refuses an invalid origin before saving', async () => {
+  it('refuses an invalid origin, and writes a valid list when the field loses focus', async () => {
     renderPanel()
     await screen.findByTestId('embedding-panel')
     const box = screen.getByDisplayValue('https://console.example.com')
     fireEvent.change(box, { target: { value: 'https://console.example.com\nhttp://evil.example' } })
     expect(await screen.findByTestId('embedding-origins-problem')).toBeTruthy()
-    expect((screen.getByRole('button', { name: 'Save origins' }) as HTMLButtonElement).disabled).toBe(true)
+    fireEvent.blur(box)
+    expect(m.updateEmbeddingConfig).not.toHaveBeenCalled()
     fireEvent.change(box, { target: { value: 'https://console.example.com\nhttps://two.example.com/' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Save origins' }))
+    fireEvent.blur(box)
     await waitFor(() => expect(m.updateEmbeddingConfig).toHaveBeenCalledWith({
       allowed_origins: ['https://console.example.com', 'https://two.example.com'],
     }))
   })
 
-  it('writes the components allowlist', async () => {
+  it('says "All components" outright, and writes a chosen list', async () => {
     renderPanel()
     await screen.findByTestId('embedding-panel')
+    expect(screen.queryByRole('checkbox', { name: 'Projects' })).toBeNull()
+    fireEvent.click(screen.getByRole('radio', { name: 'Only these' }))
+    expect(screen.getByTestId('embedding-components-pick')).toBeTruthy()
+    expect(m.updateEmbeddingConfig).not.toHaveBeenCalled()
     fireEvent.click(screen.getByRole('checkbox', { name: 'Projects' }))
     await waitFor(() => expect(m.updateEmbeddingConfig).toHaveBeenCalledWith({ components: ['projects'] }))
+  })
+
+  it('takes the token lifetime in minutes and writes seconds', async () => {
+    renderPanel()
+    await screen.findByTestId('embedding-panel')
+    const ttl = screen.getByLabelText('Token lifetime (minutes)')
+    expect((ttl as HTMLInputElement).value).toBe('60')
+    fireEvent.change(ttl, { target: { value: '90' } })
+    fireEvent.blur(ttl)
+    await waitFor(() => expect(m.updateEmbeddingConfig).toHaveBeenCalledWith({ token_ttl_seconds: 5400 }))
   })
 
   it('shows a created host key once, then forgets it', async () => {

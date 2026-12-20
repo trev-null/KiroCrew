@@ -138,7 +138,7 @@ export function CrewOpenRow({ name, online, live = online, statusText, status, m
         {/* The whole row is the Open button; this is its visible label. */}
         {online && (
           <span className="shrink-0 inline-flex items-center gap-1 rounded-md bg-accent text-accent-fg text-[12px] font-medium px-2.5 py-1" aria-hidden>
-            {t('components.sharedCrews.open')} {ownWindowMark && <ExternalLink size={12} />}
+            {ownWindowMark ? t('components.sharedCrews.open_new_window') : t('components.sharedCrews.open')} {ownWindowMark && <ExternalLink size={12} />}
           </span>
         )}
       </button>

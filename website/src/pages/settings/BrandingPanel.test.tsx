@@ -89,21 +89,23 @@ describe('BrandingPanel', () => {
     expect(read).toBe(false)
   })
 
-  it('saves only the changed text fields with one Save, then refetches the branding', async () => {
+  it('writes a text field when it loses focus, then refetches the branding', async () => {
     mount()
     const name = await screen.findByLabelText('Product name')
-    const save = screen.getByRole('button', { name: 'Save' })
-    expect((save as HTMLButtonElement).disabled).toBe(true)
+    expect(screen.queryByRole('button', { name: 'Save' })).toBeNull()
     fireEvent.change(name, { target: { value: '  Acme Agent ' } })
-    fireEvent.change(field('Brand color'), { target: { value: '#0055aa' } })
-    expect(screen.getByTestId('branding-color-swatch')).toBeTruthy()
+    expect(puts).toEqual([])
     qc.setQueryData(['branding'], { bot_name: '', avatar: '/logo.png' })
-    fireEvent.click(save)
-    await waitFor(() => expect(puts).toEqual([{ product_name: 'Acme Agent', theme_color: '#0055aa' }]))
+    fireEvent.blur(name)
+    await waitFor(() => expect(puts).toEqual([{ product_name: 'Acme Agent' }]))
     expect(await screen.findByText('Saved')).toBeTruthy()
     expect(field('Product name').value).toBe('Acme Agent')
     // The shell's branding read is invalidated, so the rail follows.
     expect(qc.getQueryState(['branding'])?.isInvalidated).toBe(true)
+    fireEvent.change(field('Brand color'), { target: { value: '#0055aa' } })
+    expect((screen.getByTestId('branding-color-swatch') as HTMLInputElement).value).toBe('#0055aa')
+    fireEvent.blur(field('Brand color'))
+    await waitFor(() => expect(puts).toContainEqual({ theme_color: '#0055aa' }))
   })
 
   it('refuses a malformed field in place, without a request', async () => {
@@ -111,14 +113,14 @@ describe('BrandingPanel', () => {
     fireEvent.change(await screen.findByLabelText('Support link'), { target: { value: 'http://help.example.test' } })
     expect(screen.getByTestId('branding-support_url-problem').textContent).toContain('https://')
     expect(field('Support link').getAttribute('aria-invalid')).toBe('true')
-    expect((screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement).disabled).toBe(true)
+    fireEvent.blur(field('Support link'))
     expect(puts).toEqual([])
   })
 
   it("shows the gateway's refusal under the field it names", async () => {
     mount()
     fireEvent.change(await screen.findByLabelText('Product name'), { target: { value: 'Refused' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    fireEvent.blur(field('Product name'))
     expect((await screen.findByTestId('branding-product_name-problem')).textContent).toContain('product_name is reserved')
     expect(field('Product name').getAttribute('aria-invalid')).toBe('true')
     // Typing again clears the refusal.

@@ -1,10 +1,10 @@
 """``kirocrew private-crews join`` against the relay client's own setting checks.
 
 The config ``join`` writes is read back and handed to the real
-``RelaySettings.from_config(...).validate()`` under the lease host allow-list the
-gateway's environment names, and the credential it names is read back through the
-real ``read_lease_credential``, so a launch that would never lease fails here. The
-gateway itself is never started: ``exec_`` is a recorder.
+``RelaySettings.from_config(...).validate()`` and ``lease_token_source``, and the
+credential it names is read back through the real ``read_lease_credential``, so a
+launch that would never lease fails here. The gateway itself is never started:
+``exec_`` is a recorder.
 """
 
 from __future__ import annotations
@@ -23,14 +23,13 @@ from kiro_crew.private_crews.sandboxes import join, join_identity
 from kiro_crew.private_crews.sandboxes.base import (
     ENV_HOME,
     ENV_KEY,
-    ENV_LEASE_HOSTS,
     ENV_RUN_AS,
     ENV_SHARED_CREW_PREVIEW,
     ENV_URL,
 )
-from kiro_crew.relay_client import lease as lease_module
-from kiro_crew.relay_client.lease import extra_lease_hosts, read_lease_credential
-from kiro_crew.relay_client.provider import RelaySettings, RelaySettingsError
+from kiro_crew.private_servers.host_lease import PrivateServerHostTokenSource
+from kiro_crew.relay_client.lease import read_lease_credential
+from kiro_crew.relay_client.provider import RelaySettings, lease_token_source
 
 SERVER = "https://crews.example.com"
 
@@ -90,13 +89,13 @@ def test_a_launch_writes_settings_the_relay_client_accepts(
     assert "gateway" in argv and key not in " ".join(argv)
     assert ENV_KEY not in env and key not in env.values()
     assert env[ENV_HOME] == str(home)
-    assert env[ENV_LEASE_HOSTS] == "crews.example.com"
+    assert "KIROCREW_RELAY_LEASE_HOSTS" not in env
     assert env[ENV_SHARED_CREW_PREVIEW] == "1"
 
     raw = json.loads((home / "config.json").read_text(encoding="utf-8"))
     assert raw["tunnel"] == {
         "relay_enabled": True,
-        "relay_lease_url": SERVER + "/cps",
+        "relay_private_server_url": SERVER,
         "relay_lease_credential": join.CREDENTIAL_REF,
         "relay_lease_token_type": "API_KEY",
     }
@@ -104,26 +103,40 @@ def test_a_launch_writes_settings_the_relay_client_accepts(
     assert "sandbox_allow_unsandboxed_exec" not in raw["agent"]
     assert key not in (home / "config.json").read_text(encoding="utf-8")
 
-    # The gateway's lease host allow-list is read from its environment at import.
-    monkeypatch.setattr(lease_module, "_EXTRA_LEASE_HOSTS", extra_lease_hosts(env[ENV_LEASE_HOSTS]))
     settings = _settings(home)
     settings.validate()
-    assert settings.enabled
+    assert settings.enabled and settings.is_team_crew
+    assert not settings.uses_built_in_lease and not settings.uses_sign_in
+    # The Crew leases through the server's own client, never a Kiro lease service.
+    assert isinstance(lease_token_source(settings), PrivateServerHostTokenSource)
     assert read_lease_credential(settings.lease_credential, home=home) == key
 
     out = capsys.readouterr()
     assert key not in out.out and key not in out.err
 
 
-def test_without_the_lease_host_the_relay_client_refuses_the_server(
+def test_a_relaunch_drops_a_kiro_shaped_lease_url_an_older_launch_wrote(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     home = tmp_path / "crew"
+    home.mkdir()
+    (home / "config.json").write_text(
+        json.dumps(
+            {
+                "tunnel": {
+                    "relay_enabled": True,
+                    "relay_lease_url": SERVER + "/cps",
+                    "relay_lease_region": "us-east-1",
+                }
+            }
+        ),
+        encoding="utf-8",
+    )
     code, _ = _run(monkeypatch, _environ(home, _key()))
     assert code == 0
-    monkeypatch.setattr(lease_module, "_EXTRA_LEASE_HOSTS", frozenset())
-    with pytest.raises(RelaySettingsError):
-        _settings(home).validate()
+    tunnel = json.loads((home / "config.json").read_text(encoding="utf-8"))["tunnel"]
+    assert "relay_lease_url" not in tunnel and "relay_lease_region" not in tunnel
+    assert tunnel["relay_private_server_url"] == SERVER
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="POSIX permission bits")
@@ -141,15 +154,10 @@ def test_the_key_is_kept_owner_only(tmp_path: Path, monkeypatch: pytest.MonkeyPa
         assert key.encode("ascii") not in path.read_bytes()
 
 
-def test_a_loopback_server_needs_no_lease_host(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_a_loopback_dev_server_is_accepted(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     home = tmp_path / "crew"
     code, recorder = _run(monkeypatch, _environ(home, _key(), url="http://127.0.0.1:8470"))
     assert code == 0
-    [(_argv, env)] = recorder.calls
-    assert ENV_LEASE_HOSTS not in env
-    monkeypatch.setattr(lease_module, "_EXTRA_LEASE_HOSTS", frozenset())
     _settings(home).validate()
 
 

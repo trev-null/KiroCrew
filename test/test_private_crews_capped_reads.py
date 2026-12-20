@@ -18,7 +18,7 @@ from aiohttp import web
 from aiohttp.test_utils import TestClient, TestServer
 
 from kiro_crew.private_crews import api_common
-from kiro_crew.private_crews.lease_service import LeaseService, Refusal
+from kiro_crew.private_crews.crew_host_api import CrewHostApi, Refusal
 from kiro_crew.private_crews.oidc import MAX_RESPONSE_BYTES, HttpFetcher, OidcError
 from kiro_crew.private_crews.sandboxes import runners
 from kiro_crew.private_servers import client as private_client
@@ -77,10 +77,10 @@ async def _post_held_back(read: Callable[[web.Request], Awaitable[Any]]) -> tupl
     "read",
     [
         lambda request: api_common.read_body(request, _FREE_FORM),
-        LeaseService._body,
+        CrewHostApi._body,
         runners._body,
     ],
-    ids=["api_v1", "cps", "runner_api"],
+    ids=["api_v1", "crew_host", "runner_api"],
 )
 async def test_a_request_body_sent_in_several_writes_is_read_whole(read: Any) -> None:
     assert await _post_held_back(read) == (200, {"size": len(_DOC["blob"])})

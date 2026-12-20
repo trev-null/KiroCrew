@@ -5,10 +5,11 @@
  */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { AnimatePresence, motion } from 'framer-motion'
-import { Boxes, Cpu, Pause, Play, X } from 'lucide-react'
+import { Boxes, Cpu, LogOut, Play, X } from 'lucide-react'
 import ErrorNotice from '../../components/ErrorNotice'
 import { useConfirm } from '../../components/ConfirmDialog'
-import { Badge, Btn, IconButton, PanelSectionHeader } from '../../components/ui'
+import { Btn, PanelSectionHeader } from '../../components/ui'
+import { Badge } from '../Badge'
 import { fmtDuration, fmtNumber } from '../../i18n/format'
 import { i18nT } from '../../i18n/t'
 import { ART, CardSkeletons, PortalEmpty, PortalPageHeader, StatRow } from '../art'
@@ -110,7 +111,7 @@ function LeaseRow({ lease, poolNames, busy, onAction }: { lease: RunnerLease; po
       <div className="ml-auto flex shrink-0 items-center gap-1.5 [&_button]:whitespace-nowrap">
         {lease.state === 'active' && lease.hold_minutes > 0 && (
           <Btn onClick={() => onAction('release')} busy={busy === 'release'} disabled={busy !== null} className={TAP} data-testid="lease-release">
-            <Pause className="lucide-inline" aria-hidden="true" />{i18nT('privateCrews.machines.release')}
+            <LogOut className="lucide-inline" aria-hidden="true" />{i18nT('privateCrews.machines.release')}
           </Btn>
         )}
         {(lease.state === 'held' || lease.state === 'parked') && (
@@ -119,9 +120,9 @@ function LeaseRow({ lease, poolNames, busy, onAction }: { lease: RunnerLease; po
           </Btn>
         )}
         {live && (
-          <IconButton aria-label={i18nT('privateCrews.machines.end_named', { name: leaseTitle(lease) })} onClick={() => onAction('end')} disabled={busy !== null} className={TAP} data-testid="lease-end">
-            <X size={14} />
-          </IconButton>
+          <Btn aria-label={i18nT('privateCrews.machines.end_named', { name: leaseTitle(lease) })} onClick={() => onAction('end')} busy={busy === 'end'} disabled={busy !== null} className={TAP} data-testid="lease-end">
+            <X className="lucide-inline" aria-hidden="true" />{i18nT('privateCrews.machines.end')}
+          </Btn>
         )}
       </div>
     </motion.div>
@@ -173,7 +174,7 @@ export function MachinesPage() {
         {allPools.length > 0 && (
           <StatRow
             stats={[
-              { label: i18nT('privateCrews.machines.stat_free'), value: free, accent: true, tone: free ? undefined : 'warn' },
+              { label: i18nT('privateCrews.machines.stat_free'), value: free, tone: free ? undefined : 'warn' },
               { label: i18nT('privateCrews.machines.stat_kinds'), value: kinds },
               { label: i18nT('privateCrews.machines.stat_yours'), value: mine.length },
               { label: i18nT('privateCrews.machines.stat_held'), value: held },

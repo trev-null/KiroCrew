@@ -1,13 +1,13 @@
-"""Private Shared Crews: the relay, server side of Kiro relay protocol v1.
+"""Private Shared Crews: the relay, server side of the relay frame protocol v1.
 
 * :mod:`~kiro_crew.private_crews.relay.hub` -- which Crew holds which endpoint.
-* :mod:`~kiro_crew.private_crews.relay.host_leg` -- ``GET /_relay/host``, the
+* :mod:`~kiro_crew.private_crews.relay.host_leg` -- ``GET /crew-host/v1/connect``, the
   WebSocket each hosted Crew's relay client holds open.
 * :mod:`~kiro_crew.private_crews.relay.viewer_leg` -- requests for a Crew's own
   host name, relayed down that Crew's host connection.
 * :mod:`~kiro_crew.private_crews.relay.streams` -- one relayed exchange or WebSocket.
 
-:func:`install` wires them, the lease service (``/cps``) and the key set a Crew
+:func:`install` wires them, the Crew-host API (``/crew-host/v1``) and the key set a Crew
 checks access tokens against (``/.well-known/jwks.json``) onto the server's app.
 """
 
@@ -19,7 +19,7 @@ from typing import AsyncIterator, Optional
 
 from aiohttp import web
 
-from kiro_crew.private_crews import lease_service
+from kiro_crew.private_crews import crew_host_api
 from kiro_crew.private_crews.context import CONTEXT_KEY, ServerContext, context_of
 from kiro_crew.private_crews.relay.host_leg import HOST_PATH, HostLegTimings, handle_host
 from kiro_crew.private_crews.relay.hub import RelayHubImpl
@@ -65,7 +65,7 @@ def install(
     app[VIEWER_STATE_KEY] = ViewerState()
     app.router.add_get(HOST_PATH, handle_host)
     app.router.add_get(KEY_SET_PATH, _key_set)
-    lease_service.install(app)
+    crew_host_api.install(app)
     if crew_host_middleware not in app.middlewares:
         app.middlewares.append(crew_host_middleware)
 

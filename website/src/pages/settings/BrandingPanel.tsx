@@ -4,7 +4,7 @@ import { api } from '../../api/client'
 import { ApiError } from '../../api/apiError'
 import ErrorNotice from '../../components/ErrorNotice'
 import StatusNotice from '../../components/StatusNotice'
-import { Btn, Checkbox, ContentSkeleton, SendBtn } from '../../components/ui'
+import { Btn, Checkbox, ContentSkeleton } from '../../components/ui'
 import { SETTINGS_CONTENT_MAX_W, SettingsCard, SettingsField, SettingsInput, SettingsSection, SettingsToggle } from '../../components/settings'
 import { useViewerIsNotOwner } from '../../hooks/sharedCrew/useSharedCrew'
 import { UPSTREAM_PRODUCT_NAME } from '../../i18n'
@@ -22,6 +22,7 @@ import {
 } from '../../whiteLabel/settingsTypes'
 import { NON_HIDEABLE_SURFACES } from '../../whiteLabel/whiteLabel'
 import { BrandingAssetField } from './BrandingAssetField'
+import ColorSwatchPicker from '../../components/ColorSwatchPicker'
 import { BrandingPreview } from './BrandingPreview'
 import {
   draftFromConfig,
@@ -36,9 +37,9 @@ import {
 /**
  * Settings > Branding: the owner's editor for `dashboard.white_label`.
  *
- * The four text fields share one Save (a half-typed name must not rename the
- * dashboard on every keystroke); the switches, the page checklist and the
- * images write as soon as they change. Every write lands through the gateway's
+ * Every field writes on its own, so the page has one save model: a text field
+ * when it loses focus (a half-typed name must not rename the dashboard on every
+ * keystroke), a switch, a page tick or an image as soon as it changes. Every write lands through the gateway's
  * own validation (`PUT /api/white-label`), and the shared `['branding']` read is
  * refetched after it, so the rail, the tab icon and the hidden pages follow
  * without a reload. A new product name in catalog copy needs one: it is applied
@@ -97,7 +98,17 @@ function BrandingEditor({ settings }: { settings: WhiteLabelSettings }) {
   const saveText = useMutation({
     mutationFn: (body: WhiteLabelPatch) => api.updateWhiteLabel(body),
     // The draft restarts from what the gateway stored (it trims, for one).
-    onSuccess: next => { setDraft(draftFromConfig(next.config)); setSaved(true); onWritten(next) },
+    // Only the fields this write carried, so a field typed into meanwhile keeps its text.
+    onSuccess: (next, body) => {
+      const stored = draftFromConfig(next.config)
+      setDraft(d => {
+        const merged = { ...d }
+        for (const field of Object.keys(body) as BrandingTextField[]) merged[field] = stored[field]
+        return merged
+      })
+      setSaved(true)
+      onWritten(next)
+    },
   })
   const saveNow = useMutation({
     mutationFn: (body: WhiteLabelPatch) => api.updateWhiteLabel(body),
@@ -130,6 +141,12 @@ function BrandingEditor({ settings }: { settings: WhiteLabelSettings }) {
     saveNow.mutate({ hidden_surfaces: next })
   }
   const busy = saveText.isPending || saveNow.isPending
+  /** Writes the typed fields that changed and have no problem; the rest stay drafts. */
+  const commit = () => {
+    if (saveText.isPending) return
+    const ready = Object.fromEntries(Object.entries(patch).filter(([field]) => !problems[field as BrandingTextField])) as WhiteLabelPatch
+    if (Object.keys(ready).length > 0) saveText.mutate(ready)
+  }
   const colorShown = draft.theme_color.trim()
   const managed = new Set(config.managed_fields ?? [])
   const managedHint = i18nT('pages.settings.brandingPanel.managed_field')
@@ -158,6 +175,7 @@ function BrandingEditor({ settings }: { settings: WhiteLabelSettings }) {
             value={draft.product_name}
             disabled={isManaged.product_name}
             onChange={edit('product_name')}
+            onBlur={commit}
             configKey="dashboard.white_label.product_name"
             invalidMessageId={invalid('product_name')}
             after={fieldNotice('product_name')}
@@ -168,6 +186,7 @@ function BrandingEditor({ settings }: { settings: WhiteLabelSettings }) {
             value={draft.short_name}
             disabled={isManaged.short_name}
             onChange={edit('short_name')}
+            onBlur={commit}
             configKey="dashboard.white_label.short_name"
             invalidMessageId={invalid('short_name')}
             after={fieldNotice('short_name')}
@@ -178,6 +197,7 @@ function BrandingEditor({ settings }: { settings: WhiteLabelSettings }) {
             value={draft.support_url}
             disabled={isManaged.support_url}
             onChange={edit('support_url')}
+            onBlur={commit}
             configKey="dashboard.white_label.support_url"
             invalidMessageId={invalid('support_url')}
             after={fieldNotice('support_url')}
@@ -188,36 +208,31 @@ function BrandingEditor({ settings }: { settings: WhiteLabelSettings }) {
             value={draft.theme_color}
             disabled={isManaged.theme_color}
             onChange={edit('theme_color')}
+            onBlur={commit}
             configKey="dashboard.white_label.theme_color"
             invalidMessageId={invalid('theme_color')}
             after={<>
-              {colorShown && !problems.theme_color && (
-                <span
-                  className="mt-1 inline-block h-4 w-10 rounded border border-border"
-                  style={{ background: colorShown }}
-                  data-testid="branding-color-swatch"
-                  role="img"
-                  aria-label={i18nT('pages.settings.brandingPanel.color_swatch_label')}
+              <div className="mt-1.5">
+                <ColorSwatchPicker
+                  label={i18nT('pages.settings.brandingPanel.pick_color')}
+                  value={problems.theme_color ? '' : colorShown}
+                  onChange={edit('theme_color')}
+                  onCommit={commit}
+                  disabled={isManaged.theme_color}
+                  testId="branding-color-swatch"
                 />
-              )}
+              </div>
               {fieldNotice('theme_color')}
             </>}
           />
         </SettingsCard>
         <div className="flex max-w-[720px] items-center justify-end gap-3">
           {saved && !dirty && <span role="status" className="text-[12px] text-muted">{i18nT('pages.settings.brandingPanel.saved')}</span>}
+          {saveText.isPending && <span role="status" className="text-[12px] text-muted">{i18nT('pages.settings.brandingPanel.saving')}</span>}
           {saveText.isError && !refused && (
             // No hand-off: the draft above is unsaved and the hand-off navigates away.
             <ErrorNotice variant="inline" message={saveText.error instanceof Error ? saveText.error.message : i18nT('pages.settings.brandingPanel.save_failed')} testId="branding-save-error" />
           )}
-          <SendBtn
-            type="button"
-            busy={saveText.isPending}
-            disabled={!dirty || busy || Object.keys(problems).length > 0}
-            onClick={() => saveText.mutate(patch)}
-          >
-            {i18nT('pages.settings.brandingPanel.save')}
-          </SendBtn>
         </div>
       </SettingsSection>
 

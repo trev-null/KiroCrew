@@ -1,5 +1,6 @@
 // <kc-settings-run-as>: whose Kiro account Crews run on. Whether a Crew may run
-// on its owner's own account, what a new Crew takes by default, and the service
+// on each person's own account or on its owner's, what a new Crew takes by
+// default (each Crew, a shared folder included, may choose otherwise), and the service
 // accounts (Kiro identities the organization owns) with the groups that may use
 // each. A service account's KIRO_API_KEY is a write-only secret, stored sealed
 // like every settings secret.
@@ -29,9 +30,20 @@ export class KcSettingsRunAs extends SettingsSection {
     return owner.allowed !== false;
   }
 
+  get personAllowed() {
+    const person = this.doc.person || {};
+    return person.allowed !== false;
+  }
+
+  /** What a section with no `default` defaults to, as the server reads it. */
+  implicitDefault() {
+    return this.personAllowed ? 'person' : this.ownerAllowed ? 'owner' : '';
+  }
+
   /** The values a new Crew may default to now. */
   defaultOptions() {
     const out = [];
+    if (this.personAllowed) out.push({ value: 'person', text: t('settings.run_as.person_option') });
     if (this.ownerAllowed) out.push({ value: 'owner', text: t('settings.run_as.owner_option') });
     for (const account of this.doc.service_accounts || []) {
       if (!(account.groups && account.groups.length)) out.push({ value: `service:${account.id}`, text: account.name || account.id });
@@ -43,6 +55,7 @@ export class KcSettingsRunAs extends SettingsSection {
     const doc = this.doc;
     doc.service_accounts = Array.isArray(doc.service_accounts) ? doc.service_accounts : [];
     doc.owner = doc.owner && typeof doc.owner === 'object' ? doc.owner : {};
+    doc.person = doc.person && typeof doc.person === 'object' ? doc.person : {};
 
     const list = h('div', { class: 'accounts', part: 'service-accounts' });
     if (!doc.service_accounts.length) {
@@ -51,7 +64,7 @@ export class KcSettingsRunAs extends SettingsSection {
     for (const account of doc.service_accounts) list.append(this.accountRow(account));
 
     const options = this.defaultOptions();
-    let chosen = doc.default || (this.ownerAllowed ? 'owner' : '');
+    let chosen = doc.default || this.implicitDefault();
     if (options.length && !options.some((o) => o.value === chosen)) {
       // What the section held is no longer allowed: take the first that is.
       chosen = options[0].value;
@@ -62,6 +75,21 @@ export class KcSettingsRunAs extends SettingsSection {
       { class: 'select', part: 'default-select', on: { change: (event) => { doc.default = event.target.value; } } },
       options.length ? null : h('option', { value: '', text: t('settings.run_as.no_default') }),
       options.map((o) => h('option', { value: o.value, selected: o.value === chosen, text: o.text })),
+    );
+    const personToggle = h(
+      'label',
+      { class: 'check', part: 'person-allowed' },
+      h('input', {
+        type: 'checkbox',
+        checked: this.personAllowed,
+        on: {
+          change: (event) => {
+            doc.person.allowed = event.target.checked;
+            this.render();
+          },
+        },
+      }),
+      h('span', { text: t('settings.run_as.person_allowed') }),
     );
     const ownerToggle = h(
       'label',
@@ -80,6 +108,13 @@ export class KcSettingsRunAs extends SettingsSection {
     );
 
     return [
+      h(
+        'div',
+        { class: 'panel card', part: 'person' },
+        h('h3', { text: t('settings.run_as.person_title') }),
+        h('p', { class: 'hint', text: t('settings.run_as.person_hint') }),
+        personToggle,
+      ),
       h(
         'div',
         { class: 'panel card', part: 'owner' },
@@ -180,7 +215,9 @@ export class KcSettingsRunAs extends SettingsSection {
     const doc = structuredClone(this.doc);
     if (doc.owner && doc.owner.allowed !== false) delete doc.owner.allowed;
     if (doc.owner && !Object.keys(doc.owner).length) delete doc.owner;
-    if (!doc.default || (doc.default === 'owner' && !doc.owner)) delete doc.default;
+    if (doc.person && doc.person.allowed !== false) delete doc.person.allowed;
+    if (doc.person && !Object.keys(doc.person).length) delete doc.person;
+    if (!doc.default || doc.default === this.implicitDefault()) delete doc.default;
     if (doc.service_accounts && !doc.service_accounts.length) delete doc.service_accounts;
     return doc;
   }

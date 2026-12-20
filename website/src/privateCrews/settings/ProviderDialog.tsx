@@ -35,7 +35,7 @@ const DETAIL_KEYS: Record<string, string> = {
   certificates: 'privateCrews.signInSettings.detail_certificates',
 }
 
-export function ProviderDialog({ open, initial, editingId, takenIds, urls, secrets, onClose, onApply }: {
+export function ProviderDialog({ open, initial, editingId, takenIds, urls, secrets, defaults, onClose, onApply }: {
   open: boolean
   /** The provider being edited, or a new one's starting document. */
   initial: Doc | null
@@ -45,6 +45,8 @@ export function ProviderDialog({ open, initial, editingId, takenIds, urls, secre
   takenIds: string[]
   urls: { oidc_redirect_uri?: string; saml_acs_url?: string; saml_metadata_url?: string }
   secrets: Record<string, StoredSecret>
+  /** What an unset number reads as, by the setting's name. */
+  defaults?: Record<string, number>
   onClose: () => void
   onApply: (provider: Doc) => void
 }) {
@@ -170,7 +172,7 @@ export function ProviderDialog({ open, initial, editingId, takenIds, urls, secre
               <TextField doc={draft} field="name_attribute" onEdit={edit} label={i18nT('privateCrews.signInSettings.name_attribute')} />
               <TextField doc={draft} field="groups_attribute" onEdit={edit} label={i18nT('privateCrews.signInSettings.groups_attribute')} />
               <TextField doc={draft} field="sp_entity_id" onEdit={edit} label={i18nT('privateCrews.signInSettings.sp_entity_id')} description={i18nT('privateCrews.signInSettings.sp_entity_default')} />
-              <NumberField doc={draft} field="clock_skew_seconds" onEdit={edit} label={i18nT('privateCrews.signInSettings.clock_skew')} min={0} max={600} />
+              <NumberField doc={draft} field="clock_skew_seconds" onEdit={edit} fallback={defaults?.clock_skew_seconds} label={i18nT('privateCrews.signInSettings.clock_skew')} min={0} max={600} />
               <SettingsToggle
                 label={i18nT('privateCrews.signInSettings.want_signed')}
                 description={i18nT('privateCrews.signInSettings.want_signed_hint')}

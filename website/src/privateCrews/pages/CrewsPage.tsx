@@ -213,7 +213,7 @@ export function CrewsPage({ member }: { member: Member }) {
               { label: i18nT('privateCrews.crews.stat_total'), value: all.length },
               { label: i18nT('privateCrews.crews.stat_running'), value: running, tone: running ? 'ok' : undefined },
               { label: i18nT('privateCrews.crews.stat_shared_by_you'), value: all.filter(c => c.access === 'owner' && (c.share_count ?? 0) > 0).length },
-              { label: i18nT('privateCrews.crews.stat_shared'), value: all.filter(sharedWithViewer).length, accent: true },
+              { label: i18nT('privateCrews.crews.stat_shared'), value: all.filter(sharedWithViewer).length },
             ]}
           />
         )}

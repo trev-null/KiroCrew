@@ -6,8 +6,8 @@
  * already localizes every tab name; this resolves the same catalog key so a tab
  * name reads the same wherever it appears.
  *
- * Most tabs follow `settings.tabs.<key>.label`. Two do not, and a mechanical
- * derivation would silently render the key itself for exactly those two, so they
+ * Most tabs follow `settings.tabs.<key>.label`. Some do not, and a mechanical
+ * derivation would silently render the key itself for exactly those, so they
  * are listed explicitly. `settingsTabLabel.test.ts` pins every tab in
  * SETTINGS_REGISTRY to a key that exists in the catalog, so adding a tab or moving
  * its key fails the test instead of shipping a raw id.
@@ -23,6 +23,8 @@ const IRREGULAR_TAB_LABEL_KEYS: Record<string, string> = {
   // Owned by the privacy disclosure copy, not the settings tab block.
   privacy: 'privacyDisclosure.settingsLabel',
   'session-environments': 'sessionEnvironments.title',
+  // The section's own title: one name for the tab and the list it holds.
+  'private-servers': 'components.privateServers.section_title',
 }
 
 /** Catalog key holding a tab's display name. */

@@ -179,7 +179,8 @@ async def test_a_started_crew_launches_once_and_runs_when_its_host_connects(worl
     launch = backend.launches[0]
     assert launch.env[base.ENV_URL] == ISSUER
     assert launch.env[base.ENV_SHARED_CREW_PREVIEW] == "1"
-    assert launch.env[base.ENV_LEASE_HOSTS] == "crews.example.com"
+    # The Crew leases from the server's own API, so no Kiro lease host is named.
+    assert "KIROCREW_RELAY_LEASE_HOSTS" not in launch.env
     assert base.ENV_KEY not in launch.env and "MODEL_KEY" not in launch.env
     assert launch.env["PLAIN"] == "1"
     secrets = backend.secrets[0]

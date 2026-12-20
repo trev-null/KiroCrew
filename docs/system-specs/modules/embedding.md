@@ -383,9 +383,13 @@ token object; an organization colour derives the same accent family on both
 gateway says is not the owner; the config read waits for the owner answer.
 It edits `dashboard.embedding` through `GET/PUT /api/embedding`: the master
 switch, allowed origins (one per line, validated client-side with the
-gateway's rule, saved as a whole), the components allowlist (none ticked means
-all), the token lifetime (60 to 86400 s, saved on blur) and the theme-override
-switch. Host keys (`EmbeddingHosts.tsx`, `/api/embed/hosts`) are listed by
+gateway's rule, saved as a whole when the field loses focus and only while it has
+no problem), the components allowlist (an *All components* / *Only these* switch:
+*All components* writes the empty list the gateway reads as every component, and a
+chosen list keeps its last ticked component, so it never empties into *All* by an
+untick), the token lifetime (typed in minutes, 1 to 1,440, written as seconds on
+blur) and the theme-override switch. Every field writes on its own, so the panel
+has no Save button. Host keys (`EmbeddingHosts.tsx`, `/api/embed/hosts`) are listed by
 name, origins, key prefix and last use; a new key is shown once with a copy
 button and is not kept in any client state after the person dismisses it; a
 key's origins must already be allowed origins. "Try it"

@@ -9,7 +9,7 @@ import { actionsMenu, menuStyles } from './menu.js';
 import { statePill, TRANSITIONAL } from './status.js';
 import { t } from '../strings.js';
 import { icon } from '../icons.js';
-import { changeRunAs, isOwnerRunAs, runAsText } from './run-as.js';
+import { changeRunAs, isOwnerRunAs, isPersonRunAs, runAsText } from './run-as.js';
 
 /** What `access` lets the caller do with `crew`. */
 /** Whether `crew` is shared: with the caller, or (its owner's view) with anyone. */
@@ -274,7 +274,7 @@ export class KcCrewCard extends KcElement {
     return h(
       'div',
       { class: 'run-as', part: 'run-as' },
-      icon(isOwnerRunAs(crew.run_as) ? 'user' : 'key'),
+      icon(isPersonRunAs(crew.run_as) ? 'users' : isOwnerRunAs(crew.run_as) ? 'user' : 'key'),
       h('span', { class: 'what', text, title: text }),
       can.runAs
         ? h('button', { type: 'button', class: 'link', part: 'run-as-change', text: t('runas.change_short'), attrs: { 'aria-label': t('runas.change'), 'data-focus-key': 'run-as' }, on: { click: () => this.changeRunAs() } })

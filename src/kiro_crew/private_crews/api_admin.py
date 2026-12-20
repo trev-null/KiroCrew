@@ -226,10 +226,23 @@ def _label_of(store: Store, value: str, cache: dict[str, str]) -> Optional[str]:
 
 
 def _audit_page_sync(
-    store: Store, before: int, limit: int, target: str, actor: str, action: str
+    store: Store,
+    before: int,
+    limit: int,
+    target: str,
+    actor: str,
+    action: str,
+    since: int = 0,
+    until: int = 0,
 ) -> dict[str, Any]:
     entries = store.audit_entries(
-        before_id=before, limit=limit, target=target, actor=actor, action_prefix=action
+        before_id=before,
+        limit=limit,
+        target=target,
+        actor=actor,
+        action_prefix=action,
+        since=since,
+        until=until,
     )
     labels: dict[str, str] = {}
     out = []
@@ -251,6 +264,11 @@ async def audit_log(request: web.Request) -> web.Response:
     target = query_text(request, "target")
     actor = query_text(request, "actor")
     action = query_text(request, "action")
+    # A time window in epoch seconds, ``since <= at < until``; 0 leaves an end open.
+    since = query_int(request, "since", 0, 0, 2**40)
+    until = query_int(request, "until", 0, 0, 2**40)
     return json_ok(
-        await call(ctx, _audit_page_sync, ctx.store, before, limit, target, actor, action)
+        await call(
+            ctx, _audit_page_sync, ctx.store, before, limit, target, actor, action, since, until
+        )
     )

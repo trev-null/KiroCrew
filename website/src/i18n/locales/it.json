@@ -2039,7 +2039,8 @@
       "setup_desc": "Le Crew condivise vengono create e gestite da un amministratore nella AWS Management Console. Chiedi al tuo amministratore di configurarne una per il tuo team.",
       "setup_title": "Configura una nuova Crew condivisa",
       "section_title": "Condivise con me",
-      "open": "Apri"
+      "open": "Apri",
+      "open_new_window": "Apri in una nuova finestra"
     },
     "warmBriefCard": {
       "asked": "Hai chiesto",
@@ -4454,7 +4455,10 @@
       "sign_in_not_yours": "Solo il proprietario di questa Crew può farle accedere",
       "sign_in_managed_by_server": "Questa Crew usa l'accesso Kiro della tua organizzazione",
       "sign_in_not_yours_detail": "Usi l'accesso del proprietario. Chiediglielo se deve cambiare.",
-      "sign_in_managed_by_server_detail": "Nessuno accede a Kiro al suo interno. Un amministratore sceglie con quale identità viene eseguita."
+      "sign_in_managed_by_server_detail": "Nessuno accede a Kiro al suo interno. Un amministratore sceglie con quale identità viene eseguita.",
+      "ask_owner": "Copia un messaggio per il proprietario",
+      "ask_owner_copied": "Copiato. Incollalo al proprietario.",
+      "ask_owner_message": "Ciao, la nostra Crew condivisa su {{url}} non ha l'accesso a Kiro, quindi non posso lavorarci. Puoi aprirla e accedere?"
     },
     "kiroCliSignInInTerminal": {
       "copy_sign_in": "Copia il comando di accesso",
@@ -8839,7 +8843,8 @@
       "refusal_generic": "Si è verificato un problema nella comunicazione con il server. Riprova.",
       "create_on": "Creane una su {{name}}",
       "starts_when_opened": "Si avvia quando la apri",
-      "shared_by_you": "Condivisa da te"
+      "shared_by_you": "Condivisa da te",
+      "signed_in_as_who": "Accesso effettuato come {{who}}"
     },
     "hostedSharedSignIn": {
       "note": "Anche le persone con cui condividi questa Crew ci lavorano, quindi i loro agenti possono usare ciò con cui accedi qui."
@@ -13726,8 +13731,8 @@
         "conductor_worker_guidance": "Indicazioni per i worker nelle chat conductor",
         "conductor_worker_guidance_desc": "Una chat conductor segue conductor.md in {{rulesGlobal}} (per impostazione predefinita) o {{rulesProject}} del workspace, e può dare a un worker note da {{global}} (per impostazione predefinita) o {{project}} del workspace, scelte per attività in base alla descrizione. I file aggiungono solo note, mai strumenti o accessi.",
         "conductor_worker_guidance_doc": "Come funzionano conductor.md e la cartella workers/",
-        "runner_pools": "Pool di runner",
-        "runner_pools_desc": "Condividi gli ambienti di sessione come pool su cui si distribuiscono le chat di tutti, passando a un altro pool quando uno è occupato.",
+        "runner_pools": "Gruppi di ambienti",
+        "runner_pools_desc": "Condividi gli ambienti di sessione come gruppi tra cui si distribuiscono le chat di tutti, passando a un altro gruppo quando uno è occupato.",
         "runner_pools_needs_environments": "Richiede gli ambienti di sessione"
       },
       "kasBundleCard": {
@@ -20742,10 +20747,8 @@
         "support_url_hint": "Dove Impostazioni > Informazioni manda chi ha bisogno di aiuto. Deve iniziare con https://.",
         "theme_color": "Colore del marchio",
         "theme_color_hint": "Colora la barra degli strumenti del browser e l’app installata. Un valore esadecimale a sei cifre come #0055aa.",
-        "color_swatch_label": "Campione del colore del marchio",
         "saved": "Salvato",
         "save_failed": "Impossibile salvare le impostazioni del marchio.",
-        "save": "Salva",
         "too_long": "È più lungo di quanto il campo consenta.",
         "control_chars": "Rimuovi gli a capo e gli altri caratteri di controllo.",
         "support_url_invalid": "Inserisci un indirizzo completo che inizi con https://.",
@@ -20778,7 +20781,9 @@
         "asset_wrong_type": "Usa un file PNG, JPEG, WebP o ICO.",
         "upload_failed": "Impossibile caricare l’immagine.",
         "remove_failed": "Impossibile rimuovere l’immagine.",
-        "no_reason": "Il gateway non ha indicato un motivo."
+        "no_reason": "Il gateway non ha indicato un motivo.",
+        "pick_color": "Scegli un colore del brand",
+        "saving": "Salvataggio…"
       },
       "embedding": {
         "owner_only": "Solo il proprietario di questo Crew può gestire l'incorporamento.",
@@ -20791,16 +20796,14 @@
         "enabled_description": "Disattivato: non si può emettere alcun token di incorporamento e nessun altro sito può incorniciare la dashboard.",
         "origins_label": "Origini consentite",
         "origins_description": "Una per riga, ad esempio https://console.example.com. Usa https; http solo per localhost. Niente percorsi né caratteri jolly.",
-        "origins_save": "Salva origini",
-        "origins_discard": "Annulla modifiche",
         "origin_invalid": "{{origin}} non è un'origine valida: usa https://host o https://host:port.",
         "origin_duplicate": "{{origin}} compare due volte.",
         "origin_too_many": "Usa al massimo {{max}} origini.",
         "components_label": "Componenti",
-        "components_description": "Cosa può mostrare un token. Non selezionarne nessuno per consentirli tutti.",
-        "ttl_label": "Durata del token (secondi)",
+        "components_description": "Cosa può mostrare un token.",
+        "ttl_label": "Durata del token (minuti)",
         "ttl_description": "Per quanto tempo funziona un token emesso, da {{min}} a {{max}}.",
-        "ttl_invalid": "Inserisci un numero intero di secondi tra {{min}} e {{max}}.",
+        "ttl_invalid": "Inserisci un numero intero di minuti da {{min}} a {{max}}.",
         "theme_overrides_label": "Consenti agli host di cambiare lo stile del riquadro",
         "theme_overrides_description": "Un host può inviare token di colore dall'elenco consentito del tema. Valgono solo nel suo riquadro e non vengono mai salvati.",
         "section_hosts": "Chiavi host",
@@ -20836,7 +20839,10 @@
         "try_mint": "Emetti token e snippet",
         "try_failed": "Impossibile emettere un token.",
         "try_expires": "Questo token scade il {{when}}.",
-        "try_copy": "Copia snippet"
+        "try_copy": "Copia snippet",
+        "components_all": "Tutti i componenti",
+        "components_some": "Solo questi",
+        "components_pick": "Spunta i componenti che un token può mostrare. Finché non ne spunti uno, i token possono mostrarli tutti."
       }
     },
     "settingsPage": {
@@ -23348,10 +23354,10 @@
     "computeSurvivesStopMicroVm": "Non sei sicuro? Lascialo attivo, a meno che i file di questo modello vadano persi quando un workspace si arresta.",
     "checkCoderLogin": "Per accedere, esegui <code>coder login</code> in un terminale di questa macchina.",
     "runners": {
-      "title": "Pool di esecutori",
-      "pools": "Pool",
-      "addPool": "Aggiungi pool",
-      "poolId": "ID del pool",
+      "title": "Gruppi di ambienti",
+      "pools": "Gruppi",
+      "addPool": "Aggiungi gruppo",
+      "poolId": "ID gruppo",
       "name": "Nome",
       "maxPerPerson": "Limite per persona",
       "members": "Membri",
@@ -23360,7 +23366,6 @@
       "capacity": "Capacità",
       "weight": "Peso",
       "addRunner": "Aggiungi esecutore",
-      "savePools": "Salva i pool",
       "defaultProfile": "Predefinito per le nuove chat",
       "none": "Nessuno",
       "load": "{{load}} di {{capacity}} in uso",
@@ -23368,7 +23373,7 @@
       "addProfile": "Nuovo profilo",
       "profileId": "ID del profilo",
       "shared": "Condiviso con tutti",
-      "pool": "Pool",
+      "pool": "Gruppo",
       "balancing": "Bilanciamento",
       "strategy": {
         "least_loaded": "Meno carico",
@@ -23378,16 +23383,15 @@
       },
       "spillAt": "Passa oltre al % di occupazione",
       "addRule": "Aggiungi alternativa",
-      "whenFull": "Quando tutti i pool sono occupati",
+      "whenFull": "Quando ogni gruppo è occupato",
       "whenFullFail": "Rifiuta l’avvio",
       "whenFullWait": "Attendi",
       "waitSecs": "Attendi fino a (secondi)",
-      "saveProfile": "Salva profilo",
       "preview": "Anteprima assegnazione",
       "deleteProfile": "Elimina",
       "outcome": {
         "placed": "Regola {{rule}}: assegnato a {{runner}} in {{pool}}",
-        "pool_missing": "Regola {{rule}}: il pool {{pool}} non è salvato",
+        "pool_missing": "Regola {{rule}}: il gruppo {{pool}} non è salvato",
         "not_member": "Regola {{rule}}: non sei membro di {{pool}}",
         "person_cap": "Regola {{rule}}: usi già la tua quota di {{pool}}",
         "spill": "Regola {{rule}}: {{pool}} ha superato il limite di trabocco",
@@ -23399,26 +23403,45 @@
       "leasesNone": "Nessuna chat sta usando un runner.",
       "leaseRow": "{{runner}} in {{pool}}, per {{person}}",
       "nobody": "nessuno",
-      "loadError": "Impossibile caricare i pool di esecutori.",
-      "off": "I pool di runner sono disattivati. Attivali in Impostazioni > Sviluppatore > Anteprime funzionalità.",
-      "removePool": "Rimuovi pool",
+      "loadError": "Impossibile caricare i gruppi di ambienti.",
+      "off": "I gruppi di ambienti sono disattivati. Attivali in Impostazioni > Sviluppatore > Anteprime funzionalità.",
+      "removePool": "Rimuovi gruppo",
       "removeRunner": "Rimuovi runner",
       "removeRule": "Rimuovi regola",
       "noLimit": "Nessun limite",
       "noEnvironments": "Salva sopra un ambiente di sessione per aggiungerlo come runner.",
-      "noPools": "Aggiungi prima un pool qui sopra.",
-      "previewNeedsSave": "Salva per vedere l’anteprima delle modifiche",
-      "discard": "Scarta",
+      "noPools": "Aggiungi prima un gruppo qui sopra.",
       "deleteConfirm": "Eliminare «{{name}}»?",
       "cancel": "Annulla",
-      "offDeveloperFlag": "I pool di runner richiedono gli ambienti di sessione su questo gateway: riavvialo con KIROCREW_DEV_MODE=1.",
+      "offDeveloperFlag": "I gruppi di ambienti richiedono gli ambienti di sessione su questo gateway: riavvialo con KIROCREW_DEV_MODE=1.",
       "you": "te",
       "ruleFirst": "Usa",
       "ruleThen": "Poi",
-      "addFirstRule": "Aggiungi un pool",
-      "unsaved": "Modifiche non salvate",
+      "addFirstRule": "Aggiungi un gruppo",
       "addMember": "Aggiungi persona",
-      "removeMember": "Rimuovi {{name}}"
+      "removeMember": "Rimuovi {{name}}",
+      "environments": "Ambienti",
+      "edit": "Modifica",
+      "editNamed": "Modifica {{name}}",
+      "save": "Salva",
+      "advanced": "Avanzate",
+      "groupSummary": "Per {{members}} · Limite per persona: {{limit}}",
+      "removeGroupTitle": "Rimuovere «{{name}}»?",
+      "removeGroupBody": "I profili che indicano questo gruppo passano alla regola successiva.",
+      "spillAtHint": "Quando questo gruppo è pieno a questo livello, le nuove chat provano il gruppo successivo. Con 100 viene usato finché ogni runner è occupato.",
+      "strategyHint": {
+        "least_loaded": "Prima chi ha più spazio libero",
+        "first_free": "Riempie i runner in ordine",
+        "round_robin": "A turno",
+        "weighted": "Ripartisce in base al peso di ogni runner"
+      },
+      "chain": {
+        "else_refuse": "Rifiuta l'avvio",
+        "else_wait": "Attendi fino a {{time}}",
+        "empty": "Ancora nessun gruppo.",
+        "step_until": "{{group}} fino al {{percent}}%",
+        "label": "Ordine di riserva"
+      }
     }
   },
   "crewEditorNext": {
@@ -24216,7 +24239,20 @@
       "more": "Mostra voci meno recenti",
       "subtitle": "Accessi, modifiche alle Crew, condivisioni e modifiche alle impostazioni, dalla più recente.",
       "system": "Sistema",
-      "title": "Registro di controllo"
+      "title": "Registro di controllo",
+      "repeated": "×{{n}}",
+      "filter_window": "Quando",
+      "window_all": "In qualsiasi momento",
+      "window_day": "Ultime 24 ore",
+      "window_week": "Ultimi 7 giorni",
+      "window_month": "Ultimi 30 giorni",
+      "export": "Esporta CSV",
+      "export_failed": "Impossibile esportare il registro di controllo.",
+      "csv_time": "Ora",
+      "csv_who": "Chi",
+      "csv_action": "Cosa è successo",
+      "csv_target": "Destinazione",
+      "csv_details": "Dettagli"
     },
     "auditAction": {
       "account_create": "ha creato un account locale",
@@ -24291,7 +24327,8 @@
       "share_claim": "ha ricevuto un Crew condiviso alla sua email",
       "share_remove": "ha smesso di condividere un Crew",
       "token_create": "ha creato un token API",
-      "token_delete": "ha revocato un token API"
+      "token_delete": "ha revocato un token API",
+      "crew_member_key": "ha consegnato a una Crew la chiave Kiro di un membro"
     },
     "branding": {
       "accent_color": "Colore d'accento",
@@ -24380,7 +24417,8 @@
       "state_stopping": "Arresto in corso",
       "stop": "Ferma",
       "only_you": "Solo tu",
-      "folder": "Cartella"
+      "folder": "Cartella",
+      "runs_as_person": "La chiave di ciascuna persona"
     },
     "crews": {
       "empty_body": "Una Crew è il tuo agente personale, in esecuzione su questo server. Creane una per iniziare.",
@@ -24487,7 +24525,7 @@
       "since": "Da {{when}}",
       "stat_free": "Posti liberi",
       "stat_held": "Riservati",
-      "stat_kinds": "Tipi liberi",
+      "stat_kinds": "Tipi di macchina liberi",
       "stat_yours": "Tuoi",
       "subtitle": "I runner che puoi prendere in prestito e quelli che tieni.",
       "title": "Macchine",
@@ -24529,7 +24567,7 @@
       "add_token": "Nuovo token di raccolta",
       "bearer": "Token Bearer",
       "c_auth_failures": "Chiamate di runner rifiutate",
-      "c_holds_expired": "Riserve scadute",
+      "c_holds_expired": "Prenotazioni scadute",
       "c_lease_failures": "Prestiti non riusciti",
       "c_rotations": "Rotazioni di token",
       "c_runners_lost": "Runner persi",
@@ -24587,8 +24625,7 @@
       "runners": "Runner",
       "settings": "Impostazioni",
       "machines": "Macchine",
-      "monitoring": "Monitoraggio",
-      "pools": "Pool"
+      "monitoring": "Monitoraggio"
     },
     "notFound": {
       "body": "Questa pagina non esiste oppure non hai accesso.",
@@ -24615,7 +24652,7 @@
       "delete_named": "Elimina {{name}}",
       "delete_title": "Eliminare {{name}}?",
       "deleted": "{{name}} eliminato",
-      "desired": "Runner desiderati",
+      "desired": "Dimensione obiettivo",
       "drain_failed": "Impossibile modificare il runner.",
       "drain_named": "Svuota {{name}}",
       "drained": "{{name}} è in svuotamento",
@@ -24666,14 +24703,13 @@
       "scaler_command": "Su ECS",
       "secret": "Segreto",
       "secret_once": "Mostrato una sola volta. Il token funziona fino a {{when}}.",
-      "spare": "Posti di scorta",
+      "spare": "Margine inattivo",
       "spare_hint": "Posti tenuti liberi in anticipo sulla domanda.",
       "stat_free": "Posti liberi",
       "stat_online": "Runner online",
       "stat_pools": "Pool",
-      "subtitle": "Gruppi di runner da cui thread e Crew prendono in prestito macchine.",
+      "subtitle": "I pool di macchine che thread e Crew prendono in prestito, e i runner fuori dai pool.",
       "summary": "Online: {{online}} · Liberi: {{free}} su {{capacity}}",
-      "title": "Pool",
       "token_create": "Crea token",
       "token_failed": "Impossibile creare il token.",
       "token_kind": "Token",
@@ -24686,7 +24722,9 @@
       "unknown_kind": "Tipo sconosciuto",
       "used": "Usato {{when}}",
       "uses": "Utilizzi: {{n}}",
-      "waiting": "In attesa"
+      "waiting": "In attesa",
+      "drain": "Svuota",
+      "undrain": "Riprendi"
     },
     "rename": {
       "failed": "Impossibile rinominare la Crew.",
@@ -24704,7 +24742,10 @@
       "restart_note": "Una Crew in esecuzione applica la modifica al riavvio.",
       "restart_title": "Riavviare per usare la nuova chiave?",
       "team_usage": "Tutte le persone con cui condividi questo Crew lavorano tramite la chiave con cui gira, quindi il loro uso conta su quella chiave.",
-      "title": "Esegui {{name}} come"
+      "title": "Esegui {{name}} come",
+      "person_key": "La chiave Kiro di ciascuna persona",
+      "person_usage": "Il lavoro di ciascuna persona in questo Crew usa la chiave Kiro che ha salvato in Chiavi e token, quindi conta sulla sua chiave.",
+      "person_no_key_yet": "Non hai ancora salvato la tua chiave Kiro. Aggiungila in Chiavi e token; fino ad allora il tuo lavoro qui usa l'accesso a Kiro all'interno della Crew."
     },
     "runAsSettings": {
       "accounts": "Account di servizio",
@@ -24722,7 +24763,7 @@
       "description": "Descrizione",
       "description_hint": "Mostrata a chi sceglie l'account di esecuzione di una Crew.",
       "edit_title": "Modifica {{name}}",
-      "empty_body": "Ogni Crew usa la chiave del proprietario finché non ne aggiungi uno.",
+      "empty_body": "Le Crew usano le chiavi delle persone finché non aggiungi un account di servizio.",
       "empty_title": "Nessun account di servizio",
       "groups": "Solo per i gruppi",
       "groups_hint": "Lascia vuoto per offrirlo a tutti.",
@@ -24736,7 +24777,10 @@
       "remove_body": "Le Crew che lo usano tornano al valore predefinito al prossimo avvio.",
       "remove_title": "Rimuovere {{name}}?",
       "owner_allowed": "Le Crew possono usare la chiave del loro proprietario",
-      "default_new": "Nuove Crew"
+      "default_new": "Nuove Crew",
+      "person_title": "La chiave di ciascuna persona",
+      "person_hint": "Se una Crew può eseguire il lavoro di ciascuna persona con la chiave Kiro che ha salvato, così nessuno presta la propria chiave ai colleghi.",
+      "person_allowed": "Le Crew possono usare la chiave di ciascuna persona"
     },
     "runners": {
       "add": "Aggiungi runner",
@@ -24744,8 +24788,6 @@
       "command_hint": "Eseguilo sulla macchina. Registra il runner e lo tiene connesso.",
       "command_once": "Il comando funziona una sola volta, fino a {{when}}.",
       "create_command": "Crea comando",
-      "empty_body": "Aggiungi una macchina per eseguire Crew dei profili runner.",
-      "empty_title": "Ancora nessun runner",
       "isolation_container_hint": "Ogni Crew gira nel proprio container sul runner. La macchina deve avere Docker o Podman.",
       "isolation_process_hint": "Ogni Crew gira come processo direttamente sulla macchina, senza container. Usalo solo su una macchina a cui affidi ogni Crew.",
       "labels": "Etichette",
@@ -24763,11 +24805,9 @@
       "remove_title": "Rimuovere {{name}}?",
       "removed": "{{name}} è stato rimosso",
       "seen": "Visto {{when}}",
-      "stat_in_use": "In uso",
-      "stat_runners": "Runner",
-      "stat_slots": "Posti Crew online",
-      "subtitle": "Le macchine che eseguono Crew per i profili runner.",
-      "title": "Runner"
+      "title": "Runner",
+      "unpooled": "Runner fuori da un pool",
+      "unpooled_empty": "Ogni runner è in un pool."
     },
     "sandboxes": {
       "add": "Aggiungi profilo",
@@ -24805,7 +24845,9 @@
       "remove_title": "Rimuovere {{name}}?",
       "retired": "Hosting rimosso",
       "retired_detail": "L’hosting Kubernetes ed E2B è stato rimosso. Sposta i suoi Crew su un profilo runner, poi rimuovilo.",
-      "size": "Dimensione"
+      "size": "Dimensione",
+      "where_process": "Sul runner, senza container",
+      "where_container": "Container {{image}}"
     },
     "serverSettings": {
       "body": "Impostati nel file di configurazione del server. Mostrati qui come riferimento.",
@@ -24858,7 +24900,12 @@
       "source_default": "Predefiniti",
       "source_file": "Da server.json",
       "source_saved": "Salvato qui",
-      "unsaved": "Hai modifiche non salvate."
+      "unsaved": "Hai modifiche non salvate.",
+      "default_value": "Predefinito: {{value}}",
+      "source_default_hint": "Per questa sezione non è ancora salvato nulla, quindi valgono i valori predefiniti. Salvando qui li sostituisci.",
+      "source_file_hint": "Questi valori vengono da server.json. Salvando qui sostituisci il file finché non ripristini.",
+      "source_saved_hint": "Salvato qui. Questi valori sostituiscono quelli predefiniti.",
+      "source_saved_file_hint": "Salvato qui. Questi valori sostituiscono server.json finché non ripristini."
     },
     "settingsNav": {
       "branding": "Branding",
@@ -24950,7 +24997,8 @@
       "password_failed": "Nome utente e password non corrispondono.",
       "sign_in": "Accedi",
       "title": "Bentornato",
-      "username": "Nome utente"
+      "username": "Nome utente",
+      "dev_open": "Accesso di sviluppo"
     },
     "signInSettings": {
       "acs_url": "URL dell'Assertion Consumer Service",
@@ -25027,7 +25075,8 @@
       "type_oidc": "OpenID Connect",
       "type_saml": "SAML",
       "want_signed": "Richiedi asserzioni firmate",
-      "want_signed_hint": "Disattiva solo se il tuo provider firma soltanto la risposta."
+      "want_signed_hint": "Disattiva solo se il tuo provider firma soltanto la risposta.",
+      "current_admins_hint": "Include anche chi è stato reso amministratore durante la configurazione o nella pagina Membri."
     },
     "users": {
       "body": "Persone che accedono con nome utente e password creati qui.",
@@ -25058,6 +25107,28 @@
       "role": "Ruolo",
       "username": "Nome utente",
       "username_hint": "Lettere minuscole, cifre, '.', '_' e '-'."
+    },
+    "auditDetail": {
+      "provider_dev": "Accesso di sviluppo",
+      "provider_local": "Password",
+      "provider": "Con {{name}}",
+      "as_admin": "Come amministratore",
+      "grantee": "Con {{name}}",
+      "credentials_confirmed": "Ha confermato che altri lavorano con la sua chiave",
+      "folder": "Cartella {{name}}",
+      "profile": "Sandbox {{name}}",
+      "run_as_owner": "Viene eseguito come proprietario",
+      "run_as": "Viene eseguito come {{name}}",
+      "reason_rate_limited": "Troppi tentativi",
+      "reason_bad_password": "Password errata",
+      "role_admin": "Ora amministratore",
+      "role_member": "Ora membro",
+      "pool": "Pool {{name}}",
+      "runner": "Runner {{name}}",
+      "minutes": "{{n}} min",
+      "seconds": "{{n}} s",
+      "attempt": "Tentativo {{n}}",
+      "other": "{{label}}: {{value}}"
     }
   }
 }
