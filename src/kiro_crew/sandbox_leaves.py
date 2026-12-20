@@ -664,6 +664,12 @@ _CREW_READONLY_LEAVES: tuple[str, ...] = (
     # record lets an agent pre-satisfy the confirmation the owner's next YOLO pick
     # would show; the gateway's owner-only route is the only writer.
     "yolo_ack.json",
+    # The Projects list (``project_spaces.store``). Each project's ``repos[]`` names
+    # the directories an app's agent and git reads then run in, and its ``apps[]``
+    # decide which apps' widgets mount, so a writable list lets an agent add any
+    # folder of its choosing as a project repository. The owner's dashboard routes
+    # in the gateway are the only writer.
+    "project_spaces.json",
     # The owner's Shared Crew preview switch. A writable record lets an
     # auto-approved agent choose whether the Crew opens to other people on its
     # next start. The read-only mount is the load-bearing half; the shell gate
@@ -1319,6 +1325,10 @@ _CREW_CHILD_READABLE_LEAVES: tuple[str, ...] = (
     # the gateway reads it outside the sandbox. The risk is a write, answered by the
     # read-only seal.
     "yolo_ack.json",
+    # The Projects list: names, descriptions, repository paths and app names, no
+    # credential, and the gateway reads it outside the sandbox. The risk is a write,
+    # answered by the read-only seal.
+    "project_spaces.json",
     # The owner's MCP message-body fields: server, tool and field names, no
     # credential. The risk is a write, answered by the read-only seal.
     "mcp_body_fields.json",

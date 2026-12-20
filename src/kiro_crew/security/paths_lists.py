@@ -696,6 +696,10 @@ _CREW_SECRET_LEAVES: list[str] = [
     # YOLO pick skip the confirmation, so a writable record would let an agent
     # pre-satisfy a human gate. Only the owner's ``PUT /api/chat/yolo-ack`` writes it.
     "yolo_ack.json",
+    # The Projects list: its ``repos[]`` are directories app agents and git reads run
+    # in, so a writable list would let an agent add a folder of its choosing. Only the
+    # owner's ``/api/project-spaces`` routes write it, and they open the path directly.
+    "project_spaces.json",
     # Recorded consent to send memory to a provider app that keeps it off this
     # machine (``egress: "remote"``). Same class as ``decisions_consent.json``:
     # the record AUTHORIZES preferences, lessons and transcripts to leave, so an

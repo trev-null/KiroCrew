@@ -6,8 +6,16 @@ field or row on its own rather than failing the whole list; a write re-validates
 every field it is handed, so nothing the dashboard sends reaches disk unchecked.
 
 Writes are serialized across processes by a sidecar ``flock`` (the same helper the
-milestones table uses) and land through ``atomic_write``, so two gateways on one
-home, or a CLI beside a gateway, cannot lose each other's change.
+milestones table uses), so two gateways on one home, or a CLI beside a gateway,
+cannot lose each other's change.
+
+The file is a ``READONLY`` crew-home leaf: an agent shell can read it but never write
+it, because its ``repos[]`` name the directories app agents and git reads run in.
+Saves therefore go through ``rewrite_in_place``, which keeps the inode a running
+sandbox has bound read-only; a rename would detach that seal and leave the new file
+writable inside it. A read in this process waits on the same lock as a write, so it
+never sees a rewrite half done. A served row's repositories are re-validated the way
+a folder's ``project_dir`` is, so a hand-planted path never reaches an app.
 
 What a project may hold is closed here: the fields of :data:`EDITABLE_FIELDS`, the
 repository rows the create route writes, and the id, folder and timestamps the
@@ -18,6 +26,8 @@ from __future__ import annotations
 
 import json
 import logging
+import os
+import threading
 import time
 import unicodedata
 import uuid
@@ -26,7 +36,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
-from kiro_crew.atomic_write import atomic_write
+from kiro_crew.atomic_write import rewrite_in_place
 from kiro_crew.config.paths import config_dir
 from kiro_crew.platform_lock_compat import file_lock, open_lock_file
 from kiro_crew.user_json import loads_user_json
@@ -35,6 +45,10 @@ logger = logging.getLogger(__name__)
 
 _FILE = "project_spaces.json"
 _VERSION = 1
+
+#: Held by every read and write in this process. ``rewrite_in_place`` is not
+#: crash-atomic, so a read racing a save could otherwise see a torn record.
+_IO_LOCK = threading.Lock()
 
 #: Most projects one home holds. Each owns a chat folder, and the folder store has
 #: its own cap (``MAX_CHAT_FOLDERS``), so this stays well under it.
@@ -189,12 +203,44 @@ def _row(raw: object) -> dict[str, Any] | None:
     }
 
 
+def _repo_still_valid(path: str) -> bool:
+    """Whether a stored repository *path* still passes the ``project_dir`` checks.
+
+    The create and repos routes store the resolved path, so a row whose path no
+    longer resolves to itself, or that is relative, sensitive or not a directory,
+    was not written by them as it stands: it is left out of what is served.
+    """
+    from kiro_crew.dashboard.chat_folders_paths import _resolve_project_dir
+
+    resolved, err = _resolve_project_dir(path)
+    return err is None and os.path.normcase(resolved) == os.path.normcase(path)
+
+
+def served(row: dict[str, Any]) -> dict[str, Any]:
+    """*row* with only the repositories that still validate. Blocking (touches disk).
+
+    Only what is served is filtered: the stored row keeps every repository, so a
+    directory that is briefly missing (an unmounted drive) comes back when it does.
+    """
+    return dict(row, repos=[r for r in row["repos"] if _repo_still_valid(r["path"])])
+
+
 def load(*, strict: bool = False) -> list[dict[str, Any]]:
-    """Every readable project, oldest first. Blocking.
+    """Every readable project, oldest first, as served. Blocking.
 
     ``strict`` raises on an unreadable file or a non-object root, so a writer never
-    replaces a file it could not read with an empty list.
+    replaces a file it could not read with an empty list. A strict load is the
+    writer's and returns the rows as stored; a lenient one re-validates each row's
+    repositories (:func:`served`).
     """
+    if strict:
+        return _read(strict=True)
+    with _IO_LOCK:
+        rows = _read(strict=False)
+    return [served(r) for r in rows]
+
+
+def _read(*, strict: bool) -> list[dict[str, Any]]:
     try:
         raw = loads_user_json(_path().read_text(encoding="utf-8"))
     except FileNotFoundError:
@@ -224,13 +270,10 @@ def get(project_id: str) -> dict[str, Any] | None:
 
 
 def _save(rows: list[dict[str, Any]]) -> None:
-    path = _path()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    atomic_write(
-        path,
+    rewrite_in_place(
+        _path(),
         json.dumps({"version": _VERSION, "projects": rows}, indent=2, sort_keys=True) + "\n",
         restrict_to_owner=True,
-        restrict_on_error="warn",
     )
 
 
@@ -239,8 +282,8 @@ def _locked() -> Iterator[list[dict[str, Any]]]:
     """The stored list, held under the sidecar lock; saved when the block returns."""
     lock_path = _path().with_name(_FILE + ".lock")
     lock_path.parent.mkdir(parents=True, exist_ok=True)
-    with open_lock_file(lock_path) as fd, file_lock(fd):
-        rows = load(strict=True)
+    with _IO_LOCK, open_lock_file(lock_path) as fd, file_lock(fd):
+        rows = _read(strict=True)
         before = json.dumps(rows, sort_keys=True)
         yield rows
         if json.dumps(rows, sort_keys=True) != before:
@@ -266,7 +309,7 @@ def create(record: dict[str, Any]) -> dict[str, Any]:
         if len(rows) >= MAX_WORKSPACES:
             raise ProjectFieldError(f"at most {MAX_WORKSPACES} projects", "project_cap_reached")
         rows.append(row)
-    return row
+    return served(row)
 
 
 def update(project_id: str, mutate: Callable[[dict[str, Any]], None]) -> dict[str, Any] | None:
@@ -288,7 +331,7 @@ def update(project_id: str, mutate: Callable[[dict[str, Any]], None]) -> dict[st
         row["created_at"] = rows[index]["created_at"]
         row["updated_at"] = time.time()
         rows[index] = row
-        return row
+    return served(row)
 
 
 def delete(project_id: str) -> dict[str, Any] | None:

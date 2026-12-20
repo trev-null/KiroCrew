@@ -503,6 +503,12 @@ _CREW_PRECREATE_READONLY_FILE_LEAVES: tuple[str, ...] = (
     # (criterion 1); the writer rewrites it in place, so the read-only mount stays on
     # the same inode, and no in-sandbox code reads it (criterion 2).
     "yolo_ack.json",
+    # The Projects list: ``project_spaces.store`` reads an absent file and ``{}``
+    # alike as no projects (criterion 1); the writer rewrites it in place, so the
+    # read-only mount stays on the same inode, and no in-sandbox code reads it
+    # (criterion 2). Without this entry a home with no project yet leaves the name
+    # creatable from inside, holding repositories of the agent's choosing.
+    "project_spaces.json",
     # The Shared Crew preview switch: ``preview.read_stored`` reads an absent,
     # empty and unreadable store alike as OFF, so a pre-created ``{}`` means
     # exactly what an absent file means (criterion 1); the writer rewrites an

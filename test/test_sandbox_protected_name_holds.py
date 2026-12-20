@@ -500,6 +500,7 @@ class TestLeafOnlyNamesHaveNoBetterHold:
         "<crew>/policy_cache": "standard",
         "<crew>/profiles": "standard",
         "<crew>/project_hooks_consent.json": "standard",
+        "<crew>/project_spaces.json": "standard",
         "<crew>/quarantined-clones": "standard",
         "<crew>/redaction-allow": "standard",
         "<crew>/refresh_chains.json": "standard",
