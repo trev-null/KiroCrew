@@ -15,3 +15,10 @@ docker/*
 packaging/*
 !packaging/kiro-cli-version
 !packaging/kiro-cli-sha256
+# The Private Shared Crews runner image's scripts (deploy/private-crews/Dockerfile.runner).
+!deploy
+deploy/*
+!deploy/private-crews
+deploy/private-crews/*
+!deploy/private-crews/runner-entrypoint.sh
+!deploy/private-crews/nested-run.sh

@@ -147,6 +147,7 @@ def demand_of(ctx: ServerContext, pool_id: str) -> Optional[model.Demand]:
         waiting=counts.get(LEASE_WAITING, 0),
         online_runners=len(online),
         protected=busy,
+        protected_names=[r.name for r in runners if r.id in busy],
     )
 
 

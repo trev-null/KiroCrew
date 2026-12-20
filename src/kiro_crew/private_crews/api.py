@@ -7,7 +7,8 @@ cannot disagree (``test_private_crews_api`` asserts both directions).
 
 The handlers live by subject: :mod:`.api_crews` (Crews, open links, shares),
 :mod:`.api_account` (the caller, profiles, directory, API tokens),
-:mod:`.api_admin` (members, runners, audit), :mod:`.api_settings` (settings
+:mod:`.api_admin` (members, runner registration, audit), :mod:`.api_runners`
+(the runner list, one runner and its settings), :mod:`.api_settings` (settings
 sections and local accounts, whose rows it keeps itself), :mod:`.api_run_as`
 (what a Crew can run on and the caller's own Kiro key, rows kept there too) and :mod:`.setup`
 (first boot) and :mod:`.connect` (a client's connect code exchange). Authentication, CSRF and the
@@ -25,6 +26,7 @@ from kiro_crew.private_crews import (
     api_admin,
     api_crews,
     api_run_as,
+    api_runners,
     api_settings,
     connect,
     crew_host_api,
@@ -375,12 +377,34 @@ ROUTES: list[Route] = [
     Route(
         "GET",
         "/admin/runners",
-        api_admin.list_runners,
+        api_runners.list_runners,
         "listRunners",
         "Registered runners, their load and whether they are online",
         access=ACCESS_ADMIN,
         tag="admin",
         response=list_of("runners", "Runner"),
+    ),
+    Route(
+        "GET",
+        "/admin/runners/{runner_id}",
+        api_runners.get_runner,
+        "getRunner",
+        "One runner: its settings, what it supports, its Crews and leases",
+        access=ACCESS_ADMIN,
+        tag="admin",
+        response=wrap("runner", ref("Runner")),
+    ),
+    Route(
+        "PATCH",
+        "/admin/runners/{runner_id}",
+        api_runners.update_runner,
+        "updateRunner",
+        "Rename a runner, set its capacity or the isolations it is offered for",
+        access=ACCESS_ADMIN,
+        session_only=True,
+        tag="admin",
+        body=api_runners.UPDATE_RUNNER_BODY,
+        response=wrap("runner", ref("Runner")),
     ),
     Route(
         "DELETE",

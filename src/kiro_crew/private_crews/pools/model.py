@@ -13,6 +13,8 @@ import re
 from dataclasses import dataclass, field
 from typing import Any, Iterable, Mapping, Optional
 
+from kiro_crew.private_crews.pools.runner_settings import ISOLATIONS
+
 #: Placement strategies, in the order the portal lists them.
 STRATEGY_LEAST_LOADED = "least_loaded"
 STRATEGY_FIRST_FREE = "first_free"
@@ -50,7 +52,12 @@ _LABEL_RE = re.compile(r"[a-z0-9][a-z0-9._=-]{0,62}")
 NUMERIC_FACTS = ("cpu", "memory_gb", "gpu")
 #: The facts a requirement may ask one of several values for.
 CHOICE_FACTS = ("arch", "os")
-REQUIRE_KEYS = CHOICE_FACTS + NUMERIC_FACTS + ("labels",)
+#: The isolation types a lease may ask its runner for, one of several
+#: (``pools.runner_settings``). Matched against the isolations an admin offers
+#: the runner for (the ``isolations`` placement adds to its facts), never against
+#: anything the runner reports.
+LEASE_ISOLATIONS = ISOLATIONS
+REQUIRE_KEYS = CHOICE_FACTS + NUMERIC_FACTS + ("labels", "isolation")
 
 
 class PoolError(ValueError):
@@ -143,7 +150,8 @@ class Requires:
 
     ``arch``/``os`` are the allowed values (any when empty); ``cpu``,
     ``memory_gb`` and ``gpu`` are minimums; every one of ``labels`` must be on
-    the runner.
+    the runner; ``isolation`` names the isolation types the lease may run in,
+    one of which the runner must be offered for (any when empty).
     """
 
     arch: tuple[str, ...] = ()
@@ -152,6 +160,7 @@ class Requires:
     memory_gb: float = 0
     gpu: int = 0
     labels: tuple[str, ...] = ()
+    isolation: tuple[str, ...] = ()
 
     @property
     def empty(self) -> bool:
@@ -187,7 +196,22 @@ class Requires:
         absent = sorted(set(self.labels) - set(labels))
         if absent:
             return "labels " + ", ".join(absent)
+        offered = facts.get("isolations") or ()
+        if self.isolation and not set(self.isolation) & set(offered):
+            return "isolation " + " or ".join(self.isolation)
         return ""
+
+    def isolation_on(self, offered: Iterable[str]) -> str:
+        """The isolation a lease needing this runs in on a runner ``offered`` these.
+
+        The first of :attr:`isolation` the runner is offered for, else the
+        runner's own first (its primary); ``""`` when it is offered for none.
+        """
+        offered = tuple(offered)
+        for wanted in self.isolation:
+            if wanted in offered:
+                return wanted
+        return offered[0] if offered and not self.isolation else ""
 
     def tighten(self, other: "Requires") -> "Requires":
         """Both requirements at once; :class:`PoolError` when no runner could meet both."""
@@ -207,6 +231,7 @@ class Requires:
             memory_gb=max(self.memory_gb, other.memory_gb),
             gpu=max(self.gpu, other.gpu),
             labels=tuple(sorted(set(self.labels) | set(other.labels))),
+            isolation=choice("requires.isolation", self.isolation, other.isolation),
         )
 
 
@@ -246,7 +271,12 @@ def parse_requires(raw: object, where: str = "requires") -> Requires:
     for label in labels:
         if not isinstance(label, str) or not _LABEL_RE.fullmatch(label.strip().lower()):
             raise PoolError(f"{where}.labels", "a label is letters, digits, '.', '_', '=' or '-'")
+    isolation = choices("isolation", lambda v: v.strip().lower())
+    unknown_isolation = [i for i in isolation if i not in LEASE_ISOLATIONS]
+    if unknown_isolation:
+        raise PoolError(f"{where}.isolation", f"must be among {', '.join(LEASE_ISOLATIONS)}")
     return Requires(
+        isolation=isolation,
         arch=choices("arch", norm_arch),
         os=choices("os", norm_os),
         cpu=int(minimum("cpu")),
@@ -447,6 +477,9 @@ class Demand:
     desired_runners: int
     #: Runners that hold a lease or a hold: an autoscaler must not remove these.
     protected_runners: tuple[str, ...] = ()
+    #: Their names, which an EC2 runner sets to its instance id, so the scaler can
+    #: protect those instances from a scale-in.
+    protected_names: tuple[str, ...] = ()
 
     def to_public(self) -> dict[str, Any]:
         return {
@@ -457,6 +490,7 @@ class Demand:
             "desired_slots": self.desired_slots,
             "desired_runners": self.desired_runners,
             "protected_runners": list(self.protected_runners),
+            "protected_names": list(self.protected_names),
         }
 
 
@@ -468,6 +502,7 @@ def demand(
     waiting: int,
     online_runners: int,
     protected: Iterable[str] = (),
+    protected_names: Iterable[str] = (),
 ) -> Demand:
     """``desired = clamp(ceil((active + held + waiting + spare) / slots), min, max)``.
 
@@ -490,6 +525,7 @@ def demand(
         desired_slots=slots,
         desired_runners=runners,
         protected_runners=tuple(sorted(set(protected))),
+        protected_names=tuple(sorted(set(protected_names))),
     )
 
 
