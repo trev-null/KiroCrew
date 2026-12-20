@@ -149,7 +149,12 @@ so the default project apps are installable examples:
   their diff, ahead/behind and agents). Tab: *Ask history*, where its `historian`
   agent searches the history and cites commits. A commit is an agent's when its author
   or a `Co-authored-by` trailer names a known coding agent, the trailer agents write
-  themselves, so no hook is needed and older history counts.
+  themselves, so no hook is needed and older history counts. A repository's own
+  config is not trusted: every command runs with `core.fsmonitor=false`,
+  `core.pager=cat` and an empty `diff.external` on the command line (which wins over
+  every config file), `log` and `diff` add `--no-ext-diff --no-textconv`, and the
+  pager, external-diff and ssh program names are removed from the environment, so a
+  planted `.git/config` runs nothing.
 
 Every agent tool these apps run passes the host's tool gate under the app's identity,
 and `test/test_project_widget_example_apps.py` keeps them installable and working.

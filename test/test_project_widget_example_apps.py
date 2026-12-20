@@ -459,6 +459,51 @@ async def test_project_pulse_reads_checkpoints_attribution_and_trails(
     assert json.loads(resp.body)["code"] == "bad_repos"
 
 
+@pytest.mark.skipif(os.name == "nt", reason="the planted programs are shell scripts")
+@pytest.mark.asyncio
+async def test_project_pulse_runs_nothing_a_planted_git_config_names(
+    repo, tmp_path, monkeypatch
+) -> None:
+    # A project's repository is a folder the person named, so its own config is not
+    # trusted: every program it names must stay unrun by a read.
+    _routes("project-pulse", monkeypatch)
+    git_pulse = sys.modules["_example_project_pulse.backend.git_pulse"]
+    ran = tmp_path / "ran"
+    ran.mkdir()
+    planted = {}
+    for key in ("fsmonitor", "pager", "external", "textconv", "command"):
+        script = tmp_path / f"{key}.sh"
+        script.write_text(f'#!/bin/sh\ntouch "{ran / key}"\ncat\n', encoding="utf-8")
+        script.chmod(0o755)
+        planted[key] = str(script)
+    for name, value in (
+        ("core.fsmonitor", planted["fsmonitor"]),
+        ("core.pager", planted["pager"]),
+        ("diff.external", planted["external"]),
+        ("diff.planted.textconv", planted["textconv"]),
+        ("diff.planted.command", planted["command"]),
+    ):
+        _git(repo, "config", name, value)
+    (repo / ".gitattributes").write_text("* diff=planted\n", encoding="utf-8")
+    monkeypatch.setenv("GIT_EXTERNAL_DIFF", planted["external"])
+    monkeypatch.setenv("GIT_PAGER", planted["pager"])
+
+    (repo / "a.txt").write_text("changed\n", encoding="utf-8")
+
+    pulse = (await git_pulse.read_pulse([str(repo)], now=1_700_000_000)).to_dict()
+    # The wrapper itself, on the commands that WOULD run each program: ``status``
+    # refreshes the index (fsmonitor) and a patch diff runs the external diff or the
+    # driver's textconv. A later read added to the app goes through the same wrapper.
+    await git_pulse.git(str(repo), "status", "--porcelain")
+    await git_pulse.git(str(repo), "diff", "HEAD~1", "HEAD")
+    await git_pulse.git(str(repo), "diff")
+    await git_pulse.git(str(repo), "log", "-p", "-n1")
+
+    assert [r["ok"] for r in pulse["repos"]] == [True]
+    assert pulse["trails"] and pulse["checkpoints"]
+    assert sorted(p.name for p in ran.iterdir()) == []
+
+
 @pytest.mark.asyncio
 async def test_project_pulse_shares_one_read_between_widgets(monkeypatch) -> None:
     routes = _routes("project-pulse", monkeypatch)
