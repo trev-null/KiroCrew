@@ -62,6 +62,10 @@ from kiro_crew.private_crews.pools.store_snapshots import SnapshotRecords
 from kiro_crew.private_crews.store_accounts import ACCOUNTS_SCHEMA, AccountRecords
 from kiro_crew.private_crews.store_checkpoint import Checkpointer
 from kiro_crew.private_crews.store_credentials import CREDENTIALS_SCHEMA, CredentialRecords
+from kiro_crew.private_crews.store_harness_profiles import (
+    HARNESS_PROFILES_SCHEMA,
+    HarnessProfileRecords,
+)
 from kiro_crew.private_crews.store_runners import (  # noqa: F401 (callers import them from here)
     RUNNER_PROCESS_CREW,
     Runner,
@@ -279,6 +283,9 @@ MIGRATIONS: tuple[str, ...] = (
     # columns they add (``pools.store_pools``), and the metrics export's counters
     # and tokens (``pools.store_metrics``).
     POOLS_SCHEMA + METRICS_SCHEMA,
+    # Each member's harness sign-ins for chats their clients run on this server's
+    # runners (``store_harness_profiles``).
+    HARNESS_PROFILES_SCHEMA,
 )
 SCHEMA_VERSION = len(MIGRATIONS)
 
@@ -564,6 +571,7 @@ class Store(
     SettingsRecords,
     AccountRecords,
     CredentialRecords,
+    HarnessProfileRecords,
     ShareRecords,
     RunnerRecords,
     PoolRecords,

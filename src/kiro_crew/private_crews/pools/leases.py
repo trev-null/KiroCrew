@@ -61,6 +61,7 @@ from kiro_crew.private_crews.pools.store_pools import (
     RunnerLease,
 )
 from kiro_crew.private_crews.store import GRANTEE_GROUP, GRANTEE_MEMBER, Member, Runner
+from kiro_crew.private_servers import lease_stream_contract
 
 logger = logging.getLogger(__name__)
 
@@ -77,7 +78,15 @@ ACTION_LEASE_START = "lease_start"
 ACTION_LEASE_END = "lease_end"
 ACTION_LEASE_SAVE = "lease_save"
 ACTION_LEASE_EXEC = "lease_exec"
-LEASE_ACTIONS = (ACTION_LEASE_START, ACTION_LEASE_END, ACTION_LEASE_SAVE, ACTION_LEASE_EXEC)
+#: A live command stream into the lease (``pools.streams``); nothing to record when it ends.
+ACTION_LEASE_STREAM = lease_stream_contract.ACTION
+LEASE_ACTIONS = (
+    ACTION_LEASE_START,
+    ACTION_LEASE_END,
+    ACTION_LEASE_SAVE,
+    ACTION_LEASE_EXEC,
+    ACTION_LEASE_STREAM,
+)
 #: Bounds of one command run in a lease's folder.
 MAX_EXEC_SECONDS = 1800
 MAX_COMMAND_CHARS = 16384
@@ -142,6 +151,10 @@ class LeaseService:
 
     def __init__(self, ctx: ServerContext, queue: Any) -> None:
         self.ctx = ctx
+        #: The live links into a lease, set by ``sandboxes.install``
+        #: (``pools.streams.LeaseStreams``, ``pools.session_channel.SessionChannel``).
+        self.streams: Any = None
+        self.sessions: Any = None
         self.queue = queue
         self.holder = "leases-" + secrets.token_hex(6)
         self._wake = asyncio.Event()
@@ -676,6 +689,8 @@ class LeaseService:
         lease = store.runner_lease(lease_id)
         if action == ACTION_LEASE_EXEC:
             self._exec_reported(lease, runner_id, ok, detail, outcome or {})
+            return
+        if action == ACTION_LEASE_STREAM:
             return
         if lease is None or lease.runner_id != runner_id:
             return
