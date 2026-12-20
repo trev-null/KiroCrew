@@ -26,6 +26,7 @@ from kiro_crew.config.sections_private_servers import (
     private_server_rows,
     server_id_for,
 )
+from kiro_crew.dashboard.handlers import private_server_harness_profile as harness_profile_routes
 from kiro_crew.dashboard.handlers import private_servers as ps
 from kiro_crew.private_crews.context import ServerContext
 from kiro_crew.private_servers import store
@@ -115,6 +116,7 @@ async def env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[
         app.router.add_get("/api/private-servers/crews", ps.api_private_servers_crews)
         app.router.add_delete("/api/private-servers/{server_id}", ps.api_private_server_delete)
         app.router.add_post("/api/private-servers/{server_id}/open", ps.api_private_server_open)
+        harness_profile_routes.install(app)
         gateway = TestClient(TestServer(app))
         await gateway.start_server()
         state = Env(ctx, server, gateway)
@@ -509,9 +511,12 @@ async def test_each_route_audits_under_its_route_access_label(env: Env) -> None:
         ("GET", "/api/private-servers/crews"),
         ("DELETE", f"/api/private-servers/{sid}"),
         ("POST", f"/api/private-servers/{sid}/open"),
+        ("GET", f"/api/private-servers/{sid}/harness-profile"),
+        ("PUT", f"/api/private-servers/{sid}/harness-profile/claude"),
+        ("DELETE", f"/api/private-servers/{sid}/harness-profile/claude"),
     ]:
         assert (await env.call(method, path, {}))[0] == 403
-    assert len(env.operations) == 8
+    assert len(env.operations) == 11
     for method, route, operation in env.operations:
         canonical = route.resource.canonical
         assert ROUTES[(method, canonical)].action == operation, canonical
@@ -625,3 +630,70 @@ async def test_a_local_browser_opens_an_https_crew_through_the_relay_viewer(
     assert host.startswith(browser_origin.RELAY_ORIGIN_PREFIX) and answer["url"].endswith(":7999/")
     assert minted == [(env.url, crew.id)]
     browser_origin.close_all()
+
+
+@pytest.mark.asyncio
+async def test_a_harness_sign_in_is_sent_from_this_computer_and_read_back_by_name(
+    env: Env, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from kiro_crew.private_crews import harness_profiles
+
+    server = await env.connect()
+    base = f"/api/private-servers/{server['id']}/harness-profile"
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    status, body = await env.call("GET", base)
+    assert status == 200, body
+    assert body["suggested"]["claude"] == ["ANTHROPIC_API_KEY"]
+    assert body["onThisComputer"]["claude"] == [] and body["harnesses"] == []
+    status, body = await env.call("PUT", base + "/claude", {"fromThisComputer": True})
+    assert status == 409 and body["code"] == "NOTHING_LOCAL"
+
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-from-this-computer")
+    status, body = await env.call("GET", base)
+    assert body["onThisComputer"]["claude"] == ["ANTHROPIC_API_KEY"]
+    status, body = await env.call("PUT", base + "/claude", {"fromThisComputer": True})
+    assert status == 200, body
+    assert "sk-from-this-computer" not in json.dumps(body)
+    ada = env.ctx.store.members_by_email("ada@corp.example")[0]
+    assert harness_profiles.env_for(env.ctx, ada.id, "claude") == {
+        "ANTHROPIC_API_KEY": "sk-from-this-computer"
+    }
+    status, body = await env.call("GET", base)
+    assert [h["harness"] for h in body["harnesses"]] == ["claude"]
+    assert "sk-from-this-computer" not in json.dumps(body)
+
+    # A typed one, and the server's own refusal passed on.
+    status, body = await env.call("PUT", base + "/codex", {"env": {"OPENAI_API_KEY": "sk-typed"}})
+    assert status == 200, body
+    status, body = await env.call("PUT", base + "/codex", {"env": {"LD_PRELOAD": "x"}})
+    assert status == 400 and "LD_PRELOAD" in body["error"]
+    status, body = await env.call("DELETE", base + "/claude")
+    assert status == 200 and body == {"removed": True}
+    assert harness_profiles.env_for(env.ctx, ada.id, "claude") is None
+
+
+@pytest.mark.asyncio
+async def test_the_picker_lists_the_pools_a_connected_server_lends(
+    env: Env, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from kiro_crew.private_servers import pool_choices
+    from kiro_crew.runner_pools import flag
+
+    await env.connect()
+    admin = await env.person("boss@corp.example")
+    status, body, _ = await admin.post(
+        "/api/v1/admin/pools", {"name": "Build", "settings": {"everyone": True}}
+    )
+    assert status == 201, body
+    pool_id = body["pool"]["id"]
+    monkeypatch.setattr(flag, "runner_pools_enabled", lambda: False)
+    assert await pool_choices.picker_rows() == []
+    monkeypatch.setattr(flag, "runner_pools_enabled", lambda: True)
+    rows = await pool_choices.picker_rows()
+    sid = server_id_for(env.url)
+    assert [(r["id"], r["name"], r["provider"]) for r in rows] == [
+        (f"{sid}_{pool_id}", "Build", pool_choices.PROVIDER_ID)
+    ]
+    assert pool_choices.parse_choice_id(rows[0]["id"]) == (sid, pool_id)
+    assert pool_choices.parse_choice_id("default") is None
+    assert pool_choices.parse_choice_id(f"{sid}_p-../x") is None
