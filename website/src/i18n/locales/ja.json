@@ -23146,7 +23146,8 @@
       "share_claim": "がメールアドレス宛てに共有された Crew を受け取りました",
       "share_remove": "が Crew の共有を解除しました",
       "token_create": "が API トークンを作成しました",
-      "token_delete": "が API トークンを取り消しました"
+      "token_delete": "が API トークンを取り消しました",
+      "crew_member_key": "が Crew にメンバーの Kiro キーを渡しました"
     },
     "branding": {
       "accent_color": "アクセントカラー",
@@ -23235,7 +23236,8 @@
       "state_stopping": "停止中",
       "stop": "停止",
       "only_you": "自分のみ",
-      "folder": "フォルダー"
+      "folder": "フォルダー",
+      "runs_as_person": "各ユーザー自身のキー"
     },
     "crews": {
       "empty_body": "Crew は、このサーバーで動くあなた専用のエージェントです。まずは作成しましょう。",
@@ -23559,7 +23561,10 @@
       "restart_note": "実行中の Crew は再起動時に変更を反映します。",
       "restart_title": "新しいキーを使うために再起動しますか？",
       "team_usage": "この Crew を共有した全員が、Crew の実行キーを通じて作業します。そのため利用量はそのキーに計上されます。",
-      "title": "{{name}} の実行アカウント"
+      "title": "{{name}} の実行アカウント",
+      "person_key": "各ユーザー自身の Kiro キー",
+      "person_usage": "この Crew での各ユーザーの作業は、本人が「キーとトークン」に保存した Kiro キーで実行されるため、利用量は本人のキーに計上されます。",
+      "person_no_key_yet": "まだ Kiro キーを保存していません。「キーとトークン」で追加してください。それまでは、ここでのあなた自身の作業には Crew 内の Kiro サインインが使われます。"
     },
     "runAsSettings": {
       "accounts": "サービスアカウント",
@@ -23577,7 +23582,7 @@
       "description": "説明",
       "description_hint": "Crew の実行アカウントを選ぶ人に表示されます。",
       "edit_title": "{{name}} を編集",
-      "empty_body": "追加するまでは、どの Crew もオーナー自身のキーで動きます。",
+      "empty_body": "サービスアカウントを追加するまで、Crew は各ユーザー自身のキーで動作します。",
       "empty_title": "サービスアカウントはありません",
       "groups": "グループ限定",
       "groups_hint": "空欄にすると全員に提供します。",
@@ -23591,7 +23596,10 @@
       "remove_body": "これで動いている Crew は、次回起動時に既定値に戻ります。",
       "remove_title": "{{name}} を削除しますか？",
       "owner_allowed": "Crew がオーナー自身のキーで動作することを許可",
-      "default_new": "新しい Crew"
+      "default_new": "新しい Crew",
+      "person_title": "各ユーザー自身のキー",
+      "person_hint": "各ユーザーの作業を本人が保存した Kiro キーで実行できるかどうか。誰も自分のキーをチームメイトに貸さずに済みます。",
+      "person_allowed": "Crew が各ユーザー自身のキーで動作することを許可"
     },
     "runners": {
       "add": "ランナーを追加",

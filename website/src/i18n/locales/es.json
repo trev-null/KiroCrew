@@ -24200,7 +24200,8 @@
       "share_claim": "recibió un Crew compartido a su correo",
       "share_remove": "dejó de compartir un Crew",
       "token_create": "creó un token de API",
-      "token_delete": "revocó un token de API"
+      "token_delete": "revocó un token de API",
+      "crew_member_key": "entregó a un Crew la clave de Kiro de un miembro"
     },
     "branding": {
       "accent_color": "Color de acento",
@@ -24289,7 +24290,8 @@
       "state_stopping": "Deteniendo",
       "stop": "Detener",
       "only_you": "Solo tú",
-      "folder": "Carpeta"
+      "folder": "Carpeta",
+      "runs_as_person": "La propia clave de cada persona"
     },
     "crews": {
       "empty_body": "Una Crew es tu propio agente, ejecutándose en este servidor. Crea una para empezar.",
@@ -24613,7 +24615,10 @@
       "restart_note": "Una Crew en ejecución aplica el cambio al reiniciarse.",
       "restart_title": "¿Reiniciar para usar la clave nueva?",
       "team_usage": "Todas las personas con las que compartas este Crew trabajan con la clave con la que se ejecuta, así que su uso cuenta para esa clave.",
-      "title": "Ejecutar {{name}} como"
+      "title": "Ejecutar {{name}} como",
+      "person_key": "La propia clave de Kiro de cada persona",
+      "person_usage": "El trabajo de cada persona en este Crew usa la clave de Kiro que guardó en Claves y tokens, así que cuenta para su propia clave.",
+      "person_no_key_yet": "Aún no has guardado tu clave de Kiro. Añádela en Claves y tokens; hasta entonces, tu propio trabajo aquí usa el inicio de sesión de Kiro dentro del Crew."
     },
     "runAsSettings": {
       "accounts": "Cuentas de servicio",
@@ -24631,7 +24636,7 @@
       "description": "Descripción",
       "description_hint": "Se muestra a quien elige con qué cuenta se ejecuta una Crew.",
       "edit_title": "Editar {{name}}",
-      "empty_body": "Cada Crew usa la clave de su propietario hasta que añadas una.",
+      "empty_body": "Las Crews usan las propias claves de las personas hasta que añadas una cuenta de servicio.",
       "empty_title": "No hay cuentas de servicio",
       "groups": "Solo para grupos",
       "groups_hint": "Déjalo vacío para ofrecerla a todos.",
@@ -24645,7 +24650,10 @@
       "remove_body": "Las Crews que la usan vuelven a su valor predeterminado la próxima vez que arranquen.",
       "remove_title": "¿Quitar {{name}}?",
       "owner_allowed": "Las Crews pueden usar la propia clave de su propietario",
-      "default_new": "Crews nuevas"
+      "default_new": "Crews nuevas",
+      "person_title": "La propia clave de cada persona",
+      "person_hint": "Si un Crew puede ejecutar el trabajo de cada persona con la clave de Kiro que guardó, para que nadie preste su clave a sus compañeros.",
+      "person_allowed": "Las Crews pueden usar la propia clave de cada persona"
     },
     "runners": {
       "add": "Añadir runner",

@@ -117,6 +117,7 @@ def group_key(provider: str, group: str) -> str:
 
 
 RUN_AS_OWNER = "owner"
+RUN_AS_PERSON = "person"
 RUN_AS_SERVICE_PREFIX = "service:"
 
 
@@ -303,14 +304,16 @@ class ServiceAccount:
 class RunAsConfig:
     """Whose Kiro identity a Crew runs on (read by :mod:`.config_run_as`).
 
-    A Crew's ``run_as`` is ``owner`` (its owner's own key or sign-in) or
-    ``service:<id>`` (one of :attr:`service_accounts`). ``owner_allowed`` says
-    whether a Crew may run on its owner at all; ``default`` is the choice a new
-    Crew takes when its creator names none.
+    A Crew's ``run_as`` is ``person`` (each person's turns on their own key),
+    ``owner`` (everyone's work on its owner's key or sign-in) or ``service:<id>``
+    (one of :attr:`service_accounts`). ``person_allowed`` and ``owner_allowed`` say
+    whether a Crew may run that way at all; ``default`` is the choice a new Crew
+    takes when its creator names none.
     """
 
     owner_allowed: bool = True
-    default: str = RUN_AS_OWNER
+    default: str = RUN_AS_PERSON
+    person_allowed: bool = True
     service_accounts: tuple[ServiceAccount, ...] = ()
 
     def service(self, service_id: str) -> Optional[ServiceAccount]:

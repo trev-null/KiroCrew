@@ -1252,6 +1252,36 @@ class SessionManager:
         session.provider_switch_replay = False
         return True
 
+    async def retire_unless_env(
+        self, key: str, name: str, value: str, *, idle_resumes: bool = True
+    ) -> bool:
+        """Retire the live session on *key* unless its ``extra_env`` sets *name* to *value*.
+
+        For a session whose process must run as one identity the caller names in
+        its env overlay (a hosted Crew's per-person Kiro key, ``hosted_person``):
+        a session started for another one is flagged ``retire_on_identity_change``
+        so the next claim evicts it and cold-starts on the caller's overlay, and
+        its native resume pointer is dropped, since a conversation loads only on
+        the account that wrote it; the next turn replays the chat's history
+        instead. A busy session finishes its turn first. With no live session the
+        stored resume pointer is kept only when *idle_resumes* says the caller
+        knows it was written on *value*. Whether a live session was flagged.
+        """
+        folded = self._fold_key(key)
+        async with self._lock:
+            session = self._sessions.get(folded)
+            if session is None and idle_resumes:
+                return False
+            if session is not None and session.retire_on_identity_change:
+                return False
+            if session is not None:
+                if (session.extra_env or {}).get(name, "") == value:
+                    return False
+                session.retire_on_identity_change = True
+        # Outside the lock, as the identity sweep does: clear_sid persists to disk.
+        self._session_map.clear_sid(folded)
+        return session is not None
+
     def mark_first_turn_history_owed(self, key: str) -> bool:
         """Arm the durable FRESH first-turn history debt.
 

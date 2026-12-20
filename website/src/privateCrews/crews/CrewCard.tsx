@@ -146,7 +146,9 @@ export function CrewCard({ crew, busy, onAction, profileName }: {
         <Fact
           icon={<KeyRound className="lucide-inline" aria-hidden="true" />}
           label={i18nT('privateCrews.crew.runs_as')}
-          value={crew.run_as_label || i18nT('privateCrews.crew.runs_as_owner')}
+          value={crew.run_as === 'person'
+            ? i18nT('privateCrews.crew.runs_as_person')
+            : crew.run_as_label || i18nT('privateCrews.crew.runs_as_owner')}
         />
         <Fact
           icon={<Share2 className="lucide-inline" aria-hidden="true" />}

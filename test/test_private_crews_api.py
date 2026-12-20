@@ -567,8 +567,12 @@ async def test_sharing_a_crew_holding_the_owners_key_needs_a_confirmation(tmp_pa
         )
         assert status == 200
         crew = await make_crew(ada)
+        # On each person (the default) nothing of the owner's rides in: put it on hers.
         e.ctx.store.update_crew(
-            crew["id"], credentials=("harness_login:claude", "ssh_keys"), credentials_at=5.0
+            crew["id"],
+            run_as="owner",
+            credentials=("harness_login:claude", "ssh_keys"),
+            credentials_at=5.0,
         )
         base = f"/api/v1/crews/{crew['id']}"
         status, held, _ = await ada.get(base + "/credentials")

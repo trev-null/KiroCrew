@@ -23146,7 +23146,8 @@
       "share_claim": "收到了通过邮箱共享的 Crew",
       "share_remove": "取消了 Crew 共享",
       "token_create": "创建了 API 令牌",
-      "token_delete": "撤销了 API 令牌"
+      "token_delete": "撤销了 API 令牌",
+      "crew_member_key": "向 Crew 交付了成员的 Kiro 密钥"
     },
     "branding": {
       "accent_color": "强调色",
@@ -23235,7 +23236,8 @@
       "state_stopping": "正在停止",
       "stop": "停止",
       "only_you": "仅你自己",
-      "folder": "文件夹"
+      "folder": "文件夹",
+      "runs_as_person": "每个人自己的密钥"
     },
     "crews": {
       "empty_body": "Crew 是你自己的智能体，运行在这台服务器上。创建一个即可开始。",
@@ -23559,7 +23561,10 @@
       "restart_note": "运行中的 Crew 会在重启时应用此更改。",
       "restart_title": "重启以使用新密钥？",
       "team_usage": "你与之共享此 Crew 的每个人都通过它运行所用密钥工作，因此他们的用量计入该密钥。",
-      "title": "以何种身份运行 {{name}}"
+      "title": "以何种身份运行 {{name}}",
+      "person_key": "每个人自己的 Kiro 密钥",
+      "person_usage": "每个人在此 Crew 中的工作都用其在“密钥和令牌”中保存的 Kiro 密钥运行，因此用量计入本人密钥。",
+      "person_no_key_yet": "你还没有保存 Kiro 密钥。请在“密钥和令牌”中添加；在此之前，你在这里的工作使用 Crew 内的 Kiro 登录。"
     },
     "runAsSettings": {
       "accounts": "服务账户",
@@ -23577,7 +23582,7 @@
       "description": "描述",
       "description_hint": "显示给为 Crew 选择运行身份的人。",
       "edit_title": "编辑 {{name}}",
-      "empty_body": "在你添加之前，每个 Crew 都使用其所有者自己的密钥。",
+      "empty_body": "在你添加服务账号之前，Crew 使用每个人自己的密钥运行。",
       "empty_title": "没有服务账户",
       "groups": "仅限群组",
       "groups_hint": "留空则对所有人提供。",
@@ -23591,7 +23596,10 @@
       "remove_body": "以它运行的 Crew 下次启动时会回退到默认值。",
       "remove_title": "移除 {{name}}？",
       "owner_allowed": "Crew 可以使用其所有者自己的密钥运行",
-      "default_new": "新建 Crew"
+      "default_new": "新建 Crew",
+      "person_title": "每个人自己的密钥",
+      "person_hint": "Crew 是否可以使用每个人保存的 Kiro 密钥运行其工作，这样就没有人需要把自己的密钥借给队友。",
+      "person_allowed": "Crew 可以使用每个人自己的密钥运行"
     },
     "runners": {
       "add": "添加运行器",

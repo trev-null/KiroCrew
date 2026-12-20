@@ -151,6 +151,7 @@ from kiro_crew.agent import ForkGovernanceUnresolved
 from kiro_crew.agent_files import LITE_AGENT_FILENAME
 from kiro_crew.agent_sdk import kas_machine
 from kiro_crew.config import paths as paths_mod
+from kiro_crew.hosted_person import overlay_key_signs_in
 from kiro_crew.kiro_cli import (
     chat_sibling,
     installed_kiro_cli_version,
@@ -601,7 +602,10 @@ class KasHarness(MembershipHarness):
         )
         self.session_head_sent = self.agent_prompt_applied
 
-        if host_auth is None:
+        if overlay_key_signs_in(ctx.extra_env):
+            # A person's own key (``hosted_person``): kiro-cli signs itself in with it.
+            host_auth = False
+        elif host_auth is None:
             # Reads the vault off the loop and never raises.
             host_auth = await vault_holds_identity_off_loop()
         relay = kas_route_mod.RELAY
@@ -728,7 +732,11 @@ class KasHarness(MembershipHarness):
                 raise AcpRuntimeError(f"{route.describe()}. {exc}") from exc
         # agent.kas_api_key_sign_in with an empty vault: the engine signs in with
         # KIRO_API_KEY itself, so the plan is cli-owned and the launch hands it the key.
-        key_signs_in = await api_key_sign_in_applies_off_loop(ctx.environ)
+        # A hosted Crew on each person: the session's own key, the sender's
+        # (``hosted_person``), whatever the Crew's own sign-in holds.
+        key_signs_in = overlay_key_signs_in(ctx.extra_env) or (
+            await api_key_sign_in_applies_off_loop(ctx.environ)
+        )
         logger.info(
             "KAS auth owner=%s — spawning Crew's own engine bundle %s (node %s, agent=%s)",
             "KIRO_API_KEY" if key_signs_in else "crew",

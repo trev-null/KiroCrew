@@ -42,6 +42,7 @@ from kiro_crew.hosted_drain import ENV_DRAIN_SECONDS, configured_seconds
 from kiro_crew.private_crews.config import (
     _SECRET_REF_RE,
     RUN_AS_OWNER,
+    RUN_AS_PERSON,
     ConfigError,
     SandboxProfile,
     ServerConfig,
@@ -199,9 +200,10 @@ def is_secret_reference(value: str) -> bool:
 
 
 def run_as_marker(crew: Crew) -> str:
-    """:data:`ENV_RUN_AS` for ``crew``: the owner's member id, or the service account."""
-    if crew.run_as == RUN_AS_OWNER:
-        return f"{RUN_AS_OWNER}:{crew.owner_id}"
+    """:data:`ENV_RUN_AS` for ``crew``: ``person:`` or ``owner:`` with the owner's
+    member id, or the service account."""
+    if crew.run_as in (RUN_AS_OWNER, RUN_AS_PERSON):
+        return f"{crew.run_as}:{crew.owner_id}"
     return crew.run_as
 
 

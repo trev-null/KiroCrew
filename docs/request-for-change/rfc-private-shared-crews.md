@@ -124,7 +124,7 @@ operate.
 | Share | A grant of one Crew to a member, a group or a pending email. |
 | Runner | A process the organization deploys that registers with the server and starts Crews (`kirocrew private-crews runner`). |
 | Profile | An admin's named recipe for a Crew's sandbox: image, resources, runner labels, environment references. |
-| `run_as` | Whose Kiro identity a Crew runs on: `owner` or `service:<id>`. |
+| `run_as` | Whose Kiro identity a Crew runs on: `person` (the default), `owner` or `service:<id>`. |
 | Portal | The server's own web pages, shown only while `hosted_ui` is on. |
 
 ## 6. Design
@@ -211,11 +211,28 @@ holds a leader lease and moves each Crew toward the state its owner asked for.
 
 | `run_as` | What the launch delivers | Who may choose it |
 |---|---|---|
+| `person` | No key. Each turn runs on the key of the person who sent it, which the Crew fetches from the server when it starts that person's agent process. The owner's own turns and work nobody sent run on the owner's stored key or the sign-in inside the Crew. A teammate with no stored key is asked to store one and never runs on the owner's. | The creator, the owner or an admin, while `run_as.person.allowed` is on. |
 | `owner` | The owner's own Kiro key, when they stored one; otherwise the owner signs in inside the Crew the first time. | The owner, while `run_as.owner.allowed` is on. An admin can never put a Crew on someone else's credential. |
 | `service:<id>` | The service account's `env` references, resolved at launch. Which variables sign which harness in is each harness's own `server_credential_env` declaration. | The creator, the owner or an admin; a group-limited account only by its groups' members. |
 
 A profile may not set a harness credential, because a profile is shared by every
-Crew on it.
+Crew on it. The server-wide default is an admin setting (`run_as.default`,
+`person` unless changed), and every Crew, a shared folder included, can choose
+otherwise, so an organization can keep lending the owner's account where it
+wants that.
+
+On `person` the Crew follows [rfc-per-person-execution](rfc-per-person-execution.md)
+R5 and R7 for the hosted case: it never holds a teammate's key at launch; before a
+turn claims its session it names the sender (a Kiro relay teammate is the member
+the relay named), asks the server for that member's key with
+`GetMemberCredential` (crew key as bearer; only on a `person` Crew, only for a
+member who may open it now, audited per delivery, rate-limited per Crew), and
+runs the turn in an agent process of that person's own. When someone else writes
+in the chat, the process is replaced and the new one picks the conversation up
+from the chat's history, because a model conversation loads only on the account
+that wrote it. Known gaps: a sub-agent or schedule a teammate's turn starts runs
+on the owner, and a key in a process environment is readable by another agent
+process of the same Crew under the same user id while it runs.
 
 ### 6.8 Connecting a client
 
@@ -264,7 +281,7 @@ Each phase is one PR, independently shippable and independently abandonable.
 | 0 | This document and its index row. | Accepted, or the open questions answered. |
 | 1 | Server core: store, members, OIDC and local sign-in, first boot, tokens, the lease service, host and viewer legs, Crews and shares API, `join`, the owner binding (6.4), the spec. | The relay client's own v1 fixtures pass against the server; a Crew started by `join` on a loopback server is reachable by its owner and a teammate it was shared with, and refused to a member it was not; with `join` absent, the gateway's import graph contains no `private_crews` module (test). |
 | 2 | Runners, profiles, the reconciler, the launch contract, a process runner. | A Crew created through the API reaches `running` on a registered runner and `stopped` on request; a crew key from a previous launch is refused `CREW_ACCESS_NOT_GRANTED`. |
-| 3 | `run_as` and service accounts. | A service-account Crew starts with that account's key and no owner key; an admin's attempt to put a Crew on another member's credential is refused and audited. |
+| 3 | `run_as`, each person's own key, and service accounts. | A service-account Crew starts with that account's key and no owner key; a `person` Crew starts with no key, runs a teammate's turn on that teammate's key and refuses a teammate with none; an admin's attempt to put a Crew on another member's credential is refused and audited. |
 | 4 | SAML 2.0. | Sign-in against a test IdP; a replayed assertion is refused; a `local` provider id is refused. |
 | 5 | Draining and holding viewers across a restart (`crew-drain`). | A running turn finishes before the sandbox stops within the bound; a Crew that did not offer the feature stops at once. |
 | 6 | The hosted portal. | The portal renders from the dashboard's components (shared i18n catalog, theme tokens); `hosted_ui: false` serves no page and the same API. |
@@ -322,12 +339,13 @@ the checkpointer thread).
 3. **Is `crew-drain` a relay contract extension the maintainers want to own?** If
    so, its frames belong in `test/fixtures/relay_protocol_v1/`; if not, it stays
    a server-specific feature behind its negotiation, as the fork has it.
-4. **`run_as: owner` lends the owner's model account to teammates.**
+4. **`run_as: owner` still lends the owner's model account to teammates.**
    [rfc-per-person-execution](rfc-per-person-execution.md) §12 decision 3 says a
    run-as turn uses the person's own login and leaves lending the Crew's login out
-   of scope. A shared hosted Crew on `owner` does lend it, as a team Crew on the
-   Kiro relay does today. Should a shared Crew require a service account, or is the
-   owner's explicit share consent enough?
+   of scope. The default, `person`, follows it; `owner` stays available, as a
+   server-wide default an admin picks or a per-Crew choice, because some teams
+   want one bill. Is keeping `owner` behind the owner's explicit share consent
+   acceptable, or should upstream ship `person` and service accounts only?
 5. **Shared Crew is a preview.** `join` sets `KIROCREW_SHARED_CREW_PREVIEW=1` so
    every hosted Crew can be shared. Is a hosted Crew an acceptable place to turn the
    preview on by launch, or should the server ship behind the same preview?

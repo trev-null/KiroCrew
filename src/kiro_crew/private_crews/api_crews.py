@@ -23,8 +23,8 @@ confirm that an id exists. Each Crew object carries the caller's ``access``
 (``owner``, ``admin`` or ``teammate``), ``can_open``, ``connected``, ``url`` and
 ``owner``; ``shared_with_you`` says a share names the caller or one of their
 groups, which for an admin is apart from ``access`` (``admin`` is what they may do,
-the share is why the Crew is theirs to use); ``run_as_label`` names what it runs on (the owner, or the service
-account); ``share_count`` is included for the owner and admins. ``look`` is the
+the share is why the Crew is theirs to use); ``run_as_label`` names what it runs on (each person, the owner, or the
+service account); ``share_count`` is included for the owner and admins. ``look`` is the
 ghost face the portal draws for the Crew: the dashboard's name-seeded default
 icon (``crew_avatar_seed``), so a name gets the same pose and tile there and here.
 """
@@ -88,11 +88,11 @@ NAME_SCHEMA: dict[str, Any] = {
 }
 RUN_AS_SCHEMA: dict[str, Any] = {
     "type": "string",
-    "pattern": r"owner|service:[a-z0-9][a-z0-9_-]{0,62}",
+    "pattern": r"person|owner|service:[a-z0-9][a-z0-9_-]{0,62}",
     "description": (
-        "Whose Kiro identity the Crew runs on: owner (the owner's own key or sign-in) or "
-        "service:<id>, one of GET /api/v1/run-as's choices. The server's default when "
-        "left out."
+        "Whose Kiro identity the Crew runs on: person (each person's work on their own "
+        "stored key), owner (the owner's own key or sign-in) or service:<id>, one of "
+        "GET /api/v1/run-as's choices. The server's default when left out."
     ),
 }
 CREATE_CREW_BODY: dict[str, Any] = {

@@ -88,7 +88,7 @@ export interface Profile { id: string; name: string; backend: string; default?: 
 
 /** One choice of who a Crew runs as. `harnesses` are the agent harnesses (config ids,
  *  `kiro` for Kiro CLI) a service account's keys sign in; empty for `owner`. */
-export interface RunAsChoice { value: string; mode: 'owner' | 'service'; name: string; description: string; harnesses: string[] }
+export interface RunAsChoice { value: string; mode: 'person' | 'owner' | 'service'; name: string; description: string; harnesses: string[] }
 export interface KiroKey { set: boolean; hint: string | null; updated_at: number | null }
 /** A variable a service account may carry to sign agent harnesses in, and which. */
 export interface HarnessCredential { env: string; harnesses: string[] }

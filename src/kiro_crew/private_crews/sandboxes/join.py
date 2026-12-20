@@ -48,7 +48,7 @@ from pathlib import Path
 from typing import Any, Callable, Mapping, Optional, Sequence
 from urllib.parse import urlsplit
 
-from kiro_crew.private_crews.config import RUN_AS_OWNER, RUN_AS_SERVICE_PREFIX
+from kiro_crew.private_crews.config import RUN_AS_OWNER, RUN_AS_PERSON, RUN_AS_SERVICE_PREFIX
 from kiro_crew.private_crews.sandboxes import join_identity, join_seed
 from kiro_crew.private_crews.sandboxes.base import (
     ENV_HOME,
@@ -118,9 +118,9 @@ def read_launch(environ: Mapping[str, str]) -> Launch:
     if (
         not environ.get(ENV_RUN_AS, "")
         .strip()
-        .startswith((RUN_AS_OWNER + ":", RUN_AS_SERVICE_PREFIX))
+        .startswith((RUN_AS_PERSON + ":", RUN_AS_OWNER + ":", RUN_AS_SERVICE_PREFIX))
     ):
-        raise JoinError(f"{ENV_RUN_AS} must name the owner or a service account")
+        raise JoinError(f"{ENV_RUN_AS} must name each person, the owner or a service account")
     return Launch(url=url, home=Path(home), key=key)
 
 

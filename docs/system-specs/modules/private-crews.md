@@ -109,7 +109,7 @@ other.
 | `endpoint_id` | 26 lower-case base32 characters (`relay_client.protocol.ENDPOINT_ID_RE`), the relay endpoint. The Crew's URL is `https://<endpoint_id>.<crew_domain>`. |
 | `owner_id` | The member who created it. Ownership never moves. |
 | `profile_id` | The sandbox profile it runs on (section 4). |
-| `run_as` | `owner` or `service:<id>`: whose Kiro identity it runs on (below). |
+| `run_as` | `person`, `owner` or `service:<id>`: whose Kiro identity it runs on (below). |
 | `desired` | `running` or `stopped`: what the owner asked for. |
 | `state` | What the server last saw: `stopped`, `provisioning`, `starting`, `running` (the Crew holds a host connection), `draining` (asked to stop or restart, its running work is finishing; section 4), `stopping`, `failed`. |
 | `credentials` | The labels of the credentials the Crew last reported holding (section 2, "Sharing a Crew that holds its owner's credentials"), with `credentials_at`. Labels only, never a value. |
@@ -123,12 +123,13 @@ SHA-256. It is rotated on every launch, so a stopped sandbox's copy stops workin
 
 ### Whose identity a Crew runs on (`private_crews.run_as`, `config_run_as`)
 
-A Crew runs either on its **owner** or on a **service account** the
-organization owns, so a team can work in a Crew that does not spend one
-person's Kiro account:
+A Crew runs on **each person** (the default), on its **owner**, or on a
+**service account** the organization owns, so a team can work in a Crew that
+does not spend one person's Kiro account:
 
 | `run_as` | What the launch delivers | Who may choose it |
 |---|---|---|
+| `person` | No key at all. Every turn runs on the Kiro API key of the person who sent it, which the Crew fetches from the server when it starts that person's agent process (below). The owner's own turns, and work nobody sent (a schedule, a sub-agent), run on the owner's stored key or, without one, on the sign-in the owner made inside the Crew. A teammate who stored no key is asked to store one and never falls back to the owner's account. | The creator, the owner or an admin, while `run_as.person.allowed` is on: it lends nobody's account. |
 | `owner` | The owner's own Kiro API key as `KIRO_API_KEY`, when they stored one (`PUT /api/v1/me/kiro-key`). Otherwise nothing: the owner signs in inside the Crew's dashboard the first time, and that sign-in stays on the Crew's volume. Once the Crew is shared, every teammate's work runs on the owner's account. | The Crew's owner only, while `run_as.owner.allowed` is on. An admin cannot put a Crew onto someone else's credential. |
 | `service:<id>` | The service account's `env`, every value a secret reference resolved at that moment: `KIRO_API_KEY`, and any other agent harness's model credential the account carries (`ANTHROPIC_API_KEY` for Claude Code, below). | The creator, the owner or an admin; when the account names `groups`, only a member of one of them (admins always may). |
 
@@ -141,10 +142,12 @@ an audit row (`crew.create` with `run_as`, `crew.run_as` with `before` and
 `after`).
 
 The `run_as` config section (in `server.json` and as a portal settings
-section):
+section, Settings > Run as, where the server-wide default is picked; each Crew,
+a shared folder included, may then choose otherwise):
 
 ```json
 "run_as": {
+  "person": {"allowed": true},
   "owner": {"allowed": true},
   "default": "service:eng-bot",
   "service_accounts": [
@@ -156,13 +159,14 @@ section):
 }
 ```
 
-Every key is optional; with none every Crew runs on its owner. An account's
+Every key is optional; with none every Crew runs on each person. With no
+`default` it is `person` while allowed, else `owner` while allowed. An account's
 `env` holds one to 32 variables, every value an `env:`/`file:`/`vault:`
 reference (never the secret) and no name the launch contract owns. The default
-must be a choice anyone can make: `owner` only while `owner.allowed` is on, and a
-service account only when it carries no `groups`, so the default works for
-whoever creates a Crew; with `owner.allowed` off the default must name a service
-account. A profile's `env` may not set any agent harness
+must be a choice anyone can make: `person` or `owner` only while that one is
+allowed, and a service account only when it carries no `groups`, so the default
+works for whoever creates a Crew; with both `person.allowed` and `owner.allowed`
+off the default must name a service account. A profile's `env` may not set any agent harness
 credential (`config.IDENTITY_ENV_NAMES`: every `server_credential_env` variable a
 harness declares, so `KIRO_API_KEY` and `ANTHROPIC_API_KEY`): the reader refuses it
 with a message pointing here, because a profile is shared by every Crew on it
@@ -256,10 +260,57 @@ owner's is refused until the owner (or the admin sharing it) confirms:
 
 A launch fails, the Crew `failed` with the reason and no retry until someone
 starts it again, when the owner's account is disabled, Crews may no longer run
-on their owner, the service account is gone, a
+on each person or on their owner, the service account is gone, a
 reference does not resolve, or a sealed key does not open with the server's key
 (`run_as.resolve_identity`, resolved once per launch on a worker thread, before
 the key is minted).
+
+### Each person's turns on their own key (`kiro_crew.hosted_person`)
+
+On a Crew launched `person:<owner id>`, before a dashboard turn claims its session
+(`dashboard.chat_turn.turn_admission`), `hosted_person.apply_turn_identity`:
+
+* names who sent it (`turn_member`): a message's stored author carries no subject,
+  so a Kiro relay teammate (`provider` `kiro`) is looked up in the people this
+  gateway saw (`shared_crew.people.ObservedPeople.principal`), whose subject is
+  the relay user id, which is the member id. Anyone else (the owner, the local
+  operator, a schedule, a sub-agent's report, a channel message) is the owner. A
+  relay teammate the gateway has not seen since it started (a turn queued before
+  a restart) is refused with "send your message again", never run as the owner;
+* fetches that member's key with `GetMemberCredential` (crew key as bearer, from
+  the Crew's vault as the credential report does), kept in memory five minutes
+  (`PersonKeys`);
+* puts the key and `KIROCREW_HOSTED_PERSON=<member id>` in the session's
+  `extra_env`, which the runtime spawn merges into the child's environment, so the
+  agent process that runs the turn is that person's own (upstream per-person
+  execution R7). A session `extra_env` bypasses the shared runtime pool, and
+  `kiro_prerequisite_spawn_identity.overlay_sets_api_key` leaves such a child
+  unstamped;
+* retires the chat's live session when its `extra_env` names someone else
+  (`SessionManager.retire_unless_env`): the session is flagged
+  `retire_on_identity_change` so the claim evicts it and cold-starts on this
+  person's key, and its native resume pointer is cleared, since a conversation
+  loads only on the account that wrote it; the next turn replays the chat's own
+  history instead. With no live session the pointer is kept only when the chat's
+  last turn (remembered in memory) was the same person's.
+
+The KAS spawn plan signs the engine in with that key whatever the Crew's own
+sign-in holds (`hosted_person.overlay_key_signs_in`: the bundle route plans
+`host_auth` off, the kiro-cli relay route enters cli-owned), so the person's key,
+not the owner's stored sign-in, answers. The owner with no stored key gets only
+the marker and runs on the Crew's own sign-in. A teammate with no stored key, or
+whose key the server will not give, gets `PersonKeyUnavailable`, a pre-spawn
+refusal the chat shows as an error row (`code: person_key_unavailable`) telling
+them to store their key under Keys & tokens.
+
+Not covered: a sub-agent, schedule or background run a teammate's turn starts is
+work nobody sent and runs on the owner. A person's key sits in their agent
+process's environment; the sandbox has no PID namespace, so another agent process
+of the same Crew under the same user id can read it from `/proc` while it runs,
+as every teammate's agent can read the owner's key on `owner`. While such a child
+lives, the identity check before each acquire runs its own read instead of
+sharing a pending one (`holds_kiro_process_of_unknown_account`), and a Crew
+sign-in change retires it like any unstamped child.
 
 ### Signing a hosted Crew's harness in (`kiro_crew.hosted_sign_in`)
 
@@ -483,6 +534,7 @@ carries neither, and a Crew grants it nothing embedded.
 | `ListCrewEndpoints` | member API token | the Crews the member can open, in the fixture's shape, each `crewType: TEAM` |
 | `CreateCrewAccessToken` | member API token | `accessToken`, `expiresAt`, `renewInSeconds` for one Crew the member can open |
 | `ReportCrewCredentials` | crew key | `{}`; keeps the labels the Crew holds (section 2). This server's own operation, not Kiro's |
+| `GetMemberCredential` | crew key | `{kiroApiKey}` for `{memberId}`: on a Crew on `person` only, for an active member who may open it now (`Store.can_open`) and stored a key (`run_as.member_key_for_crew`). Otherwise `AccessDeniedException` with reason `CREW_NOT_ON_PERSON`, `MEMBER_CANNOT_OPEN_CREW`, `MEMBER_KEY_NOT_STORED` or `MEMBER_KEY_UNREADABLE`. Each delivery is an audit row `crew.member_key` naming the member, never the key; one Crew asks at most 60 times a minute (`ThrottlingException`). This server's own operation, not Kiro's |
 
 A lease is held by one instance (`crewInstanceId`) for 300 s. Another instance's
 renewal while it holds is `IdentityInUseException` with `takeoverAfter`. A stopped
@@ -667,7 +719,7 @@ Every backend starts the same thing: a container or VM that runs
 | `KIROCREW_SHARED_CREW_PREVIEW` | `1`: any Crew can be shared at any time |
 | `KIROCREW_HOME` | the Crew's data home on its persistent volume |
 | `KIROCREW_PRIVATE_CREWS_EMBED_ORIGINS` | the server's `embedding.allowed_origins`, space-separated; always set, empty when none |
-| `KIROCREW_PRIVATE_CREWS_RUN_AS` | `owner:<member id>` or `service:<id>`: whose identity the Crew runs on (not a secret) |
+| `KIROCREW_PRIVATE_CREWS_RUN_AS` | `person:<owner member id>`, `owner:<member id>` or `service:<id>`: whose identity the Crew runs on (not a secret) |
 | `KIROCREW_PRIVATE_CREWS_OWNER` | the owner's member id, which is their relay user ID: the one person the Crew binds as its relayed owner, who alone may sign its agent harness in (not a secret) |
 | `KIROCREW_PRIVATE_CREWS_DRAIN_SECONDS` | the server's `sandboxes.drain_seconds`: how long the Crew lets running work finish when asked to stop (`kiro_crew.hosted_drain`; not a secret) |
 | identity (secret half only) | `KIRO_API_KEY` from the owner's stored key, or the service account's `env`; it wins over a profile variable of the same name |
@@ -1066,7 +1118,7 @@ nested one for clients written to the dashboard's error contract.
 | `POST /api/v1/crews` | member | create (`name`, `profile_id`, `run_as`, `folder` for a shared folder) |
 | `GET/PATCH/DELETE /api/v1/crews/{id}` | owner, admin | read, rename or change `run_as` (`{crew, restart_needed}`), delete |
 | `POST /api/v1/crews/{id}/restart` | owner, admin | stop the sandbox and start it again with the Crew's current settings |
-| `GET /api/v1/run-as` | member | the `run_as` choices the caller may make for a Crew of their own and the default; whether they stored a Kiro key |
+| `GET /api/v1/run-as` | member | the `run_as` choices the caller may make for a Crew of their own (`person` first, then `owner`, then service accounts) and the default; whether they stored a Kiro key |
 | `GET /api/v1/me/kiro-key`, `PUT`/`DELETE` (session only) | member | the caller's own Kiro API key: `{set, hint, updated_at}`, store or replace, remove |
 | `POST /api/v1/crews/{id}/start`, `/stop` | owner, admin, teammate (start only) | set `desired` |
 | `POST /api/v1/crews/{id}/open` | anyone who can open it | `{url}`: the one-time link, starting a stopped Crew; embedded with `embed_origin` |
@@ -1366,7 +1418,7 @@ that both registers the routes and generates `openapi.json`):
   `teammate` or `admin` (what the caller may do), `shared_with_you` true when a share
   names the caller or their group, an admin included (the portal then lists the Crew
   under "Shared with you", counts it there and draws no Admin access badge, while the
-  admin keeps managing it; an admin opens only a Crew shared with them), `run_as_label` the owner's name or the service account's,
+  admin keeps managing it; an admin opens only a Crew shared with them), `run_as_label` `Each person`, the owner's name or the service account's,
   and `look` the ghost face the portal draws: the dashboard's
   name-seeded default icon (`crew_avatar_seed.default_icon_avatar`), so a name
   gets the same pose and tile on both; `GET /api/v1/crews` → `{crews}`. A stranger gets 404, never 403.
@@ -1659,7 +1711,7 @@ database (`settings` table, one JSON document per section):
 | `branding` | `branding` | |
 | `sandboxes` | `sandboxes` (profiles, `default_profile`, `drain_seconds`, `restart_hold_seconds`) | `profiles[*].env.*` |
 | `limits` | `limits` | |
-| `run_as` | `run_as` (owner allowed, default, service accounts) | `service_accounts[*].env.*` |
+| `run_as` | `run_as` (each person allowed, owner allowed, default, service accounts) | `service_accounts[*].env.*` |
 
 Precedence is per section and whole: until a section is first saved in the
 portal it reads from `server.json`, so an operator's file keeps working; once

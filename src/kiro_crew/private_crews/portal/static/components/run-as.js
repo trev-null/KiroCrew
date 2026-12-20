@@ -1,7 +1,8 @@
 // Whose Kiro account a Crew runs on: the "Runs on" picker the New Crew dialog and
 // the change dialog share, the line a Crew card shows, and the change dialog.
 //
-// A Crew runs on its owner (`owner`: the owner's stored Kiro API key, or the
+// A Crew runs on each person (`person`: every person's work on the Kiro API key
+// they stored), on its owner (`owner`: the owner's stored Kiro API key, or the
 // sign-in they make inside the Crew) or on a service account (`service:<id>`)
 // an administrator set up. The choices come from GET /api/v1/run-as; the server
 // enforces who may choose what, so the picker only spares people a refusal.
@@ -19,8 +20,13 @@ export function isOwnerRunAs(value) {
   return !value || value === 'owner';
 }
 
+export function isPersonRunAs(value) {
+  return value === 'person';
+}
+
 /** The card's "Runs on …" text for `crew`. */
 export function runAsText(crew) {
+  if (isPersonRunAs(crew.run_as)) return t('runas.card_person');
   if (!isOwnerRunAs(crew.run_as)) return t('runas.card', { name: crew.run_as_label || crew.run_as.slice(8) });
   if (crew.access === 'owner') return t('runas.card_you');
   const owner = crew.run_as_label || (crew.owner && (crew.owner.name || crew.owner.email)) || '';
@@ -29,6 +35,10 @@ export function runAsText(crew) {
 
 /** What one choice means, in a sentence. */
 function explain(choice, { kiroKey, ownedByCaller, ownerName }) {
+  if (choice.mode === 'person') {
+    const key = kiroKey && kiroKey.set ? t('runas.person_with_key', { hint: kiroKey.hint ? `••••${kiroKey.hint}` : '••••' }) : t('runas.person_no_key');
+    return `${t('runas.person_body')} ${key}`;
+  }
   if (choice.mode !== 'owner') return choice.description || t('runas.service_body');
   if (!ownedByCaller) return t('runas.owner_only', { name: ownerName || t('common.unknown') });
   const key = kiroKey && kiroKey.set ? t('runas.owner_with_key', { hint: kiroKey.hint ? `••••${kiroKey.hint}` : '••••' }) : t('runas.owner_no_key');
@@ -53,7 +63,7 @@ export function runAsPicker(options, { selected = '', current = '', ownedByCalle
     const entry = { choices: options.choices || [], default: options.default || '' };
     choices = entry.choices.filter((choice) => choice.mode !== 'owner' || ownedByCaller);
     if (current && !choices.some((c) => c.value === current)) {
-      choices.unshift(isOwnerRunAs(current) ? { value: 'owner', mode: 'owner', name: ownerName } : { value: current, mode: 'service', name: current.slice(8) });
+      choices.unshift(isPersonRunAs(current) ? { value: 'person', mode: 'person', name: '' } : isOwnerRunAs(current) ? { value: 'owner', mode: 'owner', name: ownerName } : { value: current, mode: 'service', name: current.slice(8) });
     }
     if (!choices.length) {
       select.replaceChildren(h('option', { value: '', text: t('runas.none') }));
@@ -65,7 +75,7 @@ export function runAsPicker(options, { selected = '', current = '', ownedByCalle
     const pick = choices.some((c) => c.value === want) ? want : choices.some((c) => c.value === entry.default) ? entry.default : choices[0].value;
     select.replaceChildren(
       ...choices.map((choice) => {
-        const name = choice.mode === 'owner' ? (ownedByCaller ? t('runas.owner_choice') : t('runas.owner_choice_named', { name: ownerName || t('common.unknown') })) : choice.name;
+        const name = choice.mode === 'person' ? t('runas.person_choice') : choice.mode === 'owner' ? (ownedByCaller ? t('runas.owner_choice') : t('runas.owner_choice_named', { name: ownerName || t('common.unknown') })) : choice.name;
         return h('option', { value: choice.value, selected: choice.value === pick, text: choice.value === entry.default ? t('runas.default', { name }) : name });
       }),
     );
@@ -75,7 +85,7 @@ export function runAsPicker(options, { selected = '', current = '', ownedByCalle
   const explainSelected = () => {
     const choice = choices.find((c) => c.value === select.value);
     if (!choice) return note.replaceChildren();
-    note.replaceChildren(icon(choice.mode === 'owner' ? 'user' : 'key'), h('span', { text: explain(choice, { kiroKey: options.kiro_key, ownedByCaller, ownerName }) }));
+    note.replaceChildren(icon(choice.mode === 'person' ? 'users' : choice.mode === 'service' ? 'key' : 'user'), h('span', { text: explain(choice, { kiroKey: options.kiro_key, ownedByCaller, ownerName }) }));
   };
   select.addEventListener('change', explainSelected);
   draw(selected);

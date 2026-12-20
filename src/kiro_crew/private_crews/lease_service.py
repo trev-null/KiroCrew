@@ -12,6 +12,12 @@ bearer in ``Authorization``, a JSON body, and a refusal as ``__type`` plus
   Crew's lease for :data:`LEASE_SECONDS`; another instance's renewal while it holds
   is ``IdentityInUseException``. A host token is minted when the call leaves out
   ``leaseVersion`` or the held one has less than :data:`MINT_THRESHOLD_SECONDS` left.
+* ``GetMemberCredential`` (this server's own, never Kiro's) takes the crew key too:
+  on a Crew that runs on each person, the Kiro API key the named member stored,
+  which the Crew runs that person's turns on (``kiro_crew.hosted_person``), under
+  the rules of :func:`~kiro_crew.private_crews.run_as.member_key_for_crew`. Every
+  delivery is an audit row naming the member, never the key, and one Crew asks at
+  most :data:`MEMBER_KEY_LIMIT` times in :data:`MEMBER_KEY_WINDOW_SECONDS`.
 * ``ListCrewEndpoints`` and ``CreateCrewAccessToken`` take a member API token and
   never a ``TokenType``: the Crews the member can open, and an access token for one.
 
@@ -35,6 +41,7 @@ from urllib.parse import urlsplit, urlunsplit
 from aiohttp import web
 
 from kiro_crew.hosted_credentials import REPORT_TARGET as HOSTED_REPORT_TARGET
+from kiro_crew.hosted_person import MEMBER_KEY_TARGET as HOSTED_MEMBER_KEY_TARGET
 from kiro_crew.private_crews import ids
 from kiro_crew.private_crews.context import ServerContext, context_of
 from kiro_crew.private_crews.store import (
@@ -62,6 +69,12 @@ MINT_TARGET = f"{SERVICE_NAME}.CreateCrewAccessToken"
 #: This server's own operation, never Kiro's: a hosted Crew names the credentials
 #: it holds (``kiro_crew.hosted_credentials``), by label, for the share warning.
 REPORT_TARGET = HOSTED_REPORT_TARGET
+#: This server's own operation: a Crew on each person asks for one member's key.
+MEMBER_KEY_TARGET = HOSTED_MEMBER_KEY_TARGET
+#: Key requests one Crew may make in :data:`MEMBER_KEY_WINDOW_SECONDS`; the Crew
+#: keeps each key for minutes, so this is far above a busy Crew's need.
+MEMBER_KEY_LIMIT = 60
+MEMBER_KEY_WINDOW_SECONDS = 60.0
 
 #: How long one renewal holds the lease (contract section 11.1).
 LEASE_SECONDS = 300
@@ -174,6 +187,7 @@ class LeaseService:
     def __init__(self, *, rng: Optional[random.Random] = None) -> None:
         self._rng = rng or random.SystemRandom()
         self._mints: dict[str, deque[float]] = {}
+        self._key_asks: dict[str, deque[float]] = {}
 
     # -- HTTP ----------------------------------------------------------------------
     async def handle(self, request: web.Request) -> web.Response:
@@ -185,6 +199,7 @@ class LeaseService:
             LIST_TARGET: self._list,
             MINT_TARGET: self._mint,
             REPORT_TARGET: self._report,
+            MEMBER_KEY_TARGET: self._member_key,
         }
         operation = operations.get(target)
         try:
@@ -332,6 +347,23 @@ class LeaseService:
             )
         return {}
 
+    async def _member_key(self, request: web.Request, ctx: ServerContext) -> dict[str, Any]:
+        from kiro_crew.private_crews.run_as import MemberKeyRefused, member_key_for_crew
+
+        crew = await self._crew_for_key(request, ctx)
+        member_id = (await self._body(request)).get("memberId")
+        if not isinstance(member_id, str) or not ids.MEMBER_ID_RE.fullmatch(member_id):
+            raise _invalid("memberId is missing or malformed.")
+        self._charge(
+            self._key_asks, crew.id, ctx.clock(), MEMBER_KEY_LIMIT, MEMBER_KEY_WINDOW_SECONDS
+        )
+        try:
+            key = await ctx.store.call(member_key_for_crew, ctx, crew, member_id)
+        except MemberKeyRefused as refused:
+            raise Refusal(403, ACCESS_DENIED, str(refused), reason=refused.code) from None
+        ctx.audit("relay", "crew.member_key", crew.id, member=member_id)
+        return {"kiroApiKey": key}
+
     # -- a viewer's calls ---------------------------------------------------------------
     async def _member(self, request: web.Request, ctx: ServerContext) -> Member:
         # A person's API token is never a crew key, so a TokenType is refused here.
@@ -401,15 +433,21 @@ class LeaseService:
         }
 
     def _charge_mint(self, member_id: str, now: float) -> None:
-        window = self._mints.pop(member_id, None) or deque()
-        while window and now - window[0] >= MINT_WINDOW_SECONDS:
+        self._charge(self._mints, member_id, now, MINT_LIMIT, MINT_WINDOW_SECONDS)
+
+    @staticmethod
+    def _charge(
+        windows: dict[str, deque[float]], who: str, now: float, limit: int, seconds: float
+    ) -> None:
+        window = windows.pop(who, None) or deque()
+        while window and now - window[0] >= seconds:
             window.popleft()
         # Re-inserted last, so the dict's order is least recently used first.
-        self._mints[member_id] = window
-        while len(self._mints) > MINT_TRACKED_MEMBERS:
-            self._mints.pop(next(iter(self._mints)))
-        if len(window) >= MINT_LIMIT:
-            wait = max(1, math.ceil(MINT_WINDOW_SECONDS - (now - window[0])))
+        windows[who] = window
+        while len(windows) > MINT_TRACKED_MEMBERS:
+            windows.pop(next(iter(windows)))
+        if len(window) >= limit:
+            wait = max(1, math.ceil(seconds - (now - window[0])))
             raise Refusal(429, THROTTLED, "Rate exceeded.", headers={"Retry-After": str(wait)})
         window.append(now)
 
