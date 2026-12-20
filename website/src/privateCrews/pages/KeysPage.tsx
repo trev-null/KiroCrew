@@ -5,13 +5,13 @@
  */
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { KeyRound, Plus, Ticket, Trash2 } from 'lucide-react'
+import { KeyRound, Plus, Trash2 } from 'lucide-react'
 import { CopyCommand } from '../../components/agentHarness/CopyCommand'
 import ErrorNotice from '../../components/ErrorNotice'
 import StatusNotice from '../../components/StatusNotice'
 import Modal from '../../components/Modal'
 import { SecretField } from '../../components/SecretField'
-import { SETTINGS_CONTENT_MAX_W, SettingsCard, SettingsField, SettingsSection } from '../../components/settings'
+import { SettingsCard, SettingsField, SettingsSection } from '../../components/settings'
 import { useConfirm } from '../../components/ConfirmDialog'
 import { Btn, CardFrameContext, ContentSkeleton, IconButton, Input } from '../../components/ui'
 import { ART, PortalPageHeader } from '../art'
@@ -21,19 +21,6 @@ import { notify } from '../notify'
 import { QK, errorText } from '../queries'
 import { ago, when } from '../time'
 import type { ApiToken } from '../types'
-
-/** One half of "which is which": what a Kiro key is for, and what a token is for. */
-function Explainer({ icon, title, body, delay }: { icon: React.ReactNode; title: string; body: string; delay: number }) {
-  return (
-    <div className="stat-accent relative flex gap-3 overflow-hidden rounded-md border border-border bg-card px-4 py-3.5 animate-rise" style={{ animationDelay: `${delay}ms` }}>
-      <span aria-hidden="true" className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-accent-subtle text-accent">{icon}</span>
-      <div className="min-w-0">
-        <div className="text-[13.5px] font-semibold text-text-strong">{title}</div>
-        <p className="m-0 mt-0.5 text-[12.5px] leading-relaxed text-muted">{body}</p>
-      </div>
-    </div>
-  )
-}
 
 function KiroKeyCard() {
   const client = useQueryClient()
@@ -142,30 +129,38 @@ export function KeysPage() {
     if (ok) revoke.mutate(token)
   }
 
+  const newToken = (
+    <Btn primary onClick={() => setCreating(true)} data-testid="new-token">
+      <Plus className="lucide-inline" aria-hidden="true" />
+      {i18nT('privateCrews.keys.new_token')}
+    </Btn>
+  )
+
   return (
     <div className="min-h-0 flex-1 overflow-y-auto pb-8" data-testid="keys-page">
       <PortalPageHeader art={ART.keys} icon={<KeyRound />} title={i18nT('privateCrews.keys.title')} subtitle={i18nT('privateCrews.keys.subtitle')} />
       <div className="px-4 md:px-2">
-        <div className={`mb-6 grid gap-2.5 px-0 sm:grid-cols-2 md:px-4 ${SETTINGS_CONTENT_MAX_W}`} data-testid="keys-explainer">
-          <Explainer icon={<KeyRound size={16} />} title={i18nT('privateCrews.keys.kiro_section')} body={i18nT('privateCrews.keys.explain_key')} delay={0} />
-          <Explainer icon={<Ticket size={16} />} title={i18nT('privateCrews.keys.tokens_section')} body={i18nT('privateCrews.keys.explain_tokens')} delay={60} />
-        </div>
         <CardFrameContext.Provider value="grouped">
-          <SettingsSection title={i18nT('privateCrews.keys.kiro_section')} description={i18nT('privateCrews.keys.kiro_section_hint')}>
+          <SettingsSection title={i18nT('privateCrews.keys.kiro_section')} description={`${i18nT('privateCrews.keys.explain_key')} ${i18nT('privateCrews.keys.kiro_section_hint')}`}>
             <KiroKeyCard />
           </SettingsSection>
-          <SettingsSection title={i18nT('privateCrews.keys.tokens_section')}>
-            <div className="mb-2 flex justify-end">
-              <Btn primary onClick={() => setCreating(true)} data-testid="new-token">
-                <Plus className="lucide-inline" aria-hidden="true" />
-                {i18nT('privateCrews.keys.new_token')}
-              </Btn>
-            </div>
+          <SettingsSection
+            title={i18nT('privateCrews.keys.tokens_section')}
+            description={i18nT('privateCrews.keys.explain_tokens')}
+            action={(tokens.data?.length ?? 0) > 0 ? newToken : undefined}
+          >
             <ErrorNotice message={revoke.isError ? errorText(revoke.error, i18nT('privateCrews.keys.revoke_failed')) : null} className="mb-2" noHandoffReason="the portal runs no agent" />
             {tokens.isPending ? <ContentSkeleton rows={2} /> : tokens.isError ? (
               <ErrorNotice message={errorText(tokens.error, i18nT('privateCrews.keys.tokens_load_failed'))} noHandoffReason="the portal runs no agent" />
             ) : (tokens.data?.length ?? 0) === 0 ? (
-              <SettingsCard><div className="text-[13px] text-muted">{i18nT('privateCrews.keys.no_tokens')}</div></SettingsCard>
+              // The empty list carries its own way out, so the button is not left
+              // floating above a card that says there is nothing here.
+              <SettingsCard>
+                <div className="flex flex-wrap items-center justify-between gap-3" data-testid="tokens-empty">
+                  <div className="text-[13px] text-muted">{i18nT('privateCrews.keys.no_tokens')}</div>
+                  {newToken}
+                </div>
+              </SettingsCard>
             ) : (
               <SettingsCard>
                 {tokens.data!.map(t => <TokenRow key={t.id} token={t} onRevoke={() => { void askRevoke(t) }} />)}

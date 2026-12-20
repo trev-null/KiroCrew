@@ -12,7 +12,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { useLocation } from 'react-router-dom'
-import { Activity, Cpu, Ghost, KeyRound, ScrollText, Server, Settings, Users } from 'lucide-react'
+import { Activity, Cpu, Ghost, KeyRound, Menu, ScrollText, Server, Settings, Users } from 'lucide-react'
 import { NavItem, NavRowLayoutKey } from '../../shell/nav/navRow'
 import { RailBrandToggle } from '../../shell/nav/railChrome'
 import { MobileNavGlyph } from '../../shell/topbar/shellHeader'
@@ -153,12 +153,13 @@ export function PortalShell({ member, children }: { member: Member; children: Re
           <div className="relative h-full flex items-center gap-1.5 min-w-0">
             <button
               type="button"
-              className="group p-2 rounded-md bg-transparent border-none cursor-pointer text-muted hover:text-text shrink-0 focus-visible:outline-offset-[-2px]"
+              className="group flex items-center gap-1 p-2 rounded-md bg-transparent border-none cursor-pointer text-muted hover:text-text shrink-0 focus-visible:outline-offset-[-2px]"
               onClick={() => setDrawerOpen(true)}
               aria-label={i18nT('app.open_menu')}
               aria-expanded={drawerOpen}
               data-testid="portal-menu-button"
             >
+              <Menu size={18} aria-hidden="true" className="text-muted" data-testid="portal-menu-icon" />
               <MobileNavGlyph avatar={avatar} />
             </button>
           </div>

@@ -1555,8 +1555,10 @@ that both registers the routes and generates `openapi.json`):
   with `{name?, capacity?, isolations?}` → `{runner}`. A runner's view adds
   `load`, `online`, `pool_name`, `isolations` (`supported`, `offered`, `chosen`,
   `nested`) and `recommended_capacity` to the record.
-  `GET /api/v1/admin/audit?before=&limit=&target=&actor=&action=` → `{entries,
-  next_before, labels}`, `action` a prefix such as `crew.` and `labels` the names
+  `GET /api/v1/admin/audit?before=&limit=&target=&actor=&action=&since=&until=` →
+  `{entries, next_before, labels}`, `action` a prefix such as `crew.`, `since` and
+  `until` epoch seconds bounding `since <= at < until` (0 leaves an end open), and
+  `labels` the names
   of the members, Crews and runners the page's ids name, keyed by id. `GET /api/v1/profiles` → `{profiles:[{id,name,backend}],
   default_profile}`.
 * `GET /api/v1/run-as` → `{default, choices:[{value, mode, name, description,
@@ -1883,9 +1885,10 @@ with the save.
 
 ### First boot (`private_crews.setup`)
 
-A server whose config names no way to make an admin (no `auth.admins`, no
-provider `admin_groups`, no `dev_login`) and has no active admin is in setup
-mode: `/api/v1/info` answers `setup_required: true`, the portal shows only its
+A server whose config names nobody who can sign in as an admin (no provider
+`admin_groups`, and no `auth.admins` beside an identity provider or `dev_login`)
+and has no active admin is in setup mode, so a fresh install, a `--dev` trial
+included, opens on setup rather than a sign-in page with no account behind it: `/api/v1/info` answers `setup_required: true`, the portal shows only its
 setup screen, and every other `/api/v1` call and every `/auth/` route except
 sign-out answers `503 setup_required`.
 
@@ -1971,7 +1974,16 @@ SAML provider's ACS and SP metadata URLs), a provider dialog for every field of
 either type with a *Test* button, the auto-admin emails, the local sign-in
 switch and the session length. A secret field shows `set ••••abcd` with
 *Replace*; it is write-only. A section's page saves the whole section, says
-when the file also sets it, and *Revert* drops the saved copy. The setup screen
+when the file also sets it, and *Revert* drops the saved copy. A section's
+view carries `defaults`, the built-in value of each number setting
+(`session_hours`, `crews_per_member`, `idle_stop_minutes`, `clock_skew_seconds`,
+from `config.DEFAULT_*`), which an empty field shows as its placeholder so an
+admin can tell unset from zero; the save bar shows only while the section has
+unsaved edits, a save error or a saved copy to revert. The audit log reads a
+time window (`since`), folds runs of identical entries into one row with a
+count, words each detail (`pages/auditDetail.ts`) and exports the filtered
+entries as CSV, at most 5,000 rows, with a leading `'` on a cell a spreadsheet
+would read as a formula. The setup screen
 is `/setup`, the set-password page `/set-password`, and the sign-in screen shows
 a username and password form while `local_login` is on.
 
@@ -1988,13 +2000,13 @@ and never shown again. The component `kc-kiro-key` is the same card for a
 console.
 
 Runners and their pools have four pages (`website/src/privateCrews/pages/`,
-sharing `pools/poolModel.tsx` for a runner's facts label and a lease's state
-badge).
+sharing `pools/poolModel.tsx` for a runner's facts label, a lease's state badge
+and a spaced size, `0 B`).
 *Machines* (`/machines`, every member) lists the person's live leases from
 `GET /api/v1/leases` (the label a thread gave it, its state, the runner, its
 facts and pool, and how long a kept one stays) with *Release* on an active lease
 that has a hold, *Resume* on a kept or saved one and *End* (confirmed) on any
-live one, and a waiting lease says why in words, by pool name (its `detail`, `<pool id>: <outcome>` per pool tried, read by `waitingReason`); under them, the pools `GET /api/v1/pools` lists, each with its free
+live one (each a worded button), and a waiting lease says why in words, by pool name (its `detail`, `<pool id>: <outcome>` per pool tried, read by `waitingReason`); under them, the pools `GET /api/v1/pools` lists, each with its free
 slots, typical wait, how long a released runner is kept and its machine kinds
 (`targets`) with their free slots. *Runners* (`/admin/runners`) lists the
 static runners first (each opens its own page) with *Add runner*, which mints a
@@ -2004,7 +2016,8 @@ static one from `GET /api/v1/admin/pools`, and *Autoscale a pool* with the steps
 for ECS, EKS and EC2 and the folder under `deploy/private-crews/runner-pools/`
 each uses. A pool shows its size (autoscaled `min`–`max` or fixed), who may
 use it, waiting, kept, typical wait and the runner count its autoscaler wants,
-its runners with *Drain* / take back, and its tokens with *Revoke*. *Add pool*
+its runners with *Drain* / *Take back* (each opens the runner's page), and its
+tokens with *Revoke*. *Add pool*
 and *Edit* set the name, `everyone`, the hold (`minutes`, `max_minutes`,
 `per_person`) and `autoscale` (`min`, `max`, `spare`) over the pool's other
 settings; a new pool goes straight to *Add runners*, which mints an `enroll`
@@ -2019,7 +2032,7 @@ on), with a warning when `process`, or a privileged nested engine, is offered.
 *Monitoring* (`/admin/monitoring`) reads `GET /api/v1/metrics` every 10 s: how
 many leases wait and the oldest wait, the worst p95 wait in the last hour, the
 snapshot bytes stored, a row per pool (waiting, oldest wait, p50 and p95, runners
-online of all, slots used of capacity, wanted runners), and the six counters an
+online of all, slots used of capacity, target size), and the six counters an
 alert pack fires on; below, the scrape tokens with *New scrape token* (the
 secret and the `/metrics` address shown once) and *Revoke*. The New Crew dialog
 takes an optional *Shared folder*, and a Crew card shows its folder.

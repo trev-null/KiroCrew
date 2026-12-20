@@ -51,7 +51,7 @@ export const SETTINGS_KEYWORDS: Record<string, string[]> = {
   'embedding.allow-embedding': ['embed', 'iframe', 'embed dashboard', 'engineering hub', 'portal integration', 'third party console'],
   'embedding.allowed-origins': ['frame ancestors', 'allowed sites', 'embed origins', 'trusted consoles', 'iframe domains'],
   'embedding.let-hosts-restyle-the-frame': ['host theme', 'embed theme', 'restyle embed', 'match hub colours', 'css overrides'],
-  'embedding.token-lifetime-seconds': ['embed token ttl', 'token expiry', 'embed session length', 'token lifetime'],
+  'embedding.token-lifetime-minutes': ['embed token ttl', 'token expiry', 'embed session length', 'token lifetime'],
 
   // Agent
   'agent.engine': ['agent engine', 'kas', 'kiro agent engine', 'engine version', 'switch engine'],
@@ -319,7 +319,7 @@ export const SETTINGS_KEYWORDS: Record<string, string[]> = {
   'developer.give-each-bot-its-own-slack-app-and-full-slack-tools': ['slack v2', 'channel servers', 'second slack connection', 'channel mcp server'],
   'developer.automatic-cards-for-all-sessions': ['session cards', 'all dashboards', 'auto cards', 'next steps cards'],
   'developer.chat-on-a-crew': ['remote crew chat', 'chat on another machine', 'connected crew'],
-  'developer.runner-pools': ['shared runners', 'load balancing', 'runner profiles', 'spill over', 'fallback pool'],
+  'developer.environment-groups': ['runner pools', 'shared runners', 'load balancing', 'runner profiles', 'spill over', 'fallback group'],
   'developer.connected-computers': ['my laptop folder', 'work on my computer', 'local folder from server', 'remote computer'],
   'developer.decisions': ['decision model', 'jev', 'auto decisions'],
   'developer.let-dev-fleet-test-machines-use-this-computer-s-sign-in': ['dev fleet pod login', 'dev fleet sign in', 'pod kiro account', 'kiro account for pods', 'pod login', 'pod sign in', 'test pod sign in', 'pod uses host login', 'pod kas login', 'borrow my sign in'],

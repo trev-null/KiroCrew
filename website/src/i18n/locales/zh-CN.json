@@ -1947,7 +1947,8 @@
       "setup_desc": "共享 Crew 由管理员在 AWS Management Console 中创建和管理。请让你的管理员为你的团队设置一个。",
       "setup_title": "设置新的共享 Crew",
       "section_title": "与我共享",
-      "open": "打开"
+      "open": "打开",
+      "open_new_window": "在新窗口中打开"
     },
     "warmBriefCard": {
       "asked": "你让我做的",
@@ -4284,7 +4285,10 @@
       "sign_in_not_yours": "只有此 Crew 的所有者可以为它登录",
       "sign_in_managed_by_server": "此 Crew 使用你所在组织的 Kiro 登录",
       "sign_in_not_yours_detail": "你使用的是所有者的登录。如需更改，请联系所有者。",
-      "sign_in_managed_by_server_detail": "其中没有人登录 Kiro。由管理员决定它以谁的身份运行。"
+      "sign_in_managed_by_server_detail": "其中没有人登录 Kiro。由管理员决定它以谁的身份运行。",
+      "ask_owner": "复制给所有者的消息",
+      "ask_owner_copied": "已复制。粘贴发给所有者。",
+      "ask_owner_message": "你好，我们在 {{url}} 的共享 Crew 未登录 Kiro，所以我无法开始工作。能否打开它并登录？"
     },
     "kiroCliSignInInTerminal": {
       "copy_sign_in": "复制登录命令",
@@ -8517,7 +8521,8 @@
       "refusal_generic": "与服务器通信时出错。请重试。",
       "create_on": "在 {{name}} 上创建一个",
       "starts_when_opened": "打开时启动",
-      "shared_by_you": "你已共享"
+      "shared_by_you": "你已共享",
+      "signed_in_as_who": "已以 {{who}} 身份登录"
     },
     "hostedSharedSignIn": {
       "note": "共享此 Crew 后，对方也会在其中工作，因此他们的智能体可以使用你在这里登录用的凭据。"
@@ -13059,8 +13064,8 @@
         "conductor_worker_guidance": "conductor 聊天的 worker 指引",
         "conductor_worker_guidance_desc": "conductor 聊天遵循 {{rulesGlobal}}（默认）或工作区 {{rulesProject}} 下的 conductor.md，并能把 {{global}}（默认）或工作区 {{project}} 下文件里的说明交给 worker，按描述为每个任务挑选。文件只添加说明，不给工具或权限。",
         "conductor_worker_guidance_doc": "conductor.md 和 workers/ 文件夹如何工作",
-        "runner_pools": "运行器池",
-        "runner_pools_desc": "把会话环境作为池共享，让所有人的聊天均衡分布；一个池忙时转到另一个池。",
+        "runner_pools": "环境组",
+        "runner_pools_desc": "将会话环境作为组共享，所有人的聊天在组之间均衡分配，某个组忙时改用另一个组。",
         "runner_pools_needs_environments": "需要会话环境"
       },
       "kasBundleCard": {
@@ -19811,10 +19816,8 @@
         "support_url_hint": "设置 > 关于 将需要帮助的人引导到这里。必须以 https:// 开头。",
         "theme_color": "品牌颜色",
         "theme_color_hint": "用于浏览器工具栏和已安装的应用。六位十六进制值，例如 #0055aa。",
-        "color_swatch_label": "品牌颜色样例",
         "saved": "已保存",
         "save_failed": "无法保存品牌设置。",
-        "save": "保存",
         "too_long": "超出了此字段允许的长度。",
         "control_chars": "请删除换行符和其他控制字符。",
         "support_url_invalid": "请输入以 https:// 开头的完整地址。",
@@ -19847,7 +19850,9 @@
         "asset_wrong_type": "请使用 PNG、JPEG、WebP 或 ICO 文件。",
         "upload_failed": "无法上传图片。",
         "remove_failed": "无法移除图片。",
-        "no_reason": "网关未给出原因。"
+        "no_reason": "网关未给出原因。",
+        "pick_color": "选择品牌颜色",
+        "saving": "正在保存…"
       },
       "embedding": {
         "owner_only": "只有此 Crew 的所有者可以管理嵌入。",
@@ -19860,16 +19865,14 @@
         "enabled_description": "关闭时：无法签发嵌入令牌，其他网站也不能嵌入仪表板。",
         "origins_label": "允许的来源",
         "origins_description": "每行一个，例如 https://console.example.com。请使用 https；仅 localhost 可用 http。不允许路径或通配符。",
-        "origins_save": "保存来源",
-        "origins_discard": "放弃更改",
         "origin_invalid": "{{origin}} 不是有效的来源：请使用 https://host 或 https://host:port。",
         "origin_duplicate": "{{origin}} 重复列出了。",
         "origin_too_many": "最多使用 {{max}} 个来源。",
         "components_label": "组件",
-        "components_description": "令牌可以显示的内容。全部不勾选表示允许全部。",
-        "ttl_label": "令牌有效期（秒）",
+        "components_description": "令牌可显示的内容。",
+        "ttl_label": "令牌有效期（分钟）",
         "ttl_description": "签发的令牌有效多久，范围 {{min}} 到 {{max}}。",
-        "ttl_invalid": "请输入 {{min}} 到 {{max}} 之间的整数秒数。",
+        "ttl_invalid": "请输入 {{min}} 到 {{max}} 之间的整数分钟数。",
         "theme_overrides_label": "允许主机调整框架样式",
         "theme_overrides_description": "主机可以发送主题允许列表中的颜色令牌。它们只在该框架内生效，且永不保存。",
         "section_hosts": "主机密钥",
@@ -19905,7 +19908,10 @@
         "try_mint": "签发令牌并生成代码片段",
         "try_failed": "无法签发令牌。",
         "try_expires": "此令牌将于 {{when}} 过期。",
-        "try_copy": "复制代码片段"
+        "try_copy": "复制代码片段",
+        "components_all": "所有组件",
+        "components_some": "仅这些",
+        "components_pick": "勾选令牌可显示的组件。勾选之前，令牌可显示所有组件。"
       }
     },
     "settingsPage": {
@@ -22217,10 +22223,10 @@
     "computeSurvivesStopMicroVm": "不确定？保持开启，除非此模板的文件会在工作区停止时丢失。",
     "checkCoderLogin": "要登录，请在本机的终端中运行 <code>coder login</code>。",
     "runners": {
-      "title": "运行器池",
-      "pools": "池",
-      "addPool": "添加池",
-      "poolId": "池 ID",
+      "title": "环境组",
+      "pools": "组",
+      "addPool": "添加组",
+      "poolId": "组 ID",
       "name": "名称",
       "maxPerPerson": "每人上限",
       "members": "成员",
@@ -22229,7 +22235,6 @@
       "capacity": "容量",
       "weight": "权重",
       "addRunner": "添加运行器",
-      "savePools": "保存池",
       "defaultProfile": "新聊天的默认值",
       "none": "无",
       "load": "已用 {{load}}/{{capacity}}",
@@ -22237,7 +22242,7 @@
       "addProfile": "新建配置",
       "profileId": "配置 ID",
       "shared": "与所有人共享",
-      "pool": "池",
+      "pool": "组",
       "balancing": "均衡方式",
       "strategy": {
         "least_loaded": "负载最低",
@@ -22247,16 +22252,15 @@
       },
       "spillAt": "达到 % 占用时转下一条",
       "addRule": "添加备用规则",
-      "whenFull": "所有池都忙时",
+      "whenFull": "所有组都忙时",
       "whenFullFail": "拒绝启动",
       "whenFullWait": "等待",
       "waitSecs": "最长等待（秒）",
-      "saveProfile": "保存配置",
       "preview": "预览分配",
       "deleteProfile": "删除",
       "outcome": {
         "placed": "规则 {{rule}}：分配到 {{pool}} 中的 {{runner}}",
-        "pool_missing": "规则 {{rule}}：池 {{pool}} 未保存",
+        "pool_missing": "规则 {{rule}}：组 {{pool}} 尚未保存",
         "not_member": "规则 {{rule}}：你不是 {{pool}} 的成员",
         "person_cap": "规则 {{rule}}：你已用完在 {{pool}} 的份额",
         "spill": "规则 {{rule}}：{{pool}} 已超过溢出阈值",
@@ -22268,26 +22272,45 @@
       "leasesNone": "没有聊天在使用运行器。",
       "leaseRow": "{{pool}} 中的 {{runner}}，归 {{person}}",
       "nobody": "无人",
-      "loadError": "无法加载运行器池。",
-      "off": "运行器池已关闭。请在 设置 > 开发者 > 功能预览 中开启。",
-      "removePool": "移除池",
+      "loadError": "无法加载环境组。",
+      "off": "环境组已关闭。请在“设置 > 开发者 > 功能预览”中开启。",
+      "removePool": "移除组",
       "removeRunner": "移除运行器",
       "removeRule": "移除规则",
       "noLimit": "不限",
       "noEnvironments": "先在上方保存一个会话环境，再把它添加为运行器。",
-      "noPools": "请先在上方添加一个池。",
-      "previewNeedsSave": "保存后才能预览改动",
-      "discard": "放弃",
+      "noPools": "请先在上方添加一个组。",
       "deleteConfirm": "删除 “{{name}}”？",
       "cancel": "取消",
-      "offDeveloperFlag": "运行器池需要此网关开启会话环境：请用 KIROCREW_DEV_MODE=1 重启网关。",
+      "offDeveloperFlag": "环境组需要此网关上的会话环境：请使用 KIROCREW_DEV_MODE=1 重启。",
       "you": "你",
       "ruleFirst": "使用",
       "ruleThen": "然后",
-      "addFirstRule": "添加池",
-      "unsaved": "有未保存的更改",
+      "addFirstRule": "添加一个组",
       "addMember": "添加成员",
-      "removeMember": "移除 {{name}}"
+      "removeMember": "移除 {{name}}",
+      "environments": "环境",
+      "edit": "编辑",
+      "editNamed": "编辑 {{name}}",
+      "save": "保存",
+      "advanced": "高级",
+      "groupSummary": "适用于 {{members}} · 每人上限：{{limit}}",
+      "removeGroupTitle": "移除“{{name}}”？",
+      "removeGroupBody": "引用此组的配置会转到下一条规则。",
+      "spillAtHint": "此组达到该占用率后，新聊天会尝试下一个组。设为 100 时会一直使用，直到所有运行器都忙。",
+      "strategyHint": {
+        "least_loaded": "空余最多者优先",
+        "first_free": "按顺序填满运行器",
+        "round_robin": "轮流使用",
+        "weighted": "按每个运行器的权重分配"
+      },
+      "chain": {
+        "else_refuse": "拒绝启动",
+        "else_wait": "最多等待 {{time}}",
+        "empty": "尚无组。",
+        "step_until": "{{group}}（至 {{percent}}%）",
+        "label": "回退顺序"
+      }
     }
   },
   "crewEditorNext": {
@@ -23071,7 +23094,20 @@
       "more": "显示更早的条目",
       "subtitle": "登录、Crew 变更、共享和设置变更，最新的在前。",
       "system": "系统",
-      "title": "审计日志"
+      "title": "审计日志",
+      "repeated": "×{{n}}",
+      "filter_window": "时间",
+      "window_all": "任何时间",
+      "window_day": "过去 24 小时",
+      "window_week": "过去 7 天",
+      "window_month": "过去 30 天",
+      "export": "导出 CSV",
+      "export_failed": "无法导出审计日志。",
+      "csv_time": "时间",
+      "csv_who": "执行者",
+      "csv_action": "发生了什么",
+      "csv_target": "对象",
+      "csv_details": "详情"
     },
     "auditAction": {
       "account_create": "创建了本地账户",
@@ -23345,7 +23381,7 @@
       "since": "自 {{when}} 起",
       "stat_free": "空闲槽位",
       "stat_held": "保留中",
-      "stat_kinds": "有空闲的类型",
+      "stat_kinds": "空闲的机器类型",
       "stat_yours": "你的",
       "subtitle": "你可以借用的运行器，以及你保留的运行器。",
       "title": "机器",
@@ -23387,7 +23423,7 @@
       "add_token": "新建抓取令牌",
       "bearer": "Bearer 令牌",
       "c_auth_failures": "被拒绝的运行器调用",
-      "c_holds_expired": "到期的保留",
+      "c_holds_expired": "已过期的保留",
       "c_lease_failures": "失败的租用",
       "c_rotations": "令牌轮换",
       "c_runners_lost": "失联的运行器",
@@ -23472,7 +23508,7 @@
       "delete_named": "删除 {{name}}",
       "delete_title": "删除 {{name}}？",
       "deleted": "已删除 {{name}}",
-      "desired": "所需运行器",
+      "desired": "目标规模",
       "drain_failed": "无法更改运行器。",
       "drain_named": "排空 {{name}}",
       "drained": "{{name}} 正在排空",
@@ -23522,7 +23558,7 @@
       "scaler_command": "在 ECS 上",
       "secret": "密钥",
       "secret_once": "只显示一次。令牌有效期至 {{when}}。",
-      "spare": "备用槽位",
+      "spare": "空闲余量",
       "spare_hint": "在需求到来前保持空闲的槽位。",
       "summary": "在线：{{online}} · 空闲：{{free}}/{{capacity}}",
       "token_create": "创建令牌",
@@ -23538,6 +23574,8 @@
       "used": "{{when}} 使用过",
       "uses": "使用次数：{{n}}",
       "waiting": "等待中",
+      "drain": "排空",
+      "undrain": "收回",
       "section_title": "运行器资源池",
       "scale_url_hint": "在 EKS 上，KEDA 使用密钥读取此地址。",
       "scaler_ecs": "在 ECS 上",
@@ -23615,7 +23653,6 @@
       "add": "添加运行器",
       "command_once": "此命令仅可使用一次，有效期至 {{when}}。",
       "create_command": "生成命令",
-      "empty_title": "还没有运行器",
       "labels": "标签",
       "labels_hint": "用逗号分隔。可选。",
       "load": "已用 {{used}} / {{capacity}}",
@@ -23629,9 +23666,9 @@
       "remove_title": "移除 {{name}}？",
       "removed": "{{name}} 已移除",
       "seen": "{{when}} 在线",
-      "stat_in_use": "使用中",
-      "stat_runners": "运行器",
       "title": "运行器",
+      "unpooled": "池外的运行器",
+      "unpooled_empty": "所有运行器都在池中。",
       "subtitle_leases": "为会话运行工作的机器。",
       "stat_slots_online": "在线容量",
       "static_title": "固定运行器",
@@ -23659,8 +23696,6 @@
       "process_warning": "工作直接在机器上运行，没有容器。只在你愿意托付所有会话的机器上提供。",
       "privileged_warning": "此运行器上的嵌套容器以特权模式运行。安装 Sysbox 或改用 Podman 可以避免。",
       "isolation_reset": "使用运行器的默认设置",
-      "drain": "排空",
-      "undrain": "恢复接收",
       "remove_body_leases": "它的租约会结束。可以用新命令重新注册。",
       "load_one_failed": "无法加载运行器。",
       "cpu": "CPU 数",
@@ -23707,7 +23742,9 @@
       "remove_title": "移除 {{name}}？",
       "retired": "托管已移除",
       "retired_detail": "Kubernetes 和 E2B 托管已被移除。请将其 Crew 迁移到运行器配置，然后将其删除。",
-      "size": "大小"
+      "size": "大小",
+      "where_process": "直接在运行器上运行（无容器）",
+      "where_container": "容器 {{image}}"
     },
     "serverSettings": {
       "body": "在服务器配置文件中设置，此处仅供参考。",
@@ -23760,7 +23797,12 @@
       "source_default": "默认值",
       "source_file": "来自 server.json",
       "source_saved": "保存在此处",
-      "unsaved": "你有未保存的更改。"
+      "unsaved": "你有未保存的更改。",
+      "default_value": "默认：{{value}}",
+      "source_default_hint": "此部分尚未保存任何内容，因此使用内置默认值。在此保存会替换它们。",
+      "source_file_hint": "这些值来自 server.json。在此保存会覆盖该文件，直到你还原。",
+      "source_saved_hint": "已在此保存。这些值替代内置默认值。",
+      "source_saved_file_hint": "已在此保存。在你还原之前，这些值会覆盖 server.json。"
     },
     "settingsNav": {
       "branding": "品牌",
@@ -23852,7 +23894,8 @@
       "password_failed": "用户名和密码不匹配。",
       "sign_in": "登录",
       "title": "欢迎回来",
-      "username": "用户名"
+      "username": "用户名",
+      "dev_open": "开发用登录"
     },
     "signInSettings": {
       "acs_url": "断言消费者服务（ACS）URL",
@@ -23929,7 +23972,8 @@
       "type_oidc": "OpenID Connect 协议",
       "type_saml": "SAML",
       "want_signed": "要求签名断言",
-      "want_signed_hint": "仅当你的提供商只签名整个响应时才关闭。"
+      "want_signed_hint": "仅当你的提供商只签名整个响应时才关闭。",
+      "current_admins_hint": "也包括在设置时或在成员页面被设为管理员的人。"
     },
     "users": {
       "body": "使用在此创建的用户名和密码登录的人。",
@@ -23960,6 +24004,28 @@
       "role": "角色",
       "username": "用户名",
       "username_hint": "小写字母、数字、'.'、'_' 和 '-'。"
+    },
+    "auditDetail": {
+      "provider_dev": "开发用登录",
+      "provider_local": "密码",
+      "provider": "通过 {{name}}",
+      "as_admin": "以管理员身份",
+      "grantee": "与 {{name}}",
+      "credentials_confirmed": "已确认他人将使用其密钥工作",
+      "folder": "文件夹 {{name}}",
+      "profile": "沙盒 {{name}}",
+      "run_as_owner": "以所有者身份运行",
+      "run_as": "以 {{name}} 身份运行",
+      "reason_rate_limited": "尝试次数过多",
+      "reason_bad_password": "密码错误",
+      "role_admin": "现为管理员",
+      "role_member": "现为成员",
+      "pool": "池 {{name}}",
+      "runner": "运行器 {{name}}",
+      "minutes": "{{n}} 分钟",
+      "seconds": "{{n}} 秒",
+      "attempt": "第 {{n}} 次尝试",
+      "other": "{{label}}：{{value}}"
     }
   }
 }

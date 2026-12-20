@@ -244,7 +244,7 @@ export const PREVIEW_FLAG_ENABLERS: Record<string, string> = {
   [PREVIEW_WEBHOOKS]: 'developer.webhooks',
   [PREVIEW_SESSION_ENVIRONMENTS]: 'developer.session-environments',
   [PREVIEW_CONNECTED_COMPUTERS]: 'developer.connected-computers',
-  [PREVIEW_RUNNER_POOLS]: 'developer.runner-pools',
+  [PREVIEW_RUNNER_POOLS]: 'developer.environment-groups',
   [PREVIEW_EXPLORE]: 'developer.explore',
   [PREVIEW_DASHBOARD_STALE_FIELDS]: 'developer.mark-out-of-date-dashboard-fields',
 }

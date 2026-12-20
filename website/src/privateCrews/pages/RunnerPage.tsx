@@ -12,7 +12,8 @@ import ErrorNotice from '../../components/ErrorNotice'
 import StatusNotice from '../../components/StatusNotice'
 import { useConfirm } from '../../components/ConfirmDialog'
 import { SettingsField, SettingsToggle } from '../../components/settings'
-import { Badge, Btn, Input, PanelSectionHeader } from '../../components/ui'
+import { Btn, Input, PanelSectionHeader } from '../../components/ui'
+import { Badge } from '../Badge'
 import { fmtNumber } from '../../i18n/format'
 import { i18nT } from '../../i18n/t'
 import { ART, CardSkeletons, PortalPageHeader, StatRow } from '../art'
@@ -209,7 +210,7 @@ export function RunnerPage() {
               <>
                 <Btn onClick={() => drain.mutate(r)} busy={drain.isPending} data-testid="runner-drain">
                   {r.draining ? <Play className="lucide-inline" aria-hidden="true" /> : <Pause className="lucide-inline" aria-hidden="true" />}
-                  {r.draining ? i18nT('privateCrews.runners.undrain') : i18nT('privateCrews.runners.drain')}
+                  {r.draining ? i18nT('privateCrews.pools.undrain') : i18nT('privateCrews.pools.drain')}
                 </Btn>
                 <Btn onClick={() => { void askRemove(r) }} data-testid="runner-remove">
                   <Trash2 className="lucide-inline" aria-hidden="true" />{i18nT('privateCrews.runners.remove')}

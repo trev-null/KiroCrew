@@ -226,8 +226,8 @@ export class PrivateCrewsApi {
   getRunner = async (id: string) => (await this.request<{ runner: Runner }>('GET', `/api/v1/admin/runners/${enc(id)}`)).runner
   updateRunner = async (id: string, change: RunnerChange) =>
     (await this.request<{ runner: Runner }>('PATCH', `/api/v1/admin/runners/${enc(id)}`, { body: change })).runner
-  audit = async (before?: number | null, limit = 50, filter: { actor?: string; action?: string } = {}) => {
-    const query = { before, limit, actor: filter.actor || undefined, action: filter.action || undefined }
+  audit = async (before?: number | null, limit = 50, filter: { actor?: string; action?: string; since?: number } = {}) => {
+    const query = { before, limit, actor: filter.actor || undefined, action: filter.action || undefined, since: filter.since || undefined }
     const answer = await this.request<{ entries?: AuditEntry[]; next_before?: number | null; labels?: Record<string, string> }>('GET', '/api/v1/admin/audit', { query })
     return { entries: answer.entries ?? [], nextBefore: answer.next_before ?? null, labels: answer.labels ?? {} }
   }

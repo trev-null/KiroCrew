@@ -219,17 +219,19 @@ export function TokenDialog({ pool, onClose, onCreated }: { pool: Pool | null; o
           {/* No hand-off: the dialog holds the labels being typed. */}
           <ErrorNotice message={mint.isError ? errorText(mint.error, i18nT('privateCrews.pools.token_failed')) : null} noHandoffReason="unsaved token form" />
           <SettingsField /* no-config-key: a Private Crews server record, not a gateway config path */ label={i18nT('privateCrews.pools.token_kind')} description={kind === 'enroll' ? i18nT('privateCrews.pools.kind_enroll_hint') : i18nT('privateCrews.pools.kind_scale_hint')}>
-            <SegmentedControl<PoolTokenKind>
-              layoutId="pcs-pool-token-kind"
-              collapse={false}
-              value={kind}
-              onChange={setKind}
-              ariaLabel={i18nT('privateCrews.pools.token_kind')}
-              segments={[
-                { key: 'enroll', label: i18nT('privateCrews.pools.kind_enroll') },
-                { key: 'scale', label: i18nT('privateCrews.pools.kind_scale') },
-              ]}
-            />
+            <div className="flex">
+              <SegmentedControl<PoolTokenKind>
+                layoutId="pcs-pool-token-kind"
+                collapse={false}
+                value={kind}
+                onChange={setKind}
+                ariaLabel={i18nT('privateCrews.pools.token_kind')}
+                segments={[
+                  { key: 'enroll', label: i18nT('privateCrews.pools.kind_enroll') },
+                  { key: 'scale', label: i18nT('privateCrews.pools.kind_scale') },
+                ]}
+              />
+            </div>
           </SettingsField>
           {kind === 'enroll' && (
             <SettingsField /* no-config-key: a Private Crews server record, not a gateway config path */ label={i18nT('privateCrews.runners.labels')} description={i18nT('privateCrews.runners.labels_hint')} controlId="pcs-pool-token-labels">

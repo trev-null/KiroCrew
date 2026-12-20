@@ -7,7 +7,8 @@
 import { motion } from 'framer-motion'
 import { Activity, ArrowRightLeft, ExternalLink, FolderOpen, KeyRound, Link2, MoreHorizontal, Pencil, Play, Server, Share2, Square, Trash2, User, Users } from 'lucide-react'
 import CrewAvatar from '../../components/CrewAvatar'
-import { Badge, Btn, IconButton } from '../../components/ui'
+import { Btn, IconButton } from '../../components/ui'
+import { Badge } from '../Badge'
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
 } from '../../components/ui/dropdown-menu'

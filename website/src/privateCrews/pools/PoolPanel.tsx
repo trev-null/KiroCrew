@@ -9,7 +9,8 @@ import { Boxes, KeyRound, Pause, Pencil, Play, Plus, Trash2 } from 'lucide-react
 import { Link } from 'react-router-dom'
 import ErrorNotice from '../../components/ErrorNotice'
 import { useConfirm } from '../../components/ConfirmDialog'
-import { Badge, Btn, IconButton, PanelSectionHeader } from '../../components/ui'
+import { Btn, IconButton, PanelSectionHeader } from '../../components/ui'
+import { Badge } from '../Badge'
 import { fmtNumber } from '../../i18n/format'
 import { i18nT } from '../../i18n/t'
 import { CardSkeletons } from '../art'
@@ -51,15 +52,16 @@ function RunnerLine({ runner, busy, onDrain }: { runner: PoolRunner; busy: boole
           ].filter(Boolean).join(' · ')}
         </div>
       </div>
-      <IconButton
+      <Btn
         aria-label={runner.draining ? i18nT('privateCrews.pools.undrain_named', { name: runner.name }) : i18nT('privateCrews.pools.drain_named', { name: runner.name })}
         onClick={onDrain}
-        disabled={busy}
-        className={TAP}
+        busy={busy}
+        className={`${TAP} whitespace-nowrap`}
         data-testid="pool-runner-drain"
       >
-        {runner.draining ? <Play size={14} /> : <Pause size={14} />}
-      </IconButton>
+        {runner.draining ? <Play className="lucide-inline" aria-hidden="true" /> : <Pause className="lucide-inline" aria-hidden="true" />}
+        {runner.draining ? i18nT('privateCrews.pools.undrain') : i18nT('privateCrews.pools.drain')}
+      </Btn>
     </div>
   )
 }

@@ -56,7 +56,7 @@ export function useSetupSteps(crewCount: number, onNewCrew: () => void): Step[] 
       hint: i18nT('privateCrews.setupSteps.runner_hint'),
       done: (runners.data ?? []).some(r => r.online),
       action: i18nT('privateCrews.setupSteps.runner_action'),
-      go: () => navigate(ROUTES.runners),
+      go: () => navigate(ROUTES.pools),
     })
   }
   steps.push({

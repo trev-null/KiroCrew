@@ -7,7 +7,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Ban, MoreHorizontal, ShieldCheck, ShieldOff, UserCheck, Users } from 'lucide-react'
 import ErrorNotice from '../../components/ErrorNotice'
 import { useConfirm } from '../../components/ConfirmDialog'
-import { Badge, FilteredEmpty, IconButton, PanelSectionHeader, SearchInput } from '../../components/ui'
+import { FilteredEmpty, IconButton, PanelSectionHeader, SearchInput } from '../../components/ui'
+import { Badge } from '../Badge'
 import { ART, CardSkeletons, PortalPageHeader, StatRow } from '../art'
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
@@ -15,10 +16,11 @@ import {
 import { i18nT } from '../../i18n/t'
 import { portalApi } from '../api'
 import { notify } from '../notify'
-import { QK, errorText } from '../queries'
+import { QK, errorText, useServerInfo } from '../queries'
 import { MemberInitials } from '../shell/AccountMenu'
 import { ago, ms, when } from '../time'
-import type { Member } from '../types'
+import type { Member, ProviderInfo } from '../types'
+import { providerLabel } from './auditDetail'
 
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000
 
@@ -28,7 +30,7 @@ function recent(seconds: number | null | undefined): boolean {
   return at !== null && Date.now() - at < WEEK_MS
 }
 
-function MemberRow({ member, self, onChange }: { member: Member; self: boolean; onChange: (changes: Partial<Pick<Member, 'role' | 'status'>>) => void }) {
+function MemberRow({ member, self, providers, onChange }: { member: Member; self: boolean; providers: readonly ProviderInfo[]; onChange: (changes: Partial<Pick<Member, 'role' | 'status'>>) => void }) {
   const admin = member.role === 'admin'
   const disabled = member.status === 'disabled'
   return (
@@ -52,7 +54,7 @@ function MemberRow({ member, self, onChange }: { member: Member; self: boolean; 
         </div>
       </div>
       <div className="hidden shrink-0 text-right text-[12px] text-muted sm:block" title={when(member.last_seen_at)}>
-        <div>{member.provider}</div>
+        <div>{providerLabel(member.provider, providers)}</div>
         <div>{member.last_seen_at ? i18nT('privateCrews.members.seen', { when: ago(member.last_seen_at) }) : i18nT('privateCrews.members.never_seen')}</div>
       </div>
       <DropdownMenu>
@@ -78,6 +80,7 @@ function MemberRow({ member, self, onChange }: { member: Member; self: boolean; 
 
 export function MembersPage({ self }: { self: Member }) {
   const client = useQueryClient()
+  const providers = useServerInfo().data?.providers ?? []
   const members = useQuery({ queryKey: QK.members, queryFn: portalApi.listMembers })
   const { confirm, confirmDialog } = useConfirm()
   const [filter, setFilter] = useState('')
@@ -107,7 +110,7 @@ export function MembersPage({ self }: { self: Member }) {
 
   const list = (rows: Member[]) => (
     <div data-settings-box="" className="mb-5 overflow-hidden rounded-xl border border-border bg-card [&>*]:px-4 [&>*]:py-3 [&>*:not(:first-child)]:border-t [&>*:not(:first-child)]:border-border">
-      {rows.map(m => <MemberRow key={m.id} member={m} self={m.id === self.id} onChange={c => { void change(m, c) }} />)}
+      {rows.map(m => <MemberRow key={m.id} member={m} self={m.id === self.id} providers={providers} onChange={c => { void change(m, c) }} />)}
     </div>
   )
 
@@ -119,7 +122,7 @@ export function MembersPage({ self }: { self: Member }) {
           <StatRow
             stats={[
               { label: i18nT('privateCrews.members.stat_people'), value: all.length },
-              { label: i18nT('privateCrews.members.group_admins'), value: all.filter(m => m.role === 'admin').length, accent: true },
+              { label: i18nT('privateCrews.members.group_admins'), value: all.filter(m => m.role === 'admin').length },
               { label: i18nT('privateCrews.members.stat_active_week'), value: all.filter(m => recent(m.last_seen_at)).length, tone: 'ok' },
               { label: i18nT('privateCrews.members.disabled'), value: all.filter(m => m.status === 'disabled').length, tone: all.some(m => m.status === 'disabled') ? 'danger' : undefined },
             ]}
