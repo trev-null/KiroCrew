@@ -14,6 +14,9 @@ routes; the flow itself is :mod:`kiro_crew.private_servers.sharing`:
 * ``GET /api/private-servers/shares/people?serverId=&q=``: people and groups on
   that server matching what is typed, for the dialog's suggestions
   (``{"people": [{type, id, name, email}]}``).
+* ``GET /api/private-servers/shares/chats``: the chats other people started in the
+  folders shared from here and not open here yet, by sidebar folder
+  (``{"folders": {id: {serverId, folderId, sessions}}}``).
 * ``POST /api/private-servers/{server_id}/folders/{folder_id}/sessions/{session_id}/catch-up``
   ``{"slot"}``: copy what others posted to a folder session into the chat that
   just opened it, so the person sees the conversation they are continuing.
@@ -160,6 +163,16 @@ async def api_people_get(request: web.Request) -> web.Response:
     return _ok({"people": found})
 
 
+async def api_chats_get(request: web.Request) -> web.Response:
+    """GET: the chats other people started in the folders shared from this computer."""
+    from kiro_crew.private_servers import sharing
+
+    denied = await _guard(request, "private_servers.shares.read")
+    if denied is not None:
+        return denied
+    return _ok({"folders": await sharing.teammate_chats(list(request.app["state"]._slots))})
+
+
 async def api_share_put(request: web.Request) -> web.Response:
     """PUT: share a folder or chat, or change who it is shared with."""
     from kiro_crew.private_servers import sharing
@@ -246,6 +259,7 @@ def install(app: web.Application) -> None:
     app.router.add_get("/api/private-servers/shares", api_shares_get)
     app.router.add_get("/api/private-servers/shares/one", api_share_get)
     app.router.add_get("/api/private-servers/shares/people", api_people_get)
+    app.router.add_get("/api/private-servers/shares/chats", api_chats_get)
     app.router.add_put("/api/private-servers/shares/one", api_share_put)
     app.router.add_delete("/api/private-servers/shares/one", api_share_delete)
     app.router.add_post(
@@ -272,6 +286,7 @@ def install(app: web.Application) -> None:
 
 
 __all__ = [
+    "api_chats_get",
     "api_session_catch_up",
     "api_share_delete",
     "api_share_get",

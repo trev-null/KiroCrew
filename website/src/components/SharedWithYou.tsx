@@ -11,11 +11,12 @@
  * run, so you continue where they left off. New chat starts a fresh session.
  *
  * Shows nothing when nothing is shared with you. What you share yourself is not
- * listed: it is already in your sidebar.
+ * listed: it is already in your sidebar, where a folder you share also shows the
+ * chats other people started in it (`TeammateChats.tsx`).
  */
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useMutation, useQueries, useQuery } from '@tanstack/react-query'
+import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
 import { Folder, MessageSquare, MessageSquarePlus } from 'lucide-react'
 import { api, type PrivateServer, type PrivateServerFolder, type PrivateServerFolderSession } from '../api/client'
@@ -27,20 +28,25 @@ import { fmtRelative } from '../i18n/format'
 import Clickable from './Clickable'
 import ErrorNotice from './ErrorNotice'
 import { Btn, PanelSectionHeader } from './ui'
-import { useSharing } from './ShareDialog'
+import { SHARES_KEY, useSharing } from './ShareDialog'
 
 export const foldersKey = (serverId: string) => ['private-servers', serverId, 'folders'] as const
+
+/** The chats other people started in the folders you share (`TeammateChats.tsx`). */
+export const TEAMMATE_CHATS_KEY = [...SHARES_KEY, 'chats'] as const
 
 /** The folder's picker id, as the server's environment rows name it. */
 const choiceId = (serverId: string, folderId: string) => `${serverId}_${folderId}`
 
-function useOpenInChat(serverId: string) {
+/** Start a chat in a shared folder, or continue one of its sessions; `localFolderId` is the sidebar folder to file it in. */
+export function useOpenInChat(serverId: string) {
+  const queryClient = useQueryClient()
   const dispatch = useAppDispatch()
   const store = useAppStore()
   const navigate = useNavigate()
   return useMutation({
-    mutationFn: async ({ folderId, session, title }: { folderId: string; session?: string; title?: string }) => {
-      const view = await createChatForView(dispatch, store.getState, { defaultFolder: false })
+    mutationFn: async ({ folderId, session, title, localFolderId }: { folderId: string; session?: string; title?: string; localFolderId?: string }) => {
+      const view = await createChatForView(dispatch, store.getState, { defaultFolder: false, folder_id: localFolderId })
       await api.setChatSlotEnvironment(view.slot.key, choiceId(serverId, folderId), session)
       if (session) {
         // The chat carries the shared session's name, as the sidebar lists it.
@@ -50,6 +56,7 @@ function useOpenInChat(serverId: string) {
       }
       showCreatedChat(view, route => { navigate(route); return true })
     },
+    onSettled: () => queryClient.invalidateQueries({ queryKey: TEAMMATE_CHATS_KEY }),
   })
 }
 

@@ -18,11 +18,16 @@ the links here.
 from __future__ import annotations
 
 import asyncio
+import logging
 from typing import Any, Optional
 
 from kiro_crew.private_servers import folder_client, mirror, pool_client, shares
 from kiro_crew.private_servers.client import ServerRefused
 
+logger = logging.getLogger(__name__)
+
+#: How many of a server's folders are asked for their chats at once.
+_AT_ONCE = 4
 KIND_FOLDER = folder_client.KIND_FOLDER
 KIND_SESSION = folder_client.KIND_SESSION
 KINDS = (KIND_FOLDER, KIND_SESSION)
@@ -169,6 +174,85 @@ async def catch_up(
     return mirror.catch_up_rows(entries, mirror.origin_of(slot_key), session_id)
 
 
+def _open_sessions(slot_keys: list[str]) -> set[str]:
+    """The folder sessions the chats open here are in, posted to yet or not."""
+    links = shares.links()["sessions"]
+    found = {str(links[key]["session"]) for key in slot_keys if key in links}
+    for key in slot_keys:
+        target = mirror.runner_target(key)
+        if target is not None:
+            found.add(target[2])
+    return found
+
+
+async def _folder_chats(
+    url: str, token: str, folder: dict[str, Any], opened: set[str]
+) -> list[dict[str, Any]]:
+    owner = (folder.get("owner") or {}).get("id")
+    return [
+        session
+        for session in await folder_client.list_sessions(url, token, str(folder["id"]))
+        if (session.get("created_by") or {}).get("id") != owner
+        and str(session.get("id") or "") not in opened
+    ]
+
+
+async def _server_chats(
+    server_id: str, linked: dict[str, str], opened: set[str]
+) -> dict[str, dict[str, Any]]:
+    """One server's part of :func:`teammate_chats`; ``linked`` is its folders here."""
+    reach = await mirror.reach_of(server_id)
+    if reach is None:
+        return {}
+    rows = await folder_client.list_folders(reach[0], reach[1])
+    # Someone else's folder (this computer signed in as another member since) is
+    # listed under Shared with you instead.
+    mine = {str(row.get("id") or ""): row for row in rows if row.get("mine")}
+    here = [(local, mine[remote]) for local, remote in linked.items() if remote in mine]
+    turn = asyncio.Semaphore(_AT_ONCE)
+
+    async def one(folder: dict[str, Any]) -> list[dict[str, Any]]:
+        async with turn:
+            return await _folder_chats(reach[0], reach[1], folder, opened)
+
+    found = await asyncio.gather(*(one(folder) for _, folder in here))
+    return {
+        local: {"serverId": server_id, "folderId": str(folder["id"]), "sessions": sessions}
+        for (local, folder), sessions in zip(here, found)
+        if sessions
+    }
+
+
+async def teammate_chats(slot_keys: list[str]) -> dict[str, dict[str, Any]]:
+    """The chats other people started in the folders shared from this computer.
+
+    Sidebar folder id -> ``{serverId, folderId, sessions}``, for the folders that
+    have any. A session one of ``slot_keys`` (the chats open here) is already in is
+    left out, since that chat is in the sidebar itself. A server that will not
+    answer is logged and left out.
+    """
+    folders = (await asyncio.to_thread(shares.links))["folders"]
+    if not folders:
+        return {}
+    opened = await asyncio.to_thread(_open_sessions, slot_keys)
+    servers: dict[str, dict[str, str]] = {}
+    for local, link in folders.items():
+        servers.setdefault(link["server"], {})[local] = link["folder"]
+    found = await asyncio.gather(
+        *(_server_chats(server, linked, opened) for server, linked in servers.items()),
+        return_exceptions=True,
+    )
+    out: dict[str, dict[str, Any]] = {}
+    for server, result in zip(servers, found):
+        if isinstance(result, (ServerRefused, OSError, asyncio.TimeoutError)):
+            logger.info("private server %s: teammates' chats not listed: %s", server, result)
+        elif isinstance(result, BaseException):
+            raise result
+        else:
+            out.update(result)
+    return out
+
+
 async def suggest(server_id: str, query: str, limit: int = 8) -> list[dict[str, str]]:
     """People and groups on the server whose name, email or group holds ``query``.
 
@@ -187,4 +271,13 @@ async def suggest(server_id: str, query: str, limit: int = 8) -> list[dict[str, 
     return out[: max(1, limit) * 2]
 
 
-__all__ = ["KINDS", "ShareRefused", "catch_up", "current", "share", "stop", "suggest"]
+__all__ = [
+    "KINDS",
+    "ShareRefused",
+    "catch_up",
+    "current",
+    "share",
+    "stop",
+    "suggest",
+    "teammate_chats",
+]

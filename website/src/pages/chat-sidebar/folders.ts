@@ -197,10 +197,12 @@ export function useUnfiledAboveFolders({ queryClient, mcCfg }: {
 }
 
 /** Which folders each slot sits in and which folders are hidden. */
-export function useFolderVisibility({ folders, localSlots, filterHiddenFolders, hideEmptyFolders }: {
+export function useFolderVisibility({ folders, localSlots, filterHiddenFolders, teammateChats, hideEmptyFolders }: {
   folders: ChatFolder[]
   localSlots: Slot[]
   filterHiddenFolders: Set<string>
+  /** Folders shared from here that hold chats other people started: never empty. */
+  teammateChats: ReadonlyMap<string, unknown>
   /** Hide every folder whose subtree holds no active session (`ChatConfig.hideEmptyFolders`). */
   hideEmptyFolders: boolean
 }) {
@@ -214,10 +216,10 @@ export function useFolderVisibility({ folders, localSlots, filterHiddenFolders, 
   // descendant folder. Computed from all `slots` (not filteredSlots) so a
   // search/filter never spuriously hides a folder that still holds work.
   const foldersWithActiveSubtree = useMemo(() => {
-    const direct: string[] = []
+    const direct: string[] = [...teammateChats.keys()]
     for (const s of localSlots) { const fid = slotFolders[s.key]; if (fid) direct.push(fid) }
     return computeActiveSubtree(folders, direct)
-  }, [folders, localSlots, slotFolders])
+  }, [folders, localSlots, slotFolders, teammateChats])
 
   // A folder drops out of the active list only when the user hid it (or hides
   // every empty folder) AND it is currently empty (no active session in its

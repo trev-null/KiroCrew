@@ -946,6 +946,9 @@ ROUTES: Final[dict[tuple[str, str], RouteAccess]] = {
     ("GET", "/api/private-servers/shares/people"): RouteAccess(
         "private_servers.shares.read", UNSTABLE
     ),
+    ("GET", "/api/private-servers/shares/chats"): RouteAccess(
+        "private_servers.shares.read", UNSTABLE
+    ),
     ("PUT", "/api/private-servers/shares/one"): RouteAccess(
         "private_servers.shares.write", UNSTABLE
     ),
