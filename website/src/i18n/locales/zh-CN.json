@@ -23502,6 +23502,8 @@
         "api_key": "API 密钥",
         "api_key_keep": "已保存的密钥以 {{hint}} 结尾。留空则保留。",
         "api_url": "API 地址",
+        "sandbox_domain": "沙箱域名",
+        "connect_to": "连接到",
         "lifetime": "最长存活时间（分钟）",
         "lifetime_short": "最多 {{n}} 分钟后停止",
         "cpu": "CPU 数",

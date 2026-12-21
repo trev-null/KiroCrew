@@ -23502,6 +23502,8 @@
         "api_key": "API キー",
         "api_key_keep": "保存済みのキーの末尾は {{hint}} です。空欄のままにすると保持されます。",
         "api_url": "API アドレス",
+        "sandbox_domain": "サンドボックスのドメイン",
+        "connect_to": "接続先",
         "lifetime": "最長稼働時間（分）",
         "lifetime_short": "最長 {{n}} 分で停止",
         "cpu": "CPU 数",

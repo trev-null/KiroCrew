@@ -721,9 +721,9 @@ E2B, or a service speaking E2B's API at another `api_url`. Perplexity's announce
 Sandbox API has no public reference yet, so it is not a provider.
 
 - **Setting.** `PUT /api/v1/admin/pools/{id}/cloud` (admin session) takes
-  `provider` (`e2b`), `template`, `api_url` (https only, default
-  `https://api.e2b.app`), `sandbox_domain` (default: `api_url`'s host without
-  `api.`), `cpu_count` and `memory_mb` (0 is the template's), and
+  `provider` (`e2b`), `template`, `api_url` (default
+  `https://api.e2b.app`), `sandbox_domain` (`host` or `host:port`; default:
+  `api_url`'s host without `api.`), `connect_to` (see below), `cpu_count` and `memory_mb` (0 is the template's), and
   `max_lifetime_minutes` (5 to 1440, default 60), `enabled`, and `api_key`,
   needed the first time and kept when left out. The key is sealed
   (`secret_box`, context `pool-cloud-key:<pool id>`) in `pool_cloud`, never
@@ -734,12 +734,31 @@ Sandbox API has no public reference yet, so it is not a provider.
   Crew image) with the `e2b template create` command that builds it. `DELETE`
   removes it; its sandboxes are stopped on the next pass. Audit:
   `pool.cloud_set` (`key_changed`), `pool.cloud_remove`.
+- **A self-hosted service on this machine** (a local E2B or SPACE). `api_url`
+  is `https://`, or `http://` only to this machine: a loopback address,
+  `localhost`, or a name with `connect_to` set, a loopback address (127.0.0.0/8
+  or `::1`) that the API's name and every `*.<sandbox_domain>` connect to with
+  no DNS lookup, like curl's `--resolve`, so the service still routes on the
+  `Host` header and no hosts file is needed. An `http://` setting is always
+  pinned (`CloudSettings.pin`: `connect_to`, the loopback address itself, or
+  `127.0.0.1` for `localhost`), and its session (`cloud_e2b.pinned_session`,
+  one per pin, no proxy from the environment) refuses every other name, so the
+  key never crosses a network in clear and no DNS answer that changes later can
+  move it; an address `api_url` (`http://10.0.0.5`) is never pinned and so is
+  refused over `http`. The sandbox daemon is reached at
+  `<api_url's scheme>://49983-<id>.<sandbox_domain>`, the domain carrying its
+  port; a `sandbox_domain` the setting names wins over the one the provider
+  answers. No provider call follows a redirect (a 3xx is a failure), so the
+  key reaches only the address set. Hosted E2B is unchanged: `https://` with
+  DNS.
 - **The loop** (`CloudRunners`, `ctx.extras["pool_cloud_runners"]`) runs every
   10 s on the holder of the `cloud-sandboxes` leader lease. Per pool it lists
   the sandboxes carrying `kirocrew_pool=<id>` and `kirocrew_server=<sha256 of
   public_url, 16 hex>`, reads the demand (`model.demand`) and applies
   `cloud_sandboxes.plan`: a sandbox past its lifetime, not enrolled within 5
-  minutes, whose runner is revoked or offline, or whose runner is draining and
+  minutes, holding neither a runner nor a live `cloud:<id>` token (orphaned
+  when a server stopped between creating it and handing it the runner, so it
+  never holds a booting slot), whose runner is revoked or offline, or whose runner is draining and
   holds no lease is killed; then idle ones, longest-running first, while more
   run than `desired_runners` less the pool's other online runners; then it
   starts the rest, at most 4 a pass. Its pool's `autoscale.max` must be above 0.
@@ -754,7 +773,7 @@ Sandbox API has no public reference yet, so it is not a provider.
 - **Agent security.** Each sandbox serves one lease (ephemeral) and is killed
   on the pass after it ends, with its token and runner revoked, so no workspace,
   process or token outlives its lease. Its provider timeout is extended only
-  while it is wanted and never past `max_lifetime_minutes`, so a stopped server
+  while its runner is enrolled and it is wanted and never past `max_lifetime_minutes`, so a stopped server
   leaves nothing running past 600 s. Each sandbox token is revoked once used,
   and a runner that enrolled with one under any name but its sandbox's, or whose
   sandbox the provider no longer lists 120 s after it enrolled, is revoked
@@ -763,7 +782,7 @@ Sandbox API has no public reference yet, so it is not a provider.
   left out of the pool's token list.
 - **Portal.** Each pool's panel on *Runners* carries *Cloud sandboxes* inline:
   *Use E2B sandboxes* opens the form in place (template, key, API address,
-  lifetime, size, and *Build a template* with the file and command); once set,
+  sandbox domain, *Connect to*, lifetime, size, and *Build a template* with the file and command); once set,
   the card shows the template, the key's hint, what runs, the last stops with
   their reasons, an on/off switch, *Edit* and *Remove* (confirmed in place).
 

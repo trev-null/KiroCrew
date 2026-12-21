@@ -34,7 +34,12 @@ import aiohttp
 
 from kiro_crew.private_crews.context import ServerContext
 from kiro_crew.private_crews.pools import cloud_sandboxes as cloud
-from kiro_crew.private_crews.pools.cloud_e2b import E2BProvider, ProviderError
+from kiro_crew.private_crews.pools.cloud_e2b import (
+    E2BProvider,
+    ProviderError,
+    pin_key,
+    pinned_session,
+)
 from kiro_crew.private_crews.pools.cloud_sandboxes import CloudSettings, Sandbox, SandboxRunner
 from kiro_crew.private_crews.pools.leases import ONLINE_SECONDS
 from kiro_crew.private_crews.pools.runner_routes import demand_of
@@ -118,6 +123,8 @@ class _PoolState:
     desired: int
     others_online: int
     runners: dict[str, SandboxRunner]
+    #: Sandboxes holding a live enrollment token: a start handed them the runner.
+    handed: frozenset[str]
     labels: tuple[str, ...]
 
 
@@ -139,7 +146,8 @@ class CloudRunners:
         self._stopped: set[str] = set()
         self._wake = asyncio.Event()
         self._task: Optional[asyncio.Task[None]] = None
-        self._http: Optional[aiohttp.ClientSession] = None
+        #: Client sessions by :func:`pin_key`: the shared one under ``("", "", "")``.
+        self._http: dict[tuple[str, str, str], aiohttp.ClientSession] = {}
         self._closing = False
 
     # -- the loop --------------------------------------------------------------------------
@@ -159,9 +167,9 @@ class CloudRunners:
             task.cancel()
             with contextlib.suppress(asyncio.CancelledError):
                 await task
-        if self._http is not None:
-            await self._http.close()
-            self._http = None
+        sessions, self._http = self._http, {}
+        for session in sessions.values():
+            await session.close()
         store = self.ctx.store
         with contextlib.suppress(Exception):
             await store.call(store.release_leader, LEADER_NAME, self.holder)
@@ -182,10 +190,14 @@ class CloudRunners:
             with contextlib.suppress(asyncio.TimeoutError):
                 await asyncio.wait_for(self._wake.wait(), timeout=PASS_SECONDS)
 
-    def _client(self) -> aiohttp.ClientSession:
-        if self._http is None or self._http.closed:
-            self._http = aiohttp.ClientSession()
-        return self._http
+    def _client(self, settings: CloudSettings) -> aiohttp.ClientSession:
+        """The session for ``settings``: a pinned one for a self-hosted service on this machine."""
+        key = pin_key(settings)
+        session = self._http.get(key)
+        if session is None or session.closed:
+            session = pinned_session(settings) if key[0] else aiohttp.ClientSession()
+            self._http[key] = session
+        return session
 
     def _tags(self, pool_id: str) -> dict[str, str]:
         return {"kirocrew_pool": pool_id, "kirocrew_server": server_tag(self.ctx.config.public_url)}
@@ -239,7 +251,7 @@ class CloudRunners:
                 self._stopped.discard(pool_id)
 
     async def _stop_all(self, pool_id: str, settings: CloudSettings, key: str, reason: str) -> None:
-        provider = self.factory(self._client(), settings, key)
+        provider = self.factory(self._client(settings), settings, key)
         for box in await provider.list(self._tags(pool_id)):
             await self._kill(provider, pool_id, box.id, reason)
         status = self.status.get(pool_id)
@@ -249,7 +261,7 @@ class CloudRunners:
     async def _pool_pass(
         self, pool_id: str, settings: CloudSettings, key: str, status: PoolStatus
     ) -> None:
-        provider = self.factory(self._client(), settings, key)
+        provider = self.factory(self._client(settings), settings, key)
         boxes = await provider.list(self._tags(pool_id))
         state = await self.ctx.store.call(self._read, pool_id, {b.id for b in boxes})
         if state is None:
@@ -262,6 +274,7 @@ class CloudRunners:
             others_online=state.others_online,
             now=now,
             lifetime_seconds=settings.max_lifetime_minutes * 60.0,
+            handed=state.handed,
         )
         for box_id, reason in planned.kill:
             await self._kill(provider, pool_id, box_id, reason)
@@ -328,6 +341,7 @@ class CloudRunners:
             desired=demand.desired_runners,
             others_online=others,
             runners=runners,
+            handed=frozenset(_sandbox_of(t.name) for t in tokens.values() if t.live(now)),
             labels=(),
         )
 

@@ -24556,6 +24556,8 @@
         "api_key": "Chiave API",
         "api_key_keep": "La chiave salvata termina con {{hint}}. Lascia vuoto per mantenerla.",
         "api_url": "Indirizzo API",
+        "sandbox_domain": "Dominio delle sandbox",
+        "connect_to": "Connetti a",
         "lifetime": "Durata massima (minuti)",
         "lifetime_short": "Fermata al massimo dopo {{n}} min",
         "cpu": "CPU",

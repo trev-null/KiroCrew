@@ -23,11 +23,15 @@ import { ago, when } from '../time'
 import type { CloudStopReason, Pool, PoolCloud, PoolCloudChange } from '../types'
 
 const DEFAULT_API = 'https://api.e2b.app'
+const DOMAIN_EXAMPLE = 'e2b.app'
+const LOOPBACK_EXAMPLE = '127.0.0.1'
 
 interface CloudForm {
   template: string
   apiKey: string
   apiUrl: string
+  domain: string
+  connectTo: string
   lifetime: string
   cpu: string
   memory: string
@@ -38,6 +42,8 @@ function formOf(cloud: PoolCloud | null): CloudForm {
     template: cloud?.template ?? '',
     apiKey: '',
     apiUrl: cloud?.api_url ?? DEFAULT_API,
+    domain: cloud?.sandbox_domain ?? '',
+    connectTo: cloud?.connect_to ?? '',
     lifetime: String(cloud?.max_lifetime_minutes ?? 60),
     cpu: String(cloud?.cpu_count ?? 0),
     memory: String(cloud?.memory_mb ?? 0),
@@ -51,6 +57,8 @@ function changeOf(form: CloudForm, enabled: boolean): PoolCloudChange {
     provider: 'e2b',
     template: form.template.trim(),
     api_url: form.apiUrl.trim() || DEFAULT_API,
+    sandbox_domain: form.domain.trim(),
+    connect_to: form.connectTo.trim(),
     max_lifetime_minutes: whole(form.lifetime),
     cpu_count: whole(form.cpu),
     memory_mb: whole(form.memory),
@@ -191,6 +199,14 @@ export function CloudSandboxes({ pool }: { pool: Pool }) {
               <SettingsField /* no-config-key: a Private Crews server record, not a gateway config path */ label={i18nT('privateCrews.pools.cloud.api_url')} controlId={`pcs-cloud-url-${pool.id}`}>
                 <Input id={`pcs-cloud-url-${pool.id}`} type="url" value={form.apiUrl} onChange={e => set('apiUrl')(e.target.value)} maxLength={256} />
               </SettingsField>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <SettingsField /* no-config-key: a Private Crews server record, not a gateway config path */ label={i18nT('privateCrews.pools.cloud.sandbox_domain')} controlId={`pcs-cloud-domain-${pool.id}`}>
+                  <Input id={`pcs-cloud-domain-${pool.id}`} value={form.domain} onChange={e => set('domain')(e.target.value)} placeholder={DOMAIN_EXAMPLE} maxLength={259} />
+                </SettingsField>
+                <SettingsField /* no-config-key: a Private Crews server record, not a gateway config path */ label={i18nT('privateCrews.pools.cloud.connect_to')} controlId={`pcs-cloud-pin-${pool.id}`}>
+                  <Input id={`pcs-cloud-pin-${pool.id}`} value={form.connectTo} onChange={e => set('connectTo')(e.target.value)} placeholder={LOOPBACK_EXAMPLE} maxLength={64} />
+                </SettingsField>
+              </div>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                 <NumberField id={`pcs-cloud-life-${pool.id}`} label={i18nT('privateCrews.pools.cloud.lifetime')} value={form.lifetime} onChange={set('lifetime')} />
                 <NumberField id={`pcs-cloud-cpu-${pool.id}`} label={i18nT('privateCrews.pools.cloud.cpu')} hint={i18nT('privateCrews.pools.cloud.size_hint')} value={form.cpu} onChange={set('cpu')} />

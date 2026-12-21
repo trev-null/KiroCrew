@@ -23502,6 +23502,8 @@
         "api_key": "API 키",
         "api_key_keep": "저장된 키는 {{hint}}(으)로 끝납니다. 비워 두면 그대로 유지됩니다.",
         "api_url": "API 주소",
+        "sandbox_domain": "샌드박스 도메인",
+        "connect_to": "연결 대상",
         "lifetime": "최대 수명(분)",
         "lifetime_short": "최대 {{n}}분 후 중지",
         "cpu": "CPU 수",
