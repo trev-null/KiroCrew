@@ -443,7 +443,9 @@ and the runner-side routes) and `api` (the HTTP routes).
   never answered) and a harness that exits mid-request ("The agent on this
   runner stopped before it answered."). On the
   gateway, `RunnerSessionRelay` keeps the requests it sent until answered: a
-  server `error` frame answers them with its message, a start request the
+  server `error` frame answers them with its message, a dial the server refuses
+  (401, 403, 404: signed out, or a lease not theirs or gone) answers them too,
+  drops what was not sent and dials again on the next message, a start request the
   server dropped while the host leg was absent is sent again every
   `HOST_ABSENT_RETRY_SECONDS`, and a start request (`initialize`,
   `session/new`, `session/load`) unanswered after `START_ANSWER_SECONDS` (under
@@ -850,7 +852,17 @@ A member whose status is not `active` can do neither.
   `session/prompt` of the parent key (audited `folder.turn`).
 - **Who the channel admits** (`folders.admit_for`). On a folder's lease a client
   attaches when it may open the folder, and each `acp` frame must name a session
-  key of this folder; any other lease falls back to the owner-only rule. Whoever
+  key of this folder; any other lease falls back to the owner-only rule. Nothing
+  refused is dropped in silence. When the shares change or the folder is deleted
+  (`folders.recheck_attached`), an attached client that may no longer open it gets
+  an error frame `not_shared` ("This chat is no longer shared with you."), which
+  ends the turn it waits on, and is shut out: its leg stays open so each later
+  message is answered the same way at once (an older gateway would otherwise dial
+  a refused lease for ever), but no host frame reaches it and the host is told it
+  left. Shared again, its leg is closed, so it dials back in and is replayed what
+  it missed. A member who lost access another way (a group, a disabled account) is
+  shut out on their next frame. Harness work for a lease that has ended is
+  answered `lease_not_running`. Whoever
   may open the folder also reads its lease (`GET /api/v1/leases/{id}`, the one
   lease route that takes them), since their client waits for it to be placed
   before it attaches; releasing, resuming or ending it stays its owner's. Each
