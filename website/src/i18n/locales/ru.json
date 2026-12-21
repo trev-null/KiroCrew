@@ -8974,7 +8974,26 @@
       "harness_remove": "Удалить",
       "harness_remove_label": "Удалить вход {{name}}",
       "harness_save": "Сохранить",
-      "harness_kept_hint": "{{name}} …{{hint}}"
+      "harness_kept_hint": "{{name}} …{{hint}}",
+      "folders_heading": "Общие папки на {{name}}",
+      "folders_new": "Новая папка",
+      "folders_empty": "Общих папок пока нет.",
+      "folders_name": "Название",
+      "folders_pool": "Пул раннеров",
+      "folders_share_with": "Поделиться с (email)",
+      "folders_email_placeholder": "name@example.com",
+      "folders_create": "Создать",
+      "folders_share": "Поделиться",
+      "folders_new_chat": "Новый чат",
+      "folders_open": "Открыть",
+      "folders_owner": "Владелец: {{name}}",
+      "folders_no_sessions": "В этой папке пока нет чатов.",
+      "folders_session_last": "{{name}} · {{when}}",
+      "folders_session_started": "Начал(а) {{name}}",
+      "folders_delete": "Удалить",
+      "folders_delete_label": "Удалить папку {{name}}",
+      "folders_delete_title": "Удалить {{name}}?",
+      "folders_delete_body": "Её файлы и чаты на раннере удаляются для всех, с кем она общая. Это нельзя отменить."
     }
   },
   "hooks": {
@@ -24700,7 +24719,15 @@
       "token_create": "создал(а) API-токен",
       "token_delete": "отозвал(а) API-токен",
       "crew_member_key": "передал Crew ключ Kiro участника",
-      "runner_update": "изменил настройки раннера"
+      "runner_update": "изменил настройки раннера",
+      "folder_create": "создал(а) общую папку",
+      "folder_rename": "переименовал(а) общую папку",
+      "folder_delete": "удалил(а) общую папку",
+      "folder_share": "открыл(а) доступ к папке",
+      "folder_unshare": "закрыл(а) доступ к папке",
+      "folder_lease": "запустил(а) раннер общей папки",
+      "folder_session_start": "начал(а) чат в общей папке",
+      "folder_turn": "отправил(а) сообщение в общей папке"
     },
     "branding": {
       "accent_color": "Акцентный цвет",

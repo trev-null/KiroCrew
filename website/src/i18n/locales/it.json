@@ -8813,7 +8813,26 @@
       "harness_remove": "Rimuovi",
       "harness_remove_label": "Rimuovi l'accesso di {{name}}",
       "harness_save": "Salva",
-      "harness_kept_hint": "{{name}} …{{hint}}"
+      "harness_kept_hint": "{{name}} …{{hint}}",
+      "folders_heading": "Cartelle condivise su {{name}}",
+      "folders_new": "Nuova cartella",
+      "folders_empty": "Ancora nessuna cartella condivisa.",
+      "folders_name": "Nome",
+      "folders_pool": "Pool di runner",
+      "folders_share_with": "Condividi con (email)",
+      "folders_email_placeholder": "name@example.com",
+      "folders_create": "Crea",
+      "folders_share": "Condividi",
+      "folders_new_chat": "Nuova chat",
+      "folders_open": "Apri",
+      "folders_owner": "Di proprietà di {{name}}",
+      "folders_no_sessions": "Ancora nessuna chat in questa cartella.",
+      "folders_session_last": "{{name}} · {{when}}",
+      "folders_session_started": "Avviata da {{name}}",
+      "folders_delete": "Elimina",
+      "folders_delete_label": "Elimina la cartella {{name}}",
+      "folders_delete_title": "Eliminare {{name}}?",
+      "folders_delete_body": "I suoi file e le chat sul runner vengono eliminati per tutti coloro con cui è condivisa. Non si può annullare."
     }
   },
   "hooks": {
@@ -24173,7 +24192,15 @@
       "token_create": "ha creato un token API",
       "token_delete": "ha revocato un token API",
       "crew_member_key": "ha consegnato a una Crew la chiave Kiro di un membro",
-      "runner_update": "ha cambiato le impostazioni di un runner"
+      "runner_update": "ha cambiato le impostazioni di un runner",
+      "folder_create": "ha creato una cartella condivisa",
+      "folder_rename": "ha rinominato una cartella condivisa",
+      "folder_delete": "ha eliminato una cartella condivisa",
+      "folder_share": "ha condiviso una cartella",
+      "folder_unshare": "ha smesso di condividere una cartella",
+      "folder_lease": "ha avviato il runner di una cartella condivisa",
+      "folder_session_start": "ha avviato una chat in una cartella condivisa",
+      "folder_turn": "ha inviato un messaggio in una cartella condivisa"
     },
     "branding": {
       "accent_color": "Colore d'accento",

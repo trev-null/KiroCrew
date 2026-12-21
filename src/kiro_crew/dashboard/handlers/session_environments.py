@@ -107,14 +107,17 @@ def _runner_profiles(person: str) -> list[dict[str, object]]:
 
 
 async def _server_pool_rows() -> list[dict[str, object]]:
-    """The pools of every connected Private Shared Crews server, as picker rows."""
-    from kiro_crew.private_servers.pool_choices import picker_rows
+    """The pools and shared folders of every connected Private Shared Crews server, as rows."""
+    from kiro_crew.private_servers import folder_choices, pool_choices
 
     try:
-        return await picker_rows()
+        pools, folders = await asyncio.gather(
+            pool_choices.picker_rows(), folder_choices.picker_rows()
+        )
     except Exception:  # noqa: BLE001 -- an unreadable server list offers no pool
         logger.warning("private servers: pools unreadable", exc_info=True)
         return []
+    return [*pools, *folders]
 
 
 def _person_for(request: web.Request, slot: object) -> str:
@@ -868,8 +871,25 @@ async def api_chat_slot_environment_put(request: web.Request) -> web.Response:
         if profile not in known and session_environments_enabled():
             from kiro_crew.private_servers.pool_choices import PROVIDER_ID as POOL_PROVIDER
 
-            if profile in {str(p["id"]) for p in await _server_pool_rows()}:
-                known[profile] = POOL_PROVIDER
+            for row in await _server_pool_rows():
+                if str(row["id"]) == profile:
+                    known[profile] = str(row.get("provider") or POOL_PROVIDER)
+            # A shared folder row may name one of the folder's sessions to join
+            # (a session someone else started); none starts a new one.
+            from kiro_crew.private_servers.folder_choices import PROVIDER_ID as FOLDER_PROVIDER
+            from kiro_crew.private_servers.folder_choices import is_session_key
+
+            joined = body.get("folderSession")
+            if joined is not None:
+                if known.get(profile) != FOLDER_PROVIDER or not is_session_key(joined):
+                    return web.json_response(
+                        {
+                            "error": "folderSession names a shared folder's session",
+                            "code": "invalid_request",
+                        },
+                        status=400,
+                    )
+                placement = {"session": str(joined)}
         if profile not in known:
             return web.json_response(
                 {"error": "profile is not configured", "code": "unknown_profile"}, status=400

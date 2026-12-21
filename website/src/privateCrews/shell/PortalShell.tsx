@@ -23,6 +23,7 @@ import { useEscapeLayer } from '../../hooks/useEscapeLayer'
 import { useBranding } from '../../hooks/useBranding'
 import { FileMenuResultToastFrame } from '../../components/notifications/FileMenuResultToast'
 import { i18nT } from '../../i18n/t'
+import { IconButton } from '../../components/ui'
 import { safeGetItem, safeSetItem } from '../../utils/safeStorage'
 import { ROUTES } from '../routes'
 import type { Member } from '../types'
@@ -150,9 +151,8 @@ export function PortalShell({ member, children }: { member: Member; children: Re
           style={{ gridArea: 'topbar', zIndex: 40 }}
         >
           <div className="relative h-full flex items-center gap-1.5 min-w-0">
-            <button
-              type="button"
-              className="group flex items-center gap-1 p-2 rounded-md bg-transparent border-none cursor-pointer text-muted hover:text-text shrink-0 focus-visible:outline-offset-[-2px]"
+            <IconButton
+              className="group flex items-center gap-1 p-2 rounded-md shrink-0 focus-visible:outline-offset-[-2px]"
               onClick={() => setDrawerOpen(true)}
               aria-label={i18nT('app.open_menu')}
               aria-expanded={drawerOpen}
@@ -160,7 +160,7 @@ export function PortalShell({ member, children }: { member: Member; children: Re
             >
               <Menu size={18} aria-hidden="true" className="text-muted" data-testid="portal-menu-icon" />
               <MobileNavGlyph avatar={avatar} />
-            </button>
+            </IconButton>
           </div>
           <span aria-hidden="true" className="w-0" />
           <div className="flex items-center justify-end gap-1.5 min-w-0">

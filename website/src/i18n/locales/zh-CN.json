@@ -8491,7 +8491,26 @@
       "harness_remove": "移除",
       "harness_remove_label": "移除 {{name}} 登录",
       "harness_save": "保存",
-      "harness_kept_hint": "{{name}} …{{hint}}"
+      "harness_kept_hint": "{{name}} …{{hint}}",
+      "folders_heading": "{{name}} 上的共享文件夹",
+      "folders_new": "新建文件夹",
+      "folders_empty": "还没有共享文件夹。",
+      "folders_name": "名称",
+      "folders_pool": "运行器池",
+      "folders_share_with": "共享给（邮箱）",
+      "folders_email_placeholder": "name@example.com",
+      "folders_create": "创建",
+      "folders_share": "共享",
+      "folders_new_chat": "新建对话",
+      "folders_open": "打开",
+      "folders_owner": "所有者：{{name}}",
+      "folders_no_sessions": "此文件夹中还没有对话。",
+      "folders_session_last": "{{name}} · {{when}}",
+      "folders_session_started": "由 {{name}} 发起",
+      "folders_delete": "删除",
+      "folders_delete_label": "删除文件夹 {{name}}",
+      "folders_delete_title": "删除 {{name}}？",
+      "folders_delete_body": "它在运行器上的文件和对话将对所有共享对象删除。此操作无法撤销。"
     }
   },
   "hooks": {
@@ -23119,7 +23138,15 @@
       "token_create": "创建了 API 令牌",
       "token_delete": "撤销了 API 令牌",
       "crew_member_key": "向 Crew 交付了成员的 Kiro 密钥",
-      "runner_update": "更改了运行器的设置"
+      "runner_update": "更改了运行器的设置",
+      "folder_create": "创建了共享文件夹",
+      "folder_rename": "重命名了共享文件夹",
+      "folder_delete": "删除了共享文件夹",
+      "folder_share": "共享了文件夹",
+      "folder_unshare": "停止共享文件夹",
+      "folder_lease": "启动了共享文件夹的运行器",
+      "folder_session_start": "在共享文件夹中发起了对话",
+      "folder_turn": "在共享文件夹中发送了消息"
     },
     "branding": {
       "accent_color": "强调色",

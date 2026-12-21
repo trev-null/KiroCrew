@@ -55,16 +55,21 @@ RUNNER_PROFILE_PROVIDER_ID = "runner_profile"
 #: ``private_servers.pool_choices.PROVIDER_ID``: a chat whose agent runs on a
 #: connected Private Shared Crews server's runner pool, in a workspace lease.
 PRIVATE_SERVER_POOL_PROVIDER_ID = "private_server_pool"
+#: ``private_servers.folder_choices.PROVIDER_ID``: a chat in a connected server's
+#: shared folder, whose agent runs in the folder's lease, in one of its sessions.
+PRIVATE_SERVER_FOLDER_PROVIDER_ID = "private_server_folder"
 CHOICE_PROVIDERS = frozenset(PROVIDER_IDS) | {
     CONNECTED_COMPUTER_PROVIDER_ID,
     RUNNER_PROFILE_PROVIDER_ID,
     PRIVATE_SERVER_POOL_PROVIDER_ID,
+    PRIVATE_SERVER_FOLDER_PROVIDER_ID,
 }
 #: Placement keys a row may carry beside its provider and configuration
 #: (``runner_pools.orchestrator.PLACEMENT_KEYS``; ``server`` and ``lease`` name a
-#: server pool chat's workspace lease, ``private_servers.runner_session``), each a
-#: short string.
-_PLACEMENT_KEYS = ("pool", "runner_profile", "person", "server", "lease")
+#: server pool chat's workspace lease, ``private_servers.runner_session``;
+#: ``folder`` and ``session`` a shared folder chat's folder and folder session,
+#: ``private_servers.folder_choices``), each a short string.
+_PLACEMENT_KEYS = ("pool", "runner_profile", "person", "server", "lease", "folder", "session")
 _PLACEMENT_VALUE_MAX = 256
 #: The provider tag of a row a chat bound to Kiro Cloud Sessions wrote. That
 #: provider was removed; such a row still reads, so the chat is refused with
@@ -633,6 +638,11 @@ async def prepare_for_session(
         from kiro_crew.private_servers.runner_session import prepare_runner_session
 
         return await prepare_runner_session(choices, session_key, owner_key, profile_id)  # type: ignore[return-value]
+    if recorded_provider == PRIVATE_SERVER_FOLDER_PROVIDER_ID:
+        # The same, in a shared folder's lease and one of the folder's sessions.
+        from kiro_crew.private_servers.folder_choices import prepare_folder_session
+
+        return await prepare_folder_session(choices, session_key, owner_key, profile_id)  # type: ignore[no-any-return]
     config = live.snapshot()
     if config is None:
         config = await asyncio.to_thread(KiroCrewConfig.load)

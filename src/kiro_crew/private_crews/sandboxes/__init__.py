@@ -11,12 +11,13 @@ from __future__ import annotations
 
 from aiohttp import web
 
+from kiro_crew.private_crews import folders
 from kiro_crew.private_crews.context import ServerContext
 from kiro_crew.private_crews.pools import api as pools_api
 from kiro_crew.private_crews.pools.leases import LeaseService
 from kiro_crew.private_crews.pools.metrics import MetricsExport
 from kiro_crew.private_crews.pools.runner_routes import PoolRunnerApi
-from kiro_crew.private_crews.pools.session_channel import SessionChannel
+from kiro_crew.private_crews.pools.session_channel import SessionChannel, owner_only
 from kiro_crew.private_crews.pools.snapshots import SnapshotRunnerApi
 from kiro_crew.private_crews.pools.streams import LeaseStreams
 from kiro_crew.private_crews.pools.transfers import TransferRunnerApi
@@ -32,9 +33,10 @@ def install(app: web.Application, ctx: ServerContext) -> None:
     leases = LeaseService(ctx, queue)
     ctx.extras[LEASES_KEY] = leases
     # The live links into a workspace lease: one-shot command streams and the
-    # session channel to the agents its runner hosts.
+    # session channel to the agents its runner hosts. A shared folder's lease
+    # admits everyone the folder is shared with (``folders.admit_for``).
     leases.streams = LeaseStreams(ctx, leases)
-    leases.sessions = SessionChannel(ctx, leases)
+    leases.sessions = SessionChannel(ctx, leases, admit=folders.admit_for(ctx, owner_only))
     leases.streams.install(app)
     leases.sessions.install(app)
     RunnerApi(ctx, queue, leases).install(app)

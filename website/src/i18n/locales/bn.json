@@ -8652,7 +8652,26 @@
       "harness_remove": "সরাও",
       "harness_remove_label": "{{name}}-এর সাইন-ইন সরাও",
       "harness_save": "সেভ করো",
-      "harness_kept_hint": "{{name}} …{{hint}}"
+      "harness_kept_hint": "{{name}} …{{hint}}",
+      "folders_heading": "{{name}}-এ শেয়ার করা ফোল্ডার",
+      "folders_new": "নতুন ফোল্ডার",
+      "folders_empty": "এখনও কোনো শেয়ার করা ফোল্ডার নেই।",
+      "folders_name": "নাম",
+      "folders_pool": "রানার পুল",
+      "folders_share_with": "যাদের সঙ্গে শেয়ার করবেন (ইমেল)",
+      "folders_email_placeholder": "name@example.com",
+      "folders_create": "তৈরি করুন",
+      "folders_share": "শেয়ার করুন",
+      "folders_new_chat": "নতুন চ্যাট",
+      "folders_open": "খুলুন",
+      "folders_owner": "মালিক: {{name}}",
+      "folders_no_sessions": "এই ফোল্ডারে এখনও কোনো চ্যাট নেই।",
+      "folders_session_last": "{{name}} · {{when}}",
+      "folders_session_started": "{{name}} শুরু করেছেন",
+      "folders_delete": "মুছুন",
+      "folders_delete_label": "{{name}} ফোল্ডারটি মুছুন",
+      "folders_delete_title": "{{name}} মুছবেন?",
+      "folders_delete_body": "রানারে এর ফাইল ও চ্যাট যাদের সঙ্গে শেয়ার করা আছে সবার জন্য মুছে যাবে। এটি পূর্বাবস্থায় ফেরানো যাবে না।"
     }
   },
   "hooks": {
@@ -23646,7 +23665,15 @@
       "token_create": "একটি API টোকেন তৈরি করেছেন",
       "token_delete": "একটি API টোকেন বাতিল করেছেন",
       "crew_member_key": "একটি Crew-কে একজন সদস্যের Kiro কী দিয়েছেন",
-      "runner_update": "একটি রানারের সেটিং বদলেছে"
+      "runner_update": "একটি রানারের সেটিং বদলেছে",
+      "folder_create": "একটি শেয়ার করা ফোল্ডার তৈরি করেছেন",
+      "folder_rename": "একটি শেয়ার করা ফোল্ডারের নাম বদলেছেন",
+      "folder_delete": "একটি শেয়ার করা ফোল্ডার মুছেছেন",
+      "folder_share": "একটি ফোল্ডার শেয়ার করেছেন",
+      "folder_unshare": "একটি ফোল্ডার শেয়ার করা বন্ধ করেছেন",
+      "folder_lease": "একটি শেয়ার করা ফোল্ডারের রানার চালু করেছেন",
+      "folder_session_start": "একটি শেয়ার করা ফোল্ডারে চ্যাট শুরু করেছেন",
+      "folder_turn": "একটি শেয়ার করা ফোল্ডারে বার্তা পাঠিয়েছেন"
     },
     "branding": {
       "accent_color": "অ্যাকসেন্ট রং",

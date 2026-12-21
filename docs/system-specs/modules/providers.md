@@ -218,6 +218,11 @@ client (`acp/runtime_remote_engine.py`) bridged to the lease's session channel
 (`RunnerSessionRelay`, which re-dials with `hello since` and sends the turn's
 approval mode). The gateway's own context, MCP servers and agent config do not
 reach that harness; its approvals come back to this chat while it is attached.
+A **shared folder** on that server (provider `private_server_folder`, rows from
+`private_servers/folder_choices.py`) runs the same way on the folder's own
+lease: `prepare_folder_session` opens the folder, starts or reuses a folder
+session, sends its id as the wire session key and asks the host to join the
+session it already runs (`private-crews.md`, "Shared folders").
 
 The guest runs `remote_session/workspace_tools.py`, a stdlib-only MCP server
 (`read_file`, `write_file`, `edit_file`, `list_directory`, `glob`, `grep`,

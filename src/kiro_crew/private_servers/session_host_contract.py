@@ -30,6 +30,9 @@ Client to host:
   numbered frames after it.
 * ``{"type": "acp", "session": <key>, "harness": "<backend id>", "msg": <JSON-RPC>}``.
   ``harness`` is read when the session's harness is not running yet. A
+  ``session/new`` may carry ``"join": true`` (:data:`FIELD_JOIN`): when the
+  session already holds a conversation, the host answers with its id instead of
+  starting another, so a shared folder's members all talk in one conversation. A
   ``session/prompt`` request also carries ``"mode"``: the sender's approval mode
   for that turn, which answers a harness's permission ask while no client of the
   sender is attached.
@@ -71,6 +74,8 @@ TYPE_ERROR: Final[str] = "error"
 
 #: The field the server adds to an ``acp`` frame: the sender's harness environment.
 FIELD_ENV: Final[str] = "env"
+#: A ``session/new`` field: join the session's conversation when it already has one.
+FIELD_JOIN: Final[str] = "join"
 #: The ACP methods whose frames the server adds the sender's ``env`` to.
 ENV_METHODS: Final[tuple[str, ...]] = (
     "initialize",
@@ -108,6 +113,7 @@ __all__ = [
     "MAX_CLIENTS_PER_LEASE",
     "ENV_METHODS",
     "FIELD_ENV",
+    "FIELD_JOIN",
     "MAX_FRAME_BYTES",
     "MAX_SESSION_KEY_CHARS",
     "MODES",

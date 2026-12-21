@@ -202,6 +202,10 @@ export type {
   PrivateServer,
   PrivateServerInfo,
   PrivateServerHarnessProfile,
+  PrivateServerFolder,
+  PrivateServerFolderSession,
+  PrivateServerFolderShare,
+  PrivateServerPerson,
   PrivateServerHarnessSignIn,
   PrivateServerConnectStatus,
 } from './client/instances'

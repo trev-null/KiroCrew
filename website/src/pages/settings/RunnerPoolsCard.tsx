@@ -17,7 +17,7 @@ import InfoTip from '../../components/InfoTip'
 import Modal from '../../components/Modal'
 import { useConfirm } from '../../components/ConfirmDialog'
 import SimpleSelect from '../../components/SimpleSelect'
-import { Badge, Btn, Checkbox, Input, PanelSectionHeader } from '../../components/ui'
+import { Badge, Btn, Checkbox, IconButton, Input, PanelSectionHeader } from '../../components/ui'
 import { useSharedCrewCapabilities, useSharedCrewPeople } from '../../hooks/sharedCrew/useSharedCrew'
 import { isUnknownPrincipal, principalName, sharedCrewPreviewOn } from '../../api/sharedCrewUi'
 import { fmtDuration, fmtList, fmtNumber } from '../../i18n/format'
@@ -97,14 +97,13 @@ function MembersField({ members, names, onChange }: {
       {members.map(id => (
         <span key={id} className="inline-flex items-center gap-1 rounded-full bg-bg-hover px-2 py-0.5 text-sm text-text">
           {names.get(id) ?? id}
-          <button
-            type="button"
-            className="inline-flex text-muted hover:text-text"
+          <IconButton
+            className="inline-flex p-0"
             aria-label={t('sessionEnvironments.runners.removeMember', { name: names.get(id) ?? id })}
             onClick={() => onChange(members.filter(m => m !== id))}
           >
             <X size={12} aria-hidden />
-          </button>
+          </IconButton>
         </span>
       ))}
       {addable.length > 0 && (

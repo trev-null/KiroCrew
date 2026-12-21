@@ -5,7 +5,8 @@
  * Sign in to a server here (`ConnectPrivateServerDialog`), set the harness
  * sign-ins its runners use for your chats (`PrivateServerHarnessSignIns`), and
  * see the runner pools it lends you, which the composer's run-location picker
- * then offers beside "This machine". Runner pools are part of Session
+ * then offers beside "This machine", and the shared folders on those pools
+ * (`PrivateServerFolders`). Runner pools are part of Session
  * Environments, so this shows wherever that tab does.
  */
 import { useState } from 'react'
@@ -19,6 +20,7 @@ import {
 import { fmtNumber } from '../../i18n/format'
 import ConnectPrivateServerDialog, { ServerMark } from '../../components/ConnectPrivateServerDialog'
 import PrivateServerHarnessSignIns from '../../components/PrivateServerHarnessSignIns'
+import PrivateServerFolders from '../../components/PrivateServerFolders'
 import { useConfirm } from '../../components/ConfirmDialog'
 import ErrorNotice from '../../components/ErrorNotice'
 import StatusNotice from '../../components/StatusNotice'
@@ -107,6 +109,7 @@ function ServerRow({ server, onReconnect }: { server: PrivateServer; onReconnect
           <>
             <ServerPools server={server} />
             <PrivateServerHarnessSignIns serverId={server.id} serverName={server.name} />
+            <PrivateServerFolders serverId={server.id} serverName={server.name} />
           </>
         )
         : <StatusNotice tone="info" message={t('components.privateServers.signed_out', { name: server.name })} />}

@@ -8813,7 +8813,26 @@
       "harness_remove": "Quitar",
       "harness_remove_label": "Quitar el inicio de sesión de {{name}}",
       "harness_save": "Guardar",
-      "harness_kept_hint": "{{name}} …{{hint}}"
+      "harness_kept_hint": "{{name}} …{{hint}}",
+      "folders_heading": "Carpetas compartidas en {{name}}",
+      "folders_new": "Nueva carpeta",
+      "folders_empty": "Aún no hay carpetas compartidas.",
+      "folders_name": "Nombre",
+      "folders_pool": "Grupo de runners",
+      "folders_share_with": "Compartir con (correos)",
+      "folders_email_placeholder": "name@example.com",
+      "folders_create": "Crear",
+      "folders_share": "Compartir",
+      "folders_new_chat": "Nuevo chat",
+      "folders_open": "Abrir",
+      "folders_owner": "Propiedad de {{name}}",
+      "folders_no_sessions": "Aún no hay chats en esta carpeta.",
+      "folders_session_last": "{{name}} · {{when}}",
+      "folders_session_started": "Iniciado por {{name}}",
+      "folders_delete": "Eliminar",
+      "folders_delete_label": "Eliminar la carpeta {{name}}",
+      "folders_delete_title": "¿Eliminar {{name}}?",
+      "folders_delete_body": "Sus archivos y chats en el runner se eliminan para todas las personas con quienes se comparte. No se puede deshacer."
     }
   },
   "hooks": {
@@ -24173,7 +24192,15 @@
       "token_create": "creó un token de API",
       "token_delete": "revocó un token de API",
       "crew_member_key": "entregó a un Crew la clave de Kiro de un miembro",
-      "runner_update": "cambió la configuración de un runner"
+      "runner_update": "cambió la configuración de un runner",
+      "folder_create": "creó una carpeta compartida",
+      "folder_rename": "cambió el nombre de una carpeta compartida",
+      "folder_delete": "eliminó una carpeta compartida",
+      "folder_share": "compartió una carpeta",
+      "folder_unshare": "dejó de compartir una carpeta",
+      "folder_lease": "inició el runner de una carpeta compartida",
+      "folder_session_start": "inició un chat en una carpeta compartida",
+      "folder_turn": "envió un mensaje en una carpeta compartida"
     },
     "branding": {
       "accent_color": "Color de acento",
