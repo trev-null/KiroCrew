@@ -27,8 +27,9 @@ talks to this server. What the server does:
   pools use (section 4, "Harness sign-ins").
 * **Shared folders.** A folder is a named workspace on a pool that its owner
   shares with people and groups; everyone it is shared with chats in it from
-  their own client, and its turns run on the runner (section 4, "Shared
-  folders").
+  their own client, and its turns run on the runner. A person may share a
+  folder of their own computer the same way and keep running it there: its
+  turns are posted to the server for the others (section 4, "Shared folders").
 * **Administration.** Members, runners, pools, metrics, the audit log, settings,
   first boot and local accounts, through the JSON API and, with `hosted_ui` on,
   the server's own portal. Off, it serves the same JSON API, sign-in and connect
@@ -557,7 +558,10 @@ A member whose status is not `active` can do neither.
   resumes, an ended or failed one is replaced by a new `workspace` request in the
   owner's name labelled `Folder <name>`, and the folder records the new
   `lease_id` (audited `folder.lease`). Creating one needs the owner to be
-  admitted to the pool. Deleting a folder ends its lease (`cancelled`). The
+  admitted to the pool. A create refused after its record was written (a share
+  to nobody, a pool with no runner that could hold the lease) deletes that
+  record before answering, so a retry does not list the folder twice, and
+  audits `folder.create` only once the lease is held. Deleting a folder ends its lease (`cancelled`). The
   folder's files are the lease's, so they live and park with it.
 - **Its chats.** A folder session (`fs-...`) is one conversation in the folder,
   started by anyone who may open it (`POST /api/v1/folders/{id}/sessions`,
@@ -579,14 +583,47 @@ A member whose status is not `active` can do neither.
   conversation. A member's own chat shows their own turns live; another member's
   turns reach it through the shared harness conversation and the folder's session
   list, not as a live mirror.
-- **On the client.** Settings, Session Environments, Kiro Crew Server, Shared folders
-  (`components/PrivateServerFolders.tsx`, the dashboard's
-  `/api/private-servers/{server}/folders` proxy in
-  `dashboard/handlers/private_server_folders.py`) lists, makes, shares and
-  deletes folders and their sessions; opening one starts a chat whose session
-  environment is the folder (provider `private_server_folder` in
-  `coder/session_launch.CHOICE_PROVIDERS`, `private_servers.folder_choices`). The
-  session environment picker lists each folder beside the pools.
+- **Its transcript** (`store_folder_entries`, `api_folder_entries`). Each session
+  keeps the prompts and replies its participants' clients ran in it, wherever
+  they ran them: `POST /api/v1/folders/{id}/sessions/{session_id}/entries`
+  (`{origin, ran: local|runner, entries: [{role: user|assistant, text}]}`, at most
+  50 entries, each at most 32000 characters, keeping its tabs and line breaks:
+  the schema marks the text `x-multiline`, the one string kind
+  `api_common.validate` lets hold them) numbers them after the session's
+  last (`seq`), counts each prompt as a turn of the poster in the session's index
+  and audits `folder.turn` with how many and where they ran. `GET` of the same
+  path returns them oldest first after `?after=`, 500 at a time, each with who
+  posted it (`by`). A session keeps its newest `MAX_SESSION_ENTRIES`. Anyone who
+  may open the folder reads and posts; nobody else learns the session exists.
+- **On the client: sharing.** A sidebar folder or a chat is shared from its own
+  right-click (or ⋯) Share (`components/ShareDialog.tsx`, `ShareMenuItem.tsx`;
+  `dashboard/handlers/private_server_share.py`; `private_servers/sharing.py`):
+  people by email, and the server only when more than one is signed in. It makes
+  a shared folder on the first non-desktop place the person may use there, named
+  like the folder or chat, and links it in `<data home>/private_servers/shares.json`
+  (`private_servers/shares.py`). Nothing moves: the chats keep running on this
+  computer, and after each turn `private_servers/mirror.py` (a dashboard turn
+  observer) posts the turn's prompt and reply to the chat's session as `ran:
+  local`. A chat in a shared folder, or in a folder under it, gets its own
+  session, titled like the chat, on its first turn after the share, and first
+  posts the rows its window already holds (at most `MAX_BACKFILL`). An incognito
+  or temporary chat is never shared or posted. Changing who replaces the
+  server's list; Stop sharing deletes the shared folder there and the links
+  here. Disconnecting a server drops its links.
+- **On the client: shared with you.** The sidebar's Shared with you
+  (`components/SharedWithYou.tsx`, the `/api/private-servers/{server}/folders`
+  proxy in `dashboard/handlers/private_server_folders.py`) lists the folders
+  others shared with the person and their sessions. Opening a session starts a
+  chat whose session environment is the folder (provider `private_server_folder`
+  in `coder/session_launch.CHOICE_PROVIDERS`, `private_servers.folder_choices`),
+  copies what others posted into it (`.../catch-up`, rows marked
+  `meta.sharedEntry` that are never posted back), and the chat's first prompt on
+  the runner starts with the turns run on a computer after the runner's last
+  (`mirror.pending_for_runner`, `seed_text`), so the agent there continues the
+  conversation. Its own turns are posted as `ran: runner`. The session
+  environment picker still lists each folder beside the pools. Not yet: a chat
+  running on its sharer's computer does not read the turns others ran on the
+  runner; the sharer sees them by opening the session from the server.
 
 ### Network isolation
 
@@ -629,7 +666,7 @@ repeats the nested one for clients written to the dashboard's error contract.
 | `GET/POST /api/v1/leases`, `GET/PATCH/DELETE .../{lease_id}`, `POST .../release`, `.../resume`, `.../exec`, `GET .../exec/{exec_id}` | member (their own leases; `scope=all` for an admin) | runner leases (section 4) |
 | `POST /api/v1/leases/{id}/uploads`, `GET .../exec/{exec_id}/collected` | the lease's owner | files around a command |
 | `GET /api/v1/leases/{id}/session`, `GET .../stream` | the lease's owner (session: also whoever may open the lease's shared folder) | a chat's session channel; one command's stdio |
-| `GET/POST /api/v1/folders`, `GET/PATCH/DELETE .../{folder_id}`, `POST .../open`, `PUT .../shares`, `GET/POST .../sessions`, `PATCH .../sessions/{session_id}` | member (open and sessions: who it is shared with; rename, shares, delete: the owner or an admin) | shared folders (section 4) |
+| `GET/POST /api/v1/folders`, `GET/PATCH/DELETE .../{folder_id}`, `POST .../open`, `PUT .../shares`, `GET/POST .../sessions`, `PATCH .../sessions/{session_id}`, `GET/POST .../sessions/{session_id}/entries` | member (open, sessions and entries: who it is shared with; rename, shares, delete: the owner or an admin) | shared folders (section 4) |
 | `GET/PATCH /api/v1/admin/members` | admin | list, change role or status |
 | `GET /api/v1/admin/runners`, `GET/PATCH/DELETE .../{runner_id}`, `POST .../{runner_id}/drain`, `POST /api/v1/admin/runners/registration-tokens` | admin | runners (a row's `load` counts its leases; `pool_name` names its pool) |
 | `GET/POST /api/v1/admin/pools`, `GET/PATCH/DELETE .../{pool_id}`, `GET/POST .../tokens`, `DELETE .../tokens/{token_id}` | admin | runner pools and their tokens |
@@ -1336,7 +1373,8 @@ pools and their members, step 9 (`LEASE_BALANCE_SCHEMA`) the runner lease's
 `balance`, and step 10 (`GROUP_IDLE_SCHEMA`) a group's `max_idle_minutes`
 (section 4, "Compute groups"). Step 11
 (`store_runners.RUNNER_RETIRING_SCHEMA`) adds the runner's `retiring` (section 4,
-"Cleanup when a lease ends"). A new table or
+"Cleanup when a lease ends"). Step 12 is each folder session's transcript
+(`store_folder_entries.FOLDER_ENTRIES_SCHEMA`). A new table or
 column is a new step at the end, never an edit to a released one. A database
 from a newer server (more steps than this one knows) is refused.
 

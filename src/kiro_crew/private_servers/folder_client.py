@@ -15,6 +15,9 @@ from urllib.parse import quote
 from kiro_crew.private_servers.client import API_PREFIX, SERVER_ERROR, ServerRefused, _request
 from kiro_crew.private_servers.pool_client import _field, _refused_with_message
 
+#: The most entries one read returns (``api_folder_entries.MAX_READ``).
+_ENTRY_PAGE = 500
+
 
 def _path(folder_id: str = "", tail: str = "") -> str:
     base = API_PREFIX + "/folders"
@@ -105,11 +108,58 @@ async def create_session(url: str, token: str, folder_id: str, title: str = "") 
     return _field(payload, "session", status, "start folder session")
 
 
+async def list_entries(
+    url: str, token: str, folder_id: str, session_id: str, after: int = 0
+) -> list[dict[str, Any]]:
+    """A session's shared transcript, oldest first, numbered after ``after``."""
+    tail = "/sessions/" + quote(session_id, safe="") + "/entries?after=" + str(max(0, after))
+    status, payload = await _request("GET", url + _path(folder_id, tail), token=token)
+    if status != 200:
+        raise _refused_with_message(status, payload, "session transcript")
+    return _rows(payload, "entries", status)
+
+
+async def list_all_entries(
+    url: str, token: str, folder_id: str, session_id: str, after: int = 0
+) -> list[dict[str, Any]]:
+    """Every entry after ``after``, read a page at a time (a session keeps at most 2000)."""
+    out: list[dict[str, Any]] = []
+    for _ in range(8):
+        page = await list_entries(url, token, folder_id, session_id, after)
+        out.extend(page)
+        if len(page) < _ENTRY_PAGE:
+            break
+        after = max(int(e.get("seq") or 0) for e in page)
+    return out
+
+
+async def append_entries(
+    url: str,
+    token: str,
+    folder_id: str,
+    session_id: str,
+    entries: list[dict[str, str]],
+    *,
+    origin: str = "",
+    ran: str = "local",
+) -> list[dict[str, Any]]:
+    """Post the prompts and replies this computer ran in a session (``{role, text}`` rows)."""
+    tail = "/sessions/" + quote(session_id, safe="") + "/entries"
+    body = {"origin": origin, "ran": ran, "entries": entries}
+    status, payload = await _request("POST", url + _path(folder_id, tail), token=token, body=body)
+    if status != 201:
+        raise _refused_with_message(status, payload, "post session transcript")
+    return _rows(payload, "entries", status)
+
+
 __all__ = [
+    "append_entries",
     "create_folder",
     "create_session",
     "delete_folder",
     "get_folder",
+    "list_all_entries",
+    "list_entries",
     "list_folders",
     "list_sessions",
     "open_folder",

@@ -62,6 +62,7 @@ import InstancesViewport from './components/InstancesViewport'
 import { LocalOverlayRoot, OffScreenOverlayScope } from './components/overlayRoot'
 import EmbeddedHostBridge from './components/EmbeddedHostBridge'
 import AppConfirmHost from './components/AppConfirmHost'
+import { ShareDialogHost } from './components/ShareDialog'
 import EmbeddedDragRegionReporter from './components/EmbeddedDragRegionReporter'
 import EmbedShell from './embed/EmbedShell'
 // Dev-only layout-editor harness (RFC §7 PR 2). Lazy so it never weighs the main
@@ -922,6 +923,8 @@ export default function App() {
         the sidebar's destructive actions), mounted outside the layout branches
         so pop-out and embedded windows have it too. */}
     <AppConfirmHost />
+    {/* The Share dialog a folder's or a chat's menu opens. */}
+    <ShareDialogHost />
     <QuickSearchSurface
       owners={slotOwners}
       commandBar={commandBarOn}

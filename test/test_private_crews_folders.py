@@ -123,6 +123,25 @@ async def test_a_folder_is_shared_and_only_its_owner_changes_who_with(tmp_path: 
 
 
 @pytest.mark.asyncio
+async def test_a_refused_create_leaves_no_folder_behind(tmp_path: Path) -> None:
+    async with world(tmp_path) as w:
+        pool, _held = await _runner(w)
+        await _bea(w)
+        status, body, _ = await w.ada.post(
+            "/api/v1/folders",
+            {
+                "name": "Launch site",
+                "pool_id": pool["id"],
+                "shares": [{"type": "email", "id": "nobody@corp.example"}],
+            },
+        )
+        assert status == 400 and body["error"]["code"] == "unknown_person"
+        _s, listed, _ = await w.ada.get("/api/v1/folders")
+        assert listed["folders"] == []
+    assert "folder.create" not in {e.action for e in w.ctx.store.audit_entries()}
+
+
+@pytest.mark.asyncio
 async def test_a_folder_needs_a_pool_its_maker_may_use(tmp_path: Path) -> None:
     async with world(tmp_path) as w:
         pool = await pool_of(w)

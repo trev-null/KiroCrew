@@ -192,16 +192,22 @@ async def create_folder(request: web.Request) -> web.Response:
         raise ApiError(400, "invalid_name", "Name the folder.")
     try:
         await call(ctx, _check_pool, ctx, body["pool_id"], member)
-        folder = await call(
-            ctx, ctx.store.create_folder, ids.new_folder_id(), name, member.id, body["pool_id"]
-        )
+    except (folders.FolderError, LeaseError) as exc:
+        raise _from(exc) from None
+    folder = await call(
+        ctx, ctx.store.create_folder, ids.new_folder_id(), name, member.id, body["pool_id"]
+    )
+    try:
         if body.get("shares"):
             shares = await call(ctx, folders.resolve_shares, ctx.store, folder, body["shares"])
             await call(ctx, ctx.store.set_folder_shares, folder.id, shares)
-        await call(ctx, ctx.audit, member, "folder.create", folder.id, name=name)
         folder, _lease = await folders.ensure_lease(ctx, leases_of(ctx), folder, member)
     except (folders.FolderError, LeaseError) as exc:
+        # A refused create leaves nothing behind: the caller got no folder id to
+        # remove it by, and a retry would otherwise list it twice.
+        await call(ctx, ctx.store.delete_folder, folder.id)
         raise _from(exc) from None
+    await call(ctx, ctx.audit, member, "folder.create", folder.id, name=name)
     return json_ok({"folder": await _shown(request, folder)}, created=True)
 
 

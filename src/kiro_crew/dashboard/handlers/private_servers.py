@@ -441,5 +441,8 @@ async def api_private_server_delete(request: web.Request) -> web.Response:
 
     await _off_loop(idle.forget, server_id)
     await _off_loop(store.remove, server_id)
+    from kiro_crew.private_servers import shares
+
+    await _off_loop(shares.unlink_server, server_id)
     logger.info("private servers: disconnected %s (revoked: %s)", server_id, revoked)
     return _ok({"ok": True, "revoked": revoked})

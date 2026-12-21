@@ -210,6 +210,8 @@ export type {
   PrivateServerFolder,
   PrivateServerFolderSession,
   PrivateServerFolderShare,
+  SharedOnServer,
+  ShareKind,
   PrivateServerPerson,
   PrivateServerHarnessSignIn,
   PrivateServerConnectStatus,

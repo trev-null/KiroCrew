@@ -243,6 +243,15 @@ export interface PrivateServerFolderSession {
 /** Who a folder is shared with, as it is sent: a member id, a provider:group key, or a verified email. */
 export interface PrivateServerFolderShare { type: 'member' | 'group' | 'email'; id: string }
 
+/** A sidebar folder or a chat shared on a server (`GET /api/private-servers/shares/one`). */
+export type ShareKind = 'folder' | 'session'
+export interface SharedOnServer {
+  serverId: string
+  serverName: string
+  folderId: string
+  people: { type: 'member' | 'group' | 'email'; id: string; name: string; email: string }[]
+}
+
 /** `GET /api/private-servers/{id}/harness-profile`. `suggested` and `onThisComputer` map a harness id to variable names. */
 /** A harness's account sign-in for remote profiles, run on this computer. */
 export interface HarnessRemoteLogin {
@@ -322,17 +331,23 @@ export function createInstancesEndpoints({ get, post, put, del, patch, j, jfetch
     // `env` sends typed values; `fromThisComputer` sends this computer's values for the harness's variables.
     privateServerSetHarnessSignIn: (id: string, harness: string, body: { env: Record<string, string> } | { fromThisComputer: true }) =>
       put('/api/private-servers/' + encodeURIComponent(id) + '/harness-profile/' + encodeURIComponent(harness), body).then(j) as Promise<{ harness: PrivateServerHarnessSignIn }>,
-    // The shared folders on a server: list (with the pools a folder may live on), make, share, delete.
+    // The shared folders on a server you may open (with the pools a folder may live on), and their sessions.
     privateServerFolders: (id: string) =>
       get('/api/private-servers/' + encodeURIComponent(id) + '/folders').then(j) as Promise<{ folders: PrivateServerFolder[]; pools: { id: string; name: string }[] }>,
-    privateServerCreateFolder: (id: string, body: { name: string; poolId: string; shareWith?: PrivateServerFolderShare[] }) =>
-      post('/api/private-servers/' + encodeURIComponent(id) + '/folders', body).then(j) as Promise<{ folder: PrivateServerFolder }>,
-    privateServerShareFolder: (id: string, folderId: string, shares: PrivateServerFolderShare[]) =>
-      put('/api/private-servers/' + encodeURIComponent(id) + '/folders/' + encodeURIComponent(folderId) + '/shares', { shares }).then(j) as Promise<{ folder: PrivateServerFolder }>,
-    privateServerDeleteFolder: (id: string, folderId: string) =>
-      del('/api/private-servers/' + encodeURIComponent(id) + '/folders/' + encodeURIComponent(folderId)).then(j) as Promise<{ deleted: boolean }>,
     privateServerFolderSessions: (id: string, folderId: string) =>
       get('/api/private-servers/' + encodeURIComponent(id) + '/folders/' + encodeURIComponent(folderId) + '/sessions').then(j) as Promise<{ sessions: PrivateServerFolderSession[] }>,
+    // Copy what others posted to a folder session into the chat that just opened it.
+    privateServerCatchUp: (id: string, folderId: string, sessionId: string, slot: string) =>
+      post('/api/private-servers/' + encodeURIComponent(id) + '/folders/' + encodeURIComponent(folderId) + '/sessions/' + encodeURIComponent(sessionId) + '/catch-up', { slot }).then(j) as Promise<{ added: number }>,
+    // Share a sidebar folder or a chat on a server: which are shared, who with, change, stop.
+    privateServerShares: () =>
+      get('/api/private-servers/shares').then(j) as Promise<{ enabled: boolean; folders: string[]; sessions: string[] }>,
+    privateServerShare: (kind: ShareKind, id: string) =>
+      get('/api/private-servers/shares/one?kind=' + kind + '&id=' + encodeURIComponent(id)).then(j) as Promise<{ share: SharedOnServer | null }>,
+    privateServerSetShare: (body: { kind: ShareKind; id: string; serverId: string; people: PrivateServerFolderShare[] }) =>
+      put('/api/private-servers/shares/one', body).then(j) as Promise<{ share: SharedOnServer }>,
+    privateServerStopShare: (kind: ShareKind, id: string) =>
+      del('/api/private-servers/shares/one?kind=' + kind + '&id=' + encodeURIComponent(id)).then(j) as Promise<{ stopped: boolean }>,
     privateServerRemoveHarnessSignIn: (id: string, harness: string) =>
       del('/api/private-servers/' + encodeURIComponent(id) + '/harness-profile/' + encodeURIComponent(harness)).then(j) as Promise<{ removed: boolean }>,
     // Whether the server may run this person's own work on this computer (on by default).

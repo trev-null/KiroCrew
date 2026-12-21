@@ -208,7 +208,27 @@ async def prepare_folder_session(
         if owner_key == session_key
         else folder_session + "." + prepared.session_key_wire[2:14]
     )
-    return replace(prepared, wire_key=wire, join=owner_key == session_key)
+    seed = ""
+    if owner_key == session_key:
+        seed = await _seed(row["url"], token, folder_id, folder_session)
+    return replace(prepared, wire_key=wire, join=owner_key == session_key, seed=seed)
+
+
+async def _seed(url: str, token: str, folder_id: str, session: str) -> str:
+    """The turns people ran on their own computers that this session's runner lacks.
+
+    A read that fails starts the chat without them rather than refusing it.
+    """
+    from kiro_crew.private_servers import mirror
+
+    try:
+        entries = await asyncio.wait_for(
+            folder_client.list_all_entries(url, token, folder_id, session), LIST_TIMEOUT_SECONDS
+        )
+    except (ServerRefused, asyncio.TimeoutError, OSError) as exc:
+        logger.info("folder session %s: shared transcript not read: %s", session, exc)
+        return ""
+    return mirror.seed_text(mirror.pending_for_runner(entries))
 
 
 __all__ = [

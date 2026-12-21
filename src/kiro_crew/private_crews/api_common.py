@@ -64,6 +64,9 @@ _STATUS_FOR_STORE_CODE = {
     "too_many_groups": 409,
 }
 _CONTROL_RE = re.compile(r"[\x00-\x1f\x7f]")
+# What a string marked ``x-multiline`` (prose, such as a prompt or a reply) may not
+# hold: control characters other than tab, line feed and carriage return.
+_PROSE_CONTROL_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 
 
 class ApiError(Exception):
@@ -179,7 +182,10 @@ def _invalid(where: str, message: str) -> ApiError:
 
 
 def validate(value: Any, schema: Mapping[str, Any], where: str) -> Any:
-    """``value`` checked against ``schema``; strings marked ``x-trim`` come back trimmed."""
+    """``value`` checked against ``schema``; strings marked ``x-trim`` come back trimmed.
+
+    A string marked ``x-multiline`` may hold tabs and line breaks.
+    """
     kind = schema.get("type")
     if isinstance(kind, list):
         # OpenAPI 3.1 spells a field that may be null as ``[<type>, "null"]``.
@@ -214,7 +220,7 @@ def validate(value: Any, schema: Mapping[str, Any], where: str) -> Any:
             raise _invalid(where, "must be a string")
         if schema.get("x-trim"):
             value = value.strip()
-        if _CONTROL_RE.search(value):
+        if (_PROSE_CONTROL_RE if schema.get("x-multiline") else _CONTROL_RE).search(value):
             raise _invalid(where, "must not contain control characters")
         if len(value) < schema.get("minLength", 0):
             raise _invalid(where, f"must be at least {schema['minLength']} characters")

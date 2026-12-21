@@ -103,6 +103,7 @@ import { createListLanes } from './chat-sidebar/listLanes'
 import { createBoardLane } from './chat-sidebar/boardLane'
 import ErrorNotice from '../components/ErrorNotice'
 import { isChatPageSurface, isLegacySlackSlotKey } from '../utils/channelOrigin'
+import SharedWithYou from '../components/SharedWithYou'
 import { renderSidebarHeader } from './chat-sidebar/SidebarHeader'
 import { renderSearchDock } from './chat-sidebar/SearchDock'
 export { FILTER_LABEL_KEY, FILTER_DESCRIPTION_KEY, SORT_LABEL_KEY, FOLDER_SORT_LABEL_KEY } from './chat-sidebar/SearchDock'
@@ -1227,6 +1228,8 @@ function ChatSidebarBody({
           (1px border + mt-0.5 + 6px of the h-10 row around the h-7 button). */}
       {renderSidebarHeader(scope)}
       {creatorView.noticesAvailable && <SharedCrewReadNotices />}
+      {/* Folders people shared with you on a signed-in server, and their chats. */}
+      <SharedWithYou />
 
       {/* Split View (session grid) has no entry here on purpose: this sidebar is a
        *  navigation surface, and the grid's own affordances live next to the

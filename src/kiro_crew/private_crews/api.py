@@ -24,6 +24,7 @@ from aiohttp import web
 from kiro_crew.private_crews import (
     api_account,
     api_admin,
+    api_folder_entries,
     api_folders,
     api_runners,
     api_settings,
@@ -306,6 +307,7 @@ ROUTES += connect.ROUTES
 ROUTES += pools_api.ROUTES
 ROUTES += harness_profiles.ROUTES
 ROUTES += api_folders.ROUTES
+ROUTES += api_folder_entries.ROUTES
 ROUTES += desktop_runners.ROUTES
 
 
