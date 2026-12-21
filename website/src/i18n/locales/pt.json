@@ -2034,7 +2034,8 @@
       "setup_desc": "As Crews compartilhadas são criadas e gerenciadas por um administrador no AWS Management Console. Peça ao seu administrador para configurar uma para a sua equipe.",
       "setup_title": "Configurar uma nova Crew compartilhada",
       "section_title": "Compartilhadas comigo",
-      "open": "Abrir"
+      "open": "Abrir",
+      "open_new_window": "Abrir em nova janela"
     },
     "warmBriefCard": {
       "asked": "Você pediu",
@@ -8803,7 +8804,8 @@
       "refusal_invalid_code": "Esse código não funcionou: pode ter sido digitado errado, já usado ou expirado. Entre novamente para obter outro.",
       "refusal_declined": "O acesso não foi permitido no servidor.",
       "refusal_too_many": "Desconecte um servidor antes de adicionar outro.",
-      "refusal_generic": "Algo deu errado ao falar com o servidor. Tente novamente."
+      "refusal_generic": "Algo deu errado ao falar com o servidor. Tente novamente.",
+      "signed_in_as_who": "Conectado como {{who}}"
     }
   },
   "hooks": {
@@ -13676,8 +13678,8 @@
         "conductor_worker_guidance": "Orientações para workers em chats de conductor",
         "conductor_worker_guidance_desc": "Um chat de conductor segue o conductor.md em {{rulesGlobal}} (por padrão) ou {{rulesProject}} do espaço de trabalho, e pode dar a um worker notas de {{global}} (por padrão) ou {{project}} do espaço de trabalho, escolhidas por tarefa pela descrição. Os arquivos só acrescentam notas, nunca ferramentas nem acessos.",
         "conductor_worker_guidance_doc": "Como funcionam o conductor.md e a pasta workers/",
-        "runner_pools": "Pools de runners",
-        "runner_pools_desc": "Compartilhe ambientes de sessão como pools entre os quais os chats de todos são distribuídos, passando para outro pool quando um está ocupado.",
+        "runner_pools": "Grupos de ambientes",
+        "runner_pools_desc": "Compartilhe Ambientes de sessão como grupos entre os quais os chats de todos são distribuídos, recorrendo a outro grupo quando um está ocupado.",
         "runner_pools_needs_environments": "Precisa dos ambientes de sessão"
       },
       "kasBundleCard": {
@@ -20664,10 +20666,8 @@
         "support_url_hint": "Para onde Configurações > Sobre manda quem precisa de ajuda. Deve começar com https://.",
         "theme_color": "Cor da marca",
         "theme_color_hint": "Colore a barra de ferramentas do navegador e o app instalado. Um valor hexadecimal de seis dígitos como #0055aa.",
-        "color_swatch_label": "Amostra da cor da marca",
         "saved": "Salvo",
         "save_failed": "Não foi possível salvar as configurações de marca.",
-        "save": "Salvar",
         "too_long": "Isto é mais longo do que o campo permite.",
         "control_chars": "Remova as quebras de linha e outros caracteres de controle.",
         "support_url_invalid": "Digite um endereço completo que comece com https://.",
@@ -20700,7 +20700,9 @@
         "asset_wrong_type": "Use um arquivo PNG, JPEG, WebP ou ICO.",
         "upload_failed": "Não foi possível enviar a imagem.",
         "remove_failed": "Não foi possível remover a imagem.",
-        "no_reason": "O gateway não informou o motivo."
+        "no_reason": "O gateway não informou o motivo.",
+        "pick_color": "Escolher uma cor da marca",
+        "saving": "Salvando…"
       },
       "embedding": {
         "owner_only": "Somente o proprietário deste Crew pode gerenciar a incorporação.",
@@ -20713,16 +20715,14 @@
         "enabled_description": "Desativado: nenhum token de incorporação pode ser emitido e nenhum outro site pode enquadrar o painel.",
         "origins_label": "Origens permitidas",
         "origins_description": "Uma por linha, como https://console.example.com. Use https; http somente para localhost. Sem caminhos nem curingas.",
-        "origins_save": "Salvar origens",
-        "origins_discard": "Descartar alterações",
         "origin_invalid": "{{origin}} não é uma origem válida: use https://host ou https://host:port.",
         "origin_duplicate": "{{origin}} aparece duas vezes.",
         "origin_too_many": "Use no máximo {{max}} origens.",
         "components_label": "Componentes",
-        "components_description": "O que um token pode mostrar. Não marque nenhum para permitir todos.",
-        "ttl_label": "Validade do token (segundos)",
+        "components_description": "O que um token pode mostrar.",
+        "ttl_label": "Duração do token (minutos)",
         "ttl_description": "Por quanto tempo um token emitido funciona, de {{min}} a {{max}}.",
-        "ttl_invalid": "Digite um número inteiro de segundos entre {{min}} e {{max}}.",
+        "ttl_invalid": "Digite um número inteiro de minutos de {{min}} a {{max}}.",
         "theme_overrides_label": "Permitir que os hosts alterem o estilo do quadro",
         "theme_overrides_description": "Um host pode enviar tokens de cor da lista permitida do tema. Eles valem apenas dentro do quadro dele e nunca são salvos.",
         "section_hosts": "Chaves de host",
@@ -20758,7 +20758,10 @@
         "try_mint": "Emitir token e trecho",
         "try_failed": "Não foi possível emitir um token.",
         "try_expires": "Este token expira em {{when}}.",
-        "try_copy": "Copiar trecho"
+        "try_copy": "Copiar trecho",
+        "components_all": "Todos os componentes",
+        "components_some": "Somente estes",
+        "components_pick": "Marque os componentes que um token pode mostrar. Até marcar um, os tokens podem mostrar todos."
       }
     },
     "settingsPage": {
@@ -23180,10 +23183,10 @@
     "computeSurvivesStopMicroVm": "Não tem certeza? Deixe ativado, a menos que os arquivos deste modelo se percam quando um workspace para.",
     "checkCoderLogin": "Para entrar, execute <code>coder login</code> em um terminal desta máquina.",
     "runners": {
-      "title": "Pools de executores",
-      "pools": "Pools",
-      "addPool": "Adicionar pool",
-      "poolId": "ID do pool",
+      "title": "Grupos de ambientes",
+      "pools": "Grupos",
+      "addPool": "Adicionar grupo",
+      "poolId": "ID do grupo",
       "name": "Nome",
       "maxPerPerson": "Limite por pessoa",
       "members": "Membros",
@@ -23192,7 +23195,6 @@
       "capacity": "Capacidade",
       "weight": "Peso",
       "addRunner": "Adicionar executor",
-      "savePools": "Salvar pools",
       "defaultProfile": "Padrão para novos chats",
       "none": "Nenhum",
       "load": "{{load}} de {{capacity}} em uso",
@@ -23200,7 +23202,7 @@
       "addProfile": "Novo perfil",
       "profileId": "ID do perfil",
       "shared": "Compartilhado com todos",
-      "pool": "Pool",
+      "pool": "Grupo",
       "balancing": "Distribuição",
       "strategy": {
         "least_loaded": "Menos carregado",
@@ -23210,16 +23212,15 @@
       },
       "spillAt": "Passar adiante com % ocupado",
       "addRule": "Adicionar alternativa",
-      "whenFull": "Quando todos os pools estão ocupados",
+      "whenFull": "Quando todos os grupos estão ocupados",
       "whenFullFail": "Recusar o início",
       "whenFullWait": "Aguardar",
       "waitSecs": "Aguardar até (segundos)",
-      "saveProfile": "Salvar perfil",
       "preview": "Prévia da alocação",
       "deleteProfile": "Excluir",
       "outcome": {
         "placed": "Regra {{rule}}: alocado em {{runner}} no {{pool}}",
-        "pool_missing": "Regra {{rule}}: o pool {{pool}} não está salvo",
+        "pool_missing": "Regra {{rule}}: o grupo {{pool}} não está salvo",
         "not_member": "Regra {{rule}}: você não é membro de {{pool}}",
         "person_cap": "Regra {{rule}}: você já usa sua parte de {{pool}}",
         "spill": "Regra {{rule}}: {{pool}} passou do limite de transbordo",
@@ -23231,26 +23232,32 @@
       "leasesNone": "Nenhum chat está usando um runner.",
       "leaseRow": "{{runner}} no {{pool}}, para {{person}}",
       "nobody": "ninguém",
-      "loadError": "Não foi possível carregar os pools de executores.",
-      "off": "Os pools de runners estão desativados. Ative-os em Configurações > Desenvolvedor > Prévias de recursos.",
-      "removePool": "Remover pool",
+      "loadError": "Não foi possível carregar os grupos de ambientes.",
+      "off": "Os grupos de ambientes estão desativados. Ative-os em Configurações > Desenvolvedor > Prévias de recursos.",
+      "removePool": "Remover grupo",
       "removeRunner": "Remover runner",
       "removeRule": "Remover regra",
       "noLimit": "Sem limite",
       "noEnvironments": "Salve um ambiente de sessão acima para adicioná-lo como runner.",
-      "noPools": "Primeiro adicione um pool acima.",
-      "previewNeedsSave": "Salve para pré-visualizar suas alterações",
-      "discard": "Descartar",
+      "noPools": "Adicione primeiro um grupo acima.",
       "deleteConfirm": "Excluir “{{name}}”?",
       "cancel": "Cancelar",
-      "offDeveloperFlag": "Os pools de runners precisam dos ambientes de sessão neste gateway: reinicie-o com KIROCREW_DEV_MODE=1.",
+      "offDeveloperFlag": "Os grupos de ambientes precisam dos Ambientes de sessão neste gateway: reinicie-o com KIROCREW_DEV_MODE=1.",
       "you": "você",
       "ruleFirst": "Usar",
       "ruleThen": "Depois",
-      "addFirstRule": "Adicionar um pool",
-      "unsaved": "Alterações não salvas",
+      "addFirstRule": "Adicionar um grupo",
       "addMember": "Adicionar pessoa",
-      "removeMember": "Remover {{name}}"
+      "removeMember": "Remover {{name}}",
+      "environments": "Ambientes",
+      "edit": "Editar",
+      "editNamed": "Editar {{name}}",
+      "save": "Salvar",
+      "advanced": "Avançado",
+      "groupSummary": "Para {{members}} · Limite por pessoa: {{limit}}",
+      "removeGroupTitle": "Remover “{{name}}”?",
+      "removeGroupBody": "Os perfis que citam este grupo passam para a próxima regra.",
+      "spillAtHint": "Quando este grupo chega a esse nível, novos chats tentam o próximo grupo. Com 100, ele é usado até todos os runners estarem ocupados."
     }
   },
   "crewEditorNext": {
@@ -24046,7 +24053,20 @@
       "more": "Mostrar entradas mais antigas",
       "subtitle": "Logins, alterações em runners e pools e mudanças de configuração, das mais recentes para as mais antigas.",
       "system": "Sistema",
-      "title": "Log de auditoria"
+      "title": "Log de auditoria",
+      "repeated": "×{{n}}",
+      "filter_window": "Quando",
+      "window_all": "Qualquer data",
+      "window_day": "Últimas 24 horas",
+      "window_week": "Últimos 7 dias",
+      "window_month": "Últimos 30 dias",
+      "export": "Exportar CSV",
+      "export_failed": "Não foi possível exportar o log de auditoria.",
+      "csv_time": "Hora",
+      "csv_who": "Quem",
+      "csv_action": "O que aconteceu",
+      "csv_target": "Alvo",
+      "csv_details": "Detalhes"
     },
     "auditAction": {
       "account_create": "criou uma conta local",
@@ -24214,7 +24234,7 @@
       "since": "Desde {{when}}",
       "stat_free": "Vagas livres",
       "stat_held": "Reservados",
-      "stat_kinds": "Tipos livres",
+      "stat_kinds": "Tipos de máquina livres",
       "stat_yours": "Seus",
       "subtitle": "Os runners que você pode pegar emprestado e os que você mantém.",
       "title": "Máquinas",
@@ -24305,8 +24325,7 @@
       "runners": "Runners",
       "settings": "Configurações",
       "machines": "Máquinas",
-      "monitoring": "Monitoramento",
-      "pools": "Pools"
+      "monitoring": "Monitoramento"
     },
     "notFound": {
       "body": "Esta página não existe ou você não tem acesso a ela.",
@@ -24325,7 +24344,7 @@
       "delete_named": "Excluir {{name}}",
       "delete_title": "Excluir {{name}}?",
       "deleted": "{{name}} excluído",
-      "desired": "Runners desejados",
+      "desired": "Tamanho-alvo",
       "drain_failed": "Não foi possível alterar o runner.",
       "drain_named": "Esvaziar {{name}}",
       "drained": "{{name}} está esvaziando",
@@ -24376,14 +24395,13 @@
       "scaler_command": "No ECS",
       "secret": "Segredo",
       "secret_once": "Mostrado uma única vez. O token funciona até {{when}}.",
-      "spare": "Vagas de reserva",
+      "spare": "Folga ociosa",
       "spare_hint": "Vagas mantidas livres antes da demanda.",
       "stat_free": "Vagas livres",
       "stat_online": "Runners online",
       "stat_pools": "Pools",
-      "subtitle": "Grupos de runners dos quais conversas e Crews pegam máquinas emprestadas.",
+      "subtitle": "Pools de máquinas que threads e Crews pegam emprestadas, e os runners fora deles.",
       "summary": "Online: {{online}} · Livres: {{free}} de {{capacity}}",
-      "title": "Pools",
       "token_create": "Criar token",
       "token_failed": "Não foi possível criar o token.",
       "token_kind": "Token",
@@ -24396,7 +24414,9 @@
       "unknown_kind": "Tipo desconhecido",
       "used": "Usado {{when}}",
       "uses": "Usos: {{n}}",
-      "waiting": "Aguardando"
+      "waiting": "Aguardando",
+      "drain": "Esvaziar",
+      "undrain": "Retomar"
     },
     "runners": {
       "add": "Adicionar runner",
@@ -24404,8 +24424,6 @@
       "command_hint": "Rode isto na máquina. O comando registra o runner e o mantém conectado.",
       "command_once": "O comando funciona uma vez, até {{when}}.",
       "create_command": "Criar comando",
-      "empty_body": "Adicione uma máquina para rodar Crews dos perfis de runner.",
-      "empty_title": "Nenhum runner ainda",
       "isolation_container_hint": "Cada Crew roda no próprio contêiner no runner. A máquina precisa de Docker ou Podman.",
       "isolation_process_hint": "Cada Crew roda como um processo direto na máquina, sem contêiner. Use só em uma máquina em que você confie com todos os Crews.",
       "labels": "Rótulos",
@@ -24423,11 +24441,14 @@
       "remove_title": "Remover {{name}}?",
       "removed": "{{name}} foi removido",
       "seen": "Visto {{when}}",
-      "stat_in_use": "Em uso",
-      "stat_runners": "Runners",
-      "stat_slots": "Vagas de Crew online",
-      "subtitle": "As máquinas que rodam Crews para os perfis de runner.",
-      "title": "Runners"
+      "title": "Runners",
+      "unpooled": "Runners fora de um pool",
+      "unpooled_empty": "Todos os runners estão em um pool."
+    },
+    "sandboxes": {
+      "isolation": "Isolamento",
+      "isolation_container": "Contêiner",
+      "isolation_process": "Processo"
     },
     "serverSettings": {
       "body": "Definidas no arquivo de configuração do servidor. Mostradas aqui para referência.",
@@ -24480,7 +24501,12 @@
       "source_default": "Padrões",
       "source_file": "Do server.json",
       "source_saved": "Salvo aqui",
-      "unsaved": "Você tem alterações não salvas."
+      "unsaved": "Você tem alterações não salvas.",
+      "default_value": "Padrão: {{value}}",
+      "source_default_hint": "Nada foi salvo nesta seção ainda, então os padrões integrados valem. Salvar aqui os substitui.",
+      "source_file_hint": "Estes valores vêm de server.json. Salvar aqui substitui o arquivo até você reverter.",
+      "source_saved_hint": "Salvo aqui. Estes valores substituem os padrões integrados.",
+      "source_saved_file_hint": "Salvo aqui. Estes valores substituem server.json até você reverter."
     },
     "settingsNav": {
       "branding": "Marca",
@@ -24544,7 +24570,8 @@
       "password_failed": "Esse nome de usuário e essa senha não correspondem.",
       "sign_in": "Entrar",
       "title": "Bem-vindo de volta",
-      "username": "Usuário"
+      "username": "Usuário",
+      "dev_open": "Login de desenvolvimento"
     },
     "signInSettings": {
       "acs_url": "URL do Assertion Consumer Service",
@@ -24621,7 +24648,8 @@
       "type_oidc": "OpenID Connect",
       "type_saml": "SAML",
       "want_signed": "Exigir asserções assinadas",
-      "want_signed_hint": "Desligue só se o seu provedor assinar apenas a resposta."
+      "want_signed_hint": "Desligue só se o seu provedor assinar apenas a resposta.",
+      "current_admins_hint": "Também lista quem virou administrador na configuração ou na página Membros."
     },
     "users": {
       "body": "Pessoas que fazem login com nome de usuário e senha criados aqui.",
@@ -24652,11 +24680,6 @@
       "role": "Função",
       "username": "Usuário",
       "username_hint": "Letras minúsculas, dígitos, '.', '_' e '-'."
-    },
-    "sandboxes": {
-      "isolation": "Isolamento",
-      "isolation_container": "Contêiner",
-      "isolation_process": "Processo"
     }
   }
 }

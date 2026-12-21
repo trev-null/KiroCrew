@@ -7,11 +7,13 @@ import { useQuery } from '@tanstack/react-query'
 import { Pencil, Plus, ShieldCheck, Trash2 } from 'lucide-react'
 import { useConfirm } from '../../components/ConfirmDialog'
 import { SettingsCard, SettingsGroupHeader, SettingsToggle } from '../../components/settings'
-import { Badge, Btn, EmptyState, IconButton } from '../../components/ui'
+import { Btn, IconButton } from '../../components/ui'
+import { Badge } from '../Badge'
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
 } from '../../components/ui/dropdown-menu'
 import { i18nT } from '../../i18n/t'
+import { ART, PortalEmpty } from '../art'
 import { portalApi } from '../api'
 import { QK } from '../queries'
 import { CardHead, CARD_TITLE_ROW, CopyUrl, GroupHeaderRow, ListField, NumberField, SectionFrame } from './fields'
@@ -64,7 +66,7 @@ export function SignInSection() {
     <SectionFrame editor={editor} title={i18nT('privateCrews.settingsNav.sign_in')} description={i18nT('privateCrews.signInSettings.body')}>
       <GroupHeaderRow title={i18nT('privateCrews.signInSettings.providers')} description={i18nT('privateCrews.signInSettings.providers_hint')} action={addMenu} />
       {providers.length === 0 ? (
-        <EmptyState icon={<ShieldCheck size={26} />} title={i18nT('privateCrews.signInSettings.empty_title')} subtitle={i18nT('privateCrews.signInSettings.empty_body')} />
+        <PortalEmpty art={ART.signIn} icon={<ShieldCheck size={26} />} title={i18nT('privateCrews.signInSettings.empty_title')} body={i18nT('privateCrews.signInSettings.empty_body')} />
       ) : providers.map((p, i) => {
         const saml = str(p.type) === 'saml'
         const id = str(p.id)
@@ -96,7 +98,7 @@ export function SignInSection() {
           checked={doc.local_login !== false}
           onChange={v => update(d => { if (v) delete d.local_login; else d.local_login = false })}
         />
-        <NumberField doc={doc} field="session_hours" onEdit={update} min={1} max={168} label={i18nT('privateCrews.signInSettings.session_hours')} description={i18nT('privateCrews.signInSettings.session_hours_hint')} />
+        <NumberField doc={doc} field="session_hours" onEdit={update} fallback={view?.defaults?.session_hours} min={1} max={168} label={i18nT('privateCrews.signInSettings.session_hours')} description={i18nT('privateCrews.signInSettings.session_hours_hint')} />
       </SettingsCard>
       <SettingsGroupHeader title={i18nT('privateCrews.signInSettings.admins_title')} />
       <SettingsCard>
@@ -105,6 +107,7 @@ export function SignInSection() {
           <span className="mr-1 text-[12px] text-muted">{i18nT('privateCrews.signInSettings.current_admins')}</span>
           {admins.map(m => <Badge key={m.id} variant="muted" title={m.provider}>{m.name || m.email}</Badge>)}
         </div>
+        <p className="m-0 text-[12px] text-muted" data-testid="current-admins-hint">{i18nT('privateCrews.signInSettings.current_admins_hint')}</p>
       </SettingsCard>
       <ProviderDialog
         open={!!dialog}
@@ -113,6 +116,7 @@ export function SignInSection() {
         takenIds={providers.filter((_, i) => i !== dialog?.index).map(p => str(p.id))}
         urls={urls}
         secrets={view?.secrets ?? {}}
+        defaults={view?.defaults}
         onClose={() => setDialog(null)}
         onApply={applyProvider}
       />

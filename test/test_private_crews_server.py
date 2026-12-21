@@ -323,11 +323,18 @@ def test_tls_is_off_without_a_certificate(tmp_path: Path) -> None:
 
 
 @pytest.mark.asyncio
-async def test_dev_sign_in_makes_the_first_person_an_admin_only(tmp_path: Path) -> None:
+async def test_dev_sign_in_waits_for_setup_and_makes_nobody_an_admin(tmp_path: Path) -> None:
     ctx = make_ctx(tmp_path, auth={"dev_login": True})
     async with running(ctx) as client:
-        for email in ("first@corp.example", "second@corp.example"):
-            browser = Browser(client)
-            await browser.dev_login(email)
-        roles = {m.email: m.role for m in ctx.store.members()}
-    assert roles == {"first@corp.example": "admin", "second@corp.example": "member"}
+        browser = Browser(client)
+        _status, info, _ = await browser.get("/api/v1/info")
+        assert info["setup_required"] is True
+        status, _body, _ = await browser.post(
+            "/api/v1/setup",
+            {"username": "owner", "password": "a long enough passphrase"},
+            headers={"Accept": "application/json"},
+        )
+        assert status == 200
+        await Browser(client).dev_login("first@corp.example")
+        roles = {m.email or m.name: m.role for m in ctx.store.members()}
+    assert roles == {"owner": "admin", "first@corp.example": "member"}

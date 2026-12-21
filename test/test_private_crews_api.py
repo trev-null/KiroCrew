@@ -388,6 +388,27 @@ async def test_the_hosted_crews_routes_are_gone(tmp_path: Path) -> None:
     assert not [r for r in api.ROUTES if "/crews" in r.path or r.tag in ("crews", "sharing")]
 
 
+@pytest.mark.asyncio
+async def test_the_audit_log_reads_a_time_window(tmp_path: Path) -> None:
+    async with env(tmp_path) as e:
+        admin = await e.person(ADMIN_EMAIL)
+        e.ctx.store.audit("m-x", "pool.create", "early")
+        middle = int(e.clock.now) + 50
+        e.clock.now += 100
+        e.ctx.store.audit("m-x", "pool.create", "late")
+        params = {"action": "pool."}
+        _s, after, _h = await admin.get(
+            "/api/v1/admin/audit", params={**params, "since": str(middle)}
+        )
+        _s, before, _h = await admin.get(
+            "/api/v1/admin/audit", params={**params, "until": str(middle)}
+        )
+        status, bad, _h = await admin.get("/api/v1/admin/audit", params={"since": "soon"})
+    assert [x["target"] for x in after["entries"]] == ["late"]
+    assert [x["target"] for x in before["entries"]] == ["early"]
+    assert status == 400 and bad["error"]["code"] == "invalid_request"
+
+
 # -- the OpenAPI document --------------------------------------------------------------
 
 

@@ -14,14 +14,16 @@ import { SetupChecklist } from './pages/SetupChecklist'
 import { RAIL_EXPANDED_MIN_WIDTH, railStartsCollapsed } from './shell/PortalShell'
 import { CardHead, GroupHeaderRow } from './settings/fields'
 describe('portal building blocks on a narrow screen', () => {
-  it('lays out four stats as two rows of two, or one row of four, never three and one', () => {
+  it('shows stats as one compact line on a phone and as one row of tiles when wide', () => {
     render(<StatRow stats={[{ label: 'A', value: 1 }, { label: 'B', value: 2 }, { label: 'C', value: 3 }, { label: 'D', value: 4 }]} />)
     const grid = screen.getByTestId('stat-row-grid')
     expect(screen.getByTestId('stat-row')).toHaveClass('@container/stats')
-    expect(grid).toHaveClass('grid-cols-2')
+    expect(grid).toHaveClass('hidden', '@[36rem]/stats:grid')
     expect(grid.className).toContain('@[36rem]/stats:[grid-template-columns:repeat(var(--stat-cols),minmax(0,1fr))]')
     expect(grid.style.getPropertyValue('--stat-cols')).toBe('4')
-    expect(grid.className).not.toContain('auto-fit')
+    const compact = screen.getByTestId('stat-row-compact')
+    expect(compact).toHaveClass('@[36rem]/stats:hidden')
+    expect(compact.textContent).toContain('A')
   })
 
   it('steps a stat label down a size in a phone-wide row instead of breaking the word', () => {

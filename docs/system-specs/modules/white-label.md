@@ -238,8 +238,12 @@ group. The tab is listed only while `useViewerIsNotOwner()` does not say the vie
 is a teammate, and the panel itself waits for that check before it reads, so a
 teammate never sends `GET /api/white-label` and sees `owner_only` instead.
 
-- **Identity**: product name, short name, support link and brand colour share one
-  Save, which sends only the changed fields (`brandingDraft.ts`). The gateway's
+- **Identity**: product name, short name, support link and brand colour each write
+  when the field loses focus, sending the changed fields that have no problem
+  (`brandingDraft.ts`), so the tab has one save model: the switches, page ticks and
+  images also write as they change. The brand colour has a swatch that opens the
+  system colour picker (`components/ColorSwatchPicker.tsx`, shared with the portal's
+  Branding). The gateway's
   limits are checked in the field first (40 and 16 characters, no control
   characters, `https:` only, `#rrggbb`), and a `400 {"error","field"}` refusal is
   shown under the field it names.

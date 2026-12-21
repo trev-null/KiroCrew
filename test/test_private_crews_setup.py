@@ -129,6 +129,23 @@ async def test_a_configured_admin_path_needs_no_setup(tmp_path: Path) -> None:
     assert info["setup_required"] is False
 
 
+@pytest.mark.parametrize(
+    ("auth", "needed"),
+    [
+        ({"dev_login": True}, True),
+        ({"dev_login": True, "admins": ["me@corp.example"]}, False),
+        ({"admins": ["me@corp.example"]}, True),
+        ({"providers": [CORP], "admins": ["me@corp.example"]}, False),
+        ({"providers": [{**CORP, "admin_groups": ["ops"]}]}, False),
+    ],
+)
+def test_setup_is_skipped_only_for_an_admin_who_can_sign_in(
+    tmp_path: Path, auth: dict[str, Any], needed: bool
+) -> None:
+    ctx = make_ctx(tmp_path, Clock(), auth=auth)
+    assert setup.setup_needed(ctx.store, ctx.config) is needed
+
+
 @pytest.mark.asyncio
 async def test_setup_on_loopback_creates_the_first_admin_and_signs_them_in(tmp_path: Path) -> None:
     ctx = fresh_ctx(tmp_path, Clock())

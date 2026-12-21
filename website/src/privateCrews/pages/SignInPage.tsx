@@ -37,6 +37,9 @@ export function SignInPage({ info }: { info: ServerInfo }) {
   const [devEmail, setDevEmail] = useState('')
   const [devName, setDevName] = useState('')
   const [busy, setBusy] = useState<'' | 'password' | 'dev'>('')
+  // The dev sign-in folds behind one row when another way in exists, so the
+  // real sign-in fits the panel without scrolling past a dashed box.
+  const [devOpen, setDevOpen] = useState(info.providers.length === 0 && !info.local_login)
   const [error, setError] = useState('')
   const host = hostOf(info.public_url)
   const noWay = info.providers.length === 0 && !info.local_login && !info.dev_login
@@ -112,7 +115,7 @@ export function SignInPage({ info }: { info: ServerInfo }) {
             <GateField label={i18nT('privateCrews.signIn.password')}>
               <Input type="password" autoComplete="current-password" value={password} onChange={e => setPassword(e.target.value)} required />
             </GateField>
-            <Btn type="submit" primary={info.providers.length === 0} busy={busy === 'password'} disabled={!!busy || !username.trim() || !password} className="mt-1 w-full justify-center !py-2.5">
+            <Btn type="submit" primary={info.providers.length === 0} busy={busy === 'password'} disabled={!!busy} className="mt-1 w-full justify-center !py-2.5">
               {i18nT('privateCrews.signIn.sign_in')}
               <ArrowRight className="lucide-inline" aria-hidden="true" />
             </Btn>
@@ -122,6 +125,13 @@ export function SignInPage({ info }: { info: ServerInfo }) {
       {info.dev_login && (
         <>
           <Divider label={i18nT('privateCrews.signIn.or_dev')} />
+          {!devOpen && (
+            <Btn className="w-full justify-center" onClick={() => setDevOpen(true)} aria-expanded={false} data-testid="sign-in-dev-open">
+              <FlaskConical className="lucide-inline text-warn" aria-hidden="true" />
+              {i18nT('privateCrews.signIn.dev_open')}
+            </Btn>
+          )}
+          {devOpen && (
           <form className="flex flex-col gap-3 rounded-xl border border-dashed border-warn/50 bg-warn/5 p-4" onSubmit={e => { void devSignIn(e) }} data-testid="sign-in-dev">
             <div className="flex items-center gap-2 text-[13px] font-semibold text-text-strong">
               <FlaskConical size={14} className="text-warn" aria-hidden="true" />
@@ -134,10 +144,11 @@ export function SignInPage({ info }: { info: ServerInfo }) {
             <GateField label={i18nT('privateCrews.signIn.name')}>
               <Input value={devName} onChange={e => setDevName(e.target.value)} />
             </GateField>
-            <Btn type="submit" busy={busy === 'dev'} disabled={!!busy || !devEmail.trim()} className="w-full justify-center">
+            <Btn type="submit" busy={busy === 'dev'} disabled={!!busy} className="w-full justify-center">
               {i18nT('privateCrews.signIn.dev_sign_in')}
             </Btn>
           </form>
+          )}
         </>
       )}
     </GateShell>

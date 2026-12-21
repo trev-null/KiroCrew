@@ -174,8 +174,8 @@ export class PrivateCrewsApi {
   createRegistrationToken = (labels: string[], isolation: 'container' | 'process' = 'container') =>
     this.request<RegistrationToken>('POST', '/api/v1/admin/runners/registration-tokens', { body: { ...(labels.length ? { labels } : {}), isolation } })
   removeRunner = (id: string) => this.request<void>('DELETE', `/api/v1/admin/runners/${enc(id)}`)
-  audit = async (before?: number | null, limit = 50, filter: { actor?: string; action?: string } = {}) => {
-    const query = { before, limit, actor: filter.actor || undefined, action: filter.action || undefined }
+  audit = async (before?: number | null, limit = 50, filter: { actor?: string; action?: string; since?: number } = {}) => {
+    const query = { before, limit, actor: filter.actor || undefined, action: filter.action || undefined, since: filter.since || undefined }
     const answer = await this.request<{ entries?: AuditEntry[]; next_before?: number | null; labels?: Record<string, string> }>('GET', '/api/v1/admin/audit', { query })
     return { entries: answer.entries ?? [], nextBefore: answer.next_before ?? null, labels: answer.labels ?? {} }
   }

@@ -22,7 +22,6 @@ import { SetupPage } from './pages/SetupPage'
 import { SetPasswordPage } from './pages/SetPasswordPage'
 import { KeysPage } from './pages/KeysPage'
 import { MembersPage } from './pages/MembersPage'
-import { RunnersPage } from './pages/RunnersPage'
 import { MachinesPage } from './pages/MachinesPage'
 import { PoolsPage } from './pages/PoolsPage'
 import { MonitoringPage } from './pages/MonitoringPage'
@@ -45,7 +44,8 @@ function MemberRoutes({ member }: { member: Member }) {
         <Route path={ROUTES.machines} element={<MachinesPage member={member} />} />
         <Route path={ROUTES.keys} element={<KeysPage />} />
         <Route path={ROUTES.members} element={<AdminOnly member={member}><MembersPage self={member} /></AdminOnly>} />
-        <Route path={ROUTES.runners} element={<AdminOnly member={member}><RunnersPage /></AdminOnly>} />
+        {/* Runners and pools are one page now; the old address still lands there. */}
+        <Route path={ROUTES.runners} element={<Navigate replace to={ROUTES.pools} />} />
         <Route path={ROUTES.pools} element={<AdminOnly member={member}><PoolsPage /></AdminOnly>} />
         <Route path={ROUTES.monitoring} element={<AdminOnly member={member}><MonitoringPage /></AdminOnly>} />
         <Route path={ROUTES.audit} element={<AdminOnly member={member}><AuditPage /></AdminOnly>} />

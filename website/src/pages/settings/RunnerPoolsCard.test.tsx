@@ -48,21 +48,21 @@ beforeEach(() => { savedPools = undefined })
 afterEach(() => { cleanup(); qc.clear() })
 
 describe('RunnerPoolsCard', () => {
-  it('shows each pool with its live load and the active leases', async () => {
+  it('shows each group read-only with its live load and the active leases', async () => {
     renderCard(overview)
     const pool = await screen.findByTestId('runner-pool')
     expect(within(pool).getAllByTestId('runner-row')).toHaveLength(2)
     expect(within(pool).getByText('2 of 3 in use')).toBeTruthy()
+    expect(within(pool).queryByRole('textbox')).toBeNull()
     expect(screen.getByTestId('runner-leases').textContent).toContain('a in Fast, for p_alice')
   })
 
-  it('saves the pools without the live fields, once something changed', async () => {
+  it('edits a group in a dialog and saves the groups without the live fields', async () => {
     renderCard(overview)
-    const save = await screen.findByRole('button', { name: 'Save pools' })
-    expect((save as HTMLButtonElement).disabled).toBe(true)
-    fireEvent.change(screen.getByLabelText('Per-person limit'), { target: { value: '2' } })
-    expect((save as HTMLButtonElement).disabled).toBe(false)
-    fireEvent.click(save)
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit Fast' }))
+    const dialog = await screen.findByTestId('runner-pool-dialog')
+    fireEvent.change(within(dialog).getByLabelText('Per-person limit'), { target: { value: '2' } })
+    fireEvent.click(screen.getByTestId('runner-pool-save'))
     await waitFor(() => expect(savedPools).toBeDefined())
     const body = savedPools as { pools: Array<{ runners: object[] }>; default_profile: string }
     expect(body.pools[0].runners[0]).toEqual({ profile: 'a', capacity: 2, weight: 1 })
@@ -70,32 +70,33 @@ describe('RunnerPoolsCard', () => {
     expect((body.pools[0] as unknown as { max_per_person: number }).max_per_person).toBe(2)
   })
 
-  it('locks a saved pool\'s ID and fills a new pool\'s ID from its name', async () => {
+  it('keeps the group ID behind Advanced: locked once saved, filled from a new group\'s name', async () => {
     renderCard(overview)
-    const ids = await screen.findAllByLabelText('Pool ID')
-    expect((ids[0] as HTMLInputElement).disabled).toBe(true)
-    fireEvent.click(screen.getByText('Add pool'))
-    const names = screen.getAllByLabelText('Name')
-    fireEvent.change(names[1], { target: { value: 'GPU Pool 2' } })
-    const newId = screen.getAllByLabelText('Pool ID')[1] as HTMLInputElement
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit Fast' }))
+    expect(screen.queryByLabelText('Group ID')).toBeNull()
+    fireEvent.click(screen.getByTestId('runner-advanced'))
+    expect((screen.getByLabelText('Group ID') as HTMLInputElement).disabled).toBe(true)
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    fireEvent.click(screen.getByTestId('runner-pool-add'))
+    const dialog = await screen.findByTestId('runner-pool-dialog')
+    fireEvent.change(within(dialog).getByLabelText('Name'), { target: { value: 'GPU Pool 2' } })
+    fireEvent.click(within(dialog).getByTestId('runner-advanced'))
+    const newId = within(dialog).getByLabelText('Group ID') as HTMLInputElement
     expect(newId.disabled).toBe(false)
     expect(newId.value).toBe('gpu-pool-2')
   })
 
-  it('previews only the saved profile and asks before deleting it', async () => {
-    renderCard(overview)
-    const profile = await screen.findByTestId('runner-profile')
-    const preview = within(profile).getByRole('button', { name: 'Preview placement' }) as HTMLButtonElement
-    expect(preview.disabled).toBe(false)
-    fireEvent.change(within(profile).getByLabelText('Name'), { target: { value: 'Team 2' } })
-    expect(preview.disabled).toBe(true)
-    fireEvent.click(within(profile).getByRole('button', { name: 'Delete' }))
-    expect(within(profile).getByText('Delete “Team 2”?')).toBeTruthy()
-    fireEvent.click(within(profile).getByRole('button', { name: 'Cancel' }))
-    expect(within(profile).queryByText('Delete “Team 2”?')).toBeNull()
+  it('writes a profile\'s fallback chain as steps and edits it in a dialog', async () => {
+    renderCard({ ...overview, profiles: [{ ...overview.profiles![0], when_full: 'wait', wait_secs: 120, rules: [{ pool: 'fast', strategy: 'least_loaded', spill_at: 75 }] }] })
+    const chain = await screen.findByTestId('runner-profile-chain')
+    expect(chain.textContent).toContain('Fast until 75% full')
+    expect(chain.textContent).toContain('Wait up to 2')
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Team' }))
+    expect(await screen.findByTestId('runner-profile-dialog')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Delete' })).toBeTruthy()
   })
 
-  it('shows people by name, in the in-use list and as pool members', async () => {
+  it('shows people by name, in the in-use list and as group members', async () => {
     server.use(
       http.get('*/api/shared-crew/capabilities', () => HttpResponse.json({ shared_crew_preview: true })),
       http.get('*/api/shared-crew/people', () => HttpResponse.json({
@@ -108,11 +109,11 @@ describe('RunnerPoolsCard', () => {
     )
     renderCard({ ...overview, pools: [{ ...overview.pools![0], members: ['p_alice'] }] })
     await waitFor(() => expect(screen.getByTestId('runner-leases').textContent).toContain('a in Fast, for Alice Ng'))
-    const pool = screen.getByTestId('runner-pool')
-    expect(within(pool).getByText('Alice Ng')).toBeTruthy()
-    fireEvent.click(within(pool).getByRole('button', { name: 'Remove Alice Ng' }))
-    expect(within(pool).getByText('Everyone')).toBeTruthy()
-    expect(screen.getByText('Unsaved changes')).toBeTruthy()
+    expect(within(screen.getByTestId('runner-pool')).getByText(/Alice Ng/)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Fast' }))
+    const dialog = await screen.findByTestId('runner-pool-dialog')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Remove Alice Ng' }))
+    expect(within(dialog).getByText('Everyone')).toBeTruthy()
   })
 
   it('names you in the in-use list', async () => {
@@ -126,9 +127,9 @@ describe('RunnerPoolsCard', () => {
     expect((await screen.findByTestId('runner-plan')).textContent).toContain('Rule 1: placed on b in fast')
   })
 
-  it('says which switch to turn on while runner pools are off', async () => {
+  it('says which switch to turn on while environment groups are off', async () => {
     renderCard({ enabled: false, off_reason: 'preview_off' })
-    expect(await screen.findByText('Runner pools are off. Turn them on in Settings > Developer > Feature Previews.')).toBeTruthy()
+    expect(await screen.findByText('Environment groups are off. Turn them on in Settings > Developer > Feature Previews.')).toBeTruthy()
     cleanup()
     renderCard({ enabled: false, off_reason: 'developer_flag' })
     expect(await screen.findByText(/restart it with KIROCREW_DEV_MODE=1/)).toBeTruthy()

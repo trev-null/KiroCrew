@@ -103,6 +103,8 @@ export interface SettingsView {
   updated_by: string | null
   secrets: Record<string, StoredSecret>
   urls?: { oidc_redirect_uri?: string; saml_acs_url?: string; saml_metadata_url?: string }
+  /** What an unset number reads as, by the setting's name. */
+  defaults?: Record<string, number>
 }
 
 export interface LocalAccount {

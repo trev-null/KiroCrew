@@ -7479,7 +7479,8 @@
       "open_console": "AWS Management Console sayfasını aç",
       "section_title": "Benimle paylaşılanlar",
       "setup_desc": "Paylaşılan Ekipler, bir yönetici tarafından AWS Management Console üzerinden oluşturulur ve yönetilir. Yöneticinizden ekibiniz için bir tane kurmasını isteyin.",
-      "setup_title": "Yeni bir Paylaşılan Ekip kur"
+      "setup_title": "Yeni bir Paylaşılan Ekip kur",
+      "open_new_window": "Yeni pencerede aç"
     },
     "shortcutsModal": {
       "always_works": "her zaman çalışır",
@@ -8622,7 +8623,8 @@
       "refusal_invalid_code": "Bu kod işe yaramadı: yanlış yazılmış, kullanılmış veya süresi dolmuş olabilir. Yeni bir kod için yeniden oturum açın.",
       "refusal_declined": "Sunucuda erişime izin verilmedi.",
       "refusal_too_many": "Başka bir sunucu eklemeden önce birinin bağlantısını kesin.",
-      "refusal_generic": "Sunucuyla iletişimde bir sorun oluştu. Yeniden deneyin."
+      "refusal_generic": "Sunucuyla iletişimde bir sorun oluştu. Yeniden deneyin.",
+      "signed_in_as_who": "{{who}} olarak oturum açıldı"
     }
   },
   "connectedComputers": {
@@ -14134,8 +14136,8 @@
         "usage_limit_windows_desc": "Bir Kiro kullanım sınırı süresini (5 saatlik, haftalık veya aylık) bildirdiğinde, hata kartı hangisinin dolduğunu ve ne zaman sıfırlanacağını söyler; kullanım rozeti ve açılır penceresi her süre için bir çubuk gösterir.",
         "usage_limit_pause": "Kullanım sınırınız sıfırlanana kadar ajan çalışmasını duraklat",
         "usage_limit_pause_desc": "Planınızın kullanım sınırı dolduğunda ve ne zaman sıfırlanacağını bildirdiğinde, {{productName}}'un kendi alt ajanları, zamanlanmış işleri ve arka plan görevleri başarısız olmak yerine sıfırlanmayı bekler. Her sınır için tek bir bildirim alırsınız.",
-        "runner_pools": "Çalıştırıcı havuzları",
-        "runner_pools_desc": "Oturum Ortamlarını, herkesin sohbetlerinin dengelendiği havuzlar olarak paylaşın; bir havuz meşgulken başka bir havuza geçilir.",
+        "runner_pools": "Ortam grupları",
+        "runner_pools_desc": "Oturum Ortamlarını, herkesin sohbetlerinin dağıtıldığı gruplar olarak paylaşın; biri meşgulken başka bir gruba geçilir.",
         "runner_pools_needs_environments": "Oturum Ortamları gerekir"
       },
       "kasBundleCard": {
@@ -21769,10 +21771,8 @@
         "support_url_hint": "Ayarlar > Hakkında'nın yardım için yönlendirdiği yer. https:// ile başlamalıdır.",
         "theme_color": "Marka rengi",
         "theme_color_hint": "Tarayıcı araç çubuğunu ve yüklü uygulamayı renklendirir. #0055aa gibi altı haneli bir onaltılık değer.",
-        "color_swatch_label": "Marka rengi örneği",
         "saved": "Kaydedildi",
         "save_failed": "Marka ayarları kaydedilemedi.",
-        "save": "Kaydet",
         "too_long": "Bu, alanın izin verdiğinden uzun.",
         "control_chars": "Satır sonlarını ve diğer denetim karakterlerini kaldırın.",
         "support_url_invalid": "https:// ile başlayan tam bir adres girin.",
@@ -21805,7 +21805,9 @@
         "asset_wrong_type": "PNG, JPEG, WebP veya ICO dosyası kullanın.",
         "upload_failed": "Görsel yüklenemedi.",
         "remove_failed": "Görsel kaldırılamadı.",
-        "no_reason": "Ağ geçidi bir neden belirtmedi."
+        "no_reason": "Ağ geçidi bir neden belirtmedi.",
+        "pick_color": "Marka rengi seç",
+        "saving": "Kaydediliyor…"
       },
       "embedding": {
         "owner_only": "Gömmeyi yalnızca bu Crew'un sahibi yönetebilir.",
@@ -21818,16 +21820,14 @@
         "enabled_description": "Kapalıyken hiçbir gömme token'ı üretilemez ve başka hiçbir site panoyu çerçeveleyemez.",
         "origins_label": "İzin verilen kaynaklar",
         "origins_description": "Her satıra bir tane, örneğin https://console.example.com. https kullanın; http yalnızca localhost için. Yol veya joker karakter yok.",
-        "origins_save": "Kaynakları kaydet",
-        "origins_discard": "Değişikliklerden vazgeç",
         "origin_invalid": "{{origin}} geçerli bir kaynak değil: https://host veya https://host:port kullanın.",
         "origin_duplicate": "{{origin}} iki kez listelenmiş.",
         "origin_too_many": "En fazla {{max}} kaynak kullanın.",
         "components_label": "Bileşenler",
-        "components_description": "Bir token'ın neyi gösterebileceği. Hepsine izin vermek için hiçbirini işaretlemeyin.",
-        "ttl_label": "Token ömrü (saniye)",
+        "components_description": "Bir belirtecin gösterebilecekleri.",
+        "ttl_label": "Belirteç ömrü (dakika)",
         "ttl_description": "Üretilen bir token'ın ne kadar çalışacağı; {{min}} ile {{max}} arası.",
-        "ttl_invalid": "{{min}} ile {{max}} arasında tam sayı olarak saniye girin.",
+        "ttl_invalid": "{{min}} ile {{max}} arasında tam sayı dakika girin.",
         "theme_overrides_label": "Barındırıcıların çerçeveyi yeniden biçimlendirmesine izin ver",
         "theme_overrides_description": "Bir barındırıcı, tema izin listesindeki renk token'larını gönderebilir. Yalnızca kendi çerçevesinde uygulanır ve asla kaydedilmez.",
         "section_hosts": "Barındırıcı anahtarları",
@@ -21863,7 +21863,10 @@
         "try_mint": "Token ve kod parçası üret",
         "try_failed": "Token üretilemedi.",
         "try_expires": "Bu token'ın süresi {{when}} dolar.",
-        "try_copy": "Kod parçasını kopyala"
+        "try_copy": "Kod parçasını kopyala",
+        "components_all": "Tüm bileşenler",
+        "components_some": "Yalnızca bunlar",
+        "components_pick": "Bir belirtecin gösterebileceği bileşenleri işaretleyin. Birini işaretleyene kadar belirteçler hepsini gösterebilir."
       }
     },
     "settingsPage": {
@@ -22583,10 +22586,10 @@
     "workspacesError": "Çalışma alanı listesi okunamadı.",
     "workspacesNone": "{{productName}} için henüz çalışma alanı yok.",
     "runners": {
-      "title": "Çalıştırıcı havuzları",
-      "pools": "Havuzlar",
-      "addPool": "Havuz ekle",
-      "poolId": "Havuz kimliği",
+      "title": "Ortam grupları",
+      "pools": "Gruplar",
+      "addPool": "Grup ekle",
+      "poolId": "Grup kimliği",
       "name": "Ad",
       "maxPerPerson": "Kişi başı sınır",
       "members": "Üyeler",
@@ -22595,7 +22598,6 @@
       "capacity": "Kapasite",
       "weight": "Ağırlık",
       "addRunner": "Çalıştırıcı ekle",
-      "savePools": "Havuzları kaydet",
       "defaultProfile": "Yeni sohbetler için varsayılan",
       "none": "Yok",
       "load": "{{capacity}} içinden {{load}} kullanımda",
@@ -22603,7 +22605,7 @@
       "addProfile": "Yeni profil",
       "profileId": "Profil kimliği",
       "shared": "Herkesle paylaşılır",
-      "pool": "Havuz",
+      "pool": "Grup",
       "balancing": "Dengeleme",
       "strategy": {
         "least_loaded": "En az yüklü",
@@ -22613,16 +22615,15 @@
       },
       "spillAt": "% doluluğunda sonrakine geç",
       "addRule": "Yedek ekle",
-      "whenFull": "Tüm havuzlar meşgulken",
+      "whenFull": "Her grup meşgul olduğunda",
       "whenFullFail": "Başlatmayı reddet",
       "whenFullWait": "Bekle",
       "waitSecs": "En fazla bekleme (saniye)",
-      "saveProfile": "Profili kaydet",
       "preview": "Yerleşimi önizle",
       "deleteProfile": "Sil",
       "outcome": {
         "placed": "Kural {{rule}}: {{pool}} içinde {{runner}} üzerine yerleştirildi",
-        "pool_missing": "Kural {{rule}}: {{pool}} havuzu kaydedilmemiş",
+        "pool_missing": "Kural {{rule}}: {{pool}} grubu kaydedilmedi",
         "not_member": "Kural {{rule}}: {{pool}} havuzunun üyesi değilsiniz",
         "person_cap": "Kural {{rule}}: {{pool}} içindeki payınızın tamamını kullanıyorsunuz",
         "spill": "Kural {{rule}}: {{pool}} taşma sınırını geçti",
@@ -22634,26 +22635,32 @@
       "leasesNone": "Hiçbir sohbet çalıştırıcı kullanmıyor.",
       "leaseRow": "{{pool}} içinde {{runner}}, {{person}} için",
       "nobody": "kimse",
-      "loadError": "Çalıştırıcı havuzları yüklenemedi.",
-      "off": "Çalıştırıcı havuzları kapalı. Ayarlar > Geliştirici > Özellik Önizlemeleri'nden açın.",
-      "removePool": "Havuzu kaldır",
+      "loadError": "Ortam grupları yüklenemedi.",
+      "off": "Ortam grupları kapalı. Ayarlar > Geliştirici > Özellik önizlemeleri'nden açın.",
+      "removePool": "Grubu kaldır",
       "removeRunner": "Çalıştırıcıyı kaldır",
       "removeRule": "Kuralı kaldır",
       "noLimit": "Sınır yok",
       "noEnvironments": "Çalıştırıcı olarak eklemek için yukarıda bir Oturum Ortamı kaydedin.",
-      "noPools": "Önce yukarıda bir havuz ekleyin.",
-      "previewNeedsSave": "Değişikliklerinizi önizlemek için kaydedin",
-      "discard": "Vazgeç",
+      "noPools": "Önce yukarıdan bir grup ekleyin.",
       "deleteConfirm": "“{{name}}” silinsin mi?",
       "cancel": "İptal",
-      "offDeveloperFlag": "Çalıştırıcı havuzları bu ağ geçidinde Oturum Ortamları gerektirir: KIROCREW_DEV_MODE=1 ile yeniden başlatın.",
+      "offDeveloperFlag": "Ortam grupları bu ağ geçidinde Oturum Ortamları gerektirir: KIROCREW_DEV_MODE=1 ile yeniden başlatın.",
       "you": "siz",
       "ruleFirst": "Kullan",
       "ruleThen": "Sonra",
-      "addFirstRule": "Havuz ekle",
-      "unsaved": "Kaydedilmemiş değişiklikler",
+      "addFirstRule": "Bir grup ekle",
       "addMember": "Kişi ekle",
-      "removeMember": "{{name}} kişisini kaldır"
+      "removeMember": "{{name}} kişisini kaldır",
+      "environments": "Ortamlar",
+      "edit": "Düzenle",
+      "editNamed": "{{name}} öğesini düzenle",
+      "save": "Kaydet",
+      "advanced": "Gelişmiş",
+      "groupSummary": "{{members}} için · Kişi başı sınır: {{limit}}",
+      "removeGroupTitle": "“{{name}}” kaldırılsın mı?",
+      "removeGroupBody": "Bu grubu belirten profiller sonraki kurallarına geçer.",
+      "spillAtHint": "Bu grup bu kadar dolunca yeni sohbetler sonraki grubu dener. 100 ile her runner meşgul olana kadar kullanılır."
     }
   },
   "settings": {
@@ -23519,7 +23526,20 @@
       "more": "Daha eski kayıtları göster",
       "subtitle": "Oturum açmalar, çalıştırıcı ve havuz değişiklikleri ile ayar değişiklikleri; en yeni önce.",
       "system": "Sistem",
-      "title": "Denetim günlüğü"
+      "title": "Denetim günlüğü",
+      "repeated": "×{{n}}",
+      "filter_window": "Ne zaman",
+      "window_all": "Tüm zamanlar",
+      "window_day": "Son 24 saat",
+      "window_week": "Son 7 gün",
+      "window_month": "Son 30 gün",
+      "export": "CSV dışa aktar",
+      "export_failed": "Denetim günlüğü dışa aktarılamadı.",
+      "csv_time": "Zaman",
+      "csv_who": "Kim",
+      "csv_action": "Ne oldu",
+      "csv_target": "Hedef",
+      "csv_details": "Ayrıntılar"
     },
     "auditAction": {
       "account_create": "yerel bir hesap oluşturdu",
@@ -23687,7 +23707,7 @@
       "since": "Başlangıç: {{when}}",
       "stat_free": "Boş yuvalar",
       "stat_held": "Ayrılan",
-      "stat_kinds": "Boş türler",
+      "stat_kinds": "Boş makine türleri",
       "stat_yours": "Sizin",
       "subtitle": "Ödünç alabileceğiniz çalıştırıcılar ve elinizde tuttuklarınız.",
       "title": "Makineler",
@@ -23777,7 +23797,6 @@
       "machines": "Makineler",
       "members": "Üyeler",
       "monitoring": "İzleme",
-      "pools": "Havuzlar",
       "runners": "Çalıştırıcılar",
       "settings": "Ayarlar"
     },
@@ -23798,7 +23817,7 @@
       "delete_named": "{{name}} sil",
       "delete_title": "{{name}} silinsin mi?",
       "deleted": "{{name}} silindi",
-      "desired": "İstenen çalıştırıcılar",
+      "desired": "Hedef boyut",
       "drain_failed": "Çalıştırıcı değiştirilemedi.",
       "drain_named": "{{name}} boşalt",
       "drained": "{{name}} boşaltılıyor",
@@ -23849,14 +23868,13 @@
       "scaler_command": "ECS üzerinde",
       "secret": "Gizli anahtar",
       "secret_once": "Yalnızca bir kez gösterilir. Token {{when}} tarihine kadar geçerlidir.",
-      "spare": "Yedek yuvalar",
+      "spare": "Boşta pay",
       "spare_hint": "Talepten önce boş tutulan yuvalar.",
       "stat_free": "Boş yuvalar",
       "stat_online": "Çevrimiçi çalıştırıcılar",
       "stat_pools": "Havuzlar",
-      "subtitle": "Sohbetlerin ve Crew'ların makine ödünç aldığı çalıştırıcı grupları.",
+      "subtitle": "İş parçacıklarının ve Crew'ların ödünç aldığı makine havuzları ve havuz dışındaki runner'lar.",
       "summary": "Çevrimiçi: {{online}} · Boş: {{capacity}} içinden {{free}}",
-      "title": "Havuzlar",
       "token_create": "Token oluştur",
       "token_failed": "Token oluşturulamadı.",
       "token_kind": "Token",
@@ -23869,7 +23887,9 @@
       "unknown_kind": "Bilinmeyen tür",
       "used": "Kullanıldı {{when}}",
       "uses": "Kullanım: {{n}}",
-      "waiting": "Bekleyen"
+      "waiting": "Bekleyen",
+      "drain": "Boşalt",
+      "undrain": "Geri al"
     },
     "runners": {
       "add": "Çalıştırıcı ekle",
@@ -23877,8 +23897,6 @@
       "command_hint": "Bunu makinede çalıştırın. Çalıştırıcıyı kaydeder ve bağlı tutar.",
       "command_once": "Komut {{when}} tarihine kadar bir kez çalışır.",
       "create_command": "Komut oluştur",
-      "empty_body": "Çalıştırıcı profilleri için Crew çalıştıracak bir makine ekleyin.",
-      "empty_title": "Henüz çalıştırıcı yok",
       "isolation_container_hint": "Her Crew çalıştırıcıda kendi kapsayıcısında çalışır. Makinede Docker veya Podman gerekir.",
       "isolation_process_hint": "Her Crew, kapsayıcı olmadan doğrudan makinede bir süreç olarak çalışır. Yalnızca her Crew'a güvendiğiniz bir makinede kullanın.",
       "labels": "Etiketler",
@@ -23896,11 +23914,14 @@
       "remove_title": "{{name}} kaldırılsın mı?",
       "removed": "{{name}} kaldırıldı",
       "seen": "Son görülme {{when}}",
-      "stat_in_use": "Kullanımda",
-      "stat_runners": "Çalıştırıcılar",
-      "stat_slots": "Çevrimiçi Crew yuvaları",
-      "subtitle": "Çalıştırıcı profilleri için Crew çalıştıran makineler.",
-      "title": "Çalıştırıcılar"
+      "title": "Çalıştırıcılar",
+      "unpooled": "Havuz dışındaki runner'lar",
+      "unpooled_empty": "Her runner bir havuzda."
+    },
+    "sandboxes": {
+      "isolation": "Yalıtım",
+      "isolation_container": "Kapsayıcı",
+      "isolation_process": "Süreç"
     },
     "serverSettings": {
       "body": "Sunucunun yapılandırma dosyasında ayarlanır. Burada başvuru için gösterilir.",
@@ -23953,7 +23974,12 @@
       "source_default": "Varsayılanlar",
       "source_file": "server.json'dan",
       "source_saved": "Burada kaydedildi",
-      "unsaved": "Kaydedilmemiş değişiklikleriniz var."
+      "unsaved": "Kaydedilmemiş değişiklikleriniz var.",
+      "default_value": "Varsayılan: {{value}}",
+      "source_default_hint": "Bu bölüm için henüz bir şey kaydedilmedi, bu yüzden yerleşik varsayılanlar geçerli. Burada kaydetmek onların yerini alır.",
+      "source_file_hint": "Bu değerler server.json dosyasından gelir. Burada kaydetmek, geri alana kadar dosyayı geçersiz kılar.",
+      "source_saved_hint": "Burada kaydedildi. Bu değerler yerleşik varsayılanların yerini alır.",
+      "source_saved_file_hint": "Burada kaydedildi. Bu değerler geri alana kadar server.json'u geçersiz kılar."
     },
     "settingsNav": {
       "branding": "Marka",
@@ -24017,7 +24043,8 @@
       "password_failed": "Kullanıcı adı ve parola eşleşmedi.",
       "sign_in": "Oturum aç",
       "title": "Tekrar hoş geldiniz",
-      "username": "Kullanıcı adı"
+      "username": "Kullanıcı adı",
+      "dev_open": "Geliştirme oturumu açma"
     },
     "signInSettings": {
       "acs_url": "Assertion Consumer Service URL'si",
@@ -24094,7 +24121,8 @@
       "type_oidc": "OpenID Connect",
       "type_saml": "SAML",
       "want_signed": "İmzalı onaylar gerektir",
-      "want_signed_hint": "Yalnızca sağlayıcınız yanıtın kendisini imzalıyorsa kapatın."
+      "want_signed_hint": "Yalnızca sağlayıcınız yanıtın kendisini imzalıyorsa kapatın.",
+      "current_admins_hint": "Kurulumda veya Üyeler sayfasında yönetici yapılan kişileri de listeler."
     },
     "users": {
       "body": "Burada oluşturulan kullanıcı adı ve parolayla oturum açan kişiler.",
@@ -24125,11 +24153,6 @@
       "role": "Rol",
       "username": "Kullanıcı adı",
       "username_hint": "Küçük harfler, rakamlar, '.', '_' ve '-'."
-    },
-    "sandboxes": {
-      "isolation": "Yalıtım",
-      "isolation_container": "Kapsayıcı",
-      "isolation_process": "Süreç"
     }
   }
 }

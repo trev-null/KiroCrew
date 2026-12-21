@@ -20,7 +20,7 @@ from private_crews_helpers import (
 )
 
 from kiro_crew.private_crews import api
-from kiro_crew.private_crews.config import resolve_secret
+from kiro_crew.private_crews.config import DEFAULT_SESSION_HOURS, resolve_secret
 
 ADMIN = "boss@corp.example"
 SETTINGS = "/api/v1/admin/settings"
@@ -72,6 +72,8 @@ async def test_adding_an_oidc_provider_shows_at_once_and_keeps_its_secret(tmp_pa
             browser = await admin(client)
             status, view, _ = await browser.get(f"{SETTINGS}/sign_in")
             assert view["urls"]["oidc_redirect_uri"] == ctx.config.public_url + "/auth/callback"
+            # An unset number shows the value in force, not an empty field.
+            assert view["defaults"]["session_hours"] == DEFAULT_SESSION_HOURS
             providers = view["settings"]["providers"] + [copy.deepcopy(OKTA)]
             status, saved = await put(
                 browser, "sign_in", {"providers": providers, "session_hours": 8}

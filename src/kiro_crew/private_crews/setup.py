@@ -1,8 +1,9 @@
 """First boot: a server with no administrator asks for one before anything else.
 
 When setup is needed. While no member is an active admin and the config names
-no other way to make one (no ``auth.admins``, no provider ``admin_groups``, no
-loopback ``auth.dev_login``), the server is in setup mode: ``GET /api/v1/info``
+nobody who can sign in as one (no provider ``admin_groups``, and no
+``auth.admins`` beside an identity provider or the loopback ``auth.dev_login``),
+the server is in setup mode: ``GET /api/v1/info``
 says ``setup_required``, the portal shows only the setup screen, and every other
 ``/api/v1`` call and every sign-in route answers ``503 setup_required``.
 
@@ -125,12 +126,17 @@ def code_matches(store: Store, box: SecretBox, offered: str) -> bool:
 
 
 def has_admin_path(config: ServerConfig) -> bool:
-    """Whether the config itself names a way to make the first admin."""
-    return bool(
-        config.auth.dev_login
-        or config.auth.admins
-        or any(getattr(p, "admin_groups", ()) for p in config.auth.providers)
-    )
+    """Whether the config itself names someone who can sign in as the first admin.
+
+    ``auth.admins`` counts only beside a way for those people to sign in: an
+    identity provider, or the developer sign-in. The developer sign-in on its own
+    names nobody, so a ``--dev`` trial still opens on setup instead of a sign-in
+    page whose only way in makes whoever types an email an administrator.
+    """
+    auth = config.auth
+    if any(getattr(p, "admin_groups", ()) for p in auth.providers):
+        return True
+    return bool(auth.admins) and bool(auth.providers or auth.dev_login)
 
 
 def setup_needed(store: Store, config: ServerConfig) -> bool:

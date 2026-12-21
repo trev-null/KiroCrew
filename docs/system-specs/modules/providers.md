@@ -182,10 +182,16 @@ running there and holds no lease while the preview is off.
   and the default), `PUT`/`DELETE /api/runners/profiles/{profile}` (a personal
   profile only by its author), `POST /api/runners/plan` (a preview that takes
   nothing). Each write is audited in the SEL under its action name.
-- **UI**: Settings > Session Environments shows a Runner pools card beside the
-  environments card while both the Session Environments and the Runner pools
-  Feature Previews are on; the Runner pools switch sits under Settings >
-  Developer > Feature Previews, beside Session Environments.
+- **UI**: Settings > Session Environments shows an *Environment groups* card
+  (`RunnerPoolsCard.tsx`; "groups" on screen, so the word "pool" stays with a
+  Private Shared Crews server's runner pools) beside the environments card while
+  both the Session Environments and the Environment groups Feature Previews are
+  on; that switch sits under Settings > Developer > Feature Previews, beside
+  Session Environments. Groups and profiles show read-only (a group's live load,
+  environments and who may use it; a profile's fallback order as steps, "Team
+  until 75% full › Burst › Wait up to 2 min") and each edits in its own dialog;
+  an ID follows the name and sits under *Advanced*. The default profile for new
+  chats writes as soon as it is picked.
 
 ### Placement and the tool fence
 

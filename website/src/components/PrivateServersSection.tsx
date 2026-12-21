@@ -1,5 +1,5 @@
 /**
- * PrivateServersSection: Settings → Remote Crew's "Private servers", the Private
+ * PrivateServersSection: Settings → Private servers, its own tab, the Private
  * Shared Crews servers this gateway connected to. A server signs the person in
  * and lends this gateway its runner pools (the chat's runner picker); it hosts no
  * Kiro, so a card is the server, the account it signed in as, and the way out.
@@ -22,9 +22,13 @@ import ConnectPrivateServerDialog, { ServerMark } from './ConnectPrivateServerDi
 import ErrorNotice from './ErrorNotice'
 import StatusNotice from './StatusNotice'
 import { Btn, Card, PanelSectionHeader } from './ui'
+import { SETTINGS_CONTENT_MAX_W } from './settings'
+import { UPSTREAM_PRODUCT_NAME } from '../i18n'
 
-function ServerCard({ server, onReconnect }: {
+function ServerCard({ server, onReconnect, nameIsShared }: {
   server: PrivateServer
+  /** Another connected server gave the same name, so the name alone can't tell them apart. */
+  nameIsShared: boolean
   onReconnect: (url: string) => void
 }) {
   const { t } = useTranslation()
@@ -46,15 +50,23 @@ function ServerCard({ server, onReconnect }: {
   const host = (() => {
     try { return new URL(server.url).host } catch { return server.url }
   })()
-  const account = server.member ? t('components.privateServers.signed_in_as', { who: server.member.name || server.member.email, host }) : host
+  // A server that kept the stock product name, or shares its name with another
+  // one here, is titled by its address: two rows both called "Kiro Crew" told
+  // the person nothing. The name it gave stays on the line under it.
+  const byHost = nameIsShared || server.name === UPSTREAM_PRODUCT_NAME
+  const title = byHost ? host : server.name
+  const who = server.member ? (server.member.name || server.member.email) : ''
+  const account = who
+    ? (byHost ? t('components.privateServers.signed_in_as_who', { who }) : t('components.privateServers.signed_in_as', { who, host }))
+    : (byHost ? server.name : host)
   return (
     <Card data-testid="private-server-card" data-server={server.id}>
       <div className="flex flex-wrap items-center gap-3">
-        <ServerMark name={server.name} />
+        <ServerMark name={title} />
         {/* A floor under the name block, so on a phone the buttons wrap below
             it rather than squeezing it to a letter. */}
         <div className="min-w-0 flex-1 basis-[12rem]" data-testid="private-server-who">
-          <div className="text-sm font-medium text-text-strong break-words">{server.name}</div>
+          <div className="text-sm font-medium text-text-strong break-words" data-testid="private-server-title">{title}</div>
           <div className="text-[12px] text-muted truncate" title={account}>{account}</div>
         </div>
         <div className="flex items-center gap-2 ml-auto">
@@ -96,7 +108,7 @@ export default function PrivateServersSection() {
     </Btn>
   )
   return (
-    <section aria-label={t('components.privateServers.section_title')} className="space-y-2" data-testid="private-servers-section">
+    <section aria-label={t('components.privateServers.section_title')} className={`space-y-2 ${SETTINGS_CONTENT_MAX_W}`} data-testid="private-servers-section">
       <PanelSectionHeader label={t('components.privateServers.section_title')} count={servers.length} trailing={servers.length > 0 ? connectButton : undefined} />
       {/* askAgent on: this section holds no draft. */}
       {error ? <ErrorNotice variant="inline" message={t('components.privateServers.list_failed')} testId="private-servers-failed" askAgent /> : null}
@@ -110,6 +122,7 @@ export default function PrivateServersSection() {
           key={s.id}
           server={s}
           onReconnect={url => setConnecting({ url })}
+          nameIsShared={servers.some(o => o.id !== s.id && o.name === s.name)}
         />
       ))}
       {connecting && <ConnectPrivateServerDialog initialUrl={connecting.url} onClose={() => setConnecting(null)} />}

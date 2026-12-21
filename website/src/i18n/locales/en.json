@@ -2724,7 +2724,8 @@
       "setup_desc": "Shared Crews are created and managed by an admin in the AWS Management Console. Ask your admin to set one up for your team.",
       "setup_title": "Set up a new Shared Crew",
       "section_title": "Shared with me",
-      "open": "Open"
+      "open": "Open",
+      "open_new_window": "Open in new window"
     },
     "shortcutsModal": {
       "always_works": "always works",
@@ -3817,7 +3818,8 @@
       "refusal_invalid_code": "That code didn't work: it may be mistyped, used or expired. Sign in again for a new one.",
       "refusal_declined": "Access wasn't allowed on the server.",
       "refusal_too_many": "Disconnect a server before adding another.",
-      "refusal_generic": "Something went wrong talking to the server. Try again."
+      "refusal_generic": "Something went wrong talking to the server. Try again.",
+      "signed_in_as_who": "Signed in as {{who}}"
     }
   },
   "connectedComputers": {
@@ -9497,16 +9499,14 @@
         "enabled_description": "Off: no embed token can be minted and no other site may frame the dashboard.",
         "origins_label": "Allowed origins",
         "origins_description": "One per line, such as https://console.example.com. Use https; http only for localhost. No paths or wildcards.",
-        "origins_save": "Save origins",
-        "origins_discard": "Discard changes",
         "origin_invalid": "{{origin}} is not a valid origin: use https://host or https://host:port.",
         "origin_duplicate": "{{origin}} is listed twice.",
         "origin_too_many": "Use at most {{max}} origins.",
         "components_label": "Components",
-        "components_description": "What a token may show. Tick none to allow all of them.",
-        "ttl_label": "Token lifetime (seconds)",
+        "components_description": "What a token may show.",
+        "ttl_label": "Token lifetime (minutes)",
         "ttl_description": "How long a minted token works, from {{min}} to {{max}}.",
-        "ttl_invalid": "Enter a whole number of seconds from {{min}} to {{max}}.",
+        "ttl_invalid": "Enter a whole number of minutes from {{min}} to {{max}}.",
         "theme_overrides_label": "Let hosts restyle the frame",
         "theme_overrides_description": "A host may send colour tokens from the theme allowlist. They apply only inside its frame and are never saved.",
         "section_hosts": "Host keys",
@@ -9542,7 +9542,10 @@
         "try_mint": "Mint token and snippet",
         "try_failed": "Could not mint a token.",
         "try_expires": "This token expires {{when}}.",
-        "try_copy": "Copy snippet"
+        "try_copy": "Copy snippet",
+        "components_all": "All components",
+        "components_some": "Only these",
+        "components_pick": "Tick the components a token may show. Until you tick one, tokens may show all of them."
       }
     },
     "settingsPage": {
@@ -10549,7 +10552,20 @@
       "more": "Show older entries",
       "subtitle": "Sign-ins, runner and pool changes, and settings changes, newest first.",
       "system": "System",
-      "title": "Audit log"
+      "title": "Audit log",
+      "repeated": "×{{n}}",
+      "filter_window": "When",
+      "window_all": "Any time",
+      "window_day": "Last 24 hours",
+      "window_week": "Last 7 days",
+      "window_month": "Last 30 days",
+      "export": "Export CSV",
+      "export_failed": "Couldn't export the audit log.",
+      "csv_time": "Time",
+      "csv_who": "Who",
+      "csv_action": "What happened",
+      "csv_target": "Target",
+      "csv_details": "Details"
     },
     "auditAction": {
       "account_create": "created a local account",
@@ -10717,7 +10733,7 @@
       "since": "Since {{when}}",
       "stat_free": "Free slots",
       "stat_held": "Kept",
-      "stat_kinds": "Kinds free",
+      "stat_kinds": "Machine types free",
       "stat_yours": "Yours",
       "subtitle": "The runners you can borrow, and the ones you hold.",
       "title": "Machines",
@@ -10759,7 +10775,7 @@
       "add_token": "New scrape token",
       "bearer": "Bearer token",
       "c_auth_failures": "Refused runner calls",
-      "c_holds_expired": "Keeps that ran out",
+      "c_holds_expired": "Holds that expired",
       "c_lease_failures": "Failed leases",
       "c_rotations": "Token rotations",
       "c_runners_lost": "Runners lost",
@@ -10808,8 +10824,7 @@
       "runners": "Runners",
       "settings": "Settings",
       "machines": "Machines",
-      "monitoring": "Monitoring",
-      "pools": "Pools"
+      "monitoring": "Monitoring"
     },
     "notFound": {
       "body": "This page doesn't exist, or you don't have access to it.",
@@ -10828,7 +10843,7 @@
       "delete_named": "Delete {{name}}",
       "delete_title": "Delete {{name}}?",
       "deleted": "{{name}} deleted",
-      "desired": "Wanted runners",
+      "desired": "Target size",
       "drain_failed": "Couldn't change the runner.",
       "drain_named": "Drain {{name}}",
       "drained": "{{name}} is draining",
@@ -10879,14 +10894,13 @@
       "scaler_command": "On ECS",
       "secret": "Secret",
       "secret_once": "Shown once. The token works until {{when}}.",
-      "spare": "Spare slots",
+      "spare": "Idle headroom",
       "spare_hint": "Slots kept free ahead of demand.",
       "stat_free": "Free slots",
       "stat_online": "Runners online",
       "stat_pools": "Pools",
-      "subtitle": "Groups of runners that threads and Crews borrow machines from.",
+      "subtitle": "Pools of machines that threads and Crews borrow, and the runners outside them.",
       "summary": "Online: {{online}} · Free: {{free}} of {{capacity}}",
-      "title": "Pools",
       "token_create": "Create token",
       "token_failed": "Couldn't create the token.",
       "token_kind": "Token",
@@ -10899,7 +10913,9 @@
       "unknown_kind": "Unknown kind",
       "used": "Used {{when}}",
       "uses": "Uses: {{n}}",
-      "waiting": "Waiting"
+      "waiting": "Waiting",
+      "drain": "Drain",
+      "undrain": "Take back"
     },
     "runners": {
       "add": "Add runner",
@@ -10907,8 +10923,6 @@
       "command_hint": "Run this on the machine. It registers the runner and keeps it connected.",
       "command_once": "The command works once, until {{when}}.",
       "create_command": "Create command",
-      "empty_body": "Add a machine to run Crews for runner profiles.",
-      "empty_title": "No runners yet",
       "isolation_container_hint": "Each Crew runs in its own container on the runner. The machine needs Docker or Podman.",
       "isolation_process_hint": "Each Crew runs as a process straight on the machine, with no container. Use it only on a machine you trust with every Crew.",
       "labels": "Labels",
@@ -10926,11 +10940,14 @@
       "remove_title": "Remove {{name}}?",
       "removed": "{{name}} was removed",
       "seen": "Seen {{when}}",
-      "stat_in_use": "In use",
-      "stat_runners": "Runners",
-      "stat_slots": "Crew slots online",
-      "subtitle": "The machines that run Crews for runner profiles.",
-      "title": "Runners"
+      "title": "Runners",
+      "unpooled": "Runners outside a pool",
+      "unpooled_empty": "Every runner is in a pool."
+    },
+    "sandboxes": {
+      "isolation": "Isolation",
+      "isolation_container": "Container",
+      "isolation_process": "Process"
     },
     "serverSettings": {
       "body": "Set in the server's configuration file. Shown here for reference.",
@@ -10983,7 +11000,12 @@
       "source_default": "Defaults",
       "source_file": "From server.json",
       "source_saved": "Saved here",
-      "unsaved": "You have unsaved changes."
+      "unsaved": "You have unsaved changes.",
+      "default_value": "Default: {{value}}",
+      "source_default_hint": "Nothing is saved for this section yet, so the built-in defaults apply. Saving here replaces them.",
+      "source_file_hint": "These values come from server.json. Saving here overrides the file until you revert.",
+      "source_saved_hint": "Saved here. These values replace the built-in defaults.",
+      "source_saved_file_hint": "Saved here. These values override server.json until you revert."
     },
     "settingsNav": {
       "branding": "Branding",
@@ -11047,7 +11069,8 @@
       "password_failed": "That username and password didn't match.",
       "sign_in": "Sign in",
       "title": "Welcome back",
-      "username": "Username"
+      "username": "Username",
+      "dev_open": "Development sign-in"
     },
     "signInSettings": {
       "acs_url": "Assertion Consumer Service URL",
@@ -11124,7 +11147,8 @@
       "type_oidc": "OpenID Connect",
       "type_saml": "SAML",
       "want_signed": "Require signed assertions",
-      "want_signed_hint": "Turn off only if your provider signs the response alone."
+      "want_signed_hint": "Turn off only if your provider signs the response alone.",
+      "current_admins_hint": "Also lists people made administrators at setup or on the Members page."
     },
     "users": {
       "body": "People who sign in with a username and password made here.",
@@ -11155,11 +11179,6 @@
       "role": "Role",
       "username": "Username",
       "username_hint": "Lower-case letters, digits, '.', '_' and '-'."
-    },
-    "sandboxes": {
-      "isolation": "Isolation",
-      "isolation_container": "Container",
-      "isolation_process": "Process"
     }
   }
 }
