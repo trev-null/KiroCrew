@@ -25,6 +25,7 @@ from kiro_crew.dashboard import (
 )
 from kiro_crew.dashboard.handlers import (
     external_terminal,
+    harness_remote_login,
     private_server_folders,
     private_server_harness_profile,
     private_servers,
@@ -328,6 +329,8 @@ def register(app: web.Application) -> None:
     )
     # The harness sign-ins a server keeps for this member, set from this computer.
     private_server_harness_profile.install(app)
+    # Settings > Agent Harness: a harness's account sign-in for remote profiles.
+    harness_remote_login.install(app)
     # The shared folders on a server: list, make, share, delete, their sessions.
     private_server_folders.install(app)
     # A pod's own gateway borrows this host's Crew sign-in (off by default): token

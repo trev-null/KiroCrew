@@ -3,8 +3,8 @@
 A person sets their profile up from their own desktop client when they connect
 it to the server (and later in its Settings): for each agent harness they will
 run here, the environment that signs it in (``KIRO_API_KEY`` for Kiro,
-``ANTHROPIC_API_KEY`` or ``CLAUDE_CODE_OAUTH_TOKEN`` for Claude Code, a provider
-key for another). The server keeps it sealed
+``ANTHROPIC_API_KEY`` or ``CLAUDE_CODE_OAUTH_TOKEN`` for Claude Code,
+``DEEPSEEK_API_KEY`` for DeepSeek, a provider key for another). The server keeps it sealed
 (:class:`~kiro_crew.private_crews.secret_box.SecretBox`, context
 ``harness-profile:<member id>:<harness>``) and adds it to the session-channel
 frames that start that member's harness work
@@ -78,14 +78,9 @@ def box_of(ctx: ServerContext) -> SecretBox:
 
 def suggested() -> dict[str, list[str]]:
     """The variables each harness declares it signs in with, by harness id."""
-    from kiro_crew.agent_sdk.backends import backend_to_stored
-    from kiro_crew.agent_sdk.host_auth import AGENT_AUTH_DECLARATIONS
+    from kiro_crew.agent_sdk.host_auth import server_sign_in_env
 
-    out: dict[str, list[str]] = {}
-    for declaration in AGENT_AUTH_DECLARATIONS:
-        if declaration.server_credential_env:
-            out[backend_to_stored(declaration.backend)] = list(declaration.server_credential_env)
-    return out
+    return {harness: list(names) for harness, names in server_sign_in_env().items()}
 
 
 def name_problem(name: str) -> Optional[str]:

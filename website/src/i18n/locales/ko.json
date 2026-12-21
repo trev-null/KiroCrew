@@ -8485,12 +8485,6 @@
       "refusal_generic": "서버와 통신하는 중에 문제가 발생했습니다. 다시 시도하세요.",
       "signed_in_as_who": "{{who}}(으)로 로그인됨",
       "harness_heading": "{{name}}의 채팅용 로그인",
-      "harness_not_set": "설정 안 됨",
-      "harness_use_local": "이 컴퓨터의 값 사용",
-      "harness_enter": "입력",
-      "harness_remove": "제거",
-      "harness_remove_label": "{{name}} 로그인 제거",
-      "harness_save": "저장",
       "harness_kept_hint": "{{name}} …{{hint}}",
       "folders_heading": "{{name}}의 공유 폴더",
       "folders_new": "새 폴더",
@@ -8510,7 +8504,13 @@
       "folders_delete": "삭제",
       "folders_delete_label": "{{name}} 폴더 삭제",
       "folders_delete_title": "{{name}}을(를) 삭제할까요?",
-      "folders_delete_body": "러너에 있는 파일과 채팅이 공유된 모든 사람에게서 삭제됩니다. 되돌릴 수 없습니다."
+      "folders_delete_body": "러너에 있는 파일과 채팅이 공유된 모든 사람에게서 삭제됩니다. 되돌릴 수 없습니다.",
+      "harness_none": "이 컴퓨터에 아직 설정된 것이 없습니다.",
+      "harness_set_up": "Agent Harness에서 설정",
+      "share_sign_ins": "내 에이전트 로그인 공유",
+      "harness_sync": "동기화",
+      "harness_not_shared": "공유 안 됨",
+      "share_notice": "연결만으로는 아무것도 공유되지 않습니다. 공유를 켜면 Agent Harness의 에이전트 로그인(API 키와 계정 토큰)이 {{name}}(으)로 전송되어, 그 러너의 채팅이 내 계정으로 로그인합니다."
     }
   },
   "hooks": {
@@ -13304,6 +13304,19 @@
       },
       "kiroAccountCredits": {
         "title": "크레딧"
+      },
+      "remoteSignIn": {
+        "title": "원격 서버용 로그인",
+        "signed_in": "로그인됨",
+        "not_signed_in": "로그인 안 됨",
+        "sign_in": "{{name}} 계정으로 로그인",
+        "sign_in_again": "다시 로그인",
+        "remove": "제거",
+        "remove_label": "원격 서버용 {{name}} 로그인 제거",
+        "open_page": "로그인 페이지 열기",
+        "code_label": "로그인 페이지에 코드가 표시되면 그 코드",
+        "send_code": "코드 보내기",
+        "cancel": "취소"
       }
     },
     "developerPage": {
@@ -22169,12 +22182,10 @@
     "computeSurvivesStopMicroVm": "잘 모르겠다면 켜 두세요. 단, 워크스페이스가 중지될 때 이 템플릿의 파일이 사라진다면 끄세요.",
     "checkCoderLogin": "로그인하려면 이 머신의 터미널에서 <code>coder login</code>을(를) 실행하세요.",
     "remoteServer": {
-      "title": "원격 프로필",
+      "title": "원격 서버",
       "pools": "러너",
       "noPools": "{{name}}에서 사용할 수 있는 러너가 없습니다.",
-      "free": "{{free}}개 사용 가능",
-      "default": "기본값",
-      "newProfile": "새 프로필"
+      "free": "{{free}}개 사용 가능"
     }
   },
   "crewEditorNext": {

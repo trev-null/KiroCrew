@@ -8646,12 +8646,6 @@
       "refusal_generic": "Bei der Verbindung mit dem Server ist etwas schiefgelaufen. Versuche es erneut.",
       "signed_in_as_who": "Angemeldet als {{who}}",
       "harness_heading": "Anmeldungen für Chats auf {{name}}",
-      "harness_not_set": "Nicht festgelegt",
-      "harness_use_local": "Von diesem Computer übernehmen",
-      "harness_enter": "Eingeben",
-      "harness_remove": "Entfernen",
-      "harness_remove_label": "Anmeldung für {{name}} entfernen",
-      "harness_save": "Speichern",
       "harness_kept_hint": "{{name}} …{{hint}}",
       "folders_heading": "Geteilte Ordner auf {{name}}",
       "folders_new": "Neuer Ordner",
@@ -8671,7 +8665,13 @@
       "folders_delete": "Löschen",
       "folders_delete_label": "Ordner {{name}} löschen",
       "folders_delete_title": "{{name}} löschen?",
-      "folders_delete_body": "Seine Dateien und Chats auf dem Runner werden für alle gelöscht, mit denen er geteilt ist. Das kann nicht rückgängig gemacht werden."
+      "folders_delete_body": "Seine Dateien und Chats auf dem Runner werden für alle gelöscht, mit denen er geteilt ist. Das kann nicht rückgängig gemacht werden.",
+      "harness_none": "Auf diesem Computer ist noch nichts eingerichtet.",
+      "harness_set_up": "In Agent Harness einrichten",
+      "share_sign_ins": "Meine Agent-Anmeldungen teilen",
+      "harness_sync": "Synchronisieren",
+      "harness_not_shared": "Nicht geteilt",
+      "share_notice": "Beim Verbinden wird noch nichts geteilt. Wenn du das Teilen einschaltest, werden deine Agent-Anmeldungen aus Agent Harness (API-Schlüssel und Konto-Tokens) an {{name}} gesendet, damit Chats auf seinen Runnern als du angemeldet sind."
     }
   },
   "hooks": {
@@ -13637,6 +13637,19 @@
       },
       "kiroAccountCredits": {
         "title": "Credits"
+      },
+      "remoteSignIn": {
+        "title": "Anmeldung für Remote-Server",
+        "signed_in": "Angemeldet",
+        "not_signed_in": "Nicht angemeldet",
+        "sign_in": "Mit deinem {{name}}-Konto anmelden",
+        "sign_in_again": "Erneut anmelden",
+        "remove": "Entfernen",
+        "remove_label": "{{name}}-Anmeldung für Remote-Server entfernen",
+        "open_page": "Anmeldeseite öffnen",
+        "code_label": "Code von der Anmeldeseite, falls sie einen zeigt",
+        "send_code": "Code senden",
+        "cancel": "Abbrechen"
       }
     },
     "developerPage": {
@@ -22689,12 +22702,10 @@
     "computeSurvivesStopMicroVm": "Unsicher? Lass es an, außer die Dateien dieser Vorlage gehen verloren, wenn ein Workspace anhält.",
     "checkCoderLogin": "Zum Anmelden führe <code>coder login</code> in einem Terminal auf diesem Rechner aus.",
     "remoteServer": {
-      "title": "Remote-Profile",
+      "title": "Remote-Server",
       "pools": "Runner",
       "noPools": "Keine Runner, die du auf {{name}} nutzen kannst.",
-      "free": "{{free}} frei",
-      "default": "Standard",
-      "newProfile": "Neues Profil"
+      "free": "{{free}} frei"
     }
   },
   "crewEditorNext": {

@@ -238,6 +238,8 @@ export default function ConnectPrivateServerDialog({ onClose, initialUrl = '', i
         {step === 'server' && (
           <>
             <p className="text-[13px] text-muted">{t('components.privateServers.sign_in_desc', { name: server!.productName })}</p>
+            {/* Data that may leave the machine: said before the person signs in. */}
+            <p className="text-[13px] text-muted" data-testid="private-server-share-notice">{t('components.privateServers.share_notice', { name: server!.productName })}</p>
             {expectsPastedCode() && (
               <p className="text-[12px] text-muted" data-testid="private-server-paste-hint">{t('components.privateServers.paste_hint')}</p>
             )}
@@ -271,7 +273,7 @@ export default function ConnectPrivateServerDialog({ onClose, initialUrl = '', i
         {step === 'done' && (
           <StatusNotice tone="ok" testId="private-server-connected" message={t('components.privateServers.connected', { name: connectedName })} />
         )}
-        {/* Last step: the sign-ins its runners use for your chats, set from this computer. */}
+        {/* Last step: whether your agent sign-ins are shared with it, one switch. */}
         {step === 'done' && connected && <PrivateServerHarnessSignIns serverId={connected.id} serverName={connected.name} />}
 
         {/* No hand-off: the typed address or code is an unsaved draft the hand-off would leave. */}

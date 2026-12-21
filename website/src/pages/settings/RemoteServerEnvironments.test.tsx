@@ -20,7 +20,7 @@ function answers(servers: PrivateServer[]) {
       pools: [{ id: `${SID}_p-build`, name: 'Build', provider: 'private_server_pool', workdir: '', server: 'Example Crews', free: 3, machines: 'x86_64 · Linux' }],
     })),
     http.get(`*/api/private-servers/${SID}/harness-profile`, () => HttpResponse.json({
-      harnesses: [], suggested: { claude: ['ANTHROPIC_API_KEY'] }, onThisComputer: { claude: [] },
+      harnesses: [], suggested: { claude: ['ANTHROPIC_API_KEY'] }, onThisComputer: { claude: ['ANTHROPIC_API_KEY'] },
     })),
   )
 }
@@ -39,22 +39,22 @@ describe('RemoteServerEnvironments', () => {
     expect(row).not.toHaveTextContent('Example Crews')
   })
 
-  it('starts on a Default profile with the sign-in in place, nothing to add first', async () => {
+  it('starts with the sign-in in place, nothing to add first', async () => {
     answers([])
     renderWithProviders(<RemoteServerEnvironments />)
     const empty = await screen.findByTestId('remote-profile-empty')
-    expect(empty).toHaveTextContent('Default')
     expect(within(empty).getByTestId('private-server-url')).toBeVisible()
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(screen.queryByTestId('remote-server-add')).toBeNull()
     expect(within(empty).queryByRole('button', { name: 'Cancel' })).toBeNull()
   })
 
-  it('opens New profile in place, marks the first profile Default, and cancels back', async () => {
+  it('opens Connect a server in place and cancels back', async () => {
     answers([serverA])
     renderWithProviders(<RemoteServerEnvironments />)
-    expect(await screen.findByTestId('remote-profile-default')).toBeVisible()
-    fireEvent.click(await screen.findByTestId('remote-server-add'))
+    const add = await screen.findByTestId('remote-server-add')
+    expect(add).toHaveTextContent('Connect a server')
+    fireEvent.click(add)
     const added = await screen.findByTestId('remote-profile-new')
     expect(within(added).getByTestId('private-server-url')).toBeVisible()
     expect(screen.queryByRole('dialog')).toBeNull()

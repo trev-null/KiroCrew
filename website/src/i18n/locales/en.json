@@ -3821,12 +3821,6 @@
       "refusal_generic": "Something went wrong talking to the server. Try again.",
       "signed_in_as_who": "Signed in as {{who}}",
       "harness_heading": "Sign-ins for chats on {{name}}",
-      "harness_not_set": "Not set",
-      "harness_use_local": "Use this computer's",
-      "harness_enter": "Enter",
-      "harness_remove": "Remove",
-      "harness_remove_label": "Remove the {{name}} sign-in",
-      "harness_save": "Save",
       "harness_kept_hint": "{{name}} …{{hint}}",
       "folders_heading": "Shared folders on {{name}}",
       "folders_new": "New folder",
@@ -3846,7 +3840,13 @@
       "folders_delete": "Delete",
       "folders_delete_label": "Delete the folder {{name}}",
       "folders_delete_title": "Delete {{name}}?",
-      "folders_delete_body": "Its files and chats on the runner are deleted for everyone it is shared with. This can't be undone."
+      "folders_delete_body": "Its files and chats on the runner are deleted for everyone it is shared with. This can't be undone.",
+      "harness_none": "Nothing set up on this computer yet.",
+      "harness_set_up": "Set up in Agent Harness",
+      "share_sign_ins": "Share my agent sign-ins",
+      "harness_sync": "Sync",
+      "harness_not_shared": "Not shared",
+      "share_notice": "Connecting shares nothing yet. Turning on sharing sends your agent sign-ins from Agent Harness (API keys and account tokens) to {{name}}, so chats on its runners sign in as you."
     }
   },
   "connectedComputers": {
@@ -5997,6 +5997,19 @@
       },
       "kiroAccountCredits": {
         "title": "Credits"
+      },
+      "remoteSignIn": {
+        "title": "Sign-in for remote servers",
+        "signed_in": "Signed in",
+        "not_signed_in": "Not signed in",
+        "sign_in": "Sign in with your {{name}} account",
+        "sign_in_again": "Sign in again",
+        "remove": "Remove",
+        "remove_label": "Remove the {{name}} sign-in for remote servers",
+        "open_page": "Open the sign-in page",
+        "code_label": "Code from the sign-in page, if it shows one",
+        "send_code": "Send code",
+        "cancel": "Cancel"
       }
     },
     "embedSettingsPage": {

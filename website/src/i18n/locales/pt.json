@@ -8807,12 +8807,6 @@
       "refusal_generic": "Algo deu errado ao falar com o servidor. Tente novamente.",
       "signed_in_as_who": "Conectado como {{who}}",
       "harness_heading": "Logins para chats em {{name}}",
-      "harness_not_set": "Não definido",
-      "harness_use_local": "Usar os deste computador",
-      "harness_enter": "Inserir",
-      "harness_remove": "Remover",
-      "harness_remove_label": "Remover o login de {{name}}",
-      "harness_save": "Salvar",
       "harness_kept_hint": "{{name}} …{{hint}}",
       "folders_heading": "Pastas compartilhadas em {{name}}",
       "folders_new": "Nova pasta",
@@ -8832,7 +8826,13 @@
       "folders_delete": "Excluir",
       "folders_delete_label": "Excluir a pasta {{name}}",
       "folders_delete_title": "Excluir {{name}}?",
-      "folders_delete_body": "Os arquivos e chats dela no runner são excluídos para todos com quem ela é compartilhada. Não é possível desfazer."
+      "folders_delete_body": "Os arquivos e chats dela no runner são excluídos para todos com quem ela é compartilhada. Não é possível desfazer.",
+      "harness_none": "Ainda não há nada configurado neste computador.",
+      "harness_set_up": "Configurar em Agent Harness",
+      "share_sign_ins": "Compartilhar meus logins de agente",
+      "harness_sync": "Sincronizar",
+      "harness_not_shared": "Não compartilhado",
+      "share_notice": "Conectar ainda não compartilha nada. Ativar o compartilhamento envia seus logins de agente do Agent Harness (chaves de API e tokens de conta) para {{name}}, para que os chats nos runners dele entrem como você."
     }
   },
   "hooks": {
@@ -13970,6 +13970,19 @@
       },
       "kiroAccountCredits": {
         "title": "Créditos"
+      },
+      "remoteSignIn": {
+        "title": "Login para servidores remotos",
+        "signed_in": "Conectado",
+        "not_signed_in": "Não conectado",
+        "sign_in": "Entrar com sua conta {{name}}",
+        "sign_in_again": "Entrar novamente",
+        "remove": "Remover",
+        "remove_label": "Remover o login de {{name}} para servidores remotos",
+        "open_page": "Abrir a página de login",
+        "code_label": "Código da página de login, se ela mostrar um",
+        "send_code": "Enviar código",
+        "cancel": "Cancelar"
       }
     },
     "developerPage": {
@@ -23209,12 +23222,10 @@
     "computeSurvivesStopMicroVm": "Não tem certeza? Deixe ativado, a menos que os arquivos deste modelo se percam quando um workspace para.",
     "checkCoderLogin": "Para entrar, execute <code>coder login</code> em um terminal desta máquina.",
     "remoteServer": {
-      "title": "Perfis remotos",
+      "title": "Servidores remotos",
       "pools": "Executores",
       "noPools": "Nenhum executor que você possa usar em {{name}}.",
-      "free": "{{free}} livres",
-      "default": "Padrão",
-      "newProfile": "Novo perfil"
+      "free": "{{free}} livres"
     }
   },
   "crewEditorNext": {

@@ -8646,12 +8646,6 @@
       "refusal_generic": "सर्वर से बात करते समय कुछ गड़बड़ हुई। फिर से कोशिश करो।",
       "signed_in_as_who": "{{who}} के रूप में साइन इन",
       "harness_heading": "{{name}} पर चैट के साइन-इन",
-      "harness_not_set": "सेट नहीं है",
-      "harness_use_local": "इस कंप्यूटर वाला इस्तेमाल करो",
-      "harness_enter": "डालो",
-      "harness_remove": "हटाओ",
-      "harness_remove_label": "{{name}} का साइन-इन हटाओ",
-      "harness_save": "सेव करो",
       "harness_kept_hint": "{{name}} …{{hint}}",
       "folders_heading": "{{name}} पर साझा फ़ोल्डर",
       "folders_new": "नया फ़ोल्डर",
@@ -8671,7 +8665,13 @@
       "folders_delete": "हटाएँ",
       "folders_delete_label": "फ़ोल्डर {{name}} हटाएँ",
       "folders_delete_title": "{{name}} हटाएँ?",
-      "folders_delete_body": "रनर पर इसकी फ़ाइलें और चैट उन सभी के लिए हट जाती हैं जिनके साथ यह साझा है। इसे पूर्ववत नहीं किया जा सकता।"
+      "folders_delete_body": "रनर पर इसकी फ़ाइलें और चैट उन सभी के लिए हट जाती हैं जिनके साथ यह साझा है। इसे पूर्ववत नहीं किया जा सकता।",
+      "harness_none": "इस कंप्यूटर पर अभी कुछ सेट नहीं है।",
+      "harness_set_up": "Agent Harness में सेट करो",
+      "share_sign_ins": "मेरे एजेंट साइन-इन साझा करो",
+      "harness_sync": "सिंक करो",
+      "harness_not_shared": "साझा नहीं",
+      "share_notice": "कनेक्ट करने से अभी कुछ साझा नहीं होता। साझा करना चालू करने पर Agent Harness के तुम्हारे एजेंट साइन-इन (API कुंजियाँ और खाता टोकन) {{name}} को भेजे जाते हैं, ताकि उसके रनर पर चैट तुम्हारे नाम से साइन इन करें।"
     }
   },
   "hooks": {
@@ -13637,6 +13637,19 @@
       },
       "kiroAccountCredits": {
         "title": "क्रेडिट"
+      },
+      "remoteSignIn": {
+        "title": "रिमोट सर्वर के लिए साइन-इन",
+        "signed_in": "साइन इन है",
+        "not_signed_in": "साइन इन नहीं है",
+        "sign_in": "अपने {{name}} खाते से साइन इन करो",
+        "sign_in_again": "फिर से साइन इन करो",
+        "remove": "हटाओ",
+        "remove_label": "रिमोट सर्वर के लिए {{name}} साइन-इन हटाओ",
+        "open_page": "साइन-इन पेज खोलो",
+        "code_label": "साइन-इन पेज पर कोड दिखे तो वह कोड",
+        "send_code": "कोड भेजो",
+        "cancel": "रद्द करो"
       }
     },
     "developerPage": {
@@ -22689,12 +22702,10 @@
     "computeSurvivesStopMicroVm": "पक्का नहीं? इसे चालू रहने दो, जब तक कि वर्कस्पेस रुकने पर इस टेम्पलेट की फ़ाइलें खो न जाती हों।",
     "checkCoderLogin": "साइन इन करने के लिए इस मशीन के टर्मिनल में <code>coder login</code> चलाओ।",
     "remoteServer": {
-      "title": "रिमोट प्रोफ़ाइल",
+      "title": "रिमोट सर्वर",
       "pools": "रनर",
       "noPools": "{{name}} पर आपके उपयोग के लिए कोई रनर नहीं है।",
-      "free": "{{free}} खाली",
-      "default": "डिफ़ॉल्ट",
-      "newProfile": "नई प्रोफ़ाइल"
+      "free": "{{free}} खाली"
     }
   },
   "crewEditorNext": {
