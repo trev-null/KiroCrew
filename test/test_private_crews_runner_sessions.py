@@ -319,3 +319,112 @@ async def test_the_session_host_runs_the_harness_signed_in_and_replays_its_histo
         history = (folder / HOST_DIR / HISTORY_FILE).read_text(encoding="utf-8")
         assert "sk-ada" in history  # the stand-in echoed it; a sign-in is never written by the host
         assert '"env"' not in history
+
+
+#: A harness whose answer to a prompt follows one line of ``SIZE`` characters.
+_LONG_LINE_HARNESS = r"""
+import json, sys
+
+def send(msg):
+    sys.stdout.write(json.dumps({"jsonrpc": "2.0", **msg}) + "\n")
+    sys.stdout.flush()
+
+for line in sys.stdin:
+    msg = json.loads(line)
+    if msg["method"] == "initialize":
+        send({"id": msg["id"], "result": {"protocolVersion": 1}})
+    elif msg["method"] == "session/prompt":
+        send({"method": "session/update", "params": {"text": "x" * msg["params"]["size"]}})
+        send({"id": msg["id"], "result": {"stopReason": "end_turn"}})
+"""
+
+
+@pytest.mark.asyncio
+async def test_a_long_harness_line_does_not_end_the_session(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A tool's output or a reloaded conversation is one line, often past 64 KiB."""
+    import sys
+
+    from kiro_crew.private_crews.sandboxes.runner_lease_shell import LeaseShell
+    from kiro_crew.private_crews.sandboxes.session_host import SessionHost
+
+    script = tmp_path / "harness.py"
+    script.write_text(_LONG_LINE_HARNESS, encoding="utf-8")
+    folder = tmp_path / "l-abc" / "work"
+    folder.mkdir(parents=True)
+    host = SessionHost(
+        "l-abc",
+        LeaseShell("l-abc", folder),
+        "ws://unused",
+        lambda: "",
+        argv_for=lambda _h: [sys.executable, "-I", str(script)],
+    )
+    host.dir.mkdir()
+    sent: "asyncio.Queue[dict[str, Any]]" = asyncio.Queue()
+    monkeypatch.setattr(host, "_send", sent.put)
+
+    async def prompt(msg_id: int, size: int) -> list[dict[str, Any]]:
+        msg = {"id": msg_id, "method": "session/prompt", "params": {"size": size}}
+        frame = {"type": "acp", "session": "s-1", "harness": "claude", "msg": msg}
+        await host._on_frame(json.dumps({**frame, "client": "c-1", "member": "m-1"}))
+        seen = []
+        while True:
+            got = (await asyncio.wait_for(sent.get(), 30)).get("msg", {})
+            seen.append(got)
+            if got.get("id") == msg_id:
+                return seen
+
+    try:
+        first = await prompt(1, 300_000)
+        assert first[-1]["result"] == {"stopReason": "end_turn"}
+        assert any(len(m.get("params", {}).get("text", "")) == 300_000 for m in first)
+        proc = host.sessions["s-1"].proc
+        # Past what a frame may carry: that line is dropped, the turn still ends.
+        second = await prompt(2, contract.MAX_FRAME_BYTES + 1000)
+        assert second[-1]["result"] == {"stopReason": "end_turn"}
+        assert host.sessions["s-1"].proc is proc, "the same harness served both turns"
+    finally:
+        await host.stop()
+
+
+@pytest.mark.asyncio
+async def test_a_harness_the_host_stops_reading_is_ended(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Else every retry would leave another one running."""
+    import sys
+
+    from kiro_crew.private_crews.sandboxes.runner_lease_shell import LeaseShell
+    from kiro_crew.private_crews.sandboxes.session_host import SessionHost
+
+    script = tmp_path / "harness.py"
+    script.write_text(_LONG_LINE_HARNESS, encoding="utf-8")
+    folder = tmp_path / "l-abc" / "work"
+    folder.mkdir(parents=True)
+    host = SessionHost(
+        "l-abc",
+        LeaseShell("l-abc", folder),
+        "ws://unused",
+        lambda: "",
+        argv_for=lambda _h: [sys.executable, "-I", str(script)],
+    )
+
+    async def broken(_key: str, _msg: dict[str, Any]) -> None:
+        raise OSError("the disk is full")
+
+    monkeypatch.setattr(host, "_publish", broken)
+    msg = {"id": 1, "method": "session/prompt", "params": {"size": 1}}
+    frame = {"type": "acp", "session": "s-1", "harness": "claude", "msg": msg}
+    try:
+        await host._on_frame(json.dumps({**frame, "client": "c-1", "member": "m-1"}))
+        session = host.sessions["s-1"]
+        proc = session.proc
+        assert proc is not None
+        await asyncio.wait_for(proc.wait(), 30)
+        assert session.reader is not None
+        with pytest.raises(OSError):
+            await session.reader
+        assert session.proc is None
+    finally:
+        await host.stop()

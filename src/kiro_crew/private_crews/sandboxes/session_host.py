@@ -43,6 +43,7 @@ from typing import Any, Callable, Optional
 
 import aiohttp
 
+from kiro_crew import platform_compat
 from kiro_crew.acp.structured_error_data import SESSION_HOST_REFUSAL_DATA
 from kiro_crew.owner_only_files import mkdirs_owner_only, owner_only_opener
 from kiro_crew.private_crews.sandboxes.base import SandboxError
@@ -317,7 +318,7 @@ class SessionHost:
         argv = self.argv_for(session.harness)
         session.stderr_tail = b""
         try:
-            session.proc = await self.shell.start(argv, session.env)
+            session.proc = await self.shell.start(argv, session.env, line_limit=_LINE_LIMIT)
         except FileNotFoundError as exc:
             raise SandboxError(
                 f"the {session.harness} harness is not installed on this runner "
@@ -408,9 +409,14 @@ class SessionHost:
         assert proc.stdout is not None
         stderr = asyncio.ensure_future(_drain(proc.stderr, session))
         try:
-            while line := await proc.stdout.readline():
-                if len(line) > _LINE_LIMIT:
+            while True:
+                try:
+                    line = await proc.stdout.readline()
+                except ValueError:
+                    # Longer than any frame may be: dropped, and the harness read on.
                     continue
+                if not line:
+                    break
                 msg: Any = None
                 with contextlib.suppress(ValueError, RecursionError):
                     msg = json.loads(line)
@@ -423,7 +429,8 @@ class SessionHost:
             with contextlib.suppress(asyncio.TimeoutError, Exception):
                 await asyncio.wait_for(asyncio.shield(stderr), 1.0)
             stderr.cancel()
-            if session.proc is proc:
+            abandoned = session.proc is proc
+            if abandoned:
                 session.proc = None
             for host_id, waiter in list(session.waiters.items()):
                 if not waiter.done():
@@ -451,6 +458,9 @@ class SessionHost:
             session.turn = None
             with contextlib.suppress(Exception):
                 await self._send_state()
+            if abandoned and await _exit_code(proc) is None:
+                # Nobody reads it any more, and the next turn starts another.
+                await asyncio.to_thread(platform_compat.kill_process_tree, proc.pid)
 
     async def _from_harness(self, session: _Session, msg: dict[str, Any]) -> None:
         method, msg_id = msg.get("method"), msg.get("id")
