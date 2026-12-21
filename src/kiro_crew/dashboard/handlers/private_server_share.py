@@ -11,6 +11,9 @@ routes; the flow itself is :mod:`kiro_crew.private_servers.sharing`:
 * ``PUT /api/private-servers/shares/one`` ``{"kind", "id", "serverId", "people"}``:
   share it (the first time, on ``serverId``) or change who with.
 * ``DELETE /api/private-servers/shares/one?kind=&id=``: stop sharing it.
+* ``GET /api/private-servers/shares/people?serverId=&q=``: people and groups on
+  that server matching what is typed, for the dialog's suggestions
+  (``{"people": [{type, id, name, email}]}``).
 * ``POST /api/private-servers/{server_id}/folders/{folder_id}/sessions/{session_id}/catch-up``
   ``{"slot"}``: copy what others posted to a folder session into the chat that
   just opened it, so the person sees the conversation they are continuing.
@@ -35,6 +38,7 @@ _SESSION_RE = re.compile(r"fs-[a-z2-7]{16}")
 _SERVER_RE = re.compile(r"ps-[0-9a-f]{12}")
 _SHARE_TYPES = ("member", "group", "email")
 _MAX_PEOPLE = 200
+_QUERY_MAX = 100
 
 
 def _enabled() -> bool:
@@ -137,6 +141,25 @@ async def api_share_get(request: web.Request) -> web.Response:
     return _ok({"share": found})
 
 
+async def api_people_get(request: web.Request) -> web.Response:
+    """GET: people and groups on a server matching ``q``, to pick from while typing."""
+    from kiro_crew.private_servers import sharing
+
+    denied = await _guard(request, "private_servers.shares.read")
+    if denied is not None:
+        return denied
+    server_id, query = request.query.get("serverId", ""), request.query.get("q", "").strip()
+    if not _SERVER_RE.fullmatch(server_id):
+        return _error("Pick a server.", "INVALID_REQUEST")
+    if not query:
+        return _ok({"people": []})
+    try:
+        found = await sharing.suggest(server_id, query[:_QUERY_MAX])
+    except Exception as exc:  # noqa: BLE001 - mapped, or raised again
+        return _answer(exc)
+    return _ok({"people": found})
+
+
 async def api_share_put(request: web.Request) -> web.Response:
     """PUT: share a folder or chat, or change who it is shared with."""
     from kiro_crew.private_servers import sharing
@@ -228,6 +251,7 @@ def install(app: web.Application) -> None:
 
     app.router.add_get("/api/private-servers/shares", api_shares_get)
     app.router.add_get("/api/private-servers/shares/one", api_share_get)
+    app.router.add_get("/api/private-servers/shares/people", api_people_get)
     app.router.add_put("/api/private-servers/shares/one", api_share_put)
     app.router.add_delete("/api/private-servers/shares/one", api_share_delete)
     app.router.add_post(

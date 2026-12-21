@@ -8849,7 +8849,8 @@
       "menu_shared": "Condiviso…",
       "shared_with_you": "Condivisi con te",
       "no_runners": "Questo server non ha ancora runner su cui ospitare una cartella condivisa.",
-      "unknown_person": "{{why}} La persona deve prima accedere una volta al server."
+      "suggestions": "Persone da aggiungere",
+      "add_email": "Aggiungi {{email}}"
     }
   },
   "hooks": {

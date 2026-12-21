@@ -8527,7 +8527,8 @@
       "menu_shared": "已共享…",
       "shared_with_you": "与你共享",
       "no_runners": "此服务器还没有可存放共享文件夹的运行器。",
-      "unknown_person": "{{why}} 对方需要先登录服务器一次。"
+      "suggestions": "要添加的人员",
+      "add_email": "添加 {{email}}"
     }
   },
   "hooks": {

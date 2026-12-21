@@ -14,17 +14,18 @@
  * dialog: it calls `openShareDialog`, and the one `ShareDialogHost` the app
  * mounts draws it.
  */
-import { useId, useMemo, useState, useSyncExternalStore, type KeyboardEvent } from 'react'
+import { useId, useMemo, useState, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { X } from 'lucide-react'
-import { api, ApiError, type PrivateServerFolderShare, type ShareKind, type SharedOnServer } from '../api/client'
+import { Users, X } from 'lucide-react'
+import { api, type PrivateServerFolderShare, type ShareKind, type SharedOnServer } from '../api/client'
 import { privateServerErrorCode, privateServerRefusalText, usePrivateServers } from '../hooks/usePrivateServers'
 import Modal from './Modal'
 import { useConfirm } from './ConfirmDialog'
 import { i18nT } from '../i18n/t'
 import ErrorNotice from './ErrorNotice'
-import { Btn, Input } from './ui'
+import { Btn } from './ui'
+import { SharePeoplePicker, emailsIn, groupLabel, isChosen, type Person } from './SharePeoplePicker'
 import { NativeSelect } from './ui/native-select'
 
 export interface ShareTarget { kind: ShareKind; id: string; name: string }
@@ -69,33 +70,25 @@ export function useSharing(): { available: boolean; folders: ReadonlySet<string>
   }), [q.data])
 }
 
-/** People typed into the box: split on commas, spaces or new lines; only addresses. */
-export function emailsIn(text: string): string[] {
-  return text.split(/[\s,;]+/).map(e => e.trim()).filter(e => /^[^@\s]+@[^@\s]+$/.test(e))
-}
-
 function refusalText(err: unknown): string {
   const code = privateServerErrorCode(err)
   if (code === 'NO_RUNNERS' || code === 'UNSATISFIABLE') return i18nT('components.share.no_runners')
-  if (code === 'UNKNOWN_PERSON' && err instanceof ApiError) {
-    // The server names the address nobody signed in with; its sentence says which.
-    const said = (err.body as { error?: unknown } | undefined)?.error
-    if (typeof said === 'string' && said) return i18nT('components.share.unknown_person', { why: said })
-  }
   return privateServerRefusalText(code)
 }
 
-interface Person { type: PrivateServerFolderShare['type']; id: string; label: string }
-
 function peopleOf(share: SharedOnServer | null | undefined): Person[] {
-  return (share?.people ?? []).map(p => ({ type: p.type, id: p.id, label: p.name || p.email || p.id }))
+  return (share?.people ?? []).map(p => ({
+    type: p.type,
+    id: p.id,
+    label: p.type === 'group' ? groupLabel(p.id) : p.name || p.email || p.id,
+    detail: p.email || undefined,
+  }))
 }
 
 function ShareDialog({ target }: { target: ShareTarget }) {
   const { t } = useTranslation()
   const queryClient = useQueryClient()
   const serverFieldId = useId()
-  const peopleFieldId = useId()
   const { servers } = usePrivateServers()
   const signedIn = servers.filter(s => s.signedIn)
   const existing = useQuery({ queryKey: shareKey(target), queryFn: () => api.privateServerShare(target.kind, target.id), retry: false })
@@ -112,11 +105,10 @@ function ShareDialog({ target }: { target: ShareTarget }) {
   }
   const save = useMutation({
     mutationFn: () => {
-      const added = pendingEmails.filter(e => !shown.some(p => p.id.toLowerCase() === e.toLowerCase()))
-      const list: PrivateServerFolderShare[] = [
-        ...shown.map(p => ({ type: p.type, id: p.id })),
-        ...added.map(id => ({ type: 'email' as const, id })),
-      ]
+      const added = pendingEmails
+        .map(id => ({ type: 'email' as const, id, label: id }))
+        .filter(p => !isChosen(shown, p))
+      const list: PrivateServerFolderShare[] = [...shown, ...added].map(p => ({ type: p.type, id: p.id }))
       return api.privateServerSetShare({ kind: target.kind, id: target.id, serverId: shared?.serverId ?? chosenServer, people: list })
     },
     onSuccess: () => { refresh(); closeShareDialog() },
@@ -135,23 +127,6 @@ function ShareDialog({ target }: { target: ShareTarget }) {
     mutationFn: () => api.privateServerStopShare(target.kind, target.id),
     onSuccess: () => { refresh(); closeShareDialog() },
   })
-  const addTyped = () => {
-    if (!pendingEmails.length) return
-    const next = [...shown]
-    for (const email of pendingEmails) {
-      if (!next.some(p => p.id.toLowerCase() === email.toLowerCase() || p.label.toLowerCase() === email.toLowerCase())) {
-        next.push({ type: 'email', id: email, label: email })
-      }
-    }
-    setPeople(next)
-    setTyped('')
-  }
-  const onKey = (e: KeyboardEvent<HTMLInputElement>) => {
-    if ((e.key === 'Enter' || e.key === ',') && pendingEmails.length) {
-      e.preventDefault()
-      addTyped()
-    }
-  }
   const busy = save.isPending || stop.isPending
   const changed = people !== null || pendingEmails.length > 0
   const canSave = !busy && !existing.isLoading && (shared ? changed : (shown.length > 0 || pendingEmails.length > 0) && !!chosenServer)
@@ -188,27 +163,20 @@ function ShareDialog({ target }: { target: ShareTarget }) {
             </NativeSelect>
           </label>
         )}
-        <label htmlFor={peopleFieldId} className="block text-[12px] text-muted">
-          {t('components.share.people')}
-          <Input
-            id={peopleFieldId}
-            type="text"
-            autoComplete="off"
-            spellCheck={false}
-            autoFocus
-            value={typed}
-            onChange={e => setTyped(e.target.value)}
-            onKeyDown={onKey}
-            className="mt-1 block w-full"
-            placeholder={t('components.share.people_placeholder')}
-            data-testid="share-people"
-          />
-        </label>
+        <SharePeoplePicker
+          serverId={shared?.serverId ?? chosenServer}
+          chosen={shown}
+          typed={typed}
+          onType={setTyped}
+          onAdd={added => setPeople([...shown, ...added])}
+          disabled={busy}
+        />
         {shown.length > 0 && (
           <ul className="flex flex-wrap gap-1.5" aria-label={t('components.share.shared_with')} data-testid="share-people-list">
             {shown.map(p => (
               <li key={`${p.type}:${p.id}`} className="inline-flex items-center gap-1 rounded-full border border-border px-2 py-0.5 text-[13px] text-text-strong">
-                <span className="truncate max-w-[16rem]">{p.label}</span>
+                {p.type === 'group' && <Users size={12} className="shrink-0 text-muted" aria-hidden />}
+                <span className="truncate max-w-[16rem]" title={p.detail}>{p.label}</span>
                 <Btn
                   className="!p-0.5 !min-h-0 border-0 bg-transparent text-muted"
                   aria-label={t('components.share.remove', { name: p.label })}

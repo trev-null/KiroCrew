@@ -24,6 +24,10 @@ if TYPE_CHECKING:
 
     from kiro_crew.private_crews.store import Member, _Transaction
 
+#: A folder share to an email nobody has signed in with yet: whoever later signs in
+#: with that email verified is shared on it. Kept lowercased.
+GRANTEE_EMAIL = "email"
+
 FOLDERS_SCHEMA = """
 CREATE TABLE IF NOT EXISTS folders (
     id TEXT PRIMARY KEY,
@@ -158,7 +162,8 @@ class FolderRecords:
         return _folder(row) if row is not None else None
 
     def folders_for(self, member: Member) -> list[Folder]:
-        """The folders ``member`` owns or is shared on, directly or through a group."""
+        """The folders ``member`` owns or is shared on: directly, by their verified email or
+        through a group."""
         from kiro_crew.private_crews.store import GRANTEE_GROUP, GRANTEE_MEMBER
 
         groups = list(member.group_keys)
@@ -167,10 +172,15 @@ class FolderRecords:
         args: tuple[Any, ...] = (member.id, GRANTEE_MEMBER, member.id)
         if groups:
             args += (GRANTEE_GROUP, *groups)
+        email = member.verified_email.lower()
+        email_clause = " OR (s.grantee_type = ? AND s.grantee = ?)" if email else ""
+        if email:
+            args += (GRANTEE_EMAIL, email)
         rows = self._all(
             "SELECT DISTINCT f.* FROM folders f LEFT JOIN folder_shares s ON s.folder_id = f.id"
             " WHERE f.owner_id = ? OR (s.grantee_type = ? AND s.grantee = ?)"
             + group_clause
+            + email_clause
             + " ORDER BY f.name COLLATE NOCASE, f.id",
             args,
         )

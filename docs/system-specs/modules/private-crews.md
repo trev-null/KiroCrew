@@ -628,9 +628,14 @@ use every pool.
 
 A folder is a named, long-lived `workspace` lease on a pool, owned by the member
 who made it and shared with people (by verified email or member id) and groups
-(`<provider>:<group>`), at most `MAX_SHARES` grants. The owner may open, rename,
+(`<provider>:<group>`), at most `MAX_SHARES` grants. An email names the active
+members who signed in with it verified; when nobody has yet, it is kept as an
+`email` grant (lowercased, `store_folders.GRANTEE_EMAIL`), and whoever later
+signs in with that email verified is shared on the folder. Text that is not an
+email is refused (`invalid_share`). The owner may open, rename,
 share, unshare and delete it; an admin may manage any folder; a member named in
-a share, directly or through a group they hold now, may open it and chat in it.
+a share, directly, by their verified email or through a group they hold now,
+may open it and chat in it.
 A member whose status is not `active` can do neither.
 
 - **Its lease.** Creating or opening a folder makes sure it has a live lease
@@ -639,7 +644,7 @@ A member whose status is not `active` can do neither.
   owner's name labelled `Folder <name>`, and the folder records the new
   `lease_id` (audited `folder.lease`). Creating one needs the owner to be
   admitted to the pool. A create refused after its record was written (a share
-  to nobody, a pool with no runner that could hold the lease) deletes that
+  that is not an email, a pool with no runner that could hold the lease) deletes that
   record before answering, so a retry does not list the folder twice, and
   audits `folder.create` only once the lease is held. Deleting a folder ends its lease (`cancelled`). The
   folder's files are the lease's, so they live and park with it.
@@ -678,7 +683,12 @@ A member whose status is not `active` can do neither.
 - **On the client: sharing.** A sidebar folder or a chat is shared from its own
   right-click (or ⋯) Share (`components/ShareDialog.tsx`, `ShareMenuItem.tsx`;
   `dashboard/handlers/private_server_share.py`; `private_servers/sharing.py`):
-  people by email, and the server only when more than one is signed in. It makes
+  people by email, and the server only when more than one is signed in. Typing
+  in its people box (`SharePeoplePicker.tsx`) suggests the server's members and
+  groups by name, email or group (`GET /api/private-servers/shares/people`,
+  passed through to the server's `GET /directory`, `sharing.suggest`), picked
+  with the arrow keys and Enter or a click; an email no member matches is offered
+  as itself. It makes
   a shared folder on the first non-desktop place the person may use there, named
   like the folder or chat, and links it in `<data home>/private_servers/shares.json`
   (`private_servers/shares.py`). Nothing moves: the chats keep running on this

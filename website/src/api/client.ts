@@ -211,6 +211,7 @@ export type {
   PrivateServerFolderSession,
   PrivateServerFolderShare,
   SharedOnServer,
+  ShareSuggestion,
   ShareKind,
   PrivateServerPerson,
   PrivateServerHarnessSignIn,

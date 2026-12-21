@@ -111,13 +111,32 @@ async def test_a_folder_is_shared_and_only_its_owner_changes_who_with(tmp_path: 
         status, _b, _ = await bea.request("DELETE", f"/api/v1/folders/{folder['id']}")
         assert status == 403
 
-        # A share to nobody who signed in is refused, not kept.
+        # A share to an email nobody has signed in with is kept as that email, and
+        # whoever later signs in with it verified is shared on the folder.
         status, body, _ = await w.ada.request(
             "PUT",
             f"/api/v1/folders/{folder['id']}/shares",
-            json_body={"shares": [{"type": "email", "id": "nobody@corp.example"}]},
+            json_body={"shares": [{"type": "email", "id": "Cy@Corp.example"}]},
         )
-        assert status == 400 and body["error"]["code"] == "unknown_person"
+        assert status == 200, body
+        assert body["folder"]["shares"] == [{"type": "email", "id": "cy@corp.example"}]
+        cy = Browser(w.client)
+        await cy.dev_login("cy@corp.example", "Cy")
+        _s, listed, _ = await cy.get("/api/v1/folders")
+        assert [f["id"] for f in listed["folders"]] == [folder["id"]]
+        status, _b, _ = await cy.post(f"/api/v1/folders/{folder['id']}/open", {})
+        assert status == 200
+        # Bea is not named, so she is out.
+        _s, listed, _ = await bea.get("/api/v1/folders")
+        assert listed["folders"] == []
+
+        # Text that is not an email is refused, not kept.
+        status, body, _ = await w.ada.request(
+            "PUT",
+            f"/api/v1/folders/{folder['id']}/shares",
+            json_body={"shares": [{"type": "email", "id": "nobody"}]},
+        )
+        assert status == 400 and body["error"]["code"] == "invalid_share"
     actions = [e.action for e in w.ctx.store.audit_entries()]
     assert {"folder.create", "folder.lease", "folder.share"} <= set(actions)
 
@@ -132,10 +151,10 @@ async def test_a_refused_create_leaves_no_folder_behind(tmp_path: Path) -> None:
             {
                 "name": "Launch site",
                 "pool_id": pool["id"],
-                "shares": [{"type": "email", "id": "nobody@corp.example"}],
+                "shares": [{"type": "email", "id": "nobody"}],
             },
         )
-        assert status == 400 and body["error"]["code"] == "unknown_person"
+        assert status == 400 and body["error"]["code"] == "invalid_share"
         _s, listed, _ = await w.ada.get("/api/v1/folders")
         assert listed["folders"] == []
     assert "folder.create" not in {e.action for e in w.ctx.store.audit_entries()}

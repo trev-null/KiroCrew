@@ -8849,7 +8849,8 @@
       "menu_shared": "Compartilhado…",
       "shared_with_you": "Compartilhado com você",
       "no_runners": "Este servidor ainda não tem runners onde uma pasta compartilhada possa ficar.",
-      "unknown_person": "{{why}} A pessoa precisa entrar no servidor uma vez antes."
+      "suggestions": "Pessoas para adicionar",
+      "add_email": "Adicionar {{email}}"
     }
   },
   "hooks": {

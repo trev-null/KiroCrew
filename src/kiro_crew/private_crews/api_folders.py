@@ -29,7 +29,7 @@ from kiro_crew.private_crews.pools import compute_groups
 from kiro_crew.private_crews.pools.api import leases_of
 from kiro_crew.private_crews.pools.leases import END_CANCELLED, LeaseError, admits, pool_settings
 from kiro_crew.private_crews.store import GRANTEE_GROUP, GRANTEE_MEMBER, Member
-from kiro_crew.private_crews.store_folders import Folder
+from kiro_crew.private_crews.store_folders import GRANTEE_EMAIL, Folder
 
 _NAME = {
     "type": "string",
@@ -50,7 +50,7 @@ _SHARES = {
         "additionalProperties": False,
         "required": ["type", "id"],
         "properties": {
-            "type": {"type": "string", "enum": [GRANTEE_MEMBER, GRANTEE_GROUP, "email"]},
+            "type": {"type": "string", "enum": [GRANTEE_MEMBER, GRANTEE_GROUP, GRANTEE_EMAIL]},
             "id": {"type": "string", "minLength": 1, "maxLength": 200},
         },
     },

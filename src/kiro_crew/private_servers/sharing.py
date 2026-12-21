@@ -170,4 +170,22 @@ async def catch_up(
     return mirror.catch_up_rows(entries, mirror.origin_of(slot_key))
 
 
-__all__ = ["KINDS", "ShareRefused", "catch_up", "current", "share", "stop"]
+async def suggest(server_id: str, query: str, limit: int = 8) -> list[dict[str, str]]:
+    """People and groups on the server whose name, email or group holds ``query``.
+
+    Each is a share row (``{type, id, name, email}``) the share call takes as is.
+    """
+    server, token = await _reach(server_id)
+    found = await folder_client.directory(server["url"], token, query, limit)
+    out: list[dict[str, str]] = []
+    for row in found["members"]:
+        member_id = str(row.get("id") or "")
+        if member_id:
+            name, email = str(row.get("name") or ""), str(row.get("email") or "")
+            out.append({"type": "member", "id": member_id, "name": name, "email": email})
+    for group in found["groups"]:
+        out.append({"type": "group", "id": group, "name": group, "email": ""})
+    return out[: max(1, limit) * 2]
+
+
+__all__ = ["KINDS", "ShareRefused", "catch_up", "current", "share", "stop", "suggest"]
