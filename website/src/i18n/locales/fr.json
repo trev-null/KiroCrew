@@ -8813,7 +8813,26 @@
       "harness_remove": "Retirer",
       "harness_remove_label": "Retirer la connexion {{name}}",
       "harness_save": "Enregistrer",
-      "harness_kept_hint": "{{name}} …{{hint}}"
+      "harness_kept_hint": "{{name}} …{{hint}}",
+      "folders_heading": "Dossiers partagés sur {{name}}",
+      "folders_new": "Nouveau dossier",
+      "folders_empty": "Aucun dossier partagé pour l’instant.",
+      "folders_name": "Nom",
+      "folders_pool": "Pool de runners",
+      "folders_share_with": "Partager avec (e-mails)",
+      "folders_email_placeholder": "name@example.com",
+      "folders_create": "Créer",
+      "folders_share": "Partager",
+      "folders_new_chat": "Nouveau chat",
+      "folders_open": "Ouvrir",
+      "folders_owner": "Appartient à {{name}}",
+      "folders_no_sessions": "Aucun chat dans ce dossier pour l’instant.",
+      "folders_session_last": "{{name}} · {{when}}",
+      "folders_session_started": "Lancé par {{name}}",
+      "folders_delete": "Supprimer",
+      "folders_delete_label": "Supprimer le dossier {{name}}",
+      "folders_delete_title": "Supprimer {{name}} ?",
+      "folders_delete_body": "Ses fichiers et chats sur le runner sont supprimés pour toutes les personnes avec qui il est partagé. Action irréversible."
     }
   },
   "hooks": {
@@ -24085,7 +24104,15 @@
       "token_create": "a créé un jeton d'API",
       "token_delete": "a révoqué un jeton d'API",
       "crew_member_key": "a remis à un Crew la clé Kiro d'un membre",
-      "runner_update": "a modifié les paramètres d’un runner"
+      "runner_update": "a modifié les paramètres d’un runner",
+      "folder_create": "a créé un dossier partagé",
+      "folder_rename": "a renommé un dossier partagé",
+      "folder_delete": "a supprimé un dossier partagé",
+      "folder_share": "a partagé un dossier",
+      "folder_unshare": "a arrêté de partager un dossier",
+      "folder_lease": "a démarré le runner d’un dossier partagé",
+      "folder_session_start": "a lancé un chat dans un dossier partagé",
+      "folder_turn": "a envoyé un message dans un dossier partagé"
     },
     "branding": {
       "accent_color": "Couleur d'accent",

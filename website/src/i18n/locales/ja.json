@@ -8491,7 +8491,26 @@
       "harness_remove": "削除",
       "harness_remove_label": "{{name}} のサインインを削除",
       "harness_save": "保存",
-      "harness_kept_hint": "{{name}} …{{hint}}"
+      "harness_kept_hint": "{{name}} …{{hint}}",
+      "folders_heading": "{{name}} の共有フォルダー",
+      "folders_new": "新しいフォルダー",
+      "folders_empty": "共有フォルダーはまだありません。",
+      "folders_name": "名前",
+      "folders_pool": "ランナープール",
+      "folders_share_with": "共有先（メールアドレス）",
+      "folders_email_placeholder": "name@example.com",
+      "folders_create": "作成",
+      "folders_share": "共有",
+      "folders_new_chat": "新しいチャット",
+      "folders_open": "開く",
+      "folders_owner": "所有者: {{name}}",
+      "folders_no_sessions": "このフォルダーにはまだチャットがありません。",
+      "folders_session_last": "{{name}} · {{when}}",
+      "folders_session_started": "{{name}} が開始",
+      "folders_delete": "削除",
+      "folders_delete_label": "フォルダー {{name}} を削除",
+      "folders_delete_title": "{{name}} を削除しますか？",
+      "folders_delete_body": "ランナー上のファイルとチャットは、共有先の全員から削除されます。元に戻すことはできません。"
     }
   },
   "hooks": {
@@ -23031,7 +23050,15 @@
       "token_create": "が API トークンを作成しました",
       "token_delete": "が API トークンを取り消しました",
       "crew_member_key": "が Crew にメンバーの Kiro キーを渡しました",
-      "runner_update": "ランナーの設定を変更しました"
+      "runner_update": "ランナーの設定を変更しました",
+      "folder_create": "共有フォルダーを作成しました",
+      "folder_rename": "共有フォルダーの名前を変更しました",
+      "folder_delete": "共有フォルダーを削除しました",
+      "folder_share": "フォルダーを共有しました",
+      "folder_unshare": "フォルダーの共有を解除しました",
+      "folder_lease": "共有フォルダーのランナーを起動しました",
+      "folder_session_start": "共有フォルダーでチャットを開始しました",
+      "folder_turn": "共有フォルダーでメッセージを送信しました"
     },
     "branding": {
       "accent_color": "アクセントカラー",

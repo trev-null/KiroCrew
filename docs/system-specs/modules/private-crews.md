@@ -8,9 +8,8 @@ Crew clients the organization's runner pools.
 
 The server is for desktop Kiro Crew clients to interact with. It runs no Kiro
 and hosts no Crew: every Crew is a person's own desktop (or self-run) gateway,
-and multiplayer and shared folders live in that client
-([shared-crew](shared-crew.md)), which talks to this server. What the server
-does:
+and multiplayer lives in that client ([shared-crew](shared-crew.md)), which
+talks to this server. What the server does:
 
 * **Identity.** People sign in to the server with the organization's OpenID
   Connect or SAML 2.0 identity provider (Okta, Entra ID, Google Workspace,
@@ -26,6 +25,10 @@ does:
   compute.
 * **Harness profiles.** Each member keeps the sign-ins their chats on runner
   pools use (section 4, "Harness sign-ins").
+* **Shared folders.** A folder is a named workspace on a pool that its owner
+  shares with people and groups; everyone it is shared with chats in it from
+  their own client, and its turns run on the runner (section 4, "Shared
+  folders").
 * **Administration.** Members, runners, pools, metrics, the audit log, settings,
   first boot and local accounts, through the JSON API and, with `hosted_ui` on,
   the server's own portal. Off, it serves the same JSON API, sign-in and connect
@@ -258,7 +261,8 @@ and the runner-side routes) and `api` (the HTTP routes).
   `GET /runner/v1/leases/{id}/host` (runner token, that lease's runner only, a
   new leg replaces the old with close 4409) and redials with backoff; each
   client attaches at `GET /api/v1/leases/{id}/session` (whom
-  `SessionChannel.admit` lets in: by default the lease's owner only; a held lease resumes; at most
+  `SessionChannel.admit` lets in: the lease's owner only, or for a shared
+  folder's lease the rule under "Shared folders"; a held lease resumes; at most
   `MAX_CLIENTS_PER_LEASE`; audited `lease.session_attach`). The server strips
   `client`, `member`, `to` and `env` from a client frame, stamps the first two,
   and adds the sender's harness sign-in as `env` to `initialize`,
@@ -372,6 +376,51 @@ and the runner-side routes) and `api` (the HTTP routes).
   wait, never the settings; `POST /api/v1/pools/preview` answers the plan a
   request would get without placing it.
 
+### Shared folders (`private_crews.folders`, `api_folders`, `store_folders`)
+
+A folder is a named, long-lived `workspace` lease on a pool, owned by the member
+who made it and shared with people (by verified email or member id) and groups
+(`<provider>:<group>`), at most `MAX_SHARES` grants. The owner may open, rename,
+share, unshare and delete it; an admin may manage any folder; a member named in
+a share, directly or through a group they hold now, may open it and chat in it.
+A member whose status is not `active` can do neither.
+
+- **Its lease.** Creating or opening a folder makes sure it has a live lease
+  (`folders.ensure_lease`, one at a time per folder): a `held` or `parked` lease
+  resumes, an ended or failed one is replaced by a new `workspace` request in the
+  owner's name labelled `Folder <name>`, and the folder records the new
+  `lease_id` (audited `folder.lease`). Creating one needs the owner to be
+  admitted to the pool. Deleting a folder ends its lease (`cancelled`). The
+  folder's files are the lease's, so they live and park with it.
+- **Its chats.** A folder session (`fs-...`) is one conversation in the folder,
+  started by anyone who may open it (`POST /api/v1/folders/{id}/sessions`,
+  audited `folder.session_start`). Its id is the wire session key on the lease's
+  session channel, so every member who opens the same folder session reaches the
+  one harness session the host runs for it; a helper the chat starts sends
+  `fs-....<label>` (`[A-Za-z0-9_-]{1,32}`). The server keeps each session's
+  title, who started it, who sent last, when, and a turn count, updated on each
+  `session/prompt` of the parent key (audited `folder.turn`).
+- **Who the channel admits** (`folders.admit_for`). On a folder's lease a client
+  attaches when it may open the folder, and each `acp` frame must name a session
+  key of this folder; any other lease falls back to the owner-only rule. Each
+  sender's own harness sign-in rides on their own prompts, so a turn runs on the
+  account of the member who sent it.
+- **Joining a running session.** A client opening a folder session sends
+  `session/new` with `join: true` (`session_host_contract.FIELD_JOIN`); when the
+  host already runs that key's harness session it answers with that session's
+  id instead of starting another, so later members continue the same
+  conversation. A member's own chat shows their own turns live; another member's
+  turns reach it through the shared harness conversation and the folder's session
+  list, not as a live mirror.
+- **On the client.** Settings, Private servers, Shared folders
+  (`components/PrivateServerFolders.tsx`, the dashboard's
+  `/api/private-servers/{server}/folders` proxy in
+  `dashboard/handlers/private_server_folders.py`) lists, makes, shares and
+  deletes folders and their sessions; opening one starts a chat whose session
+  environment is the folder (provider `private_server_folder` in
+  `coder/session_launch.CHOICE_PROVIDERS`, `private_servers.folder_choices`). The
+  session environment picker lists each folder beside the pools.
+
 ### Network isolation
 
 A lease's container runs on its container engine's default network. What stays
@@ -412,7 +461,8 @@ repeats the nested one for clients written to the dashboard's error contract.
 | `GET /api/v1/pools`, `POST /api/v1/pools/preview` | member | the pools they may use; where a lease would go |
 | `GET/POST /api/v1/leases`, `GET/PATCH/DELETE .../{lease_id}`, `POST .../release`, `.../resume`, `.../exec`, `GET .../exec/{exec_id}` | member (their own leases; `scope=all` for an admin) | runner leases (section 4) |
 | `POST /api/v1/leases/{id}/uploads`, `GET .../exec/{exec_id}/collected` | the lease's owner | files around a command |
-| `GET /api/v1/leases/{id}/session`, `GET .../stream` | the lease's owner | a chat's session channel; one command's stdio |
+| `GET /api/v1/leases/{id}/session`, `GET .../stream` | the lease's owner (session: also whoever may open the lease's shared folder) | a chat's session channel; one command's stdio |
+| `GET/POST /api/v1/folders`, `GET/PATCH/DELETE .../{folder_id}`, `POST .../open`, `PUT .../shares`, `GET/POST .../sessions`, `PATCH .../sessions/{session_id}` | member (open and sessions: who it is shared with; rename, shares, delete: the owner or an admin) | shared folders (section 4) |
 | `GET/PATCH /api/v1/admin/members` | admin | list, change role or status |
 | `GET /api/v1/admin/runners`, `GET/PATCH/DELETE .../{runner_id}`, `POST .../{runner_id}/drain`, `POST /api/v1/admin/runners/registration-tokens` | admin | runners (a row's `load` counts its leases; `pool_name` names its pool) |
 | `GET/POST /api/v1/admin/pools`, `GET/PATCH/DELETE .../{pool_id}`, `GET/POST .../tokens`, `DELETE .../tokens/{token_id}` | admin | runner pools and their tokens |
@@ -1092,7 +1142,8 @@ columns `pool_id`, `facts`, `token_id`, `draining`, `ephemeral` and the
 rotation overlap) with the metrics export's counters and tokens
 (`pools.store_metrics.METRICS_SCHEMA`). Step 3 is the runner's `settings_json`
 (`store_runners.RUNNER_SETTINGS_SCHEMA`). Step 4 is each member's harness
-sign-ins (`store_harness_profiles.HARNESS_PROFILES_SCHEMA`). A new table or
+sign-ins (`store_harness_profiles.HARNESS_PROFILES_SCHEMA`). Step 5 is shared
+folders, their shares and their sessions (`store_folders.FOLDERS_SCHEMA`). A new table or
 column is a new step at the end, never an edit to a released one. A database
 from a newer server (more steps than this one knows) is refused.
 

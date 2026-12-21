@@ -8652,7 +8652,26 @@
       "harness_remove": "Entfernen",
       "harness_remove_label": "Anmeldung für {{name}} entfernen",
       "harness_save": "Speichern",
-      "harness_kept_hint": "{{name}} …{{hint}}"
+      "harness_kept_hint": "{{name}} …{{hint}}",
+      "folders_heading": "Geteilte Ordner auf {{name}}",
+      "folders_new": "Neuer Ordner",
+      "folders_empty": "Noch keine geteilten Ordner.",
+      "folders_name": "Name",
+      "folders_pool": "Runner-Pool",
+      "folders_share_with": "Teilen mit (E-Mails)",
+      "folders_email_placeholder": "name@example.com",
+      "folders_create": "Erstellen",
+      "folders_share": "Teilen",
+      "folders_new_chat": "Neuer Chat",
+      "folders_open": "Öffnen",
+      "folders_owner": "Gehört {{name}}",
+      "folders_no_sessions": "Noch keine Chats in diesem Ordner.",
+      "folders_session_last": "{{name}} · {{when}}",
+      "folders_session_started": "Gestartet von {{name}}",
+      "folders_delete": "Löschen",
+      "folders_delete_label": "Ordner {{name}} löschen",
+      "folders_delete_title": "{{name}} löschen?",
+      "folders_delete_body": "Seine Dateien und Chats auf dem Runner werden für alle gelöscht, mit denen er geteilt ist. Das kann nicht rückgängig gemacht werden."
     }
   },
   "hooks": {
@@ -23558,7 +23577,15 @@
       "token_create": "hat ein API-Token erstellt",
       "token_delete": "hat ein API-Token widerrufen",
       "crew_member_key": "hat einer Crew den Kiro-Schlüssel eines Mitglieds gegeben",
-      "runner_update": "hat die Einstellungen eines Runners geändert"
+      "runner_update": "hat die Einstellungen eines Runners geändert",
+      "folder_create": "hat einen geteilten Ordner erstellt",
+      "folder_rename": "hat einen geteilten Ordner umbenannt",
+      "folder_delete": "hat einen geteilten Ordner gelöscht",
+      "folder_share": "hat einen Ordner geteilt",
+      "folder_unshare": "hat die Freigabe eines Ordners beendet",
+      "folder_lease": "hat den Runner eines geteilten Ordners gestartet",
+      "folder_session_start": "hat einen Chat in einem geteilten Ordner gestartet",
+      "folder_turn": "hat eine Nachricht in einem geteilten Ordner gesendet"
     },
     "branding": {
       "accent_color": "Akzentfarbe",

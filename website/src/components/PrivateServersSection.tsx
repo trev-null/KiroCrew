@@ -20,6 +20,7 @@ import { isEmbeddedPane } from '../lib/embedded'
 import { useConfirm } from './ConfirmDialog'
 import ConnectPrivateServerDialog, { ServerMark } from './ConnectPrivateServerDialog'
 import PrivateServerHarnessSignIns from './PrivateServerHarnessSignIns'
+import PrivateServerFolders from './PrivateServerFolders'
 import ErrorNotice from './ErrorNotice'
 import StatusNotice from './StatusNotice'
 import { Btn, Card, PanelSectionHeader } from './ui'
@@ -95,6 +96,11 @@ function ServerCard({ server, onReconnect, nameIsShared }: {
       {server.signedIn && (
         <div className="mt-3">
           <PrivateServerHarnessSignIns serverId={server.id} serverName={title} />
+        </div>
+      )}
+      {server.signedIn && (
+        <div className="mt-3">
+          <PrivateServerFolders serverId={server.id} serverName={title} />
         </div>
       )}
       {confirmDialog}

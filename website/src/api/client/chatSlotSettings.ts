@@ -314,8 +314,8 @@ export function createChatSlotSettingsEndpoints({ get, post, put, del, j, jfetch
       put('/api/chat/slots/' + encodeURIComponent(slot) + '/environment/file', { path, content, ...(expected !== undefined ? { expected } : {}), ...(workdir !== undefined ? { workdir } : {}) }).then(j) as Promise<{ ok: boolean; path: string }>,
     /** Bind (or, with `null`, unbind) the slot's session to a profile. Applies at
      *  the session's next start; an idle runtime is reset so it cannot linger. */
-    setChatSlotEnvironment: (slot: string, profile: string | null) =>
-      put('/api/chat/slots/' + encodeURIComponent(slot) + '/environment', { profile }).then(j) as Promise<{ profile: string | null; applies: string }>,
+    setChatSlotEnvironment: (slot: string, profile: string | null, folderSession?: string) =>
+      put('/api/chat/slots/' + encodeURIComponent(slot) + '/environment', { profile, ...(folderSession ? { folderSession } : {}) }).then(j) as Promise<{ profile: string | null; applies: string }>,
     /** Runner pools, the runner profiles the caller may use, live load and leases. */
     runners: () => get('/api/runners').then(j) as Promise<RunnersOverview>,
     /** Replace every runner pool (and, when given, the default runner profile). */

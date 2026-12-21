@@ -8491,7 +8491,26 @@
       "harness_remove": "제거",
       "harness_remove_label": "{{name}} 로그인 제거",
       "harness_save": "저장",
-      "harness_kept_hint": "{{name}} …{{hint}}"
+      "harness_kept_hint": "{{name}} …{{hint}}",
+      "folders_heading": "{{name}}의 공유 폴더",
+      "folders_new": "새 폴더",
+      "folders_empty": "아직 공유 폴더가 없습니다.",
+      "folders_name": "이름",
+      "folders_pool": "러너 풀",
+      "folders_share_with": "공유 대상(이메일)",
+      "folders_email_placeholder": "name@example.com",
+      "folders_create": "만들기",
+      "folders_share": "공유",
+      "folders_new_chat": "새 채팅",
+      "folders_open": "열기",
+      "folders_owner": "소유자: {{name}}",
+      "folders_no_sessions": "이 폴더에 아직 채팅이 없습니다.",
+      "folders_session_last": "{{name}} · {{when}}",
+      "folders_session_started": "{{name}} 님이 시작함",
+      "folders_delete": "삭제",
+      "folders_delete_label": "{{name}} 폴더 삭제",
+      "folders_delete_title": "{{name}}을(를) 삭제할까요?",
+      "folders_delete_body": "러너에 있는 파일과 채팅이 공유된 모든 사람에게서 삭제됩니다. 되돌릴 수 없습니다."
     }
   },
   "hooks": {
@@ -23031,7 +23050,15 @@
       "token_create": "님이 API 토큰을 만듦",
       "token_delete": "님이 API 토큰을 폐기함",
       "crew_member_key": "Crew에 멤버의 Kiro 키를 전달함",
-      "runner_update": "러너 설정을 변경했습니다"
+      "runner_update": "러너 설정을 변경했습니다",
+      "folder_create": "공유 폴더를 만들었습니다",
+      "folder_rename": "공유 폴더 이름을 바꿨습니다",
+      "folder_delete": "공유 폴더를 삭제했습니다",
+      "folder_share": "폴더를 공유했습니다",
+      "folder_unshare": "폴더 공유를 중지했습니다",
+      "folder_lease": "공유 폴더의 러너를 시작했습니다",
+      "folder_session_start": "공유 폴더에서 채팅을 시작했습니다",
+      "folder_turn": "공유 폴더에서 메시지를 보냈습니다"
     },
     "branding": {
       "accent_color": "강조 색상",

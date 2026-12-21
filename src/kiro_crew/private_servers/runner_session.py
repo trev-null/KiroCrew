@@ -71,10 +71,16 @@ class PreparedRunnerSession:
     created: bool = False
     runner_name: str = ""
     relays: list["RunnerSessionRelay"] = field(default_factory=list)
+    #: The key the channel names this chat by, when it is not derived from the
+    #: chat's own: a shared folder's session (:mod:`.folder_choices`).
+    wire_key: str = ""
+    #: A ``session/new`` joins the conversation the host already holds for the key
+    #: (a shared folder's session someone else started), instead of starting one.
+    join: bool = False
 
     @property
     def session_key_wire(self) -> str:
-        return session_key_wire(self.session_key)
+        return self.wire_key or session_key_wire(self.session_key)
 
 
 def _label(owner_key: str) -> str:
@@ -380,6 +386,8 @@ class RunnerSessionRelay:
         }
         if msg.get("method") == "session/prompt":
             frame["mode"] = self.mode
+        elif msg.get("method") == "session/new" and self.prepared.join:
+            frame[contract.FIELD_JOIN] = True
         return frame
 
     async def _deliver(self, frame: dict[str, Any], writer: asyncio.StreamWriter) -> None:

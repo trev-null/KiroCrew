@@ -9,7 +9,8 @@
  * server yet it opens on the sign-in steps, in place, so there is nothing to add
  * first. Sign-in, Connect again and New profile all open in the page
  * (`ConnectPrivateServerDialog` inline), never over it. Which people and shared
- * folders may use a server's runners is decided with the shared folder, not here.
+ * folders may use a server's runners is decided with the shared folder, not here:
+ * the profile lists the server's shared folders (`PrivateServerFolders`).
  */
 import { useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -22,6 +23,7 @@ import {
 import { fmtNumber } from '../../i18n/format'
 import ConnectPrivateServerDialog, { ServerMark } from '../../components/ConnectPrivateServerDialog'
 import PrivateServerHarnessSignIns from '../../components/PrivateServerHarnessSignIns'
+import PrivateServerFolders from '../../components/PrivateServerFolders'
 import { useConfirm } from '../../components/ConfirmDialog'
 import ErrorNotice from '../../components/ErrorNotice'
 import { Badge, Btn, PanelSectionHeader } from '../../components/ui'
@@ -126,6 +128,7 @@ function ServerProfile({ server, isDefault }: { server: PrivateServer; isDefault
         <>
           <PrivateServerHarnessSignIns serverId={server.id} serverName={host} />
           <ServerRunners server={server} />
+          <PrivateServerFolders serverId={server.id} serverName={host} />
         </>
       )}
       {!server.signedIn && !reconnecting && (
