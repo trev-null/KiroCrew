@@ -129,12 +129,12 @@ describe('SettingsPage tabs', () => {
     expect(SETTINGS_REGISTRY.filter(e => e.tab === 'advanced')).toEqual([])
   })
 
-  it('shows Session Environments with only the Kiro Crew Server choice when servers are offered without the preview', async () => {
+  it('keeps Session Environments hidden without its preview, even with servers connected', () => {
     privateServersState.hidden = false
     try {
       renderAt('/settings/session-environments')
-      expect(screen.getByRole('button', { name: 'Session Environments' })).toBeInTheDocument()
-      expect(await screen.findByTestId('remote-server-environments')).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Session Environments' })).not.toBeInTheDocument()
+      expect(screen.queryByTestId('remote-server-environments')).not.toBeInTheDocument()
       expect(screen.queryByTestId('session-environments-panel')).not.toBeInTheDocument()
     } finally {
       privateServersState.hidden = true

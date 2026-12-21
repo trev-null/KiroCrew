@@ -17,7 +17,8 @@ machine itself" describes:
    files) is sent, the command runs, and the ``collect`` paths come back as an
    archive the tool unpacks into the thread's folder.
 3. The runner is released: held for the pool's hold, so the next call reuses
-   it, or ended when the call says ``keep: false``.
+   it, or ended when the call says ``keep: false``. When the thread finishes,
+   every runner it still borrows is ended (:func:`release_chat_borrows`).
 
 Nothing is kept here between calls. A call that runs out of its wait answers
 ``waiting`` or ``running`` with a ``continue`` value; the next call that passes
@@ -30,11 +31,14 @@ import asyncio
 import base64
 import hashlib
 import json
+import logging
 from dataclasses import dataclass, field
 from typing import Any, Awaitable, Callable, Optional
 
 from kiro_crew.private_servers import pool_client
 from kiro_crew.private_servers.client import ServerRefused
+
+logger = logging.getLogger(__name__)
 
 DEFAULT_TIMEOUT_SECONDS = 600
 MAX_TIMEOUT_SECONDS = 1800
@@ -64,12 +68,17 @@ class RunRequest:
     resume: str = ""
 
 
+def chat_label_prefix(session_key: str) -> str:
+    """What every label of a runner ``session_key`` borrowed starts with."""
+    chat = hashlib.sha256(session_key.encode("utf-8")).hexdigest()[:10]
+    return f"{LABEL_PREFIX} {chat}."
+
+
 def label_for(session_key: str, requires: dict[str, Any], pool: str) -> str:
     """The lease label that ties a borrowed runner to one chat and one requirement."""
-    chat = hashlib.sha256(session_key.encode("utf-8")).hexdigest()[:10]
     need = json.dumps({"requires": requires, "pool": pool}, sort_keys=True)
     kind = hashlib.sha256(need.encode("utf-8")).hexdigest()[:8]
-    return f"{LABEL_PREFIX} {chat}.{kind}"
+    return chat_label_prefix(session_key) + kind
 
 
 def facts_text(facts: Any) -> str:
@@ -302,6 +311,80 @@ async def run(
     return out
 
 
+async def end_chat_borrows(url: str, token: str, session_key: str) -> int:
+    """End every runner ``session_key`` still borrows on one server; how many ended.
+
+    Waiting, active and held alike: the chat is done, so a hold kept for its next
+    step only keeps a runner from someone else.
+    """
+    prefix = chat_label_prefix(session_key)
+    ended = 0
+    for lease in await pool_client.list_leases(url, token):
+        label = str(lease.get("label") or "")
+        if lease.get("kind") != "aux" or not label.startswith(prefix):
+            continue
+        try:
+            await pool_client.change_lease(url, token, str(lease.get("id") or ""), "end")
+        except ServerRefused:
+            continue
+        ended += 1
+    return ended
+
+
+def _signed_in_servers() -> list[tuple[str, str, str]]:
+    """``(name, url, token)`` of each connected server this computer is signed in to."""
+    from kiro_crew.private_servers import store
+
+    out = []
+    for row in store.servers():
+        conn = store.connection(row["id"])
+        if conn is not None:
+            out.append((row["name"], row["url"], conn.token))
+    return out
+
+
+async def release_chat_borrows(session_key: str) -> int:
+    """End what ``session_key`` borrowed on every connected server (best effort).
+
+    Called when a thread finishes (``subagent_manager.run_lifecycle``), so the
+    runners its steps kept held go back to the pool at once.
+    """
+    if not session_key:
+        return 0
+    try:
+        servers = await asyncio.to_thread(_signed_in_servers)
+    except Exception:  # noqa: BLE001 -- an unreadable config borrows nothing
+        logger.info("could not read the connected servers", exc_info=True)
+        return 0
+    ended = 0
+    for name, url, token in servers:
+        try:
+            ended += await end_chat_borrows(url, token, session_key)
+        except Exception:  # noqa: BLE001 -- one unreachable server never stops the rest
+            logger.info("could not release the runners borrowed on %s", name, exc_info=True)
+    return ended
+
+
+#: Releases in flight, kept so the loop does not drop one before it finishes.
+_RELEASING: set["asyncio.Future[int]"] = set()
+
+
+def release_chat_borrows_soon(session_key: str) -> None:
+    """:func:`release_chat_borrows` in the background: a finishing thread never waits on it.
+
+    Only while the live config names a connected server, so a gateway with none
+    (or a process with no config watcher) schedules nothing.
+    """
+    from kiro_crew.config import live
+
+    config = live.snapshot()
+    if not session_key or config is None or not config.private_servers.servers:
+        return
+    task = asyncio.ensure_future(release_chat_borrows(session_key))
+    _RELEASING.add(task)
+    task.add_done_callback(_RELEASING.discard)
+
+
 __all__ = [
     "DEFAULT_TIMEOUT_SECONDS",
     "DEFAULT_WAIT_SECONDS",
@@ -309,8 +392,12 @@ __all__ = [
     "MAX_TIMEOUT_SECONDS",
     "MAX_WAIT_SECONDS",
     "RunRequest",
+    "chat_label_prefix",
+    "end_chat_borrows",
     "facts_text",
     "label_for",
+    "release_chat_borrows",
+    "release_chat_borrows_soon",
     "run",
     "targets",
 ]
