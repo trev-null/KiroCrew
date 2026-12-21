@@ -56,7 +56,7 @@ from kiro_crew.owner_only_files import mkdirs_owner_only, owner_only_opener
 from kiro_crew.private_crews.sandboxes import session_open_state
 from kiro_crew.private_crews.sandboxes.base import SandboxError
 from kiro_crew.private_crews.sandboxes.runner_lease_shell import LeaseShell
-from kiro_crew.private_crews.sandboxes.session_mcp import McpTunnels
+from kiro_crew.private_crews.sandboxes.session_mcp import McpTunnels, placeholders
 from kiro_crew.private_servers import session_host_contract as contract
 
 logger = logging.getLogger(__name__)
@@ -64,6 +64,8 @@ logger = logging.getLogger(__name__)
 HOST_DIR = ".kirocrew-host"
 HISTORY_FILE = "history.jsonl"
 SESSIONS_FILE = "sessions.json"
+#: The tool servers each conversation was last opened with, as its client named them.
+TOOLS_FILE = "session-tools.json"
 #: The most history frames one hello replays.
 MAX_REPLAY = 5000
 REDIAL_MIN = 1.0
@@ -272,6 +274,11 @@ class SessionHost:
                 return
             session = self.sessions[key] = _Session(key, harness)
             session.acp_session = self._saved_sessions().get(key, "")
+            # A client that stayed dialed while the runner restarted prompts without
+            # loading first, so the conversation comes back with the tools it had.
+            session.mcp_servers = self.mcp.rewrite(key, {"mcpServers": self._saved_tools(key)})[
+                "mcpServers"
+            ]
         session.last_client = client
         env = frame.get(contract.FIELD_ENV)
         env = env if isinstance(env, dict) else None
@@ -363,17 +370,23 @@ class SessionHost:
             if params.setdefault("sessionId", held) != held:
                 raise SandboxError("this chat's runner has moved on to another conversation")
             if session.opened is not None:
-                await self._reply(client, key, msg_id, session.opened)
-                return
+                toolless = params["mcpServers"] and not session.mcp_servers
+                if session.turn is not None or not toolless:
+                    await self._reply(client, key, msg_id, session.opened)
+                    return
+                # Loaded back with no tool servers, which a harness takes only as it
+                # opens a conversation: a new one opens it with this client's.
+                await self._restart(session, session.env)
+                await self._ensure(session, None)
         elif held and frame.get(contract.FIELD_JOIN) is True:
             # A second person opening a shared folder's session joins the
             # conversation it already has instead of starting one.
             if session.opened is None:
-                session.mcp_servers = params["mcpServers"]
+                self._take_tools(session, msg, params)
                 await self._restore(session)
             await self._reply(client, key, msg_id, {**(session.opened or {}), "sessionId": held})
             return
-        session.mcp_servers = params["mcpServers"]
+        self._take_tools(session, msg, params)
         answer = await self._call(session, method, params)
         result = answer.get("result")
         if isinstance(result, dict):
@@ -739,20 +752,35 @@ class SessionHost:
                             last = max(last, seq)
         return last
 
-    def _saved_sessions(self) -> dict[str, str]:
+    def _saved(self, name: str) -> dict[str, Any]:
         try:
-            saved = json.loads((self.dir / SESSIONS_FILE).read_text(encoding="utf-8"))
-        except (OSError, ValueError):
+            saved = json.loads((self.dir / name).read_text(encoding="utf-8"))
+        except (OSError, ValueError, RecursionError):
             return {}
-        return {str(k): str(v) for k, v in saved.items()} if isinstance(saved, dict) else {}
+        return saved if isinstance(saved, dict) else {}
 
-    def _save_session(self, key: str, acp_session: str) -> None:
-        saved = self._saved_sessions()
-        saved[key] = acp_session
-        tmp = self.dir / f"{SESSIONS_FILE}.{os.getpid()}.tmp"
+    def _save(self, name: str, saved: dict[str, Any]) -> None:
+        tmp = self.dir / f"{name}.{os.getpid()}.tmp"
         with open(tmp, "w", encoding="utf-8", opener=owner_only_opener) as f:
             json.dump(saved, f)
-        os.replace(tmp, self.dir / SESSIONS_FILE)
+        os.replace(tmp, self.dir / name)
+
+    def _saved_sessions(self) -> dict[str, str]:
+        return {str(k): str(v) for k, v in self._saved(SESSIONS_FILE).items()}
+
+    def _saved_tools(self, key: str) -> list[Any]:
+        tools = self._saved(TOOLS_FILE).get(key)
+        return tools if isinstance(tools, list) else []
+
+    def _take_tools(self, session: _Session, msg: dict[str, Any], params: dict[str, Any]) -> None:
+        """Keep the tool servers a client opened ``session`` with, for a later restart."""
+        session.mcp_servers = params["mcpServers"]
+        tools = placeholders((msg.get("params") or {}).get("mcpServers"))
+        if tools != self._saved_tools(session.key):
+            self._save(TOOLS_FILE, {**self._saved(TOOLS_FILE), session.key: tools})
+
+    def _save_session(self, key: str, acp_session: str) -> None:
+        self._save(SESSIONS_FILE, {**self._saved_sessions(), key: acp_session})
 
 
 def _trusting_answer(msg: dict[str, Any]) -> Optional[dict[str, Any]]:
