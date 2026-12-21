@@ -11,6 +11,10 @@ runs on the runner itself). The first line proves the lease's tunnel key, read
 from :data:`TOKEN_ENV`, and names the session and the server; every line after
 it is the MCP server's own JSON-RPC, both ways.
 
+The lease's own gateway (:mod:`.lease_gateway`) starts it too, naming
+``contract.ATTACH_SERVER``: the lines are then ACP, for a conversation the host
+holds, and ``--token-file`` holds the key.
+
 Stdlib only: it runs in a lease container's Python, which may hold nothing else.
 """
 
@@ -30,7 +34,7 @@ _CHUNK = 64 * 1024
 _CONNECT_SECONDS = 10.0
 
 
-def _connect(address: str) -> socket.socket:
+def connect(address: str) -> socket.socket:
     kind, _, rest = address.partition(":")
     if kind == "unix" and hasattr(socket, "AF_UNIX"):
         sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
@@ -75,10 +79,14 @@ def main(argv: Optional[list[str]] = None) -> int:
     parser.add_argument("--session", required=True)
     parser.add_argument("--server", required=True)
     parser.add_argument("--name", default="")
+    parser.add_argument("--token-file", default="")
     args = parser.parse_args(argv)
     token = os.environ.get(TOKEN_ENV, "")
+    if args.token_file:
+        with open(args.token_file, encoding="ascii") as f:
+            token = f.read().strip()
     try:
-        sock = _connect(args.connect)
+        sock = connect(args.connect)
     except OSError as exc:
         print(f"session tool bridge: the session host is not reachable: {exc}", file=sys.stderr)
         return 75

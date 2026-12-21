@@ -47,6 +47,7 @@ from kiro_crew.private_crews.pools.store_pools import (
 from kiro_crew.private_crews.store import GRANTEE_GROUP, GRANTEE_MEMBER, Member
 from kiro_crew.private_crews.store_accounts import valid_email
 from kiro_crew.private_crews.store_folders import GRANTEE_EMAIL, KIND_SESSION, Folder
+from kiro_crew.private_servers import session_host_contract as contract
 
 logger = logging.getLogger(__name__)
 
@@ -297,6 +298,11 @@ def admit_for(ctx: ServerContext, fallback: Any) -> Any:
             return False
         if frame is None:
             return True
+        # One Kiro Crew serves a whole lease and holds the sign-in of whoever last
+        # prompted it, so a folder several people open never gets one.
+        frame.pop(contract.FIELD_CREW, None)
+        if frame.get("type") == contract.TYPE_CREW:
+            return False
         key = frame.get("session")
         base, _, helper = key.partition(".") if isinstance(key, str) else ("", "", "")
         session = (

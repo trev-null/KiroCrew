@@ -12653,6 +12653,7 @@
       "archived_count_one": "{{count}} आर्काइव किया गया",
       "archived_count_other": "{{count}} आर्काइव किए गए",
       "waiting_for_memory": "खाली RAM की प्रतीक्षा में",
+      "crew_status_asleep": "निष्क्रिय",
       "crew_status_disabled": "बंद",
       "crew_group_disabled": "बंद है। चालू करने तक कनेक्ट नहीं होगा।",
       "crew_enable": "चालू करो",

@@ -5582,6 +5582,7 @@
       "some_folders_stayed": "Check the list, then try again. {{folders}} changed after this opened.",
       "nothing_to_close_or_delete": "Nothing to close or delete in this folder.",
       "deleting_folders": "Deleting…",
+      "crew_status_asleep": "Asleep",
       "crew_status_disabled": "Off",
       "crew_group_disabled": "Off. No connection until you enable it.",
       "crew_enable": "Enable",

@@ -198,6 +198,7 @@ from kiro_crew.dashboard.port_reclaim import (  # noqa: F401
 from kiro_crew.dashboard.refresh_tokens import bears_session_cookie_for_host  # noqa: F401
 from kiro_crew.dashboard.relay_headers import relay_header_strip_middleware  # noqa: F401
 from kiro_crew.dashboard.routes import register_all
+from kiro_crew.dashboard.runner_crew_rows import RunnerCrewRows  # noqa: F401
 from kiro_crew.dashboard.server_internal_paths import (  # noqa: F401
     _CSRF_SAFE_METHODS,
     _MIXED_INTERNAL_API_PATHS,
@@ -472,7 +473,11 @@ from kiro_crew.executors import static_asset_executor  # noqa: F401
 from kiro_crew.executors import subprocess_executor
 from kiro_crew.hooks import ScriptHookStore, set_global_hook_store
 from kiro_crew.instances import run_marker  # noqa: F401
-from kiro_crew.instances.registry import InstanceDisabledError, InstancesRegistry  # noqa: F401
+from kiro_crew.instances.registry import (  # noqa: F401
+    RUNNER_METHOD,
+    InstanceDisabledError,
+    InstancesRegistry,
+)
 from kiro_crew.instances.ssh_tunnel_manager import SshTunnelManager, TunnelState  # noqa: F401
 from kiro_crew.lesson_events import set_lessons_changed_hook  # noqa: F401
 from kiro_crew.mate_config_migration import migrate_existing_crewmates

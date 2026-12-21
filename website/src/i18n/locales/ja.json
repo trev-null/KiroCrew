@@ -12339,6 +12339,7 @@
       "archived_sessions_kept_other": "アーカイブ済みのセッション {{count}} 件は「以前のセッション」に残ります",
       "archived_count_other": "アーカイブ済み {{count}} 件",
       "waiting_for_memory": "空きRAM待ち",
+      "crew_status_asleep": "スリープ中",
       "crew_status_disabled": "オフ",
       "crew_group_disabled": "オフです。有効にするまで接続しません。",
       "crew_enable": "有効にする",

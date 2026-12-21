@@ -21,6 +21,7 @@ import contextlib
 import logging
 from typing import Any
 
+from kiro_crew.private_servers import runner_crew
 from kiro_crew.private_servers import session_host_contract as contract
 from kiro_crew.private_servers.runner_session import PreparedRunnerSession, RunnerSessionRelay
 
@@ -51,6 +52,10 @@ async def attach_runner_engine(
     report_start_stage(session_key, "connecting")
     harness = backend_to_stored(str(getattr(runtime, "acp_backend", "") or ""))
     relay = RunnerSessionRelay(prepared, harness, contract.MODE_ASK)
+    if not prepared.wire_key:
+        # A shared folder's sessions keep their tools on this computer: one Kiro Crew
+        # per lease would hold several people's work and sign-ins.
+        relay.policy = await asyncio.to_thread(runner_crew.policy_files)
     await relay.start()
     set_remote_engine(runtime, relay)
     _ATTACHED[session_key] = id(runtime)

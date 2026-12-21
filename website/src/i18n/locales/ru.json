@@ -13281,6 +13281,7 @@
       "archived_count_one": "{{count}} в архиве",
       "archived_count_other": "{{count}} в архиве",
       "waiting_for_memory": "Ожидание свободной RAM",
+      "crew_status_asleep": "Спит",
       "crew_status_disabled": "Выключен",
       "crew_group_disabled": "Выключен. Подключения не будет, пока ты его не включишь.",
       "crew_enable": "Включить",

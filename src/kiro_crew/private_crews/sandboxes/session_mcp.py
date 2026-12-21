@@ -22,6 +22,10 @@ harness never waits on a computer that is gone.
 The bridge reaches this process through a socket in the lease's folder (a
 lease container sees only the folder) or, for a folder lease, on loopback, and
 proves the lease's tunnel key first.
+
+A chat with its own Kiro Crew on the runner (:mod:`.session_crew`) gets that one's
+tool servers instead of a bridge for Kiro Crew's own; the person's connectors are
+bridged as above.
 """
 
 from __future__ import annotations
@@ -42,10 +46,12 @@ from typing import Any, Awaitable, Callable, Optional
 from kiro_crew.private_crews.sandboxes.runner_lease_shell import LeaseShell
 from kiro_crew.private_servers import session_host_contract as contract
 from kiro_crew.private_servers.session_mcp_bridge import TOKEN_ENV
+from kiro_crew.session_directive import CORE_MCP_SERVER
 
 logger = logging.getLogger(__name__)
 
 BRIDGE_MODULE = "kiro_crew.private_servers.session_mcp_bridge"
+COMPUTER_TOOLS_MODULE = "kiro_crew.private_servers.computer_tools"
 SOCKET_NAME = "mcp.sock"
 #: How deep :func:`_walk_servers` looks for ``mcpServers`` (params, ``_meta``,
 #: its harness envelope, an agent list, an agent).
@@ -58,6 +64,8 @@ _UNREACHABLE = -32001
 
 Send = Callable[[dict[str, Any]], Awaitable[None]]
 Route = Callable[[str], Optional[str]]
+#: Carries an ACP client that names ``contract.ATTACH_SERVER``: ``(session, reader, writer)``.
+Attach = Callable[[str, asyncio.StreamReader, asyncio.StreamWriter], Awaitable[None]]
 
 
 @dataclass(eq=False)
@@ -82,10 +90,13 @@ class _Pipe:
 class McpTunnels:
     """The bridges of one workspace lease and their channels."""
 
-    def __init__(self, shell: LeaseShell, send: Send, route: Route) -> None:
+    def __init__(
+        self, shell: LeaseShell, send: Send, route: Route, attach: Optional[Attach] = None
+    ) -> None:
         self.shell = shell
         self.send = send
         self.route = route
+        self.attach = attach
         self.token = secrets.token_urlsafe(32)
         self.address = ""
         self._server: Optional[asyncio.base_events.Server] = None
@@ -105,7 +116,7 @@ class McpTunnels:
             path = os.path.join(str(host_dir), SOCKET_NAME)
             with contextlib.suppress(FileNotFoundError):
                 os.unlink(path)
-            sock = _bound_unix_socket(path)
+            sock = bound_unix_socket(path)
             os.chmod(path, 0o600)
             self._server = await asyncio.start_unix_server(
                 self._serve, sock=sock, limit=_LINE_LIMIT
@@ -151,8 +162,18 @@ class McpTunnels:
             name,
         ]
 
-    def rewrite(self, session: str, params: dict[str, Any]) -> dict[str, Any]:
+    def rewrite(
+        self,
+        session: str,
+        params: dict[str, Any],
+        own: Optional[dict[str, dict[str, Any]]] = None,
+    ) -> dict[str, Any]:
         """``params`` with each placeholder server a bridge; no other array entry kept.
+
+        A placeholder named in ``own`` (the lease's own Kiro Crew serves it:
+        :mod:`.session_crew`) becomes that program instead, started in the lease, and
+        one more server is added that reaches the person's computer on request
+        (:mod:`kiro_crew.private_servers.computer_tools`).
 
         An entry of the session's ``mcpServers`` array that is not a placeholder
         names a program on the client's computer, which the runner cannot start,
@@ -161,18 +182,59 @@ class McpTunnels:
         """
         out = json.loads(json.dumps(params))
         servers = out.get("mcpServers")
+        remote: dict[str, str] = {}
+
+        def swap(entry: dict[str, Any], name: Any) -> dict[str, Any]:
+            local = (own or {}).get(name) if isinstance(name, str) else None
+            if local is None:
+                return self._bridge_entry(session, entry, name)
+            remote[str(name)] = str(entry["args"][0])
+            if name == CORE_MCP_SERVER:
+                local = self._beside_computer(session, local, remote[name])
+            return _local_entry(entry, local)
+
         out["mcpServers"] = [
-            self._bridge_entry(session, entry, entry.get("name"))
+            swap(entry, entry.get("name"))
             for entry in (servers if isinstance(servers, list) else ())
             if _is_placeholder(entry)
         ]
         for key, value in out.items():
             if key != "mcpServers":
-                _walk_servers(value, lambda e, n: self._bridge_entry(session, e, n), 1)
+                _walk_servers(value, swap, 1)
+        if remote:
+            out["mcpServers"].append(self._computer_tools_entry(session, remote))
         if not self._server:
             # No listener (it failed to start): the bridges could not connect.
             out["mcpServers"] = []
         return out
+
+    def _computer_argv(self, session: str, remote: dict[str, str]) -> list[str]:
+        python = "python3" if self.in_container else sys.executable
+        argv = [python, "-I", "-m", COMPUTER_TOOLS_MODULE]
+        argv += ["--connect", self.address, "--session", session]
+        for name, server in sorted(remote.items()):
+            argv += ["--server", f"{name}={server}"]
+        return argv
+
+    def _beside_computer(self, session: str, local: dict[str, Any], server: str) -> dict[str, Any]:
+        """``local`` with the tools that reach the person on their computer
+        (``computer_tools.PERSON_TOOLS``)."""
+        argv = self._computer_argv(session, {CORE_MCP_SERVER: server})
+        return {
+            "command": argv[0],
+            "args": [*argv[1:], "--", local["command"], *local["args"]],
+            "env": {**(local.get("env") or {}), TOKEN_ENV: self.token},
+        }
+
+    def _computer_tools_entry(self, session: str, remote: dict[str, str]) -> dict[str, Any]:
+        """The server that lists and calls the tools on the person's computer."""
+        argv = self._computer_argv(session, remote)
+        return {
+            "name": contract.CLIENT_TOOLS_SERVER,
+            "command": argv[0],
+            "args": argv[1:],
+            "env": [{"name": TOKEN_ENV, "value": self.token}],
+        }
 
     def _bridge_entry(self, session: str, entry: dict[str, Any], name: Any) -> dict[str, Any]:
         args = entry.get("args") or [""]
@@ -198,6 +260,10 @@ class McpTunnels:
             if not isinstance(hello, dict) or not hmac.compare_digest(
                 str(hello.get("token") or ""), self.token
             ):
+                return
+            if hello.get("server") == contract.ATTACH_SERVER:
+                if self.attach is not None:
+                    await self.attach(str(hello.get("session") or ""), reader, writer)
                 return
             pipe = _Pipe(
                 str(hello.get("session") or ""),
@@ -369,6 +435,18 @@ class McpTunnels:
             )
 
 
+def _local_entry(entry: dict[str, Any], local: dict[str, Any]) -> dict[str, Any]:
+    """``entry`` as the program the lease's own Kiro Crew serves it with."""
+    out = {k: v for k, v in entry.items() if k not in ("command", "args", "env")}
+    out["command"], out["args"] = local["command"], list(local["args"])
+    env = dict(local.get("env") or {})
+    if isinstance(entry.get("env"), dict):
+        out["env"] = env
+    else:
+        out["env"] = [{"name": k, "value": v} for k, v in env.items()]
+    return out
+
+
 def placeholders(servers: Any) -> list[dict[str, Any]]:
     """The placeholder entries of a client's ``mcpServers`` array, without their ``env``."""
     return [
@@ -409,7 +487,7 @@ def _walk_servers(
             _walk_servers(value, swap, depth + 1)
 
 
-def _bound_unix_socket(path: str) -> socket.socket:
+def bound_unix_socket(path: str) -> socket.socket:
     """A Unix socket bound at ``path``, even past the ~104-byte cap on a socket's path."""
     sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     try:
@@ -428,4 +506,10 @@ def _bound_unix_socket(path: str) -> socket.socket:
         raise
 
 
-__all__ = ["BRIDGE_MODULE", "McpTunnels", "SOCKET_NAME"]
+__all__ = [
+    "BRIDGE_MODULE",
+    "COMPUTER_TOOLS_MODULE",
+    "McpTunnels",
+    "SOCKET_NAME",
+    "bound_unix_socket",
+]

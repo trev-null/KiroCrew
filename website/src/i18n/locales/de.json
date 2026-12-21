@@ -12653,6 +12653,7 @@
       "archived_count_one": "{{count}} archiviert",
       "archived_count_other": "{{count}} archiviert",
       "waiting_for_memory": "Wartet auf freien Arbeitsspeicher",
+      "crew_status_asleep": "Im Ruhezustand",
       "crew_status_disabled": "Aus",
       "crew_group_disabled": "Aus. Keine Verbindung, bis du sie aktivierst.",
       "crew_enable": "Aktivieren",

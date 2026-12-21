@@ -12967,6 +12967,7 @@
       "archived_count_one": "{{count}} arquivada",
       "archived_count_other": "{{count}} arquivadas",
       "waiting_for_memory": "Aguardando RAM livre",
+      "crew_status_asleep": "Em repouso",
       "crew_status_disabled": "Desligado",
       "crew_group_disabled": "Desligado. Sem conexão até você ativar.",
       "crew_enable": "Ativar",
