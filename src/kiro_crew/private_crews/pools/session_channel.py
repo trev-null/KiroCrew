@@ -9,7 +9,9 @@ frame to the host stamped with the client's socket id and member id. A frame
 that starts harness work (``session/new``, ``session/load``, ``session/prompt``)
 also gets the sender's harness sign-in, ``env``, from their profile
 (:mod:`kiro_crew.private_crews.harness_profiles`); nothing else does, and a
-client's own ``env`` is dropped.
+client's own ``env`` is dropped. ``mcp`` frames (the agent's tool servers,
+which run on the client's computer) pass under the same admission as ``acp``
+ones, and the host is told when a client leg closes (``left``).
 
 Who may attach and which frames go through is :attr:`SessionChannel.admit`: by
 default only the lease's owner, every frame. A caller that lets more people in
@@ -55,6 +57,8 @@ CLOSE_REPLACED = 4409
 #: The lease's last activity is refreshed at most this often while the host runs a turn.
 TOUCH_SECONDS = 60.0
 _WS_LIMIT = contract.MAX_FRAME_BYTES + 4096
+#: The frames a client may send.
+_CLIENT_TYPES = (contract.TYPE_HELLO, contract.TYPE_ACP, contract.TYPE_MCP)
 _SESSION_KEY_RE = re.compile(r"[A-Za-z0-9._-]{1,%d}" % contract.MAX_SESSION_KEY_CHARS)
 _STAMPED = ("client", "member", "to", contract.FIELD_ENV)
 
@@ -275,6 +279,12 @@ class SessionChannel:
                 await self._from_client(lease, slot, client_id, member, msg.data)
         finally:
             slot.clients.pop(client_id, None)
+            if slot.host is not None:
+                # The host stops routing tool calls to it and fails the ones it held.
+                await _send(
+                    slot.host,
+                    json.dumps({"type": contract.TYPE_LEFT, "client": client_id}),
+                )
             self._drop_if_idle(lease.id)
         return ws
 
@@ -285,16 +295,19 @@ class SessionChannel:
         frame = _parse(raw)
         if client is None:
             return
-        if frame is None or frame.get("type") not in (contract.TYPE_HELLO, contract.TYPE_ACP):
-            await _send(client.ws, _error(contract.CODE_BAD_FRAME, "Send hello or acp frames."))
+        if frame is None or frame.get("type") not in _CLIENT_TYPES:
+            await _send(
+                client.ws, _error(contract.CODE_BAD_FRAME, "Send hello, acp or mcp frames.")
+            )
             return
         for key in _STAMPED:
             frame.pop(key, None)
-        if frame["type"] == contract.TYPE_ACP:
+        if frame["type"] in (contract.TYPE_ACP, contract.TYPE_MCP):
             session = frame.get("session")
             if not isinstance(session, str) or not _SESSION_KEY_RE.fullmatch(session):
                 await _send(
-                    client.ws, _error(contract.CODE_BAD_FRAME, "An acp frame names its session.")
+                    client.ws,
+                    _error(contract.CODE_BAD_FRAME, f"An {frame['type']} frame names its session."),
                 )
                 return
             if not await self.admit(lease, member, frame):

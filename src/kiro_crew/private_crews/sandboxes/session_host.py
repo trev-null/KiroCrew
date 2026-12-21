@@ -11,8 +11,10 @@ What the host does to the ACP it carries:
 * ``initialize``: the first one starts the session's harness; the host tells it
   the client offers no file system or terminal, so its own tools act in the
   lease's folder. Later ones are answered from the first answer.
-* ``session/new`` and ``session/load``: the lease's folder is the ``cwd`` and no
-  MCP server is passed (a client's servers are programs on its own machine). A
+* ``session/new`` and ``session/load``: the lease's folder is the ``cwd``. A
+  client's MCP servers are programs on its own computer, so each one it names
+  as a placeholder runs there and the harness gets a bridge to it in its place
+  (:mod:`.session_mcp`); any other entry of the array is dropped. A
   ``session/load`` of the session already live is answered at once, and so is a
   ``session/new`` marked ``join`` (a shared folder's member opening a session
   someone else started), with the conversation's id; the client's ``hello``
@@ -44,6 +46,7 @@ import aiohttp
 from kiro_crew.owner_only_files import mkdirs_owner_only, owner_only_opener
 from kiro_crew.private_crews.sandboxes.base import SandboxError
 from kiro_crew.private_crews.sandboxes.runner_lease_shell import LeaseShell
+from kiro_crew.private_crews.sandboxes.session_mcp import McpTunnels
 from kiro_crew.private_servers import session_host_contract as contract
 
 logger = logging.getLogger(__name__)
@@ -102,6 +105,12 @@ class _Session:
     reader: Optional["asyncio.Task[None]"] = None
     #: The last of what the harness wrote to stderr, named when it fails to start.
     stderr_tail: bytes = b""
+    #: The bridged ``mcpServers`` the conversation was opened with, sent again when
+    #: a restarted harness loads it back.
+    mcp_servers: list[Any] = field(default_factory=list)
+    #: The client that last sent a frame for this session: tool calls outside a
+    #: turn are carried by it.
+    last_client: str = ""
 
 
 class SessionHost:
@@ -130,12 +139,21 @@ class SessionHost:
         self._stopping = asyncio.Event()
         self._write = asyncio.Lock()
         self._locks: dict[str, asyncio.Lock] = {}
+        self.mcp = McpTunnels(shell, self._send, self._mcp_route)
 
     # -- lifecycle --------------------------------------------------------------------------
     def start(self, http: aiohttp.ClientSession) -> None:
         mkdirs_owner_only(self.dir)
         self.seq = self._last_seq()
-        self._task = asyncio.ensure_future(self._dial_forever(http))
+        self._task = asyncio.ensure_future(self._start(http))
+
+    async def _start(self, http: aiohttp.ClientSession) -> None:
+        try:
+            await self.mcp.start(self.dir)
+        except OSError as exc:
+            # The chat still runs; only its tools are missing.
+            logger.warning("lease %s: tool servers unavailable (%s)", self.lease_id, exc)
+        await self._dial_forever(http)
 
     async def stop(self) -> None:
         self._stopping.set()
@@ -144,6 +162,7 @@ class SessionHost:
             await asyncio.gather(self._task, return_exceptions=True)
         for session in list(self.sessions.values()):
             await self._kill(session)
+        await self.mcp.stop()
 
     async def _dial_forever(self, http: aiohttp.ClientSession) -> None:
         delay = REDIAL_MIN
@@ -170,6 +189,7 @@ class SessionHost:
             finally:
                 self.ws = None
                 self.clients.clear()
+                await self.mcp.host_leg_lost()
             if self._stopping.is_set():
                 return
             await asyncio.sleep(delay)
@@ -183,6 +203,12 @@ class SessionHost:
             return
         if not isinstance(frame, dict):
             return
+        if frame.get("type") == contract.TYPE_LEFT:
+            left = frame.get("client")
+            if isinstance(left, str):
+                self.clients.pop(left, None)
+                await self.mcp.client_left(left)
+            return
         client, member = frame.get("client"), frame.get("member")
         if not isinstance(client, str) or not isinstance(member, str):
             return
@@ -194,6 +220,9 @@ class SessionHost:
             return
         if new_client:
             await self._send_state()
+        if frame.get("type") == contract.TYPE_MCP:
+            await self.mcp.on_frame(client, frame)
+            return
         if frame.get("type") != contract.TYPE_ACP:
             return
         try:
@@ -220,6 +249,7 @@ class SessionHost:
                 return
             session = self.sessions[key] = _Session(key, harness)
             session.acp_session = self._saved_sessions().get(key, "")
+        session.last_client = client
         env = frame.get(contract.FIELD_ENV)
         env = env if isinstance(env, dict) else None
         method, msg_id = msg.get("method"), msg.get("id")
@@ -243,8 +273,9 @@ class SessionHost:
                 # conversation the harness already holds instead of starting one.
                 await self._reply(client, key, msg_id, {"sessionId": session.acp_session})
                 return
-            params = dict(msg.get("params") or {})
-            params.update(cwd=self.shell.home, mcpServers=[])
+            params = self.mcp.rewrite(key, dict(msg.get("params") or {}))
+            params["cwd"] = self.shell.home
+            session.mcp_servers = params["mcpServers"]
             if method == "session/load" and session.acp_session:
                 params["sessionId"] = session.acp_session
             answer = await self._call(session, method, params)
@@ -316,7 +347,11 @@ class SessionHost:
             await self._call(
                 session,
                 "session/load",
-                {"sessionId": session.acp_session, "cwd": self.shell.home, "mcpServers": []},
+                {
+                    "sessionId": session.acp_session,
+                    "cwd": self.shell.home,
+                    "mcpServers": session.mcp_servers,
+                },
             )
 
     async def _restart(self, session: _Session, env: dict[str, str]) -> None:
@@ -462,6 +497,23 @@ class SessionHost:
             ) as f:
                 f.write(line + "\n")
         await self._send(frame)
+
+    def _mcp_route(self, key: str) -> Optional[str]:
+        """The client a session's tool call goes to: the person whose turn it is.
+
+        Their prompting client, else another of theirs; with no turn running, the
+        client that last spoke for the session. ``None`` when the turn's sender has
+        no client attached: a tool call never acts as someone else.
+        """
+        session = self.sessions.get(key)
+        if session is None:
+            return None
+        turn = session.turn
+        if turn is not None:
+            if turn.client in self.clients:
+                return turn.client
+            return next((c for c, m in self.clients.items() if m == turn.member), None)
+        return session.last_client if session.last_client in self.clients else None
 
     # -- to the server ----------------------------------------------------------------------
     async def _send(self, frame: dict[str, Any]) -> None:

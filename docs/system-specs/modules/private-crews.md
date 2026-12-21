@@ -302,8 +302,30 @@ and the runner-side routes) and `api` (the HTTP routes).
   container (`runner_lease_shell.LeaseShell`, names only on `docker exec`, values
   from the client's environment) or folder (on Windows the harness name is looked
   up on the lease's PATH, and an npm `.cmd` shim runs through `cmd /d /c`,
-  `windows_launchable`), with `cwd` the folder, no MCP
-  servers and no file or terminal client capabilities. The host dials
+  `windows_launchable`), with `cwd` the folder and no file or terminal client
+  capabilities. Its **tool servers** (Kiro Crew's own, which give it threads,
+  subagents, the board, memory, artifacts and notifications, and the person's
+  connectors) run on the person's computer, not the runner: the chat's pipe
+  client (`kiro_crew.remote_session.client --pipe ... --mcp-tunnel`, started in
+  the harness's place and so under its sandbox, environment and folder) keeps
+  every `mcpServers` entry of a `session/new` or `session/load` (array or an
+  agent's map; a remote `http`/`sse` one is served on stdio there by
+  `kas_http_bridge`, its headers kept there) and sends a placeholder naming its
+  id instead (`private_servers.runner_mcp_tunnel`); a local-only server
+  (`session_environment.LOCAL_ONLY_SERVERS`: computer use, cron) is left out, and
+  `kirocrew-core` refuses its local-only tools for the chat as for every remote
+  session. The host swaps each placeholder for a bridge
+  (`private_servers.session_mcp_bridge`, `python3 -I -m` in a lease container, the
+  runner's own interpreter for a folder lease) that reaches it through
+  `.kirocrew-host/mcp.sock` in the folder (a folder lease: loopback) with the
+  lease's tunnel key, and carries each line as an `mcp` frame
+  (`sandboxes.session_mcp`): a channel opens on the client whose turn runs (else
+  the sender's other client, else, with no turn, the client that last spoke for
+  the session), so a tool acts as the person whose turn it is; it reopens, with
+  the harness's `initialize` replayed, when that client changes; and a call with
+  no client to carry it, or cut off when its client leaves (the server tells the
+  host with a `left` frame), is answered with an error at once. Any other entry
+  of the session's array is dropped, as before. The host dials
   `GET /runner/v1/leases/{id}/host` (runner token, that lease's runner only, a
   new leg replaces the old with close 4409) and redials with backoff; each
   client attaches at `GET /api/v1/leases/{id}/session` (whom

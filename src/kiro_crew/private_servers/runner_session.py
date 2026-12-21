@@ -15,7 +15,10 @@ loopback pipe client every remote session uses
 carries what that pipe says over the session channel
 (:mod:`.session_host_contract`): each ACP line becomes an ``acp`` frame naming
 this chat's session, the harness and the chat's approval mode, and the host's
-frames for it come back as ACP lines. A dropped channel is redialled with
+frames for it come back as ACP lines. The chat's MCP servers run here, in the
+pipe client (:mod:`.runner_mcp_tunnel`), and their lines ride the same channel
+as ``mcp`` frames, carried on the pipe as ``contract.PIPE_MCP_METHOD`` notices.
+A dropped channel is redialled with
 ``hello`` naming the last numbered frame seen, so nothing the agent did meanwhile
 is lost; a turn the runner finished while the gateway was away arrives then.
 """
@@ -62,6 +65,8 @@ START_ANSWER_SECONDS = 75.0
 #: connected yet) is sent again.
 HOST_ABSENT_RETRY_SECONDS = 2.0
 _START_METHODS = ("initialize", "session/new", "session/load")
+#: What an ``mcp`` frame carries down to the pipe client.
+_MCP_FIELDS = ("channel", "op", "server", "name", "line")
 _PLACED = ("active", "held")
 _WAITING = ("waiting", "starting", "parked", "saving")
 
@@ -315,6 +320,7 @@ class RunnerSessionRelay:
             f"127.0.0.1:{self.port}",
             "--token-file",
             str(self.token_path),
+            "--mcp-tunnel",
             executable=python,
         )
 
@@ -385,6 +391,9 @@ class RunnerSessionRelay:
                                 json.dumps({"type": contract.TYPE_HELLO, "since": self.seq})
                             )
                             greeted.set()
+                            # A new leg is a new client to the host: the servers the
+                            # last one ran answer nobody now.
+                            await _reset_tool_servers(writer)
                             held = await self._session(ws, outbox, writer, held)
                             if held is None and pipe.done():
                                 return
@@ -453,6 +462,13 @@ class RunnerSessionRelay:
         return None
 
     def _frame(self, msg: dict[str, Any]) -> dict[str, Any]:
+        if msg.get("method") == contract.PIPE_MCP_METHOD and isinstance(msg.get("params"), dict):
+            # A tool server's line from the pipe client (runner_mcp_tunnel).
+            return {
+                **msg["params"],
+                "type": contract.TYPE_MCP,
+                "session": self.prepared.session_key_wire,
+            }
         frame: dict[str, Any] = {
             "type": contract.TYPE_ACP,
             "session": self.prepared.session_key_wire,
@@ -478,7 +494,16 @@ class RunnerSessionRelay:
         if kind == contract.TYPE_ERROR:
             await self._on_error(frame, writer, outbox)
             return
-        if kind != contract.TYPE_ACP or frame.get("session") != self.prepared.session_key_wire:
+        if frame.get("session") != self.prepared.session_key_wire:
+            return
+        if kind == contract.TYPE_MCP:
+            # For one of the chat's tool servers, which the pipe client runs.
+            params = {k: frame[k] for k in _MCP_FIELDS if k in frame}
+            note = {"jsonrpc": "2.0", "method": contract.PIPE_MCP_METHOD, "params": params}
+            writer.write(json.dumps(note).encode("utf-8") + b"\n")
+            await writer.drain()
+            return
+        if kind != contract.TYPE_ACP:
             return
         seq = frame.get("seq")
         if isinstance(seq, int) and not isinstance(seq, bool):
@@ -568,6 +593,15 @@ def _with_seed(msg: dict[str, Any], seed: str) -> dict[str, Any]:
         return msg
     prompt = params["prompt"]
     return {**msg, "params": {**params, "prompt": [{"type": "text", "text": seed}, *prompt]}}
+
+
+async def _reset_tool_servers(writer: asyncio.StreamWriter) -> None:
+    from kiro_crew.private_servers.runner_mcp_tunnel import PIPE_RESET
+
+    note = {"jsonrpc": "2.0", "method": contract.PIPE_MCP_METHOD, "params": {"op": PIPE_RESET}}
+    with contextlib.suppress(ConnectionError, RuntimeError):
+        writer.write(json.dumps(note).encode("utf-8") + b"\n")
+        await writer.drain()
 
 
 def session_key_wire(session_key: str) -> str:

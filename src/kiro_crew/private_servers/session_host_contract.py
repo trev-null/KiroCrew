@@ -56,6 +56,27 @@ Host to client:
 * ``{"type": "state", "sessions": {<key>: {"harness", "running"}}, "clients": <n>}``.
 * ``{"type": "error", "code": ..., "message": ...}``.
 
+**Tool servers** (``mcp`` frames, :data:`TYPE_MCP`). The agent's MCP servers
+(Kiro Crew's own: threads, subagents, the board, memory, artifacts; and the
+person's connectors) are programs on the person's computer, so they run there,
+under the chat's own sandbox, and their stdio is carried over the channel. A
+client's ``session/new`` and ``session/load`` name each such server as a
+placeholder entry (:data:`TUNNEL_COMMAND`, its one argument the server's id);
+the host swaps each for a bridge the harness starts on the runner, and the
+bridge's lines travel as ``mcp`` frames:
+
+* host to client: ``{"type": "mcp", "session", "channel", "op": "open",
+  "server": <id>, "name": <name>}``, then ``"op": "data", "line": <JSON-RPC
+  text>``, and ``"op": "close"``. A channel opens on the client whose turn is
+  running (else the sender's other clients, else the client that last spoke
+  for the session), so a tool call acts as the person whose turn it is.
+* client to host: ``"op": "data"`` and ``"op": "close"`` for a channel the host
+  opened to that client; any other channel's frame is dropped.
+
+Server to host: ``{"type": "left", "client": <id>}`` (:data:`TYPE_LEFT`) when a
+client leg closes, so the host stops routing to it and fails the tool calls
+it held.
+
 Server to client, before any host frame: ``{"type": "error", "code":
 `` :data:`CODE_HOST_ABSENT` ``}`` when the runner's host leg is not connected.
 """
@@ -71,6 +92,19 @@ TYPE_HELLO: Final[str] = "hello"
 TYPE_ACP: Final[str] = "acp"
 TYPE_STATE: Final[str] = "state"
 TYPE_ERROR: Final[str] = "error"
+TYPE_MCP: Final[str] = "mcp"
+TYPE_LEFT: Final[str] = "left"
+
+#: ``mcp`` frame operations.
+MCP_OPEN: Final[str] = "open"
+MCP_DATA: Final[str] = "data"
+MCP_CLOSE: Final[str] = "close"
+#: The ``command`` of a client's placeholder ``mcpServers`` entry: a server the
+#: client runs on its own computer, which the host replaces with a bridge to it.
+TUNNEL_COMMAND: Final[str] = "kirocrew-session-mcp"
+#: The JSON-RPC method the gateway's pipe client and its relay carry ``mcp``
+#: frames under, on the loopback pipe between them (never on the channel).
+PIPE_MCP_METHOD: Final[str] = "_kirocrew/mcp"
 
 #: The field the server adds to an ``acp`` frame: the sender's harness environment.
 FIELD_ENV: Final[str] = "env"
@@ -119,8 +153,15 @@ __all__ = [
     "MODES",
     "MODE_ASK",
     "MODE_TRUST",
+    "MCP_CLOSE",
+    "MCP_DATA",
+    "MCP_OPEN",
+    "PIPE_MCP_METHOD",
+    "TUNNEL_COMMAND",
     "TYPE_ACP",
     "TYPE_ERROR",
     "TYPE_HELLO",
+    "TYPE_LEFT",
+    "TYPE_MCP",
     "TYPE_STATE",
 ]
