@@ -13,7 +13,15 @@ from typing import Any
 
 import pytest
 from private_crews_helpers import Browser
-from private_crews_pool_helpers import LINUX, World, enroll_token, pool_of, world
+from private_crews_pool_helpers import (
+    LINUX,
+    World,
+    default_group,
+    enroll_token,
+    pool_of,
+    share_with,
+    world,
+)
 
 from kiro_crew.private_servers import session_host_contract as contract
 
@@ -117,7 +125,9 @@ async def test_a_folder_is_shared_and_only_its_owner_changes_who_with(tmp_path: 
 @pytest.mark.asyncio
 async def test_a_folder_needs_a_pool_its_maker_may_use(tmp_path: Path) -> None:
     async with world(tmp_path) as w:
-        pool = await pool_of(w)  # nobody named: only admins may use it
+        pool = await pool_of(w)
+        # No group shares it with Ada: only admins may use it.
+        await share_with(w, (await default_group(w))["id"], everyone=False)
         status, body, _ = await w.ada.post("/api/v1/folders", {"name": "X", "pool_id": pool["id"]})
         assert status == 404 and body["error"]["code"] == "pool_not_found"
         assert w.ctx.store.all_folders() == []

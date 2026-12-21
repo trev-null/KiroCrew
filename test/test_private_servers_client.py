@@ -562,14 +562,18 @@ async def test_the_picker_lists_the_pools_a_connected_server_lends(
         "/api/v1/admin/pools", {"name": "Build", "settings": {"everyone": True}}
     )
     assert status == 201, body
-    pool_id = body["pool"]["id"]
+    # The server shares it in its Default compute group, which is what is offered.
+    status, body, _ = await admin.get("/api/v1/admin/compute-groups")
+    assert status == 200, body
+    pool_id = body["groups"][0]["id"]
+    assert pool_id.startswith("g-") and body["groups"][0]["name"] == "Default"
     monkeypatch.setattr(flag, "runner_pools_enabled", lambda: False)
     assert await pool_choices.picker_rows() == []
     monkeypatch.setattr(flag, "runner_pools_enabled", lambda: True)
     rows = await pool_choices.picker_rows()
     sid = server_id_for(env.url)
     assert [(r["id"], r["name"], r["provider"]) for r in rows] == [
-        (f"{sid}_{pool_id}", "Build", pool_choices.PROVIDER_ID)
+        (f"{sid}_{pool_id}", "Default", pool_choices.PROVIDER_ID)
     ]
     assert pool_choices.parse_choice_id(rows[0]["id"]) == (sid, pool_id)
     # The Session Environments tab reads the same rows for one server.
@@ -581,6 +585,11 @@ async def test_the_picker_lists_the_pools_a_connected_server_lends(
     assert status == 200 and body == {"pools": [], "off": True}
     assert pool_choices.parse_choice_id("default") is None
     assert pool_choices.parse_choice_id(f"{sid}_p-../x") is None
+    # A split group's one kind of runner, and a pool as older servers list it.
+    kind = f"{sid}_{pool_id}-abcdefgh"
+    assert pool_choices.parse_choice_id(kind) == (sid, f"{pool_id}-abcdefgh")
+    assert pool_choices.parse_choice_id(f"{sid}_p-abc") == (sid, "p-abc")
+    assert pool_choices.parse_choice_id(f"{sid}_{pool_id}-ABCDEFGH") is None
 
 
 @pytest.mark.parametrize(

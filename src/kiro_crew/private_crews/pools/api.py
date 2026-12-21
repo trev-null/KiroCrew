@@ -11,7 +11,7 @@ releases their own leases (``/leases``). Rows join :data:`ROUTES`, which
 from __future__ import annotations
 
 import statistics
-from typing import Any, Optional
+from typing import Any, Optional, Sequence
 
 from aiohttp import web
 
@@ -32,9 +32,11 @@ from kiro_crew.private_crews.api_common import (
 from kiro_crew.private_crews.api_openapi import list_of, ref, wrap
 from kiro_crew.private_crews.context import ServerContext
 from kiro_crew.private_crews.pools import (
+    api_compute_groups,
     api_metrics,
     api_transfers,
     commands,
+    compute_groups,
     model,
     session_channel,
     streams,
@@ -54,7 +56,6 @@ from kiro_crew.private_crews.pools.runner_routes import demand_of
 from kiro_crew.private_crews.pools.store_pools import (
     LEASE_LIVE,
     LEASE_STATES,
-    LEASE_WAITING,
     TOKEN_ENROLL,
     TOKEN_KINDS,
     Pool,
@@ -137,7 +138,7 @@ LEASE_BODY: dict[str, Any] = {
             "minItems": 1,
             "maxItems": 8,
             "items": {"type": "string", "maxLength": 40},
-            "description": "Pools to try, in order.",
+            "description": "Pools or compute group choices (GET /pools ids) to try, in order.",
         },
         "requires": _REQUIRES,
         "hold_minutes": {"type": "integer", "minimum": 0, "maximum": model.MAX_HOLD_MINUTES},
@@ -227,6 +228,58 @@ def _members(raw: object) -> list[tuple[str, str]]:
 # -- views --------------------------------------------------------------------------------
 
 
+def _load_view(
+    ctx: ServerContext, pool_ids: Sequence[str], runners: Sequence[Any], *, by_name: bool = False
+) -> dict[str, Any]:
+    """What ``runners`` of ``pool_ids`` have online and in use, what waits and how long.
+
+    Each target is a distinct kind of runner online (``by_name``: each runner,
+    as a member's own desktops are).
+    """
+    store = ctx.store
+    now = ctx.clock()
+    load = store.runner_lease_load()
+    online = [r for r in runners if now - r.last_seen_at <= ONLINE_SECONDS]
+    capacity = sum(r.capacity for r in online if not r.draining)
+    used = sum(load.get(r.id, 0) for r in online)
+    counts = store.lease_counts()
+    targets: dict[str, dict[str, Any]] = {}
+    for runner in online:
+        label = (runner.name if by_name else model.facts_label(runner.facts)) or "unknown"
+        slot = targets.setdefault(
+            label, {"label": label, "facts": runner.facts, "runners": 0, "free": 0}
+        )
+        slot["runners"] += 1
+        if not runner.draining:
+            slot["free"] += max(0, runner.capacity - load.get(runner.id, 0))
+    wanted = set(pool_ids)
+    waits = [w for p, _c, _k, w in store.waits_since(now - TYPICAL_WAIT_SECONDS) if p in wanted]
+    return {
+        "runners_online": len(online),
+        "capacity": capacity,
+        "in_use": used,
+        "free": max(0, capacity - used),
+        "waiting": store.waiting_on(wanted),
+        "held": sum(counts.get(p, {}).get("held", 0) for p in wanted),
+        "typical_wait_seconds": round(statistics.median(waits), 1) if waits else None,
+        "targets": sorted(targets.values(), key=lambda t: str(t["label"])),
+        "_online": online,
+        "_load": load,
+    }
+
+
+def _rules_view(settings: model.PoolSettings) -> dict[str, Any]:
+    return {
+        "hold": {
+            "minutes": settings.hold.minutes,
+            "max_minutes": settings.hold.max_minutes,
+            "per_person": settings.hold.per_person,
+        },
+        "requires": settings.requires.to_public(),
+        "aux": {"enabled": settings.aux_enabled, "per_person": settings.aux_per_person},
+    }
+
+
 def _pool_view(
     ctx: ServerContext, pool: Pool, *, admin: bool, member: Optional[Member] = None
 ) -> dict[str, Any]:
@@ -237,7 +290,6 @@ def _pool_view(
     """
     store = ctx.store
     settings = pool_settings(pool)
-    now = ctx.clock()
     desktops = pool.id == store.desktop_pool_id()
     runners = [
         r
@@ -246,21 +298,8 @@ def _pool_view(
         and r.status == "active"
         and (admin or not r.owner_id or (member is not None and r.owner_id == member.id))
     ]
-    load = store.runner_lease_load()
-    online = [r for r in runners if now - r.last_seen_at <= ONLINE_SECONDS]
-    capacity = sum(r.capacity for r in online if not r.draining)
-    used = sum(load.get(r.id, 0) for r in online)
-    counts = store.lease_counts().get(pool.id, {})
-    targets: dict[str, dict[str, Any]] = {}
-    for runner in online:
-        label = (runner.name if desktops else model.facts_label(runner.facts)) or "unknown"
-        slot = targets.setdefault(
-            label, {"label": label, "facts": runner.facts, "runners": 0, "free": 0}
-        )
-        slot["runners"] += 1
-        if not runner.draining:
-            slot["free"] += max(0, runner.capacity - load.get(runner.id, 0))
-    waits = [w for p, _c, _k, w in store.waits_since(now - TYPICAL_WAIT_SECONDS) if p == pool.id]
+    figures = _load_view(ctx, (pool.id,), runners, by_name=desktops)
+    online, load = figures.pop("_online"), figures.pop("_load")
     view: dict[str, Any] = {
         "id": pool.id,
         "name": pool.name,
@@ -269,21 +308,8 @@ def _pool_view(
         # The pool members' own desktops serve (``desktop_pool``): work placed
         # here runs on the asking person's own computer.
         "desktop": desktops,
-        "runners_online": len(online),
-        "capacity": capacity,
-        "in_use": used,
-        "free": max(0, capacity - used),
-        "waiting": counts.get(LEASE_WAITING, 0),
-        "held": counts.get("held", 0),
-        "typical_wait_seconds": round(statistics.median(waits), 1) if waits else None,
-        "targets": sorted(targets.values(), key=lambda t: str(t["label"])),
-        "hold": {
-            "minutes": settings.hold.minutes,
-            "max_minutes": settings.hold.max_minutes,
-            "per_person": settings.hold.per_person,
-        },
-        "requires": settings.requires.to_public(),
-        "aux": {"enabled": settings.aux_enabled, "per_person": settings.aux_per_person},
+        **figures,
+        **_rules_view(settings),
     }
     if admin:
         view["settings"] = settings.to_public()
@@ -486,31 +512,57 @@ async def drain_runner(request: web.Request) -> web.Response:
 # -- members ------------------------------------------------------------------------------
 
 
-def _usable(ctx: ServerContext, member: Member) -> list[Pool]:
-    """The pools ``member`` may use; the static runners' pool only once it has a runner,
-    the desktops' pool only once one of their own desktops serves it."""
+def _desktops_for(ctx: ServerContext, member: Member) -> Optional[Pool]:
+    """The desktops' pool, once one of ``member``'s own desktops serves it and it admits them."""
     store = ctx.store
-    static = store.static_pool_id()
-    desktops = store.desktop_pool_id()
-    active = [r for r in store.runners() if r.status == "active"]
-    has_runners = {r.pool_id for r in active if not r.owner_id}
-    has_desktop = any(r.owner_id == member.id for r in active)
-    return [
-        p
-        for p in store.pools()
-        if admits(store, p, pool_settings(p), member)
-        and (p.id != static or p.id in has_runners)
-        and (p.id != desktops or has_desktop)
-    ]
+    pool_id = store.desktop_pool_id()
+    pool = store.pool(pool_id) if pool_id else None
+    if pool is None or not admits(store, pool, pool_settings(pool), member):
+        return None
+    mine = any(r.owner_id == member.id and r.status == "active" for r in store.runners())
+    return pool if mine else None
+
+
+def _target_view(ctx: ServerContext, target: compute_groups.Target) -> dict[str, Any]:
+    """One compute group choice, as a member's pool list shows it (runs under the store)."""
+    store = ctx.store
+    runners = compute_groups.target_runners(store, target)
+    figures = _load_view(ctx, target.pool_ids, runners)
+    figures.pop("_online"), figures.pop("_load")
+    first = next((p for p in (store.pool(i) for i in target.pool_ids) if p is not None), None)
+    rules = _rules_view(pool_settings(first) if first else model.PoolSettings())
+    if target.variant is not None:
+        rules["requires"] = target.variant.requires().to_public()
+    return {
+        "id": target.id,
+        "name": target.name,
+        "static": False,
+        "desktop": False,
+        # A compute group, or one kind of runner in it (``compute_groups``).
+        "group": {"id": target.group.id, "name": target.group.name},
+        "variant": (
+            {"os": target.variant.os or None, "arch": target.variant.arch or None}
+            if target.variant
+            else None
+        ),
+        **figures,
+        **rules,
+    }
+
+
+def _member_pools(ctx: ServerContext, member: Member) -> list[dict[str, Any]]:
+    """What ``member`` may pick: each compute group (split by kind), then their desktops."""
+    out = [_target_view(ctx, t) for t in compute_groups.member_targets(ctx.store, member)]
+    desktops = _desktops_for(ctx, member)
+    if desktops is not None:
+        out.append(_pool_view(ctx, desktops, admin=False, member=member))
+    return out
 
 
 async def list_pools(request: web.Request) -> web.Response:
     ctx = ctx_of(request)
     member = member_of(request)
-    pools = await call(ctx, _usable, ctx, member)
-    return json_ok(
-        {"pools": [await call(ctx, _pool_view, ctx, p, admin=False, member=member) for p in pools]}
-    )
+    return json_ok({"pools": await call(ctx, _member_pools, ctx, member)})
 
 
 async def preview(request: web.Request) -> web.Response:
@@ -522,7 +574,11 @@ async def preview(request: web.Request) -> web.Response:
     except model.PoolError as exc:
         raise ApiError(400, "invalid_requires", str(exc)) from None
     service = leases_of(ctx)
-    views = await call(ctx, service.views, member, tuple(body["pools"]))
+    try:
+        pools, need, _ = await call(ctx, service.expand, member, tuple(body["pools"]), need)
+    except LeaseError as exc:
+        raise _from_lease_error(exc) from None
+    views = await call(ctx, service.views, member, pools)
     if not views:
         raise not_found("pool")
     result = plan(views, need)
@@ -798,7 +854,8 @@ ROUTES: list[Route] = [
         "/pools",
         list_pools,
         "listPools",
-        "The pools the caller may use: what their runners are, what is free and the typical wait",
+        "The compute groups (one choice per kind of runner when split) and own desktops the"
+        " caller may use: what their runners are, what is free and the typical wait",
         tag="pools",
         response=list_of("pools", "Pool"),
     ),
@@ -943,4 +1000,5 @@ ROUTES: list[Route] = [
         extra={"responses": {"101": {"description": "Switched to a WebSocket."}}},
     ),
     *api_metrics.ROUTES,
+    *api_compute_groups.ROUTES,
 ]

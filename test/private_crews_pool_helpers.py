@@ -82,3 +82,19 @@ async def enroll_token(w: World, pool_id: str, **extra: Any) -> dict[str, Any]:
     )
     assert status == 201, body
     return dict(body)
+
+
+async def default_group(w: World) -> dict[str, Any]:
+    """The Default compute group the first start shares every pool with everyone in."""
+    status, body, _ = await w.admin.get("/api/v1/admin/compute-groups")
+    assert status == 200, body
+    return dict(next(g for g in body["groups"] if g["name"] == "Default"))
+
+
+async def share_with(w: World, group_id: str, **change: Any) -> dict[str, Any]:
+    """Change a compute group (``everyone=False`` narrows it to its ``members``)."""
+    status, body, _ = await w.admin.request(
+        "PATCH", f"/api/v1/admin/compute-groups/{group_id}", json_body=change
+    )
+    assert status == 200, body
+    return dict(body["group"])

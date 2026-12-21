@@ -241,6 +241,8 @@ export interface Pool {
   name: string
   /** The pool every hand-registered runner serves. */
   static?: boolean
+  /** The pool members' own desktops serve: it keeps its own "everyone" rule. */
+  desktop?: boolean
   runners_online: number
   capacity: number
   in_use: number
@@ -257,6 +259,31 @@ export interface Pool {
   runners?: PoolRunner[]
   demand?: PoolDemand | null
   created_at?: number
+}
+
+/** Runner pools shared with people under one name (`/admin/compute-groups`). */
+export interface ComputeGroup {
+  id: string
+  name: string
+  /** Every pool, made now or later. */
+  all_pools: boolean
+  pools: { id: string; name: string }[]
+  /** One choice per OS and architecture when its runners are of several. */
+  split: boolean
+  everyone: boolean
+  members: { type: 'member' | 'group'; id: string; label: string }[]
+  /** What a member is offered now. */
+  choices: { id: string; name: string; runners: number }[]
+  created_at?: number
+}
+
+export interface ComputeGroupChange {
+  name?: string
+  all_pools?: boolean
+  pools?: string[]
+  split?: boolean
+  everyone?: boolean
+  members?: { type: 'member' | 'group'; id: string }[]
 }
 
 export type PoolTokenKind = 'enroll' | 'scale'

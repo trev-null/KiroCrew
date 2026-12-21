@@ -9,7 +9,16 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from private_crews_pool_helpers import ADMIN, LINUX, MAC, enroll_token, pool_of, world
+from private_crews_pool_helpers import (
+    ADMIN,
+    LINUX,
+    MAC,
+    default_group,
+    enroll_token,
+    pool_of,
+    share_with,
+    world,
+)
 
 from kiro_crew.private_crews.pools import model
 from kiro_crew.private_crews.pools.placement import (
@@ -132,26 +141,30 @@ async def test_a_lease_is_placed_started_held_resumed_and_ended(tmp_path: Path) 
         runner = await w.enroll(token["secret"], "linux-1", LINUX)
         assert runner["pool_id"] == pool["id"] and runner["runner_token"].startswith("pcr_")
 
-        # Ada is not a member yet.
+        # The new pool joins Default, which an admin narrows so Ada is not in it yet.
+        group = await default_group(w)
+        assert group["all_pools"] and pool["id"] in [p["id"] for p in group["pools"]]
+        await share_with(w, group["id"], everyone=False)
         status, body, _ = await w.ada.post(
             "/api/v1/leases", {"kind": "workspace", "pools": [pool["id"]]}
         )
         assert status == 403 and body["error"]["code"] == "not_member"
-        me = w.ctx.store.members_by_email("ada@corp.example")[0]
-        status, _b, _h = await w.admin.request(
-            "PATCH",
-            f"/api/v1/admin/pools/{pool['id']}",
-            json_body={"members": [{"type": "member", "id": me.id}]},
+        status, body, _ = await w.ada.post(
+            "/api/v1/leases", {"kind": "workspace", "pools": [group["id"]]}
         )
-        assert status == 200
+        assert status == 404 and body["error"]["code"] == "pool_not_found"
+        me = w.ctx.store.members_by_email("ada@corp.example")[0]
+        await share_with(w, group["id"], members=[{"type": "member", "id": me.id}])
 
+        # Ada is offered the group, not the pool, and its one kind of runner unsplit.
         _s, listed, _ = await w.ada.get("/api/v1/pools")
-        assert [p["id"] for p in listed["pools"]] == [pool["id"]]
+        assert [(p["id"], p["name"]) for p in listed["pools"]] == [(group["id"], "Default")]
         assert listed["pools"][0]["targets"][0]["label"] == "x86_64 · Linux"
+        assert listed["pools"][0]["group"] == {"id": group["id"], "name": "Default"}
         assert "settings" not in listed["pools"][0]
 
         status, body, _ = await w.ada.post(
-            "/api/v1/leases", {"kind": "workspace", "pools": [pool["id"]], "label": "my thread"}
+            "/api/v1/leases", {"kind": "workspace", "pools": [group["id"]], "label": "my thread"}
         )
         assert status == 201, body
         lease = body["lease"]
@@ -189,9 +202,14 @@ async def test_a_lease_is_placed_started_held_resumed_and_ended(tmp_path: Path) 
         work = (await w.poll(runner["runner_token"]))["work"]
         assert [i["action"] for i in work] == ["lease_end"]
     actions = [e.action for e in w.ctx.store.audit_entries()]
-    assert {"pool.create", "runner.enroll", "lease.request", "lease.hold", "lease.end"} <= set(
-        actions
-    )
+    assert {
+        "pool.create",
+        "compute_group.update",
+        "runner.enroll",
+        "lease.request",
+        "lease.hold",
+        "lease.end",
+    } <= set(actions)
 
 
 @pytest.mark.asyncio

@@ -25,6 +25,7 @@ from kiro_crew.private_crews.api_common import (
     not_found,
     read_body,
 )
+from kiro_crew.private_crews.pools import compute_groups
 from kiro_crew.private_crews.pools.api import leases_of
 from kiro_crew.private_crews.pools.leases import END_CANCELLED, LeaseError, admits, pool_settings
 from kiro_crew.private_crews.store import GRANTEE_GROUP, GRANTEE_MEMBER, Member
@@ -164,7 +165,14 @@ async def list_folders(request: web.Request) -> web.Response:
 
 
 def _check_pool(ctx: Any, pool_id: str, member: Member) -> None:
+    """Refuse a place for a folder ``member`` may not use: a pool, or a compute group's choice."""
     store = ctx.store
+    if compute_groups.is_target(pool_id):
+        try:
+            compute_groups.resolve(store, member, pool_id)
+        except compute_groups.TargetError as exc:
+            raise folders.FolderError(exc.status, exc.code, str(exc)) from None
+        return
     pool = store.pool(pool_id) if ids.POOL_ID_RE.fullmatch(pool_id) else None
     if pool is None or not admits(store, pool, pool_settings(pool), member):
         raise folders.FolderError(404, "pool_not_found", "No pool by that id that you may use.")

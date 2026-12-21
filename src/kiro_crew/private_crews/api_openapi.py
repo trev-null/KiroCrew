@@ -194,12 +194,38 @@ POOL = _obj(
         "hold": {"type": "object"},
         "requires": {"type": "object"},
         "aux": {"type": "object"},
+        "group": {
+            "type": ["object", "null"],
+            "description": "The compute group this choice shares ({id, name}); a member's list only.",
+        },
+        "variant": {
+            "type": ["object", "null"],
+            "description": "The one kind of runner ({os, arch}) a split group's choice is.",
+        },
         "settings": {"type": "object", "description": "Administrators only."},
         "members": {"type": "array", "items": {"type": "object"}},
         "runners": {"type": "array", "items": {"type": "object"}},
         "demand": {"type": ["object", "null"]},
     },
     ("id", "name", "free", "waiting"),
+)
+COMPUTE_GROUP = _obj(
+    {
+        "id": _STR,
+        "name": _STR,
+        "all_pools": {"type": "boolean", "description": "Every pool, made now or later."},
+        "pools": {"type": "array", "items": {"type": "object"}, "description": "{id, name}"},
+        "split": {"type": "boolean", "description": "One choice per OS and architecture."},
+        "everyone": _BOOL,
+        "members": {"type": "array", "items": {"type": "object"}},
+        "choices": {
+            "type": "array",
+            "items": {"type": "object"},
+            "description": "What a member is offered now: {id, name, runners_online, free}.",
+        },
+        "created_at": _NUM,
+    },
+    ("id", "name", "all_pools", "pools", "split", "everyone"),
 )
 POOL_TOKEN = _obj(
     {
@@ -295,6 +321,7 @@ COMPONENTS: dict[str, Any] = {
     "Token": TOKEN,
     "Runner": RUNNER,
     "Pool": POOL,
+    "ComputeGroup": COMPUTE_GROUP,
     "PoolToken": POOL_TOKEN,
     "Lease": LEASE,
     "LeaseExec": LEASE_EXEC,

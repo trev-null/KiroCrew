@@ -1,6 +1,7 @@
 /**
  * Runners (administrators only): the machines that serve threads' leases, in two
- * views. *Runners* lists the static runners, registered by hand, then the runner
+ * views. *Runners* leads with the shared compute (`ComputeGroups`: the named
+ * groups of pools people pick from), then lists the static runners, registered by hand, then the runner
  * pools that enroll and autoscale their own; a runner opens its own page
  * (`RunnerPage`) for its settings and labels. *Add runners* (`?view=deploy`)
  * holds the examples that register a static runner (`RegisterRunner`) and the
@@ -22,8 +23,9 @@ import { i18nT } from '../../i18n/t'
 import { portalApi } from '../api'
 import { notify } from '../notify'
 import { QK, errorText } from '../queries'
-import { POOLS_SECTION, runnerPath } from '../routes'
+import { COMPUTE_SECTION, POOLS_SECTION, runnerPath } from '../routes'
 import { ago, when } from '../time'
+import { ComputeGroups } from '../pools/ComputeGroups'
 import { DeployPool, RegisterRunner } from '../pools/DeployTemplates'
 import { PoolDialog, TokenDialog } from '../pools/PoolDialogs'
 import { PoolPanel } from '../pools/PoolPanel'
@@ -102,10 +104,12 @@ export function RunnersPage() {
   const [editing, setEditing] = useState<Pool | null>(null)
   const [creating, setCreating] = useState(false)
   const [enrolling, setEnrolling] = useState<Pool | null>(null)
+  const [addingGroup, setAddingGroup] = useState(false)
   const removePool = useMutation({
     mutationFn: (pool: Pool) => portalApi.deletePool(pool.id),
     onSuccess: (_v, pool) => {
       void client.invalidateQueries({ queryKey: QK.pools })
+      void client.invalidateQueries({ queryKey: QK.computeGroups })
       notify(i18nT('privateCrews.pools.deleted', { name: pool.name }))
     },
   })
@@ -122,6 +126,7 @@ export function RunnersPage() {
     setCreating(false)
     setEditing(null)
     void client.invalidateQueries({ queryKey: QK.pools })
+    void client.invalidateQueries({ queryKey: QK.computeGroups })
     notify(created ? i18nT('privateCrews.pools.created', { name: pool.name }) : i18nT('privateCrews.pools.saved', { name: pool.name }))
     if (created) setEnrolling(pool)
   }
@@ -183,6 +188,13 @@ export function RunnersPage() {
             ]}
           />
         )}
+
+        <SectionHeading
+          id={COMPUTE_SECTION}
+          title={i18nT('privateCrews.groups.title')}
+          actions={<Btn onClick={() => setAddingGroup(true)} disabled={addingGroup} data-testid="add-group"><Plus className="lucide-inline" aria-hidden="true" />{i18nT('privateCrews.groups.add')}</Btn>}
+        />
+        <ComputeGroups pools={pools.data ?? []} adding={addingGroup} onAdded={() => setAddingGroup(false)} />
 
         <SectionHeading title={i18nT('privateCrews.runners.static_title')} count={runners.isSuccess ? statics.length : undefined} />
         {runners.isPending ? <CardSkeletons count={2} /> : runners.isError ? (

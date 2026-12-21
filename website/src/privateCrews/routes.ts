@@ -30,6 +30,9 @@ export function runnerPath(id: string): string {
 /** The Runners page's pools section. */
 export const POOLS_SECTION = 'pools'
 
+/** The Runners page's shared compute section: the groups people pick from. */
+export const COMPUTE_SECTION = 'shared-compute'
+
 export function settingsPath(section?: string): string {
   return section ? `${ROUTES.settings}/${encodeURIComponent(section)}` : ROUTES.settings
 }

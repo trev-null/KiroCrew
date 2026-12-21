@@ -27,6 +27,8 @@ SNAPSHOT_ID_RE = re.compile(r"w-[a-z2-7]{%d}" % SHORT_ID_CHARS)
 EXEC_ID_RE = re.compile(r"x-[a-z2-7]{%d}" % SHORT_ID_CHARS)
 UPLOAD_ID_RE = re.compile(r"u-[a-z2-7]{%d}" % SHORT_ID_CHARS)
 FOLDER_ID_RE = re.compile(r"f-[a-z2-7]{%d}" % SHORT_ID_CHARS)
+#: A compute group: pools shared under one name (``pools.compute_groups``).
+COMPUTE_GROUP_ID_RE = re.compile(r"g-[a-z2-7]{%d}" % SHORT_ID_CHARS)
 #: A shared folder's session: the key its runner's session host runs it under.
 FOLDER_SESSION_RE = re.compile(r"fs-[a-z2-7]{%d}" % SHORT_ID_CHARS)
 
@@ -81,6 +83,10 @@ def new_upload_id() -> str:
 
 def new_folder_id() -> str:
     return "f-" + random_b32(SHORT_ID_CHARS)
+
+
+def new_compute_group_id() -> str:
+    return "g-" + random_b32(SHORT_ID_CHARS)
 
 
 def new_folder_session_id() -> str:

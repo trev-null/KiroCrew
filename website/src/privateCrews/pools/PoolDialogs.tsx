@@ -1,6 +1,7 @@
 /**
- * The Runners page's pool dialogs: create or edit a pool (who may use it, how long a
- * released runner is kept, how it scales), and mint a token that adds runners
+ * The Runners page's pool dialogs: create or edit a pool (how long a released
+ * runner is kept, how it scales; who may use it is its compute groups', except
+ * for the desktops' pool), and mint a token that adds runners
  * to it (an enrollment command) or lets an autoscaler read its demand.
  */
 import { useEffect, useState, type FormEvent } from 'react'
@@ -122,13 +123,16 @@ export function PoolDialog({ open, pool, onClose, onSaved, suggestions = [] }: {
         <SettingsField /* no-config-key: a Private Crews server record, not a gateway config path */ label={i18nT('privateCrews.pools.name')} controlId="pcs-pool-name">
           <Input id="pcs-pool-name" value={form.name} onChange={e => set('name')(e.target.value)} maxLength={64} autoFocus={!pool} />
         </SettingsField>
-        <SettingsToggle /* no-config-key: a Private Crews server record, not a gateway config path */
-          label={i18nT('privateCrews.pools.everyone')}
-          description={form.everyone ? undefined : i18nT('privateCrews.pools.everyone_off')}
-          checked={form.everyone}
-          onChange={set('everyone')}
-          anchor={false}
-        />
+        {/* Other pools are shared through compute groups; members' own desktops keep this rule. */}
+        {pool?.desktop && (
+          <SettingsToggle /* no-config-key: a Private Crews server record, not a gateway config path */
+            label={i18nT('privateCrews.pools.everyone')}
+            description={form.everyone ? undefined : i18nT('privateCrews.pools.everyone_off')}
+            checked={form.everyone}
+            onChange={set('everyone')}
+            anchor={false}
+          />
+        )}
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
           <NumberField id="pcs-pool-hold" label={i18nT('privateCrews.pools.hold_minutes')} hint={i18nT('privateCrews.pools.hold_minutes_hint')} value={form.holdMinutes} onChange={set('holdMinutes')} />
           <NumberField id="pcs-pool-hold-max" label={i18nT('privateCrews.pools.hold_max')} value={form.holdMax} onChange={set('holdMax')} />

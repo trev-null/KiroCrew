@@ -55,6 +55,10 @@ from typing import Any, Callable, Optional, TypeVar
 from kiro_crew.owner_only_files import mkdirs_owner_only, restrict_file_to_owner_soft
 from kiro_crew.private_crews import ids
 from kiro_crew.private_crews.config import group_key
+from kiro_crew.private_crews.pools.store_compute_groups import (
+    COMPUTE_GROUPS_SCHEMA,
+    ComputeGroupRecords,
+)
 from kiro_crew.private_crews.pools.store_execs import ExecRecords
 from kiro_crew.private_crews.pools.store_metrics import METRICS_SCHEMA, MetricRecords
 from kiro_crew.private_crews.pools.store_pools import POOLS_SCHEMA, PoolRecords
@@ -310,6 +314,9 @@ MIGRATIONS: tuple[str, ...] = (
     # The member a desktop runner belongs to: their own connected client
     # serving their own leases (``store_runners``, ``pools.desktop_pool``).
     DESKTOP_RUNNERS_SCHEMA,
+    # Compute groups: pools shared with people under one name
+    # (``pools.store_compute_groups``).
+    COMPUTE_GROUPS_SCHEMA,
 )
 SCHEMA_VERSION = len(MIGRATIONS)
 
@@ -473,6 +480,7 @@ class Store(
     FolderRecords,
     RunnerRecords,
     PoolRecords,
+    ComputeGroupRecords,
     SnapshotRecords,
     ExecRecords,
     MetricRecords,
