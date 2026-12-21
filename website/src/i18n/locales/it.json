@@ -24146,7 +24146,9 @@
       "folder_unshare": "ha smesso di condividere una cartella",
       "folder_lease": "ha avviato il runner di una cartella condivisa",
       "folder_session_start": "ha avviato una chat in una cartella condivisa",
-      "folder_turn": "ha inviato un messaggio in una cartella condivisa"
+      "folder_turn": "ha inviato un messaggio in una cartella condivisa",
+      "runner_retire": "ha ritirato un runner dopo il suo lease",
+      "runner_retired": "ha rimosso un runner ritirato"
     },
     "common": {
       "cancel": "Annulla",
@@ -24430,7 +24432,13 @@
       "section_title": "Pool di runner",
       "scale_url_hint": "Su EKS, KEDA legge questo indirizzo con il segreto.",
       "scaler_ecs": "Su ECS",
-      "scaler_ec2": "Su EC2"
+      "scaler_ec2": "Su EC2",
+      "cleanup_title": "Quando un lease termina",
+      "cleanup_purge": "Elimina i suoi container e volumi",
+      "cleanup_purge_hint": "Rimuove dal runner ogni container del lease, i loro volumi e la sua cartella al termine della sospensione.",
+      "cleanup_retire": "Sostituisci il runner con uno nuovo",
+      "cleanup_retire_hint": "Il runner non accetta altri lease e termina quando è inattivo; l’autoscaler ne avvia uno nuovo. Su EC2 lo scaler termina la sua istanza.",
+      "retiring": "in ritiro"
     },
     "runners": {
       "command_once": "Il comando funziona una sola volta, fino a {{when}}.",

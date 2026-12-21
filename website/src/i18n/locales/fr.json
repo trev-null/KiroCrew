@@ -24146,7 +24146,9 @@
       "folder_unshare": "a arrêté de partager un dossier",
       "folder_lease": "a démarré le runner d’un dossier partagé",
       "folder_session_start": "a lancé un chat dans un dossier partagé",
-      "folder_turn": "a envoyé un message dans un dossier partagé"
+      "folder_turn": "a envoyé un message dans un dossier partagé",
+      "runner_retire": "a retiré un runner après son bail",
+      "runner_retired": "a supprimé un runner retiré"
     },
     "common": {
       "cancel": "Annuler",
@@ -24430,7 +24432,13 @@
       "section_title": "Pools de runners",
       "scale_url_hint": "Sur EKS, KEDA lit cette adresse avec le secret.",
       "scaler_ecs": "Sur ECS",
-      "scaler_ec2": "Sur EC2"
+      "scaler_ec2": "Sur EC2",
+      "cleanup_title": "Quand un bail se termine",
+      "cleanup_purge": "Purger ses conteneurs et volumes",
+      "cleanup_purge_hint": "Supprime du runner chaque conteneur du bail, leurs volumes et son dossier une fois la réserve terminée.",
+      "cleanup_retire": "Remplacer le runner par un neuf",
+      "cleanup_retire_hint": "Le runner ne prend plus d’autre bail et s’arrête une fois inactif ; l’autoscaler en démarre un nouveau. Sur EC2, le scaler résilie son instance.",
+      "retiring": "en retrait"
     },
     "runners": {
       "command_once": "La commande fonctionne une seule fois, jusqu'à {{when}}.",

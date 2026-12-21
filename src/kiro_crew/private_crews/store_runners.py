@@ -39,6 +39,14 @@ ALTER TABLE runners ADD COLUMN settings_json TEXT NOT NULL DEFAULT '{}';
 DESKTOP_RUNNERS_SCHEMA = """
 ALTER TABLE runners ADD COLUMN owner_id TEXT NOT NULL DEFAULT '';
 """
+#: Schema step 11: a runner retired after a lease (``cleanup.retire_runners``):
+#: it takes no new lease and is told to exit; once idle its token stops working.
+RUNNER_RETIRING_SCHEMA = """
+ALTER TABLE runners ADD COLUMN retiring INTEGER NOT NULL DEFAULT 0;
+"""
+#: The status of a runner retired once idle: its token refused, its row kept
+#: a while so the scaler can end the machine it ran on.
+STATUS_RETIRED = "retired"
 _LOST_DETAIL = "the runner took this work and never reported back"
 
 
@@ -72,6 +80,8 @@ class Runner:
     settings: dict[str, Any] = field(default_factory=dict, compare=False)
     #: The member whose own desktop this is; it takes only their leases.
     owner_id: str = ""
+    #: Told to exit once idle, after a lease ended in a pool that retires runners.
+    retiring: bool = False
 
     @property
     def desktop(self) -> bool:
@@ -94,6 +104,7 @@ class Runner:
             "rotated_at": self.rotated_at or None,
             "settings": self.settings,
             "owner_id": self.owner_id or None,
+            "retiring": self.retiring,
         }
 
 
@@ -130,6 +141,7 @@ def _runner(row: sqlite3.Row) -> Runner:
         rotated_at=row["rotated_at"],
         settings=_loads(row["settings_json"], {}),
         owner_id=row["owner_id"],
+        retiring=bool(row["retiring"]),
     )
 
 
@@ -366,6 +378,36 @@ class RunnerRecords:
 
     def delete_runner(self, runner_id: str) -> bool:
         return self._run("DELETE FROM runners WHERE id = ?", (runner_id,)) > 0
+
+    def set_runner_retiring(self, runner_id: str) -> bool:
+        """Take no new lease on the runner and tell it to exit once its leases end."""
+        return (
+            self._run(
+                "UPDATE runners SET retiring = 1, draining = 1 WHERE id = ? AND status = 'active'",
+                (runner_id,),
+            )
+            > 0
+        )
+
+    def retire_runner(self, runner_id: str) -> bool:
+        """A retiring runner gone idle: its token (and a rotation's old one) stops working."""
+        return (
+            self._run(
+                "UPDATE runners SET status = ?, prev_digest = '', prev_until = 0"
+                " WHERE id = ? AND status = 'active' AND retiring = 1",
+                (STATUS_RETIRED, runner_id),
+            )
+            > 0
+        )
+
+    def runners_with_open_work(self) -> set[str]:
+        """Runners with work queued or claimed and not yet reported."""
+        return {
+            str(r["runner_id"])
+            for r in self._all(
+                "SELECT DISTINCT runner_id FROM runner_work WHERE state IN ('queued', 'claimed')"
+            )
+        }
 
     def enqueue_work(
         self,

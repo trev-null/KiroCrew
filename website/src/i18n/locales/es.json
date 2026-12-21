@@ -24146,7 +24146,9 @@
       "folder_unshare": "dejó de compartir una carpeta",
       "folder_lease": "inició el runner de una carpeta compartida",
       "folder_session_start": "inició un chat en una carpeta compartida",
-      "folder_turn": "envió un mensaje en una carpeta compartida"
+      "folder_turn": "envió un mensaje en una carpeta compartida",
+      "runner_retire": "retiró un runner tras su concesión",
+      "runner_retired": "eliminó un runner retirado"
     },
     "common": {
       "cancel": "Cancelar",
@@ -24430,7 +24432,13 @@
       "section_title": "Grupos de runners",
       "scale_url_hint": "En EKS, KEDA lee esta dirección con el secreto.",
       "scaler_ecs": "En ECS",
-      "scaler_ec2": "En EC2"
+      "scaler_ec2": "En EC2",
+      "cleanup_title": "Cuando termina una concesión",
+      "cleanup_purge": "Purgar sus contenedores y volúmenes",
+      "cleanup_purge_hint": "Quita del runner todos los contenedores de la concesión, sus volúmenes y su carpeta cuando termina la retención.",
+      "cleanup_retire": "Sustituir el runner por uno nuevo",
+      "cleanup_retire_hint": "El runner no acepta otra concesión y se cierra al quedar inactivo; el escalador automático inicia uno nuevo. En EC2 el escalador termina su instancia.",
+      "retiring": "retirándose"
     },
     "runners": {
       "command_once": "El comando funciona una sola vez, hasta {{when}}.",

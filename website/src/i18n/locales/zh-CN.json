@@ -23092,7 +23092,9 @@
       "folder_unshare": "停止共享文件夹",
       "folder_lease": "启动了共享文件夹的运行器",
       "folder_session_start": "在共享文件夹中发起了对话",
-      "folder_turn": "在共享文件夹中发送了消息"
+      "folder_turn": "在共享文件夹中发送了消息",
+      "runner_retire": "在租用结束后让运行器退役",
+      "runner_retired": "移除了已退役的运行器"
     },
     "common": {
       "cancel": "取消",
@@ -23376,7 +23378,13 @@
       "section_title": "运行器资源池",
       "scale_url_hint": "在 EKS 上，KEDA 使用密钥读取此地址。",
       "scaler_ecs": "在 ECS 上",
-      "scaler_ec2": "在 EC2 上"
+      "scaler_ec2": "在 EC2 上",
+      "cleanup_title": "租用结束时",
+      "cleanup_purge": "清除其容器和卷",
+      "cleanup_purge_hint": "保留结束后，从运行器上移除该租用的所有容器、卷及其文件夹。",
+      "cleanup_retire": "用新的运行器替换",
+      "cleanup_retire_hint": "运行器不再接受其他租用，空闲后退出；自动扩缩器会启动新的运行器。在 EC2 上，扩缩器会终止其实例。",
+      "retiring": "正在退役"
     },
     "runners": {
       "command_once": "此命令仅可使用一次，有效期至 {{when}}。",

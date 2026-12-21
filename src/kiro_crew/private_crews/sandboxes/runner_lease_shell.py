@@ -24,10 +24,29 @@ from kiro_crew.private_crews.sandboxes.base import SandboxError
 from kiro_crew.private_crews.sandboxes.runner_pool_agent import (
     CONTAINER_WORKDIR,
     lease_command_env,
+    lease_label,
 )
 
 CONTAINER_PREFIX = "kcw-"
 _ENGINE_CALL_SECONDS = 120.0
+
+
+async def engine_call(engine: str, *args: str) -> tuple[int, str]:
+    """Run ``engine <args>``: its exit code and its output, stripped."""
+    proc = await asyncio.create_subprocess_exec(
+        engine,
+        *args,
+        stdin=asyncio.subprocess.DEVNULL,
+        stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.STDOUT,
+    )
+    try:
+        out, _ = await asyncio.wait_for(proc.communicate(), _ENGINE_CALL_SECONDS)
+    except asyncio.TimeoutError:
+        proc.kill()
+        await proc.wait()
+        raise SandboxError(f"{engine} {args[0]} did not answer") from None
+    return proc.returncode or 0, out.decode("utf-8", "replace").strip()
 
 
 class LeaseShell:
@@ -53,20 +72,7 @@ class LeaseShell:
 
     async def _engine(self, *args: str) -> tuple[int, str]:
         assert self.engine is not None
-        proc = await asyncio.create_subprocess_exec(
-            self.engine,
-            *args,
-            stdin=asyncio.subprocess.DEVNULL,
-            stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.STDOUT,
-        )
-        try:
-            out, _ = await asyncio.wait_for(proc.communicate(), _ENGINE_CALL_SECONDS)
-        except asyncio.TimeoutError:
-            proc.kill()
-            await proc.wait()
-            raise SandboxError(f"{self.engine} {args[0]} did not answer") from None
-        return proc.returncode or 0, out.decode("utf-8", "replace").strip()
+        return await engine_call(self.engine, *args)
 
     async def ensure(self) -> None:
         """The lease's container, started if it is not running."""
@@ -88,6 +94,8 @@ class LeaseShell:
                 "-d",
                 "--name",
                 self.container,
+                "--label",
+                lease_label(self.lease_id),
                 *user,
                 "--cap-drop",
                 "ALL",

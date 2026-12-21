@@ -24146,7 +24146,9 @@
       "folder_unshare": "parou de compartilhar uma pasta",
       "folder_lease": "iniciou o runner de uma pasta compartilhada",
       "folder_session_start": "iniciou um chat em uma pasta compartilhada",
-      "folder_turn": "enviou uma mensagem em uma pasta compartilhada"
+      "folder_turn": "enviou uma mensagem em uma pasta compartilhada",
+      "runner_retire": "retirou um runner após sua concessão",
+      "runner_retired": "removeu um runner retirado"
     },
     "common": {
       "cancel": "Cancelar",
@@ -24430,7 +24432,13 @@
       "section_title": "Pools de runners",
       "scale_url_hint": "No EKS, o KEDA lê este endereço com o segredo.",
       "scaler_ecs": "No ECS",
-      "scaler_ec2": "No EC2"
+      "scaler_ec2": "No EC2",
+      "cleanup_title": "Quando uma concessão termina",
+      "cleanup_purge": "Limpar seus contêineres e volumes",
+      "cleanup_purge_hint": "Remove do runner todos os contêineres da concessão, seus volumes e sua pasta quando a retenção termina.",
+      "cleanup_retire": "Substituir o runner por um novo",
+      "cleanup_retire_hint": "O runner não aceita outra concessão e encerra quando ocioso; o escalonador automático inicia um novo. No EC2, o escalonador encerra a instância.",
+      "retiring": "sendo retirado"
     },
     "runners": {
       "command_once": "O comando funciona uma vez, até {{when}}.",

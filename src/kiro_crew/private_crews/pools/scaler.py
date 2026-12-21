@@ -15,7 +15,9 @@ It reads ``GET /runner/v1/pools/{id}/scale`` with the pool's scale token
   data does), and the demand names the busy ones (``protected_names``). An
   instance it protected is unprotected once its runner is idle; one protected
   before the scaler restarted keeps its protection until it is busy and idle
-  again;
+  again. An instance whose runner the pool retired after a lease
+  (``cleanup.retire_runners``, named in ``retired_names``) is terminated, and
+  the group's desired capacity starts a fresh one when demand still wants it;
 * otherwise prints each answer as one JSON line, for a platform that reads
   demand some other way.
 
@@ -140,20 +142,47 @@ async def set_instance_protection(group: str, instances: Sequence[str], protect:
     )
 
 
+async def terminate_instance(group: str, instance: str) -> None:
+    """End ``instance`` and take it out of ``group``'s desired capacity."""
+    await _aws(
+        "autoscaling",
+        "terminate-instance-in-auto-scaling-group",
+        "--instance-id",
+        instance,
+        "--should-decrement-desired-capacity",
+    )
+
+
+def _instances(demand: dict[str, Any], key: str) -> set[str]:
+    names = demand.get(key)
+    if not isinstance(names, list):
+        return set()
+    return {n for n in names if isinstance(n, str) and _INSTANCE_ID_RE.fullmatch(n)}
+
+
 class AsgTarget:
-    """An EC2 Auto Scaling group: its desired capacity and its busy instances' protection."""
+    """An EC2 Auto Scaling group: its capacity, its busy instances' protection, its retired ones."""
 
     def __init__(self, group: str) -> None:
         self.group = group
         self.protected: set[str] = set()
+        #: Retired instances already ended, so each is asked once.
+        self.terminated: set[str] = set()
 
     async def apply(self, demand: dict[str, Any]) -> None:
-        names = demand.get("protected_names")
-        busy = (
-            {n for n in names if isinstance(n, str) and _INSTANCE_ID_RE.fullmatch(n)}
-            if isinstance(names, list)
-            else set()
-        )
+        busy = _instances(demand, "protected_names")
+        retired = _instances(demand, "retired_names")
+        self.terminated &= retired
+        for instance in sorted(retired - busy - self.terminated):
+            # Its runner served a lease and left: the next lease gets a fresh machine.
+            try:
+                await terminate_instance(self.group, instance)
+            except ScalerError as exc:
+                logger.warning("could not end retired instance %s: %s", instance, exc)
+                continue
+            self.terminated.add(instance)
+            self.protected.discard(instance)
+            logger.info("ended retired instance %s", instance)
         # Protect first, so a lower capacity never takes a busy instance.
         await set_instance_protection(self.group, sorted(busy - self.protected), True)
         self.protected |= busy
@@ -287,4 +316,5 @@ __all__ = [
     "set_asg_capacity",
     "set_ecs_count",
     "set_instance_protection",
+    "terminate_instance",
 ]

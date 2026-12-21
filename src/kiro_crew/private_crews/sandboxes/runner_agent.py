@@ -74,6 +74,7 @@ from kiro_crew.private_crews.sandboxes.lease_isolation import (
     supported_isolations,
     sysbox_in,
 )
+from kiro_crew.private_crews.sandboxes.runner_lease_purge import LeasePurge
 from kiro_crew.private_crews.sandboxes.runner_lease_shell import LeaseShell
 from kiro_crew.private_crews.sandboxes.runner_pool_agent import (
     LEASES_ONLY_ENGINE,
@@ -171,8 +172,24 @@ class RunnerState:
         return None
 
     def save(self, server: str, runner_id: str, token: str) -> None:
+        self._write({"server": server, "runner_id": runner_id, "runner_token": token})
+
+    def retire(self, server: str, runner_id: str) -> None:
+        """Forget the token and remember the retirement, so a restart serves no lease here."""
+        self._write({"server": server, "runner_id": runner_id, "retired": True})
+
+    def retired(self, server: str) -> bool:
+        try:
+            data = json.loads(self.path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return False
+        return (
+            isinstance(data, dict) and data.get("server") == server and data.get("retired") is True
+        )
+
+    def _write(self, data: dict[str, Any]) -> None:
         mkdirs_owner_only(self.dir)
-        body = json.dumps({"server": server, "runner_id": runner_id, "runner_token": token})
+        body = json.dumps(data)
         atomic_write(self.path, body.encode("utf-8"), mode=0o600, restrict_to_owner=True)
 
 
@@ -223,6 +240,8 @@ class RunnerAgent:
         #: Set by the first stop of a pool runner: it takes no more work and exits once idle.
         self.draining = False
         self._drain_told = False
+        #: Its pool retires a runner after a lease: exit once idle and never serve again.
+        self.retiring = False
         self._served_lease = False
         self._protected: Optional[bool] = None
         self.lease_image = lease_image
@@ -378,6 +397,12 @@ class RunnerAgent:
         )
         if "rotate" in answer:
             self.pooled = True
+        if answer.get("retire") is True and not self.retiring:
+            # The server already takes no new lease here: nothing to tell it.
+            self.retiring = self.draining = self._drain_told = True
+            logger.info(
+                "retired by its pool: exiting once %d lease(s) end", len(self.workspaces.live())
+            )
         if answer.get("rotate") is True:
             await self.rotate(http)
         work = answer.get("work")
@@ -638,11 +663,19 @@ class RunnerAgent:
             else:
                 self._stop_execs(lease_id)
                 await self._end_lease_processes(lease_id)
-                detail = await self.workspaces.end(lease_id)
+                purger = self._purger(lease_id) if payload.get("purge") is True else None
+                if purger is not None:
+                    await purger.containers()
+                detail = await self.workspaces.end(lease_id, purger)
         except (SandboxError, OSError, aiohttp.ClientError, asyncio.TimeoutError) as exc:
             logger.warning("work %s (%s) failed: %s", work_id, action, exc)
             return {"id": work_id, "ok": False, "detail": short_detail(exc)}
         return {"id": work_id, "ok": True, "detail": detail}
+
+    def _purger(self, lease_id: str) -> LeasePurge:
+        """What removes everything a lease left on this runner (``cleanup.purge``)."""
+        engine = self.lease_engine if self.lease_image else ""
+        return LeasePurge(lease_id, engine=engine or None, image=self.lease_image)
 
     def _snapshot_url(self, snapshot_id: str) -> str:
         if not ids.SNAPSHOT_ID_RE.fullmatch(snapshot_id):
@@ -753,6 +786,9 @@ class RunnerAgent:
         session = http or aiohttp.ClientSession()
         backoff = BACKOFF_MIN
         try:
+            if self.state.retired(self.server):
+                logger.info("this runner was retired after a lease; it serves no more leases")
+                return EXIT_OK
             while not self._stopping.is_set():
                 try:
                     if not self._runner_token:
@@ -764,6 +800,9 @@ class RunnerAgent:
                         logger.info("no leases left; this runner exits")
                         break
                 except Unauthorized as exc:
+                    if self.retiring:
+                        # Its pool retired it once idle: the refusal is the end it expects.
+                        break
                     logger.error("%s; register this runner again", exc)
                     return EXIT_REFUSED
                 except Refused as exc:
@@ -784,6 +823,8 @@ class RunnerAgent:
                     )
                     await self._pause(backoff)
                     backoff = min(backoff * 2, BACKOFF_MAX)
+            if self.retiring:
+                self._forget_retired()
             return EXIT_OK
         finally:
             for _lease, task in self._running.values():
@@ -792,6 +833,14 @@ class RunnerAgent:
                 await self._hosts.pop(lease_id).stop()
             if owned:
                 await session.close()
+
+    def _forget_retired(self) -> None:
+        if self.keep_token is not None or self.ephemeral:
+            return
+        try:
+            self.state.retire(self.server, self.runner_id)
+        except OSError as exc:
+            logger.warning("could not record this runner's retirement: %s", exc)
 
     async def _pause(self, seconds: float) -> None:
         stopping = asyncio.ensure_future(self._stopping.wait())

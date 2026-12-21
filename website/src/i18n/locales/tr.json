@@ -23619,7 +23619,9 @@
       "folder_unshare": "bir klasörün paylaşımını durdurdu",
       "folder_lease": "paylaşılan bir klasörün runner'ını başlattı",
       "folder_session_start": "paylaşılan bir klasörde sohbet başlattı",
-      "folder_turn": "paylaşılan bir klasörde mesaj gönderdi"
+      "folder_turn": "paylaşılan bir klasörde mesaj gönderdi",
+      "runner_retire": "kiralamadan sonra bir runner'ı emekliye ayırdı",
+      "runner_retired": "emekliye ayrılmış bir runner'ı kaldırdı"
     },
     "common": {
       "cancel": "İptal",
@@ -23903,7 +23905,13 @@
       "section_title": "Çalıştırıcı havuzları",
       "scale_url_hint": "EKS'te KEDA bu adresi gizli anahtarla okur.",
       "scaler_ecs": "ECS üzerinde",
-      "scaler_ec2": "EC2 üzerinde"
+      "scaler_ec2": "EC2 üzerinde",
+      "cleanup_title": "Bir kiralama bittiğinde",
+      "cleanup_purge": "Kapsayıcılarını ve birimlerini temizle",
+      "cleanup_purge_hint": "Bekletme bittiğinde kiralamanın tüm kapsayıcılarını, birimlerini ve klasörünü runner'dan kaldırır.",
+      "cleanup_retire": "Runner'ı yenisiyle değiştir",
+      "cleanup_retire_hint": "Runner başka kiralama almaz ve boşta kalınca kapanır; otomatik ölçekleyici yenisini başlatır. EC2'de ölçekleyici örneğini sonlandırır.",
+      "retiring": "emekliye ayrılıyor"
     },
     "runners": {
       "command_once": "Komut {{when}} tarihine kadar bir kez çalışır.",

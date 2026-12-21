@@ -23092,7 +23092,9 @@
       "folder_unshare": "フォルダーの共有を解除しました",
       "folder_lease": "共有フォルダーのランナーを起動しました",
       "folder_session_start": "共有フォルダーでチャットを開始しました",
-      "folder_turn": "共有フォルダーでメッセージを送信しました"
+      "folder_turn": "共有フォルダーでメッセージを送信しました",
+      "runner_retire": "リース後にランナーを退役させました",
+      "runner_retired": "退役したランナーを削除しました"
     },
     "common": {
       "cancel": "キャンセル",
@@ -23376,7 +23378,13 @@
       "section_title": "ランナープール",
       "scale_url_hint": "EKS では、KEDA がシークレットを使ってこのアドレスを読み取ります。",
       "scaler_ecs": "ECS の場合",
-      "scaler_ec2": "EC2 の場合"
+      "scaler_ec2": "EC2 の場合",
+      "cleanup_title": "リースの終了時",
+      "cleanup_purge": "コンテナとボリュームを削除",
+      "cleanup_purge_hint": "保持が終わると、リースのすべてのコンテナ、そのボリューム、フォルダーをランナーから削除します。",
+      "cleanup_retire": "ランナーを新しいものに置き換える",
+      "cleanup_retire_hint": "ランナーは他のリースを受けず、アイドルになると終了します。オートスケーラーが新しいランナーを起動します。EC2 ではスケーラーがインスタンスを終了します。",
+      "retiring": "退役中"
     },
     "runners": {
       "command_once": "このコマンドは {{when}} まで、1 回だけ使えます。",

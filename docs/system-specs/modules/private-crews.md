@@ -194,6 +194,32 @@ and the runner-side routes) and `api` (the HTTP routes).
   `idle_minutes`, fails leases whose runner is revoked or unseen for
   `RUNNER_LOST_SECONDS` (`runner_lost`), and places waiting leases, recording
   each wait for the typical-wait figure `GET /api/v1/pools` shows.
+- **Cleanup when a lease ends** (`model.CleanupSettings`, `LeaseService._queue_end`,
+  `_retire`, `_sweep_retiring`; the agent's `sandboxes.runner_lease_purge`).
+  A pool's `settings.cleanup` says what happens on the runner once a lease
+  there ends for good: an end, an expired hold, or a hold saved to a snapshot
+  (the folder leaves the runner then too), never an idle release into a hold.
+  Both switches are on by default and an admin turns either off in the pool's
+  panel. `purge` rides `lease_end` (`{"purge": true}`): besides the folder and the
+  agent's `kcw-` container, the runner removes every container the lease ran,
+  found by the `kirocrew.lease=<id>` label each carries (and by name, for one
+  started before the label), with `rm -f -v` so their anonymous volumes go too
+  (a stopped command's `kcl-` container keeps running otherwise), and when its
+  own user cannot remove the folder (a nested engine's files) clears it from a
+  throwaway container of the lease image as its root, no network, only that
+  lease's folder mounted. `retire_runners` applies only where an autoscaler
+  starts the next runner (`autoscale.max` above 0, not an `ephemeral` pool,
+  which exits after its lease anyway) and only to a runner enrolled into that
+  pool (never the static pool's or a desktop): the runner is marked `retiring`
+  and draining (audit `runner.retire`), a poll answers it `retire: true`, and
+  the agent exits once its leases end and writes `retired` in place of its token
+  so a restart on that machine serves nothing. Once it holds no lease and has
+  reported its work (or is unseen past `RUNNER_LOST_SECONDS`) the sweep sets its
+  status `retired`, which refuses its token (audit `runner.retired`), and keeps
+  the row `RETIRED_KEEP_SECONDS` (15 min) so the scaler, which reads
+  `retired_names` in the demand, terminates its EC2 instance
+  (`terminate-instance-in-auto-scaling-group`, decrementing the group). A fresh
+  machine joins through the enrollment token when demand wants one.
 - **Snapshots** (`pools.snapshots`, the runner's `sandboxes.runner_snapshots`).
   With `snapshots.enabled`, an expired hold makes the lease `saving`: the server
   mints a key, seals it (`lease_snapshots.key_sealed`, context
@@ -431,7 +457,8 @@ and the runner-side routes) and `api` (the HTTP routes).
   `--ecs-service`) or an EC2 Auto Scaling group's desired capacity (`--asg`): it
   turns scale-in protection on for the group's instances whose runners are busy
   (a runner on the group is named for its instance id, `i-...`) before it sets
-  the capacity, and off for the idle ones after. Without either it prints each
+  the capacity, and off for the idle ones after, and terminates each instance the
+  answer's `retired_names` lists (a runner its pool retired after a lease). Without either it prints each
   answer as a JSON line.
 - **What a member sees.** `GET /api/v1/pools` lists the compute group choices
   they may use (below), then the desktops' pool once one of their own desktops
@@ -1300,7 +1327,9 @@ a desktop runner belongs to (section 4, "Desktops"). Step 8
 (`pools.store_compute_groups.COMPUTE_GROUPS_SCHEMA`) adds compute groups, their
 pools and their members, step 9 (`LEASE_BALANCE_SCHEMA`) the runner lease's
 `balance`, and step 10 (`GROUP_IDLE_SCHEMA`) a group's `max_idle_minutes`
-(section 4, "Compute groups"). A new table or
+(section 4, "Compute groups"). Step 11
+(`store_runners.RUNNER_RETIRING_SCHEMA`) adds the runner's `retiring` (section 4,
+"Cleanup when a lease ends"). A new table or
 column is a new step at the end, never an edit to a released one. A database
 from a newer server (more steps than this one knows) is refused.
 

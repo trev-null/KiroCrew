@@ -17,6 +17,11 @@ into its hold; a lease on a runner gone longer than :data:`RUNNER_LOST_SECONDS`
 fails (``runner_lost``). Ending queues ``lease_end``. An ``aux`` lease ends with
 the lease it hangs off.
 
+Ending for good (not a release into a hold) applies the pool's ``cleanup``: by
+default the runner purges every container and volume the lease ran, and in an
+autoscaled pool the runner is retired: it takes no other lease, exits once
+idle, and its token stops working, so the next lease gets a fresh machine.
+
 In a pool with ``snapshots.enabled`` an expired hold saves instead of ending:
 the lease is ``saving`` while its runner packs the folder into an encrypted
 snapshot (:mod:`.snapshots`), then ``parked`` on no runner for the pool's
@@ -36,7 +41,7 @@ import contextlib
 import logging
 import secrets
 from dataclasses import dataclass
-from typing import Any, Optional, Sequence
+from typing import Any, Iterable, Optional, Sequence
 
 from kiro_crew.private_crews import ids
 from kiro_crew.private_crews.context import ServerContext
@@ -67,6 +72,7 @@ from kiro_crew.private_crews.pools.store_pools import (
     RunnerLease,
 )
 from kiro_crew.private_crews.store import GRANTEE_GROUP, GRANTEE_MEMBER, Member, Runner
+from kiro_crew.private_crews.store_runners import STATUS_RETIRED
 from kiro_crew.private_servers import lease_stream_contract
 
 logger = logging.getLogger(__name__)
@@ -77,6 +83,8 @@ SWEEP_SECONDS = 5.0
 ONLINE_SECONDS = 90.0
 #: A placed lease whose runner has been gone this long fails as ``runner_lost``.
 RUNNER_LOST_SECONDS = 600.0
+#: How long a retired runner's row stays, so the scaler sees it and ends its machine.
+RETIRED_KEEP_SECONDS = 900.0
 LEADER_NAME = "lease-sweeper"
 LEADER_TTL_SECONDS = 30.0
 
@@ -740,8 +748,7 @@ class LeaseService:
         if ended is None:
             return store.runner_lease(lease.id) or lease
         if lease.runner_id and lease.state in LEASE_PLACED and reason != END_RUNNER_LOST:
-            store.enqueue_work(lease.runner_id, lease.id, ACTION_LEASE_END, {"lease_id": lease.id})
-            self.queue.notify(lease.runner_id)
+            self._queue_end(lease, lease.runner_id)
         if failed:
             store.bump_counter("pcs_lease_failures_total", lease.pool_id, reason)
             if reason == END_SNAPSHOT_FAILED:
@@ -757,6 +764,46 @@ class LeaseService:
             self._end(child, END_PARENT_ENDED, actor)
         self.wake()
         return ended
+
+    def _queue_end(self, lease: RunnerLease, runner_id: str) -> None:
+        """Tell ``runner_id`` the lease is done there for good, with the pool's cleanup.
+
+        Only an end for good comes here: a release into a hold keeps the runner
+        and its folder. ``purge`` asks the runner to remove every container and
+        volume the lease ran, not only its folder; a pool that retires runners
+        also retires this one (:meth:`_retire`).
+        """
+        store = self.ctx.store
+        pool = store.pool(lease.pool_id) if lease.pool_id else None
+        settings = pool_settings(pool) if pool else model.PoolSettings()
+        payload: dict[str, Any] = {"lease_id": lease.id}
+        if settings.cleanup.purge:
+            payload["purge"] = True
+        store.enqueue_work(runner_id, lease.id, ACTION_LEASE_END, payload)
+        self.queue.notify(runner_id)
+        if pool is not None and settings.retires_runners:
+            self._retire(runner_id, pool, lease.id)
+
+    def _retire(self, runner_id: str, pool: Pool, lease_id: str) -> None:
+        """Serve no other lease on the runner; it exits once idle and the sweep retires it.
+
+        Only a runner an autoscaler started: one enrolled into ``pool`` that is no
+        member's desktop and not one of the static pool's hand-registered runners,
+        which nothing would replace.
+        """
+        store = self.ctx.store
+        runner = store.runner(runner_id)
+        if (
+            runner is None
+            or runner.retiring
+            or runner.desktop
+            or runner.ephemeral
+            or runner.pool_id != pool.id
+            or pool.id == store.static_pool_id()
+        ):
+            return
+        if store.set_runner_retiring(runner_id):
+            self.ctx.audit("leases", "runner.retire", runner_id, pool=pool.id, lease=lease_id)
 
     # -- the runner's side -------------------------------------------------------------------
     def on_report(
@@ -783,8 +830,7 @@ class LeaseService:
             newest = saved[-1].id if saved else ""
             if ok and lease.state == LEASE_SAVING and snapshots.ready(self.ctx, newest):
                 # The folder goes with the runner's slot; the snapshot is what stays.
-                store.enqueue_work(runner_id, lease.id, ACTION_LEASE_END, {"lease_id": lease.id})
-                self.queue.notify(runner_id)
+                self._queue_end(lease, runner_id)
                 self._park(lease, newest, "")
             elif lease.state == LEASE_SAVING:
                 self._end(
@@ -872,6 +918,7 @@ class LeaseService:
             ):
                 store.delete_runner(runner.id)
                 did["retired"] += 1
+        did["retired"] += self._sweep_retiring(runners.values(), busy, now)
         for lease in store.runner_leases(states=(LEASE_WAITING,), limit=1000):
             member = store.member(lease.owner_id)
             if member is None or not member.is_active:
@@ -890,6 +937,30 @@ class LeaseService:
                 if waiting_on != lease.detail:
                     store.update_lease(lease.id, expect=(LEASE_WAITING,), detail=waiting_on)
         return did
+
+    def _sweep_retiring(self, runners: Iterable[Runner], busy: dict[str, int], now: float) -> int:
+        """Retire each retiring runner gone idle; forget retired ones the scaler has had.
+
+        Idle is no placed lease and no work it has not reported (its ``lease_end``
+        above all), or unseen past :data:`RUNNER_LOST_SECONDS`.
+        """
+        store = self.ctx.store
+        open_work = store.runners_with_open_work()
+        retired = 0
+        for runner in runners:
+            if runner.status == STATUS_RETIRED:
+                if now - runner.last_seen_at > RETIRED_KEEP_SECONDS:
+                    store.delete_runner(runner.id)
+                continue
+            if not runner.retiring or busy.get(runner.id):
+                continue
+            lost = now - runner.last_seen_at > RUNNER_LOST_SECONDS
+            if runner.id in open_work and not lost:
+                continue
+            if store.retire_runner(runner.id):
+                self.ctx.audit("leases", "runner.retired", runner.id, pool=runner.pool_id)
+                retired += 1
+        return retired
 
     # -- the loop ----------------------------------------------------------------------------
     def wake(self) -> None:
