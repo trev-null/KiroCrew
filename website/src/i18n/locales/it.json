@@ -12093,6 +12093,16 @@
         "move_ended": "È terminata prima di potersi spostare",
         "move_not_movable": "Questa chiamata non può passare in background",
         "move_failed": "Impossibile spostare in background"
+      },
+      "harnessSignIn": {
+        "server_title": "{{harness}} è disconnesso su {{server}}",
+        "server_body": "L'accesso che hai condiviso con {{server}} è scaduto o è stato revocato. Accedi di nuovo, poi condividilo con {{server}}.",
+        "share_again": "Condividi di nuovo con {{server}}",
+        "update_in_settings": "Aggiornalo in Agent Harness",
+        "shared": "Condiviso con {{server}}. Riprendi per continuare.",
+        "nothing_here": "{{harness}} non è configurato su questo computer. Configuralo prima in Agent Harness.",
+        "sign_in_terminal": "Accedi nel Terminale",
+        "copy_sign_in": "Copia il comando di accesso"
       }
     },
     "chatPage": {

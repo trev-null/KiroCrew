@@ -11577,6 +11577,16 @@
         "move_ended": "이동하기 전에 끝났습니다",
         "move_not_movable": "이 호출은 백그라운드로 이동할 수 없습니다",
         "move_failed": "백그라운드로 이동하지 못했습니다"
+      },
+      "harnessSignIn": {
+        "server_title": "{{server}}에서 {{harness}} 로그인이 끊겼습니다",
+        "server_body": "{{server}}와(과) 공유한 로그인이 만료되었거나 취소되었습니다. 다시 로그인한 뒤 {{server}}와(과) 공유하세요.",
+        "share_again": "{{server}}와(과) 다시 공유",
+        "update_in_settings": "Agent Harness에서 업데이트",
+        "shared": "{{server}}와(과) 공유했습니다. 계속하려면 재개하세요.",
+        "nothing_here": "이 컴퓨터에 {{harness}}이(가) 설정되어 있지 않습니다. 먼저 Agent Harness에서 설정하세요.",
+        "sign_in_terminal": "터미널에서 로그인",
+        "copy_sign_in": "로그인 명령 복사"
       }
     },
     "chatPage": {

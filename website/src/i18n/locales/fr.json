@@ -12093,6 +12093,16 @@
         "move_ended": "Elle s’est terminée avant de pouvoir passer",
         "move_not_movable": "Cet appel ne peut pas passer en arrière-plan",
         "move_failed": "Impossible de passer en arrière-plan"
+      },
+      "harnessSignIn": {
+        "server_title": "{{harness}} est déconnecté sur {{server}}",
+        "server_body": "La connexion que vous avez partagée avec {{server}} a expiré ou a été révoquée. Reconnectez-vous, puis partagez-la avec {{server}}.",
+        "share_again": "Partager à nouveau avec {{server}}",
+        "update_in_settings": "La mettre à jour dans Agent Harness",
+        "shared": "Partagée avec {{server}}. Reprenez pour continuer.",
+        "nothing_here": "{{harness}} n'est pas configuré sur cet ordinateur. Configurez-le d'abord dans Agent Harness.",
+        "sign_in_terminal": "Se connecter dans le Terminal",
+        "copy_sign_in": "Copier la commande de connexion"
       }
     },
     "chatPage": {

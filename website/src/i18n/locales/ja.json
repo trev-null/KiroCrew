@@ -11577,6 +11577,16 @@
         "move_ended": "移動する前に終了しました",
         "move_not_movable": "この呼び出しはバックグラウンドへ移動できません",
         "move_failed": "バックグラウンドへ移動できませんでした"
+      },
+      "harnessSignIn": {
+        "server_title": "{{server}} で {{harness}} のサインインが切れています",
+        "server_body": "{{server}} と共有したサインインの有効期限が切れたか、取り消されました。もう一度サインインしてから {{server}} と共有してください。",
+        "share_again": "{{server}} ともう一度共有",
+        "update_in_settings": "Agent Harness で更新",
+        "shared": "{{server}} と共有しました。再開して続けてください。",
+        "nothing_here": "{{harness}} はこのコンピューターで設定されていません。まず Agent Harness で設定してください。",
+        "sign_in_terminal": "ターミナルでサインイン",
+        "copy_sign_in": "サインインコマンドをコピー"
       }
     },
     "chatPage": {

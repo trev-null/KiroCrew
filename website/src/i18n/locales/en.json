@@ -5192,6 +5192,16 @@
         "no_prompt_yet": "No prompt has been sent in this session yet.",
         "retry": "Retry",
         "starting": "Opening a new draft session…"
+      },
+      "harnessSignIn": {
+        "server_title": "{{harness}} is signed out on {{server}}",
+        "server_body": "The sign-in you shared with {{server}} expired or was revoked. Sign in again, then share it with {{server}}.",
+        "share_again": "Share with {{server}} again",
+        "update_in_settings": "Update it in Agent Harness",
+        "shared": "Shared with {{server}}. Resume to carry on.",
+        "nothing_here": "{{harness}} isn't set up on this computer. Set it up in Agent Harness first.",
+        "sign_in_terminal": "Sign in in Terminal",
+        "copy_sign_in": "Copy the sign-in command"
       }
     },
     "chatPage": {
