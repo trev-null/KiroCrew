@@ -193,7 +193,12 @@ export interface PoolRunner extends Runner {
   draining: boolean
   ephemeral: boolean
   rotated_at: number | null
+  /** Retired after a lease: it exits once idle and an autoscaler replaces it. */
+  retiring?: boolean
 }
+
+/** What a pool does on a runner once a lease there ends for good. */
+export interface PoolCleanupSettings { purge: boolean; retire_runners: boolean }
 
 export interface PoolSettings {
   isolation: string
@@ -209,6 +214,7 @@ export interface PoolSettings {
   everyone: boolean
   /** Labels every runner in the pool carries, beside its own. */
   labels?: string[]
+  cleanup?: PoolCleanupSettings
 }
 
 export interface PoolDemand {
@@ -220,6 +226,7 @@ export interface PoolDemand {
   desired_runners: number
   protected_runners: string[]
   protected_names?: string[]
+  retired_names?: string[]
 }
 
 /** A runner pool: what a member sees, and (administrators) its settings, runners and demand. */

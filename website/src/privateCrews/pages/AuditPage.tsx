@@ -99,6 +99,8 @@ export const ACTION_KEYS: Readonly<Record<string, string>> = {
   'runner.desktop_register': 'privateCrews.auditAction.runner_desktop_register',
   'runner.desktop_remove': 'privateCrews.auditAction.runner_desktop_remove',
   'runner.drain': 'privateCrews.auditAction.runner_drain',
+  'runner.retire': 'privateCrews.auditAction.runner_retire',
+  'runner.retired': 'privateCrews.auditAction.runner_retired',
   'runner.enroll': 'privateCrews.auditAction.runner_enroll',
   'runner.register': 'privateCrews.auditAction.runner_register',
   'runner.register_refused': 'privateCrews.auditAction.runner_register_refused',

@@ -23619,7 +23619,9 @@
       "folder_unshare": "hat die Freigabe eines Ordners beendet",
       "folder_lease": "hat den Runner eines geteilten Ordners gestartet",
       "folder_session_start": "hat einen Chat in einem geteilten Ordner gestartet",
-      "folder_turn": "hat eine Nachricht in einem geteilten Ordner gesendet"
+      "folder_turn": "hat eine Nachricht in einem geteilten Ordner gesendet",
+      "runner_retire": "hat einen Runner nach seiner Lease ausgemustert",
+      "runner_retired": "hat einen ausgemusterten Runner entfernt"
     },
     "common": {
       "cancel": "Abbrechen",
@@ -23903,7 +23905,13 @@
       "section_title": "Runner-Pools",
       "scale_url_hint": "Auf EKS liest KEDA diese Adresse mit dem Geheimnis.",
       "scaler_ecs": "Auf ECS",
-      "scaler_ec2": "Auf EC2"
+      "scaler_ec2": "Auf EC2",
+      "cleanup_title": "Wenn eine Lease endet",
+      "cleanup_purge": "Container und Volumes löschen",
+      "cleanup_purge_hint": "Entfernt jeden Container der Lease, ihre Volumes und ihren Ordner vom Runner, sobald ihr Halten endet.",
+      "cleanup_retire": "Runner durch einen neuen ersetzen",
+      "cleanup_retire_hint": "Der Runner nimmt keine andere Lease an und beendet sich im Leerlauf; der Autoscaler startet einen neuen. Auf EC2 beendet der Scaler seine Instanz.",
+      "retiring": "wird ausgemustert"
     },
     "runners": {
       "command_once": "Der Befehl funktioniert einmal, bis {{when}}.",

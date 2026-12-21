@@ -121,6 +121,7 @@ describe('runner pools in the portal', () => {
 
   it('lists pools for an administrator with runners, demand and tokens, and drains a runner', async () => {
     let drained: unknown = null
+    let patched: unknown = null
     const admin = pool({
       settings: {
         isolation: 'container', strategy: 'least_loaded', spill_at: 100, requires: {},
@@ -147,6 +148,10 @@ describe('runner pools in the portal', () => {
         drained = await request.json()
         return HttpResponse.json({ draining: true })
       }),
+      http.patch('*/api/v1/admin/pools/:id', async ({ request }) => {
+        patched = await request.json()
+        return HttpResponse.json({ pool: admin })
+      }),
     )
     const view = renderPortal('/admin/pools')
     // The old Pools address lands on the Runners page, whose pools sit below its static runners.
@@ -157,6 +162,13 @@ describe('runner pools in the portal', () => {
     expect(await within(panel).findByTestId('pool-token')).toHaveTextContent('Mac minis')
     fireEvent.click(within(panel).getByTestId('pool-runner-drain'))
     await waitFor(() => expect(drained).toEqual({ draining: true }))
+    // What a lease's end does on its runner is switched in place: both on by default.
+    const cleanup = within(panel).getByTestId('pool-cleanup')
+    const retire = within(cleanup).getByRole('switch', { name: 'Replace the runner with a fresh one' })
+    expect(within(cleanup).getByRole('switch', { name: 'Purge its containers and volumes' })).toBeChecked()
+    expect(retire).toBeChecked()
+    fireEvent.click(retire)
+    await waitFor(() => expect(patched).toMatchObject({ settings: { cleanup: { purge: true, retire_runners: false } } }))
     view.unmount()
   })
 

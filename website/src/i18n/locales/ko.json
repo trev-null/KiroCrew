@@ -23092,7 +23092,9 @@
       "folder_unshare": "폴더 공유를 중지했습니다",
       "folder_lease": "공유 폴더의 러너를 시작했습니다",
       "folder_session_start": "공유 폴더에서 채팅을 시작했습니다",
-      "folder_turn": "공유 폴더에서 메시지를 보냈습니다"
+      "folder_turn": "공유 폴더에서 메시지를 보냈습니다",
+      "runner_retire": "리스 후 러너를 퇴역시켰습니다",
+      "runner_retired": "퇴역한 러너를 제거했습니다"
     },
     "common": {
       "cancel": "취소",
@@ -23376,7 +23378,13 @@
       "section_title": "러너 풀",
       "scale_url_hint": "EKS에서는 KEDA가 시크릿으로 이 주소를 읽습니다.",
       "scaler_ecs": "ECS에서",
-      "scaler_ec2": "EC2에서"
+      "scaler_ec2": "EC2에서",
+      "cleanup_title": "리스가 끝나면",
+      "cleanup_purge": "컨테이너와 볼륨 삭제",
+      "cleanup_purge_hint": "보류가 끝나면 리스의 모든 컨테이너, 볼륨, 폴더를 러너에서 제거합니다.",
+      "cleanup_retire": "러너를 새 러너로 교체",
+      "cleanup_retire_hint": "러너는 다른 리스를 받지 않고 유휴 상태가 되면 종료되며, 오토스케일러가 새 러너를 시작합니다. EC2에서는 스케일러가 인스턴스를 종료합니다.",
+      "retiring": "퇴역 중"
     },
     "runners": {
       "command_once": "이 명령은 {{when}}까지 한 번만 쓸 수 있습니다.",

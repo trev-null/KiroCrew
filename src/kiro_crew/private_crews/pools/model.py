@@ -346,6 +346,21 @@ class AutoscaleSettings:
 
 
 @dataclass(frozen=True)
+class CleanupSettings:
+    """What happens on a runner once a lease there ends for good (after any hold).
+
+    ``purge``: every container the lease ran (its agent's and any command's
+    still running), their anonymous volumes, and its folder even where a
+    nested engine left files the runner's user cannot remove. ``retire_runners``:
+    in an autoscaled pool, the runner that served it takes no other lease and
+    is removed once it is idle, so the next lease gets a fresh machine.
+    """
+
+    purge: bool = True
+    retire_runners: bool = True
+
+
+@dataclass(frozen=True)
 class PoolSettings:
     isolation: str = ISOLATION_CONTAINER
     strategy: str = STRATEGY_LEAST_LOADED
@@ -366,6 +381,17 @@ class PoolSettings:
     everyone: bool = False
     #: Labels every runner in the pool carries, beside its own.
     labels: tuple[str, ...] = ()
+    cleanup: CleanupSettings = field(default_factory=CleanupSettings)
+
+    @property
+    def retires_runners(self) -> bool:
+        """Whether a lease's runner is retired when the lease ends: only where an
+        autoscaler starts the next one, and never a one-lease runner (it exits anyway)."""
+        return (
+            self.cleanup.retire_runners
+            and self.autoscale.max > 0
+            and self.isolation != ISOLATION_EPHEMERAL
+        )
 
     def to_public(self) -> dict[str, Any]:
         return {
@@ -393,6 +419,10 @@ class PoolSettings:
             "aux": {"enabled": self.aux_enabled, "per_person": self.aux_per_person},
             "everyone": self.everyone,
             "labels": list(self.labels),
+            "cleanup": {
+                "purge": self.cleanup.purge,
+                "retire_runners": self.cleanup.retire_runners,
+            },
         }
 
 
@@ -409,6 +439,7 @@ _SETTINGS_KEYS = (
     "aux",
     "everyone",
     "labels",
+    "cleanup",
 )
 
 
@@ -482,6 +513,7 @@ def parse_settings(raw: object) -> PoolSettings:
         raise PoolError("autoscale.slots_per_runner", "is 1 for an ephemeral pool")
     snaps = _section(raw, "snapshots", ("enabled", "retention_days"))
     aux = _section(raw, "aux", ("enabled", "per_person"))
+    cleanup = _section(raw, "cleanup", ("purge", "retire_runners"))
     return PoolSettings(
         isolation=isolation,
         strategy=strategy,
@@ -506,6 +538,10 @@ def parse_settings(raw: object) -> PoolSettings:
         aux_per_person=_whole(aux, "per_person", "aux.per_person", 2, 0, 100),
         everyone=_flag(raw, "everyone", "everyone", False),
         labels=parse_labels(raw.get("labels"), "labels", own=True),
+        cleanup=CleanupSettings(
+            purge=_flag(cleanup, "purge", "cleanup.purge", True),
+            retire_runners=_flag(cleanup, "retire_runners", "cleanup.retire_runners", True),
+        ),
     )
 
 
@@ -527,6 +563,9 @@ class Demand:
     #: Their names, which an EC2 runner sets to its instance id, so the scaler can
     #: protect those instances from a scale-in.
     protected_names: tuple[str, ...] = ()
+    #: Runners retired after their lease (``cleanup.retire_runners``), by name:
+    #: the scaler ends their EC2 instances instead of letting them serve again.
+    retired_names: tuple[str, ...] = ()
 
     def to_public(self) -> dict[str, Any]:
         return {
@@ -538,6 +577,7 @@ class Demand:
             "desired_runners": self.desired_runners,
             "protected_runners": list(self.protected_runners),
             "protected_names": list(self.protected_names),
+            "retired_names": list(self.retired_names),
         }
 
 
@@ -550,6 +590,7 @@ def demand(
     online_runners: int,
     protected: Iterable[str] = (),
     protected_names: Iterable[str] = (),
+    retired_names: Iterable[str] = (),
 ) -> Demand:
     """``desired = clamp(ceil((active + held + waiting + spare) / slots), min, max)``.
 
@@ -573,6 +614,7 @@ def demand(
         desired_runners=runners,
         protected_runners=tuple(sorted(set(protected))),
         protected_names=tuple(sorted(set(protected_names))),
+        retired_names=tuple(sorted(set(retired_names))),
     )
 
 

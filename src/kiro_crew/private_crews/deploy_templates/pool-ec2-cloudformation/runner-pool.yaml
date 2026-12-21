@@ -126,7 +126,10 @@ Resources:
                 Action: secretsmanager:GetSecretValue
                 Resource: !Ref ScaleSecret
               - Effect: Allow
-                Action: [autoscaling:SetDesiredCapacity, autoscaling:SetInstanceProtection]
+                Action:
+                  - autoscaling:SetDesiredCapacity
+                  - autoscaling:SetInstanceProtection
+                  - autoscaling:TerminateInstanceInAutoScalingGroup
                 Resource: !Sub arn:${AWS::Partition}:autoscaling:${AWS::Region}:${AWS::AccountId}:autoScalingGroup:*:autoScalingGroupName/${AWS::StackName}-runners
 
   ScalerProfile:

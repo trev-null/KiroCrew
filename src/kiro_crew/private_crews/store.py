@@ -74,6 +74,7 @@ from kiro_crew.private_crews.store_harness_profiles import (
 )
 from kiro_crew.private_crews.store_runners import (  # noqa: F401 (callers import them from here)
     DESKTOP_RUNNERS_SCHEMA,
+    RUNNER_RETIRING_SCHEMA,
     RUNNER_SETTINGS_SCHEMA,
     Runner,
     RunnerRecords,
@@ -325,6 +326,9 @@ MIGRATIONS: tuple[str, ...] = (
     # How long a lease through a compute group stays once work on it stops
     # (``pools.store_compute_groups``).
     GROUP_IDLE_SCHEMA,
+    # A runner retired after a lease, so the next lease gets a fresh machine
+    # (``store_runners``, ``pools.leases``).
+    RUNNER_RETIRING_SCHEMA,
 )
 SCHEMA_VERSION = len(MIGRATIONS)
 

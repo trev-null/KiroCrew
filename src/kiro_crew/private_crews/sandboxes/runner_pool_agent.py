@@ -67,6 +67,22 @@ _PASSED_ENV = ("PATH", "LANG", "LC_ALL", "TZ", "SYSTEMROOT", "COMSPEC", "PATHEXT
 WORK_DIR = "work"
 #: Beside a lease's folder (never in it, so a snapshot leaves it out): its isolation.
 ISOLATION_FILE = "isolation"
+#: A lease command's container is ``kcl-<lease>-<random>``; every container a
+#: lease runs carries :data:`LEASE_LABEL` naming it, which a purge finds it by.
+EXEC_CONTAINER_PREFIX = "kcl-"
+LEASE_LABEL = "kirocrew.lease"
+
+
+def lease_label(lease_id: str) -> str:
+    return f"{LEASE_LABEL}={lease_id}"
+
+
+class FolderPurge(Protocol):
+    """Clears a lease's folder the runner's own user could not remove."""
+
+    async def folder(self, home: Path) -> None: ...
+
+
 #: ECS caps one protection at 48 hours; the runner renews it while busy.
 ECS_PROTECTION_MINUTES = 2880
 #: The pod-deletion-cost a busy runner sets; an idle one sets 0.
@@ -149,15 +165,24 @@ class LeaseWorkspaces:
             return ""
         return text.strip() if text.strip() in ISOLATIONS else ""
 
-    async def end(self, lease_id: str) -> str:
+    async def end(self, lease_id: str, purge: Optional[FolderPurge] = None) -> str:
+        """Remove the lease's folder; with ``purge``, also what its user cannot remove.
+
+        A nested engine writes files as its own root (or a mapped uid), which the
+        runner's user may not delete; ``purge`` clears them from inside a container.
+        """
         from kiro_crew import platform_compat
 
         home = self.path(lease_id).parent
         if not home.exists():
             return "workspace already gone"
         if not await asyncio.to_thread(platform_compat.rmtree_force, home):
-            raise SandboxError("the workspace could not be removed")
-        return "workspace removed"
+            if purge is None:
+                raise SandboxError("the workspace could not be removed")
+            await purge.folder(home)
+            if not await asyncio.to_thread(platform_compat.rmtree_force, home):
+                raise SandboxError("the workspace could not be removed")
+        return "workspace purged" if purge is not None else "workspace removed"
 
 
 #: ``--engine none``: a runner with no container engine (a pod or a task), whose
@@ -190,7 +215,7 @@ def lease_command_argv(
     command through the image's :data:`.lease_isolation.NESTED_ENTRYPOINT`.
     """
     if image and engine and isolation != ISOLATION_PROCESS:
-        name = f"kcl-{lease_id[2:]}-{os.urandom(3).hex()}"
+        name = f"{EXEC_CONTAINER_PREFIX}{lease_id[2:]}-{os.urandom(3).hex()}"
         if isolation == ISOLATION_NESTED:
             engine_name = Path(engine).name
             confine = nested_run_args(
@@ -208,6 +233,8 @@ def lease_command_argv(
             "--rm",
             "--name",
             name,
+            "--label",
+            lease_label(lease_id),
             *confine,
             "-e",
             f"HOME={CONTAINER_WORKDIR}",

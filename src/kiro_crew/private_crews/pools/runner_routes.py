@@ -38,6 +38,7 @@ from kiro_crew.private_crews.pools.store_pools import (
     TOKEN_SCALE,
 )
 from kiro_crew.private_crews.store import Runner, StoreError
+from kiro_crew.private_crews.store_runners import STATUS_RETIRED
 
 ROTATE_PATH = "/runner/v1/rotate"
 DRAIN_PATH = "/runner/v1/drain"
@@ -122,7 +123,11 @@ def poll_hints(ctx: ServerContext, runner: Runner) -> dict[str, Any]:
     if not runner.pool_id:
         return {}
     due = ctx.clock() - (runner.rotated_at or runner.created_at) >= ROTATE_AFTER_SECONDS
-    return {"rotate": due, "draining": runner.draining}
+    hints: dict[str, Any] = {"rotate": due, "draining": runner.draining}
+    if runner.retiring:
+        # Its pool retires a runner after a lease: exit once idle, never serve again.
+        hints["retire"] = True
+    return hints
 
 
 def demand_of(ctx: ServerContext, pool_id: str) -> Optional[model.Demand]:
@@ -148,6 +153,9 @@ def demand_of(ctx: ServerContext, pool_id: str) -> Optional[model.Demand]:
         online_runners=len(online),
         protected=busy,
         protected_names=[r.name for r in runners if r.id in busy],
+        retired_names=[
+            r.name for r in store.runners() if r.pool_id == pool_id and r.status == STATUS_RETIRED
+        ],
     )
 
 

@@ -10709,7 +10709,9 @@
       "folder_unshare": "stopped sharing a folder",
       "folder_lease": "started a shared folder's runner",
       "folder_session_start": "started a chat in a shared folder",
-      "folder_turn": "sent a message in a shared folder"
+      "folder_turn": "sent a message in a shared folder",
+      "runner_retire": "retired a runner after its lease",
+      "runner_retired": "removed a retired runner"
     },
     "common": {
       "cancel": "Cancel",
@@ -10993,7 +10995,13 @@
       "section_title": "Runner pools",
       "scale_url_hint": "On EKS, KEDA reads this address with the secret.",
       "scaler_ecs": "On ECS",
-      "scaler_ec2": "On EC2"
+      "scaler_ec2": "On EC2",
+      "cleanup_title": "When a lease ends",
+      "cleanup_purge": "Purge its containers and volumes",
+      "cleanup_purge_hint": "Removes every container the lease ran, their volumes and its folder from the runner once its hold ends.",
+      "cleanup_retire": "Replace the runner with a fresh one",
+      "cleanup_retire_hint": "The runner takes no other lease and exits once idle; the autoscaler starts a new one. On EC2 the scaler terminates its instance.",
+      "retiring": "retiring"
     },
     "runners": {
       "command_once": "The command works once, until {{when}}.",

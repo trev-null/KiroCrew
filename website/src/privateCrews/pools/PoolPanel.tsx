@@ -19,6 +19,7 @@ import { notify } from '../notify'
 import { QK, errorText } from '../queries'
 import { runnerPath } from '../routes'
 import { ago, when } from '../time'
+import { PoolCleanup } from './PoolCleanup'
 import { factsLabel, seconds } from './poolModel'
 import type { Pool, PoolRunner, PoolToken } from '../types'
 
@@ -45,6 +46,7 @@ function RunnerLine({ runner, busy, onDrain }: { runner: PoolRunner; busy: boole
           <Link to={runnerPath(runner.id)} className="truncate text-[13px] font-medium text-text-strong hover:underline" data-testid="pool-runner-link">{runner.name}</Link>
           {runner.draining && <Badge variant="warn">{i18nT('privateCrews.pools.draining')}</Badge>}
           {runner.ephemeral && <Badge variant="muted">{i18nT('privateCrews.pools.ephemeral')}</Badge>}
+          {runner.retiring && <Badge variant="muted">{i18nT('privateCrews.pools.retiring')}</Badge>}
         </div>
         <div className="truncate text-[12px] text-muted" title={when(runner.last_seen_at)}>
           {[kind, i18nT('privateCrews.runners.load', { used: fmtNumber(runner.load), capacity: fmtNumber(runner.capacity) }),
@@ -182,6 +184,7 @@ export function PoolPanel({ pool, index, onEdit, onAddRunners, onDelete }: {
           {runners.map(r => <RunnerLine key={r.id} runner={r} busy={drain.isPending && drain.variables?.id === r.id} onDrain={() => drain.mutate(r)} />)}
         </div>
       )}
+      {!pool.desktop && pool.settings && <PoolCleanup pool={pool} />}
       <PanelSectionHeader label={i18nT('privateCrews.pools.tokens')} count={tokens.data ? fmtNumber(tokens.data.length) : undefined} />
       {tokens.isPending ? <CardSkeletons count={1} /> : tokens.isError ? (
         <ErrorNotice message={errorText(tokens.error, i18nT('privateCrews.pools.tokens_failed'))} noHandoffReason="the portal runs no agent" />
