@@ -8511,6 +8511,14 @@
       "harness_sync": "동기화",
       "harness_not_shared": "공유 안 됨",
       "share_notice": "연결만으로는 아무것도 공유되지 않습니다. 공유를 켜면 Agent Harness의 에이전트 로그인(API 키와 계정 토큰)이 {{name}}(으)로 전송되어, 그 러너의 채팅이 내 계정으로 로그인합니다."
+    },
+    "privateServerDesktopRunner": {
+      "label": "이 컴퓨터에서 내 작업 실행",
+      "hint": "나 또는 내 에이전트가 이 서버에서 채팅이나 단계를 내 데스크톱으로 보내면 여기에서 나로 실행됩니다. 내 작업만 여기로 옵니다.",
+      "ready": "{{name}}(으)로 준비됨",
+      "feature_off": "Session Environments가 필요합니다: 설정 > 개발자 > Feature Previews.",
+      "signed_out": "여기에서 작업을 실행하려면 다시 연결하세요.",
+      "failed": "서버가 이 컴퓨터를 받지 않았습니다. 몇 분 후에 다시 시도합니다."
     }
   },
   "hooks": {
@@ -23041,6 +23049,8 @@
       "pool_token_revoke": "풀 토큰을 취소함",
       "pool_update": "러너 풀을 변경함",
       "runner_delete": "님이 러너를 제거함",
+      "runner_desktop_register": "자신의 작업을 실행하도록 데스크톱을 등록함",
+      "runner_desktop_remove": "데스크톱에서 작업 실행을 중지함",
       "runner_drain": "러너를 드레인함",
       "runner_enroll": "러너를 풀에 등록함",
       "runner_register": "님이 러너를 등록함",

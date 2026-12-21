@@ -190,6 +190,11 @@ class RunnerApi:
         token = _bearer(request)
         store = self.ctx.store
         runner = await store.call(store.runner_for_token, token) if token else None
+        if runner is not None and runner.owner_id:
+            # A desktop runner acts for its member: it stops when they do.
+            owner = await store.call(store.member, runner.owner_id)
+            if owner is None or not owner.is_active:
+                runner = None
         if runner is None:
             await store.call(store.bump_counter, "pcs_runner_auth_failures_total")
             raise _Refused(401, "unauthorized", "a valid runner token is required")

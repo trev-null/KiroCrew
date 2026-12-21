@@ -8511,6 +8511,14 @@
       "harness_sync": "同步",
       "harness_not_shared": "未共享",
       "share_notice": "仅连接不会共享任何内容。开启共享后，你在 Agent Harness 中的智能体登录（API 密钥和账户令牌）会发送到 {{name}}，其运行器上的聊天将以你的身份登录。"
+    },
+    "privateServerDesktopRunner": {
+      "label": "在这台电脑上运行我的工作",
+      "hint": "当你或你的代理在此服务器上把聊天或步骤发送到你的桌面时，它会以你的身份在这里运行。只有你自己的工作会来到这里。",
+      "ready": "已就绪：{{name}}",
+      "feature_off": "需要 Session Environments：设置 > 开发者 > Feature Previews。",
+      "signed_out": "重新连接以在此运行工作。",
+      "failed": "服务器未接受这台电脑。几分钟后会重试。"
     }
   },
   "hooks": {
@@ -23041,6 +23049,8 @@
       "pool_token_revoke": "撤销了池令牌",
       "pool_update": "更改了运行器池",
       "runner_delete": "移除了运行器",
+      "runner_desktop_register": "注册了自己的桌面来运行自己的工作",
+      "runner_desktop_remove": "停止在自己的桌面上运行工作",
       "runner_drain": "让运行器进入排空",
       "runner_enroll": "将运行器加入池",
       "runner_register": "注册了运行器",

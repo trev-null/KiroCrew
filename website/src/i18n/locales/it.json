@@ -8833,6 +8833,14 @@
       "harness_sync": "Sincronizza",
       "harness_not_shared": "Non condiviso",
       "share_notice": "La connessione non condivide ancora nulla. Attivando la condivisione, i tuoi accessi agente di Agent Harness (chiavi API e token dell'account) vengono inviati a {{name}}, così le chat sui suoi runner accedono come te."
+    },
+    "privateServerDesktopRunner": {
+      "label": "Esegui il mio lavoro su questo computer",
+      "hint": "Quando tu o il tuo agente inviate una chat o un passaggio al tuo desktop su questo server, viene eseguito qui, come te. Qui arriva solo il tuo lavoro.",
+      "ready": "Pronto come {{name}}",
+      "feature_off": "Richiede Session Environments: Impostazioni > Sviluppatore > Feature Previews.",
+      "signed_out": "Riconnettiti per eseguire lavoro qui.",
+      "failed": "Il server non ha accettato questo computer. Riprova tra qualche minuto."
     }
   },
   "hooks": {
@@ -24095,6 +24103,8 @@
       "pool_token_revoke": "ha revocato un token di pool",
       "pool_update": "ha modificato un pool di runner",
       "runner_delete": "ha rimosso un runner",
+      "runner_desktop_register": "ha registrato il suo desktop per eseguire il proprio lavoro",
+      "runner_desktop_remove": "non esegue più lavoro sul suo desktop",
       "runner_drain": "ha svuotato un runner",
       "runner_enroll": "ha iscritto un runner in un pool",
       "runner_register": "ha registrato un runner",

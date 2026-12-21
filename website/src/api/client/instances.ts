@@ -259,6 +259,15 @@ export interface PrivateServerHarnessProfile {
   onThisComputer: Record<string, string[]>
 }
 
+/** `GET/PUT /api/private-servers/{id}/desktop-runner`: whether the server may run the person's own work on this computer. */
+export interface PrivateServerDesktopRunner {
+  on: boolean
+  state: 'off' | 'starting' | 'ready' | 'failed' | 'feature_off' | 'signed_out'
+  detail: string
+  /** What the server and the person's other clients call this computer. */
+  name: string
+}
+
 export function createInstancesEndpoints({ get, post, put, del, patch, j, jfetch: fetch, jInstancesDisabled, jRelayViewer, jCrewPeerFolders, jInstanceChatSlots, sessionKeyHeader: _sk }: ClientTransport) {
   const registryAndTransfer = {
     // Instances (multi-instance management) — owner-only, gated by instances.enabled.
@@ -318,6 +327,11 @@ export function createInstancesEndpoints({ get, post, put, del, patch, j, jfetch
       get('/api/private-servers/' + encodeURIComponent(id) + '/folders/' + encodeURIComponent(folderId) + '/sessions').then(j) as Promise<{ sessions: PrivateServerFolderSession[] }>,
     privateServerRemoveHarnessSignIn: (id: string, harness: string) =>
       del('/api/private-servers/' + encodeURIComponent(id) + '/harness-profile/' + encodeURIComponent(harness)).then(j) as Promise<{ removed: boolean }>,
+    // Whether the server may run this person's own work on this computer (on by default).
+    privateServerDesktopRunner: (id: string) =>
+      get('/api/private-servers/' + encodeURIComponent(id) + '/desktop-runner').then(j) as Promise<PrivateServerDesktopRunner>,
+    privateServerSetDesktopRunner: (id: string, on: boolean) =>
+      put('/api/private-servers/' + encodeURIComponent(id) + '/desktop-runner', { on }).then(j) as Promise<PrivateServerDesktopRunner>,
     // Settings > Agent Harness: a harness's account sign-in for remote profiles, kept in this computer's vault.
     harnessRemoteLogins: () =>
       get('/api/harness-remote-login').then(j) as Promise<{ harnesses: Record<string, { env: string; signedIn: boolean }> }>,

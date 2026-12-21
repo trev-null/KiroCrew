@@ -8511,6 +8511,14 @@
       "harness_sync": "同期",
       "harness_not_shared": "未共有",
       "share_notice": "接続しただけでは何も共有されません。共有をオンにすると、Agent Harness のエージェントのサインイン（API キーとアカウントトークン）が {{name}} に送られ、そのランナー上のチャットがあなたとしてサインインします。"
+    },
+    "privateServerDesktopRunner": {
+      "label": "このコンピューターで自分の作業を実行",
+      "hint": "あなたまたはエージェントがこのサーバーでチャットやステップをデスクトップに送ると、ここであなたとして実行されます。届くのはあなた自身の作業だけです。",
+      "ready": "{{name}} として準備完了",
+      "feature_off": "Session Environments が必要です: 設定 > 開発者 > Feature Previews。",
+      "signed_out": "ここで作業を実行するには再接続してください。",
+      "failed": "サーバーがこのコンピューターを受け付けませんでした。数分後に再試行します。"
     }
   },
   "hooks": {
@@ -23041,6 +23049,8 @@
       "pool_token_revoke": "プールトークンを取り消しました",
       "pool_update": "ランナープールを変更しました",
       "runner_delete": "がランナーを削除しました",
+      "runner_desktop_register": "自分の作業を実行するためにデスクトップを登録しました",
+      "runner_desktop_remove": "デスクトップでの作業の実行を停止しました",
       "runner_drain": "ランナーをドレインしました",
       "runner_enroll": "ランナーをプールに登録しました",
       "runner_register": "がランナーを登録しました",

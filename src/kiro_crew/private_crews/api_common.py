@@ -57,6 +57,9 @@ _STATUS_FOR_STORE_CODE = {
     "token_limit": 409,
     "pool_in_use": 409,
     "too_many_tokens": 409,
+    "desktop_limit": 409,
+    "static_pool": 409,
+    "desktop_pool": 409,
 }
 _CONTROL_RE = re.compile(r"[\x00-\x1f\x7f]")
 

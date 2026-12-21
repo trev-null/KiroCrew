@@ -67,6 +67,7 @@ from kiro_crew.private_crews.store_harness_profiles import (
     HarnessProfileRecords,
 )
 from kiro_crew.private_crews.store_runners import (  # noqa: F401 (callers import them from here)
+    DESKTOP_RUNNERS_SCHEMA,
     RUNNER_SETTINGS_SCHEMA,
     Runner,
     RunnerRecords,
@@ -306,6 +307,9 @@ MIGRATIONS: tuple[str, ...] = (
     FOLDERS_SCHEMA,
     # What made each API token: the Keys page or a connecting client.
     API_TOKEN_SOURCE_SCHEMA,
+    # The member a desktop runner belongs to: their own connected client
+    # serving their own leases (``store_runners``, ``pools.desktop_pool``).
+    DESKTOP_RUNNERS_SCHEMA,
 )
 SCHEMA_VERSION = len(MIGRATIONS)
 

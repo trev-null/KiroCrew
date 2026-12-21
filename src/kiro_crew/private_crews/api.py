@@ -43,6 +43,7 @@ from kiro_crew.private_crews.api_common import (
 from kiro_crew.private_crews.api_openapi import document, list_of, ref, wrap
 from kiro_crew.private_crews.context import ServerContext
 from kiro_crew.private_crews.pools import api as pools_api
+from kiro_crew.private_crews.pools import desktop_runners
 
 
 async def openapi(request: web.Request) -> web.Response:
@@ -305,6 +306,7 @@ ROUTES += connect.ROUTES
 ROUTES += pools_api.ROUTES
 ROUTES += harness_profiles.ROUTES
 ROUTES += api_folders.ROUTES
+ROUTES += desktop_runners.ROUTES
 
 
 def install(app: web.Application, ctx: ServerContext) -> None:

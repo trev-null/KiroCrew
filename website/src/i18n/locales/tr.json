@@ -8652,6 +8652,14 @@
       "harness_sync": "Eşitle",
       "harness_not_shared": "Paylaşılmadı",
       "share_notice": "Bağlanmak henüz hiçbir şey paylaşmaz. Paylaşımı açınca Agent Harness'taki ajan oturumların (API anahtarları ve hesap belirteçleri) {{name}} sunucusuna gönderilir; böylece oradaki çalıştırıcılardaki sohbetler senin adına oturum açar."
+    },
+    "privateServerDesktopRunner": {
+      "label": "İşimi bu bilgisayarda çalıştır",
+      "hint": "Sen veya ajanın bu sunucuda masaüstüne bir sohbet ya da adım gönderdiğinde, burada senin adına çalışır. Buraya yalnızca kendi işin gelir.",
+      "ready": "{{name}} olarak hazır",
+      "feature_off": "Session Environments gerekir: Ayarlar > Geliştirici > Feature Previews.",
+      "signed_out": "Burada iş çalıştırmak için yeniden bağlan.",
+      "failed": "Sunucu bu bilgisayarı kabul etmedi. Birkaç dakika içinde yeniden dener."
     }
   },
   "connectedComputers": {
@@ -23568,6 +23576,8 @@
       "pool_token_revoke": "bir havuz token'ını iptal etti",
       "pool_update": "bir çalıştırıcı havuzunu değiştirdi",
       "runner_delete": "bir çalıştırıcıyı kaldırdı",
+      "runner_desktop_register": "işini çalıştırmak için masaüstünü kaydetti",
+      "runner_desktop_remove": "masaüstünde iş çalıştırmayı bıraktı",
       "runner_drain": "bir çalıştırıcıyı boşalttı",
       "runner_enroll": "bir çalıştırıcıyı havuza kaydetti",
       "runner_register": "bir çalıştırıcı kaydetti",

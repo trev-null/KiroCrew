@@ -3847,6 +3847,14 @@
       "harness_sync": "Sync",
       "harness_not_shared": "Not shared",
       "share_notice": "Connecting shares nothing yet. Turning on sharing sends your agent sign-ins from Agent Harness (API keys and account tokens) to {{name}}, so chats on its runners sign in as you."
+    },
+    "privateServerDesktopRunner": {
+      "label": "Run my work on this computer",
+      "hint": "When you or your agent send a chat or a step to your desktop on this server, it runs here, as you. Only your own work comes here.",
+      "ready": "Ready as {{name}}",
+      "feature_off": "Needs Session Environments: Settings > Developer > Feature Previews.",
+      "signed_out": "Connect again to run work here.",
+      "failed": "The server didn't take this computer. It tries again in a few minutes."
     }
   },
   "connectedComputers": {
@@ -10666,6 +10674,8 @@
       "pool_token_revoke": "revoked a pool token",
       "pool_update": "changed a runner pool",
       "runner_delete": "removed a runner",
+      "runner_desktop_register": "registered their desktop to run their work",
+      "runner_desktop_remove": "stopped running work on their desktop",
       "runner_drain": "drained a runner",
       "runner_enroll": "enrolled a runner into a pool",
       "runner_register": "registered a runner",

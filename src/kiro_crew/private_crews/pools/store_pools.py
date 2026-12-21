@@ -26,7 +26,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Callable, Iterable, Optional
 
 from kiro_crew.private_crews import ids
-from kiro_crew.private_crews.pools import static_pool
+from kiro_crew.private_crews.pools import desktop_pool, static_pool
 from kiro_crew.private_crews.pools.store_metrics import bump_in, observe_wait_in
 
 if TYPE_CHECKING:
@@ -461,6 +461,11 @@ class PoolRecords:
         with self._tx() as db:
             return static_pool.ensure_static_pool(db, self.clock())
 
+    def desktop_pool_id(self) -> Optional[str]:
+        """The desktops' pool (:mod:`.desktop_pool`), or None before it is made."""
+        with self._tx() as db:
+            return desktop_pool.desktop_pool_id(db)
+
     def delete_pool(self, pool_id: str) -> bool:
         """Remove an empty pool; :class:`StoreError` while it has runners or live leases."""
         from kiro_crew.private_crews.store import StoreError
@@ -471,6 +476,12 @@ class PoolRecords:
                 raise StoreError(
                     "static_pool",
                     "This is the pool every hand-registered runner serves; it cannot be removed.",
+                )
+            if desktop_pool.desktop_pool_id(db) == pool_id:
+                raise StoreError(
+                    "desktop_pool",
+                    "This is the pool members' own desktops serve; it cannot be removed."
+                    " Narrow who may use it instead.",
                 )
             runners = db.execute(
                 "SELECT COUNT(*) AS n FROM runners WHERE pool_id = ?", (pool_id,)

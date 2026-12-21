@@ -10,7 +10,9 @@ machine itself" describes:
 1. A runner this chat borrowed before for the same requirement and is still
    held for it (its lease's ``label`` names the chat and the requirement) is
    taken back, so its warm folder and caches are reused. Otherwise an ``aux``
-   lease is asked for on the named pool, or on every pool that lends runners.
+   lease is asked for on the named pool, or on every pool that lends runners
+   but the person's own desktops (the server's desktops' pool, which a step
+   reaches only by naming it).
 2. Once the lease is on a runner, the archive the tool packed (the thread's
    files) is sent, the command runs, and the ``collect`` paths come back as an
    archive the tool unpacks into the thread's folder.
@@ -100,6 +102,8 @@ def _pool_row(pool: dict[str, Any]) -> dict[str, Any]:
         "pool": pool.get("name"),
         "pool_id": pool.get("id"),
         "lends_runners": bool(aux.get("enabled", True)),
+        # The person's own connected desktops (the server's desktops' pool).
+        "desktop": pool.get("desktop") is True,
         "free": pool.get("free"),
         "waiting": pool.get("waiting"),
         "typical_wait_seconds": pool.get("typical_wait_seconds"),
@@ -152,10 +156,13 @@ class _Run:
             if not match:
                 raise _Stop("pool_not_found", f"No pool named {wanted} that you may use.")
             return [str(match[0]["id"])]
+        # The person's own desktops only when named: a step sent there runs on
+        # their computer, which this gateway may well be.
         lending = [
             str(p["id"])
             for p in pools
             if isinstance(p.get("id"), str)
+            and p.get("desktop") is not True
             and (not isinstance(p.get("aux"), dict) or p["aux"].get("enabled", True))
         ]
         if not lending:
