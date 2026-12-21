@@ -88,8 +88,9 @@ async def _request(
     token: str = "",
     body: Optional[dict[str, Any]] = None,
     timeout: float = CALL_TIMEOUT_SECONDS,
+    headers: Optional[dict[str, str]] = None,
 ) -> tuple[int, Any]:
-    headers = {"Accept": "application/json", "User-Agent": USER_AGENT}
+    headers = {**(headers or {}), "Accept": "application/json", "User-Agent": USER_AGENT}
     if token:
         headers["Authorization"] = f"Bearer {token}"
     data = None

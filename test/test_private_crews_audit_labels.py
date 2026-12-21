@@ -16,6 +16,8 @@ import json
 import re
 from pathlib import Path
 
+from kiro_crew.private_crews.folders import SESSION_ACTIONS
+
 ROOT = Path(__file__).resolve().parent.parent
 PACKAGE = ROOT / "src" / "kiro_crew" / "private_crews"
 AUDIT_PAGE = ROOT / "website" / "src" / "privateCrews" / "pages" / "AuditPage.tsx"
@@ -83,6 +85,9 @@ def server_actions() -> dict[str, str]:
                 if isinstance(arg, ast.Constant) and isinstance(arg.value, str):
                     if _ACTION_RE.fullmatch(arg.value):
                         found.setdefault(arg.value, str(path.relative_to(ROOT)))
+    # A shared session's rows are its folder actions, renamed (``folders.audit``).
+    for action, renamed in SESSION_ACTIONS.items():
+        found.setdefault(renamed, found[action])
     return found
 
 

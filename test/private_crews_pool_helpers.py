@@ -16,6 +16,7 @@ from private_crews_helpers import Browser, Clock, make_ctx, running
 from kiro_crew.private_crews.context import ServerContext
 from kiro_crew.private_crews.pools.api import LEASES_KEY
 from kiro_crew.private_crews.pools.leases import LeaseService
+from kiro_crew.private_servers.lease_secret_contract import LEASE_SECRET_HEADER
 
 ADMIN = "boss@corp.example"
 LINUX = {"os": "linux", "arch": "x86_64", "cpu": 8, "memory_gb": 32}
@@ -55,6 +56,11 @@ class World:
         status, body = await self.runner_call("/runner/v1/poll", token, {"wait": 0})
         assert status == 200, body
         return dict(body)
+
+
+def lease_secret(asked: dict[str, Any]) -> dict[str, str]:
+    """The header that opens the lease a ``POST /leases`` answer (``asked``) handed out."""
+    return {LEASE_SECRET_HEADER: str(asked["exec_secret"])}
 
 
 @asynccontextmanager

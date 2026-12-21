@@ -11,10 +11,13 @@ runner back.
 
 from __future__ import annotations
 
+import asyncio
+import contextlib
 import json
 from typing import Any, Optional
 from urllib.parse import quote
 
+from kiro_crew.private_servers import lease_secrets
 from kiro_crew.private_servers.client import (
     API_PREFIX,
     SERVER_ERROR,
@@ -25,6 +28,7 @@ from kiro_crew.private_servers.client import (
     _refused,
     _request,
 )
+from kiro_crew.private_servers.lease_secret_contract import secret_headers
 
 #: Answer time for a command call: the server waits up to 55 s before it answers 202.
 EXEC_CALL_SECONDS = 75.0
@@ -38,6 +42,11 @@ ARCHIVE_TYPE = "application/gzip"
 
 def _lease_path(lease_id: str) -> str:
     return API_PREFIX + "/leases/" + quote(lease_id, safe="")
+
+
+async def _secret(url: str, lease_id: str) -> dict[str, str]:
+    """The header that shows the lease's secret, none when this gateway holds none."""
+    return secret_headers(await asyncio.to_thread(lease_secrets.recall, url, lease_id))
 
 
 def _field(payload: Any, key: str, status: int, operation: str) -> dict[str, Any]:
@@ -70,11 +79,22 @@ async def list_leases(url: str, token: str, state: str = "") -> list[dict[str, A
 
 
 async def request_lease(url: str, token: str, body: dict[str, Any]) -> dict[str, Any]:
-    """``POST /api/v1/leases``: the new lease. A 409 ``unsatisfiable`` keeps its message."""
+    """``POST /api/v1/leases``: the new lease, its secret kept (:mod:`.lease_secrets`). A 409 ``unsatisfiable`` keeps its message."""
     status, payload = await _request("POST", url + API_PREFIX + "/leases", token=token, body=body)
     if status != 201:
         raise _refused_with_message(status, payload, "borrow")
-    return _field(payload, "lease", status, "borrow")
+    lease = _field(payload, "lease", status, "borrow")
+    secret = payload.get("exec_secret")
+    if isinstance(secret, str) and secret:
+        lease_id = str(lease.get("id") or "")
+        try:
+            await asyncio.to_thread(lease_secrets.remember, url, lease_id, secret)
+        except Exception:
+            # Nothing here could ever work in it: give the runner back.
+            with contextlib.suppress(ServerRefused):
+                await end_lease(url, token, lease_id)
+            raise
+    return lease
 
 
 async def get_lease(url: str, token: str, lease_id: str) -> dict[str, Any]:
@@ -101,6 +121,7 @@ async def end_lease(url: str, token: str, lease_id: str) -> None:
     status, payload = await _request("DELETE", url + _lease_path(lease_id), token=token)
     if status != 204:
         raise _refused_with_message(status, payload, "end")
+    await asyncio.to_thread(lease_secrets.forget, url, lease_id)
 
 
 async def upload(url: str, token: str, lease_id: str, archive: bytes) -> str:
@@ -110,6 +131,7 @@ async def upload(url: str, token: str, lease_id: str, archive: bytes) -> str:
         "User-Agent": USER_AGENT,
         "Authorization": f"Bearer {token}",
         "Content-Type": ARCHIVE_TYPE,
+        **await _secret(url, lease_id),
     }
     status, raw = await _fetch(
         "POST",
@@ -136,6 +158,7 @@ async def run(url: str, token: str, lease_id: str, body: dict[str, Any]) -> dict
         token=token,
         body=body,
         timeout=EXEC_CALL_SECONDS,
+        headers=await _secret(url, lease_id),
     )
     if status not in (200, 202):
         raise _refused_with_message(status, payload, "run")
@@ -145,7 +168,13 @@ async def run(url: str, token: str, lease_id: str, body: dict[str, Any]) -> dict
 async def wait_exec(url: str, token: str, lease_id: str, exec_id: str, wait: int) -> dict[str, Any]:
     """``GET .../exec/{id}?wait=``: the command once it ends or ``wait`` seconds pass."""
     path = _lease_path(lease_id) + "/exec/" + quote(exec_id, safe="") + f"?wait={int(wait)}"
-    status, payload = await _request("GET", url + path, token=token, timeout=EXEC_CALL_SECONDS)
+    status, payload = await _request(
+        "GET",
+        url + path,
+        token=token,
+        timeout=EXEC_CALL_SECONDS,
+        headers=await _secret(url, lease_id),
+    )
     if status != 200:
         raise _refused(status, payload, "command")
     return _field(payload, "exec", status, "command")
@@ -158,6 +187,7 @@ async def collected(url: str, token: str, lease_id: str, exec_id: str) -> bytes:
         "Accept": ARCHIVE_TYPE,
         "User-Agent": USER_AGENT,
         "Authorization": f"Bearer {token}",
+        **await _secret(url, lease_id),
     }
     status, raw = await _fetch(
         "GET", url + path, headers, None, MAX_ARCHIVE_BYTES, timeout=TRANSFER_SECONDS

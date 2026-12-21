@@ -5,7 +5,7 @@
  */
 import { useMutation, useQueryClient, type UseQueryResult } from '@tanstack/react-query'
 import { AnimatePresence, motion } from 'framer-motion'
-import { Cpu, FolderOpen, LogOut, Play, X } from 'lucide-react'
+import { Cpu, LogOut, Play, X } from 'lucide-react'
 import ErrorNotice from '../../components/ErrorNotice'
 import { useConfirm } from '../../components/ConfirmDialog'
 import { Btn } from '../../components/ui'
@@ -16,7 +16,8 @@ import { notify } from '../notify'
 import { QK, errorText } from '../queries'
 import { ago, until } from '../time'
 import { LeaseStateBadge, factsLabel, waitingReason } from '../pools/poolModel'
-import type { RunnerLease } from '../types'
+import type { RunnerLease, SharedFolder } from '../types'
+import { SharedIcon } from './SharedSections'
 import { EmptyLine, RowCard, RowIcon, SectionTitle, TAP } from './parts'
 
 type LeaseAction = 'release' | 'resume' | 'end'
@@ -38,21 +39,21 @@ function leaseLine(lease: RunnerLease): string {
   return ''
 }
 
-function LeaseRow({ lease, poolNames, folderLeases, busy, onAction }: {
+function LeaseRow({ lease, poolNames, sharedByLease, busy, onAction }: {
   lease: RunnerLease
   poolNames: ReadonlyMap<string, string>
-  folderLeases: ReadonlyMap<string, string>
+  sharedByLease: ReadonlyMap<string, SharedFolder>
   busy: LeaseAction | null
   onAction: (a: LeaseAction) => void
 }) {
-  const folder = folderLeases.get(lease.id)
-  const title = folder ?? leaseTitle(lease)
+  const shared = sharedByLease.get(lease.id)
+  const title = shared?.name ?? leaseTitle(lease)
   const where = [lease.pool_name, factsLabel(lease.runner_facts), lease.runner_name].filter(Boolean).join(' · ')
   const line = leaseLine(lease)
   return (
     <motion.div layout="position" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="flex flex-wrap items-start gap-3 sm:items-center" data-testid="lease-row" data-state={lease.state}>
       <RowIcon live={lease.state === 'active'}>
-        {folder ? <FolderOpen size={16} aria-hidden="true" /> : <Cpu size={16} aria-hidden="true" />}
+        {shared ? <SharedIcon kind={shared.kind} /> : <Cpu size={16} aria-hidden="true" />}
       </RowIcon>
       <div className="min-w-0 flex-1 basis-[14rem]">
         <div className="flex min-w-0 flex-wrap items-center gap-2">
@@ -86,11 +87,11 @@ function LeaseRow({ lease, poolNames, folderLeases, busy, onAction }: {
   )
 }
 
-export function RunningSection({ leases, poolNames, folderLeases }: {
+export function RunningSection({ leases, poolNames, sharedByLease }: {
   leases: UseQueryResult<RunnerLease[]>
   poolNames: ReadonlyMap<string, string>
-  /** A shared folder's name by the id of the lease it runs on. */
-  folderLeases: ReadonlyMap<string, string>
+  /** The shared folder or session by the id of the lease it runs on. */
+  sharedByLease: ReadonlyMap<string, SharedFolder>
 }) {
   const client = useQueryClient()
   const { confirm, confirmDialog } = useConfirm()
@@ -101,7 +102,7 @@ export function RunningSection({ leases, poolNames, folderLeases }: {
       void client.invalidateQueries({ queryKey: QK.leases })
       void client.invalidateQueries({ queryKey: QK.myPools })
       void client.invalidateQueries({ queryKey: QK.folders })
-      const name = folderLeases.get(lease.id) ?? leaseTitle(lease)
+      const name = sharedByLease.get(lease.id)?.name ?? leaseTitle(lease)
       notify(action === 'release'
         ? i18nT('privateCrews.machines.released', { name })
         : action === 'resume' ? i18nT('privateCrews.machines.resumed', { name }) : i18nT('privateCrews.machines.ended', { name }))
@@ -110,7 +111,7 @@ export function RunningSection({ leases, poolNames, folderLeases }: {
   const act = async (lease: RunnerLease, action: LeaseAction) => {
     if (action === 'end') {
       const ok = await confirm({
-        title: i18nT('privateCrews.machines.end_title', { name: folderLeases.get(lease.id) ?? leaseTitle(lease) }),
+        title: i18nT('privateCrews.machines.end_title', { name: sharedByLease.get(lease.id)?.name ?? leaseTitle(lease) }),
         body: i18nT('privateCrews.machines.end_body'),
         confirmLabel: i18nT('privateCrews.machines.end'),
       })
@@ -133,7 +134,7 @@ export function RunningSection({ leases, poolNames, folderLeases }: {
       ) : (
         <RowCard>
           <AnimatePresence initial={false}>
-            {mine.map(l => <LeaseRow key={l.id} lease={l} poolNames={poolNames} folderLeases={folderLeases} busy={busyFor(l)} onAction={a => { void act(l, a) }} />)}
+            {mine.map(l => <LeaseRow key={l.id} lease={l} poolNames={poolNames} sharedByLease={sharedByLease} busy={busyFor(l)} onAction={a => { void act(l, a) }} />)}
           </AnimatePresence>
         </RowCard>
       )}

@@ -1,6 +1,8 @@
 """Records for shared folders: the folder, who it is shared with, and its sessions.
 
-* ``folders``: a folder a member made on a runner pool. ``lease_id`` is the
+* ``folders``: a folder a member made on a runner pool, or one chat shared on its
+  own (``kind``: :data:`KIND_FOLDER`, or :data:`KIND_SESSION` with exactly one row
+  in ``folder_sessions``, titled like it). ``lease_id`` is the
   ``workspace`` lease that holds its files and hosts its agents on a runner; it
   is replaced when that lease ends and the folder is opened again.
 * ``folder_shares``: who else may open it, a member or a group
@@ -27,6 +29,11 @@ if TYPE_CHECKING:
 #: A folder share to an email nobody has signed in with yet: whoever later signs in
 #: with that email verified is shared on it. Kept lowercased.
 GRANTEE_EMAIL = "email"
+
+#: What a record is: a folder of chats, or one shared chat.
+KIND_FOLDER = "folder"
+KIND_SESSION = "session"
+FOLDER_KINDS = (KIND_FOLDER, KIND_SESSION)
 
 FOLDERS_SCHEMA = """
 CREATE TABLE IF NOT EXISTS folders (
@@ -68,6 +75,21 @@ _SESSION_SELECT = (
     " WHERE session_id = folder_sessions.id), 0) AS last_seq FROM folder_sessions"
 )
 
+#: Tells a shared chat from a shared folder. A chat shared before this step was a
+#: folder named like the chat, whose one session the same person made, under the
+#: same title, right after it: such a row becomes the shared chat it was.
+FOLDER_KIND_SCHEMA = """
+ALTER TABLE folders ADD COLUMN kind TEXT NOT NULL DEFAULT 'folder';
+UPDATE folders SET kind = 'session' WHERE id IN (
+    SELECT s.folder_id FROM folder_sessions s JOIN folders f ON f.id = s.folder_id
+    GROUP BY s.folder_id
+    HAVING COUNT(*) = 1
+       AND MIN(s.created_by) = MIN(f.owner_id)
+       AND SUBSTR(MIN(s.title), 1, 64) = MIN(f.name)
+       AND MIN(s.created_at) - MIN(f.created_at) <= 60
+);
+"""
+
 
 @dataclass(frozen=True)
 class Folder:
@@ -78,6 +100,7 @@ class Folder:
     lease_id: str
     created_at: float
     updated_at: float
+    kind: str = KIND_FOLDER
 
 
 @dataclass(frozen=True)
@@ -123,6 +146,7 @@ def _folder(row: Any) -> Folder:
         row["lease_id"],
         row["created_at"],
         row["updated_at"],
+        row["kind"],
     )
 
 
@@ -153,14 +177,25 @@ class FolderRecords:
         def _tx(self) -> _Transaction: ...
 
     # -- folders ---------------------------------------------------------------------------
-    def create_folder(self, folder_id: str, name: str, owner_id: str, pool_id: str) -> Folder:
+    def create_folder(
+        self, folder_id: str, name: str, owner_id: str, pool_id: str, *, session_id: str = ""
+    ) -> Folder:
+        """A shared folder; with ``session_id``, a shared chat whose one session is that id."""
         now = self.clock()
-        self._run(
-            "INSERT INTO folders (id, name, owner_id, pool_id, lease_id, created_at, updated_at)"
-            " VALUES (?, ?, ?, ?, '', ?, ?)",
-            (folder_id, name, owner_id, pool_id, now, now),
-        )
-        return Folder(folder_id, name, owner_id, pool_id, "", now, now)
+        kind = KIND_SESSION if session_id else KIND_FOLDER
+        with self._tx() as db:
+            db.execute(
+                "INSERT INTO folders (id, name, owner_id, pool_id, lease_id, created_at,"
+                " updated_at, kind) VALUES (?, ?, ?, ?, '', ?, ?, ?)",
+                (folder_id, name, owner_id, pool_id, now, now, kind),
+            )
+            if session_id:
+                db.execute(
+                    "INSERT INTO folder_sessions (id, folder_id, title, created_by, created_at,"
+                    " last_sender, last_active_at, turns) VALUES (?, ?, ?, ?, ?, '', ?, 0)",
+                    (session_id, folder_id, name, owner_id, now, now),
+                )
+        return Folder(folder_id, name, owner_id, pool_id, "", now, now, kind)
 
     def folder(self, folder_id: str) -> Optional[Folder]:
         row = self._one("SELECT * FROM folders WHERE id = ?", (folder_id,))
@@ -208,6 +243,13 @@ class FolderRecords:
             self._run(
                 f"UPDATE folders SET {assigns}, updated_at = ? WHERE id = ?",
                 (*sets.values(), self.clock(), folder_id),
+            )
+        if "name" in sets:
+            # A shared chat has one name: its session goes by it too.
+            self._run(
+                "UPDATE folder_sessions SET title = ? WHERE folder_id IN"
+                " (SELECT id FROM folders WHERE id = ? AND kind = ?)",
+                (sets["name"], folder_id, KIND_SESSION),
             )
         return self.folder(folder_id)
 
@@ -271,4 +313,14 @@ class FolderRecords:
         return self.folder_session(session_id)
 
 
-__all__ = ["FOLDERS_SCHEMA", "Folder", "FolderRecords", "FolderSession", "FolderShare"]
+__all__ = [
+    "FOLDERS_SCHEMA",
+    "FOLDER_KINDS",
+    "FOLDER_KIND_SCHEMA",
+    "Folder",
+    "FolderRecords",
+    "FolderSession",
+    "FolderShare",
+    "KIND_FOLDER",
+    "KIND_SESSION",
+]

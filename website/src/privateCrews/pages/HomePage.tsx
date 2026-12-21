@@ -1,7 +1,7 @@
 /**
  * Home, where a signed-in person lands: whether their desktop is connected,
  * what runs for them on this server's runners, the sign-ins their agents run
- * with, the shared folders they are in, and the machines they can use. An
+ * with, the shared sessions and folders they are in, and the machines they can use. An
  * administrator also sees one line on the server, and the setup checklist on
  * a new server.
  */
@@ -19,7 +19,7 @@ import type { Member } from '../types'
 import { CapacityStrip } from '../home/CapacityStrip'
 import { ConnectPanel, useCopy } from '../home/ConnectPanel'
 import { DesktopsSection, isDesktop } from '../home/DesktopsSection'
-import { FoldersSection } from '../home/FoldersSection'
+import { SharedSections } from '../home/SharedSections'
 import { RunningSection } from '../home/RunningSection'
 import { ServerLine } from '../home/ServerLine'
 import { FIRST_RUN_KEY } from './SetupPage'
@@ -70,7 +70,7 @@ export function HomePage({ member }: { member: Member }) {
   const desktops = (tokens.data ?? []).filter(isDesktop)
   const noDesktop = tokens.isSuccess && desktops.length === 0
   const poolNames = new Map((pools.data ?? []).map(p => [p.id, p.name]))
-  const folderLeases = new Map((folders.data ?? []).flatMap(f => (f.lease_id ? [[f.lease_id, f.name] as const] : [])))
+  const sharedByLease = new Map((folders.data ?? []).flatMap(f => (f.lease_id ? [[f.lease_id, f] as const] : [])))
   const now = Date.now() / 1000
 
   return (
@@ -85,9 +85,9 @@ export function HomePage({ member }: { member: Member }) {
           )}
         </AnimatePresence>
         <div className={noDesktop || connectOpen ? 'mt-6' : undefined}>
-          <RunningSection leases={leases} poolNames={poolNames} folderLeases={folderLeases} />
+          <RunningSection leases={leases} poolNames={poolNames} sharedByLease={sharedByLease} />
         </div>
-        <FoldersSection folders={folders} />
+        <SharedSections shared={folders} />
         {desktops.length > 0 && <DesktopsSection desktops={desktops} now={now} onConnectAnother={() => setConnectOpen(true)} />}
         <CapacityStrip pools={pools} />
       </div>

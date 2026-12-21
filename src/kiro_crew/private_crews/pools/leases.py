@@ -140,7 +140,8 @@ class LeaseError(Exception):
 
 @dataclass(frozen=True)
 class Requested:
-    """A new lease, its plan, and the exec secret a gateway attaches with (shown once)."""
+    """A new lease, its plan, and the secret working in it takes (``lease_access``), shown
+    once; ``""`` for a lease asked for without one."""
 
     lease: RunnerLease
     plan: Plan
@@ -280,6 +281,7 @@ class LeaseService:
         idle_minutes: Optional[int] = None,
         label: str = "",
         parent_id: str = "",
+        with_secret: bool = True,
     ) -> Requested:
         if kind not in LEASE_KINDS or kind == "crew":
             raise LeaseError(400, "invalid_kind", "kind is workspace or aux")
@@ -300,6 +302,7 @@ class LeaseService:
             idle_minutes,
             label[:MAX_LABEL],
             parent_id,
+            with_secret,
         )
 
     def _request(
@@ -312,6 +315,7 @@ class LeaseService:
         idle_minutes: Optional[int],
         label: str,
         parent_id: str,
+        with_secret: bool,
     ) -> Requested:
         store = self.ctx.store
         balance = any(compute_groups.is_target(p) for p in pools)
@@ -385,7 +389,7 @@ class LeaseService:
             # A group holds pools with rules of their own: the one it lands on sets them.
             landed = store.pool(result.pool)
             settings = pool_settings(landed) if landed is not None else settings
-        exec_secret = ids.new_secret(ids.LEASE_EXEC_PREFIX)
+        exec_secret = ids.new_secret(ids.LEASE_EXEC_PREFIX) if with_secret else ""
         lease = store.create_lease(
             kind=kind,
             owner_id=member.id,
