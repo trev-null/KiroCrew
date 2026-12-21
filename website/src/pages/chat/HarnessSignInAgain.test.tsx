@@ -4,7 +4,7 @@
  *
  * The claims: only a `sign_in_required` row that names its harness gets the card;
  * on a server's runner, finishing the account sign-in inline shares it with that
- * server at once, and Share again sends what this computer has; a harness with no
+ * server at once, and Share sends what this computer has; a harness with no
  * such sign-in points at Agent Harness, and a refusal says what is missing; on
  * this machine the card offers the harness's own sign-in command.
  */
@@ -66,12 +66,22 @@ describe('HarnessSignInAgain', () => {
     expect(await screen.findByTestId('harness-sign-in-shared')).toHaveTextContent('Shared with Team box.')
   })
 
-  it('shares again on a harness with no account sign-in, and says when this computer has nothing', async () => {
+  it('shares on a harness with no account sign-in, and says when this computer has nothing', async () => {
     renderWithProviders(<HarnessSignInAgain signIn={{ harness: 'codex', server: 'ps-0123456789ab', serverName: 'Team box' }} text="ignored" />)
     expect(await screen.findByText('Update it in Agent Harness')).toBeInTheDocument()
     expect(screen.queryByTestId('harness-sign-in-account')).toBeNull()
     fireEvent.click(screen.getByTestId('harness-sign-in-share'))
     expect(await screen.findByTestId('harness-sign-in-share-failed')).toHaveTextContent("isn't set up on this computer")
+  })
+
+  it('does not claim a sign-in expired when this person never signed in', async () => {
+    server.use(http.get('*/api/harness-remote-login', () => HttpResponse.json({
+      harnesses: { claude: { env: 'CLAUDE_CODE_OAUTH_TOKEN', signedIn: false } },
+    })))
+    renderWithProviders(<HarnessSignInAgain signIn={harnessSignInOf(onServer)!} text="ignored" />)
+    expect(await screen.findByTestId('remote-sign-in-start')).toHaveTextContent('Sign in with your Claude Code account')
+    expect(screen.getByTestId('error-card')).toHaveTextContent('Team box has no working Claude Code sign-in from you.')
+    expect(screen.getByTestId('error-card')).not.toHaveTextContent(/expired|revoked|again/)
   })
 
   it('offers the harness sign-in command for a chat on this machine', async () => {

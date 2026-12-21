@@ -78,6 +78,37 @@ def answered(entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return entries[: last + 1]
 
 
+def _answered_here(rows: Iterable[dict[str, Any]]) -> bool:
+    """Whether the chat holds a reply of its own, not one copied from a session."""
+    return any(
+        row.get("role") == "assistant"
+        and mirror.SHARED_ENTRY_META_KEY not in (row.get("meta") or {})
+        for row in rows
+    )
+
+
+async def join(
+    state: Any,
+    slot: Any,
+    server_id: str,
+    folder_id: str,
+    session: str,
+    rows: list[dict[str, Any]],
+) -> None:
+    """Make a chat the copy of the session it was opened on: ``rows``, then what follows.
+
+    The link is what has later turns read into it (:meth:`IncomingTurns.pull`), so it
+    is made on opening, also for a session nobody has spoken in yet.
+    """
+    key = str(slot.key)
+    if rows:
+        await add_rows(state, slot, rows)
+    await asyncio.to_thread(shares.join_session, key, server_id, folder_id, session)
+    newest = _newest_shared(rows, session)
+    if newest:
+        await asyncio.to_thread(shares.note_mark, key, session, "seen", newest)
+
+
 async def add_rows(state: Any, slot: Any, rows: list[dict[str, Any]]) -> None:
     """Add copied rows to a chat and save it.
 
@@ -251,6 +282,8 @@ class IncomingTurns:
         An agent on the folder's runner ran, or was seeded with, everything there: it
         is told only of turns run on someone's computer since.
         """
+        from kiro_crew.dashboard.chat_utils import effective_session_key
+
         if not _sessions_in(slot.messages) or mirror.gated():
             return
         key = str(slot.key)
@@ -262,7 +295,11 @@ class IncomingTurns:
         rows = [row for row in slot.messages if _shared_seq(row, session) > told]
         if not rows:
             return
-        if await asyncio.to_thread(mirror.runner_target, key) is not None:
+        session_key = effective_session_key(slot)
+        if await asyncio.to_thread(mirror.runner_target, session_key) is not None:
+            if not told and not _answered_here(slot.messages):
+                # Its first turn starts the runner's session, which is seeded with them.
+                return
             rows = [
                 r for r in rows if r["meta"].get(mirror.SHARED_RAN_META_KEY) != mirror.RAN_RUNNER
             ]
@@ -317,4 +354,4 @@ class IncomingTurns:
                 await task
 
 
-__all__ = ["IncomingTurns", "add_rows", "answered", "context_text"]
+__all__ = ["IncomingTurns", "add_rows", "answered", "context_text", "join"]

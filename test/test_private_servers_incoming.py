@@ -15,6 +15,7 @@ from typing import Any, AsyncIterator
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+from aiohttp import web
 from aiohttp.test_utils import TestClient, TestServer
 from chat_test_helpers import _make_app, _make_state
 from private_crews_helpers import Browser
@@ -22,11 +23,23 @@ from private_crews_pool_helpers import LINUX, enroll_token, pool_of, world
 from test_private_servers_sharing import SERVER, _As, _token
 
 from kiro_crew.dashboard import chat_regenerate
+from kiro_crew.dashboard.chat_turn import turn_marker
 from kiro_crew.dashboard.chat_turn.turn_context import drain_pending_context
-from kiro_crew.private_servers import folder_client, incoming, mirror, shares, sharing
+from kiro_crew.dashboard.chat_utils import effective_session_key
+from kiro_crew.dashboard.handlers import private_server_share
+from kiro_crew.private_servers import (
+    folder_choices,
+    folder_client,
+    incoming,
+    mirror,
+    shares,
+    sharing,
+)
 from kiro_crew.private_servers import store as server_store
+from kiro_crew.session_environment import _choices
 
 CHAT = "chat-1-1766300000"
+BEAS_CHAT = "chat-2-1766300000"
 
 
 class _Chat:
@@ -65,7 +78,6 @@ class _Chat:
 @asynccontextmanager
 async def _shared_chat(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[_Chat]:
     monkeypatch.setattr(shares, "path", lambda: tmp_path / "home" / "shares.json")
-    monkeypatch.setattr(mirror, "runner_target", lambda _key: None)
     monkeypatch.setattr(mirror, "gated", lambda: False)
     monkeypatch.setattr("kiro_crew.dashboard.state.config_dir", lambda: tmp_path)
     state = _make_state(tmp_path)
@@ -114,8 +126,110 @@ async def test_a_turn_a_teammate_ran_on_the_runner_shows_in_the_sharers_chat_onc
         # Ada's next turn posts her own rows, never Bea's back.
         chat.slot.append("user", "Thanks")
         chat.slot.append("assistant", "Welcome.")
-        assert await mirror.post_turns(CHAT, "Launch", [], list(chat.slot.messages)) == 2
+        assert await mirror.post_turns(CHAT, CHAT, "Launch", [], list(chat.slot.messages)) == 2
         assert await chat.reader.pull() == 0
+
+
+def _place_on_runner(slot: Any, folder: str, session: str) -> None:
+    """Bind the chat to the folder's runner in the real store, as its environment route does."""
+    _choices().set(
+        effective_session_key(slot),
+        folder_choices.choice_id(SERVER, folder),
+        folder_choices.PROVIDER_ID,
+        placement={"session": session},
+    )
+
+
+@pytest.mark.asyncio
+async def test_two_people_in_a_shared_chat_each_get_the_others_turns(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Bea opens Ada's chat and runs it on the runner: the store, links and routes are real."""
+    monkeypatch.setenv("KIROCREW_DEV_MODE", "1")
+    monkeypatch.setattr(turn_marker, "_TURN_OBSERVERS", [])
+
+    async def owner(_request: Any, _operation: str) -> None:
+        return None
+
+    monkeypatch.setattr(private_server_share, "_guard", owner)
+    async with _shared_chat(tmp_path, monkeypatch) as chat:
+        signed = chat.signed
+        # Each person's computer keeps its own links and environment choices.
+        monkeypatch.setattr(shares, "path", lambda: tmp_path / signed.who / "shares.json")
+        monkeypatch.setattr(
+            "kiro_crew.session_environment.choices_path",
+            lambda: tmp_path / signed.who / "session-choices.json",
+        )
+        (tmp_path / "ada").mkdir()
+        (tmp_path / "home" / "shares.json").rename(tmp_path / "ada" / "shares.json")
+        link = shares.session_link(CHAT)
+        assert link is not None
+        folder, session = link["folder"], link["session"]
+        mirror.install(chat.state)
+
+        async def turn(slot: Any, prompt: str, reply: str) -> str:
+            """One turn of ``slot`` through the observers; what its agent was told first."""
+            slot.append("user", prompt)
+            await reader_of[slot.key].admitted(slot, None)
+            told = drain_pending_context(slot)
+            slot.append("assistant", reply)
+            turn_marker._turn_retired(slot)
+            reader_of[slot.key].retired(slot)
+            for task in [*mirror._TASKS, *reader_of[slot.key]._tasks]:
+                await task
+            return told
+
+        # Bea opens the chat from Shared with you.
+        signed.who = "bea"
+        bea = _make_state(tmp_path)
+        monkeypatch.setattr(bea, "broadcast_ws", MagicMock())
+        beas = bea.get_or_create_slot(BEAS_CHAT)
+        reader_of = {CHAT: chat.reader, BEAS_CHAT: incoming.IncomingTurns(bea)}
+        _place_on_runner(beas, folder, session)
+        app = web.Application()
+        app["state"] = bea
+        app.router.add_post(
+            "/{server_id}/{folder_id}/{session_id}", private_server_share.api_session_catch_up
+        )
+        async with TestClient(TestServer(app)) as client:
+            resp = await client.post(f"/{SERVER}/{folder}/{session}", json={"slot": BEAS_CHAT})
+            assert await resp.json() == {"added": 2}
+
+        # A turn Ada runs reaches Bea's copy before Bea has said anything in it.
+        signed.who = "ada"
+        await turn(chat.slot, "Name an owner", "Ada owns it.")
+        signed.who = "bea"
+        assert await reader_of[BEAS_CHAT].pull() == 2
+        assert [r["content"] for r in beas.messages] == [
+            "Plan the launch",
+            "Three steps.",
+            "Name an owner",
+            "Ada owns it.",
+        ]
+
+        # Bea's first turn starts the runner's session, which is seeded with all that.
+        assert await turn(beas, "Add a rollback step", "Added step 4.") == ""
+        entries = await folder_client.list_all_entries(
+            signed.url, signed.tokens["bea"], folder, session
+        )
+        assert [(e["text"], e["ran"]) for e in entries][-2:] == [
+            ("Add a rollback step", "runner"),
+            ("Added step 4.", "runner"),
+        ]
+
+        signed.who = "ada"
+        assert await chat.reader.pull() == 2
+        assert chat.said()[-2:] == [
+            ("user", "Add a rollback step", "Bea"),
+            ("assistant", "Added step 4.", ""),
+        ]
+        # Ada runs one on her computer: Bea's agent on the runner is told of that one only.
+        told = await turn(chat.slot, "Set a date", "Friday.")
+        assert "Add a rollback step" in told
+        signed.who = "bea"
+        assert await reader_of[BEAS_CHAT].pull() == 2
+        told = await turn(beas, "Anything left?", "No.")
+        assert "Set a date" in told and "Name an owner" not in told and "rollback" not in told
 
 
 @pytest.mark.asyncio
@@ -142,7 +256,14 @@ async def test_the_chats_own_agent_is_told_of_a_teammates_turns_once(
         assert drain_pending_context(chat.slot) == ""
 
         # The folder runner's agent ran the runner's turns itself: only local ones are news.
-        monkeypatch.setattr(mirror, "runner_target", lambda _key: ("s", "f", "x"))
+        monkeypatch.setenv("KIROCREW_DEV_MODE", "1")
+        monkeypatch.setattr(
+            "kiro_crew.session_environment.choices_path",
+            lambda: tmp_path / "home" / "session-choices.json",
+        )
+        link = shares.session_link(CHAT)
+        assert link is not None
+        _place_on_runner(chat.slot, link["folder"], link["session"])
         await chat.bea_posts(("user", "On the runner"), ("assistant", "Ran there."))
         await chat.bea_posts(("user", "On my laptop"), ("assistant", "Ran here."), ran="local")
         await chat.reader.pull()

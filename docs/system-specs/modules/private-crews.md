@@ -487,9 +487,10 @@ and the runner-side routes) and `api` (the HTTP routes).
   `CLAUDE_CODE_OAUTH_TOKEN`, which Claude Code on a runner reads. Kiro has no
   such token: kiro-cli's device-flow login is kept on the machine that ran it,
   so a runner signs Kiro in with `KIRO_API_KEY`. A turn that ends because the harness on a
-  runner is signed out (the shared token expired or was revoked) gets a sign-in
-  row naming the server, and the chat's card signs in again here and shares it
-  with that server again (`dashboard/chat_turn/sign_in_row.py`, `kas-auth.md`).
+  runner is signed out (the shared token expired or was revoked, or none was ever
+  shared: the row says only that the server has no working one) gets a sign-in
+  row naming the server, and the chat's card signs in here and shares it
+  with that server (`dashboard/chat_turn/sign_in_row.py`, `kas-auth.md`).
 - **Secrets for chats** (`private_crews.member_secrets`, `secret_kinds`,
   `store_member_secrets`, schema step 17). A member keeps up to 50 secrets
   (256,000 characters in all), each sealed under
@@ -886,11 +887,15 @@ A member whose status is not `active` can do neither.
   Opening a session starts a chat whose session environment is the folder (provider `private_server_folder`
   in `coder/session_launch.CHOICE_PROVIDERS`, `private_servers.folder_choices`),
   copies what others posted into it (`.../catch-up`, rows marked
-  `meta.sharedEntry` that are never posted back), and the chat's first prompt on
+  `meta.sharedEntry` that are never posted back), links the chat to the session so
+  later turns reach it before it has run one (`incoming.join`), and the chat's first prompt on
   the runner starts with the turns run on a computer after the runner's last
   (`mirror.pending_for_runner`, `seed_text`), so the agent there continues the
   conversation. Its own turns are posted as `ran: runner`. The session
-  environment picker still lists each folder beside the pools.
+  environment picker still lists each folder beside the pools. Whether a chat runs
+  there is read by the session its turns run on (`mirror.runner_target`,
+  `effective_session_key`), as the environment choices are kept; its link and
+  `origin` go by the slot key.
 - **On the client: teammates' turns come back** (`private_servers/incoming.py`).
   Every `POLL_SECONDS` (15) while sharing is on, the gateway lists the sessions of
   each shared folder a chat open here is linked to. A session whose `last_seq` is
@@ -905,7 +910,8 @@ A member whose status is not `active` can do neither.
   shared_message_replay_refused`. The chat's own agent did not run those turns, so
   its next turn starts with them as earlier conversation, once (the `told` mark), framed as other
   people's words rather than instructions and free to speak of; a
-  chat on the folder's runner is told only of turns run on a computer. Files a
+  chat on the folder's runner is told only of turns run on a computer, and on its
+  first turn there of none, since the runner's session is seeded with them. Files a
   runner turn changed stay on the runner, and skills and files on a person's
   computer never reach a runner chat.
 

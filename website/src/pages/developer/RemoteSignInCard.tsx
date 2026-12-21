@@ -32,8 +32,8 @@ export const REMOTE_LOGIN_POLL_MS = 1_500
 
 /** *onSignedIn* runs once a sign-in this card started finishes, after the token
  *  is kept: a signed-out chat's card shares it with its server from there.
- *  *reauth* is that card's form: the kept token is the one that stopped working,
- *  so it shows Sign in again alone, with no heading, state badge or Remove. */
+ *  *reauth* is that card's form: a kept token is the one that stopped working (there
+ *  may be none), so it shows the sign-in alone, with no heading, state badge or Remove. */
 export function RemoteSignInCard({ harness, onSignedIn, reauth = false }: { harness: string; onSignedIn?: () => void; reauth?: boolean }) {
   const { t } = useTranslation()
   const queryClient = useQueryClient()
@@ -108,7 +108,7 @@ export function RemoteSignInCard({ harness, onSignedIn, reauth = false }: { harn
         <div className={reauth ? 'flex items-center gap-2' : 'flex items-center gap-2 ml-auto'}>
           {!open && (
             <Btn onClick={() => start.mutate()} busy={start.isPending} disabled={forget.isPending} data-testid="remote-sign-in-start">
-              <LogIn className="lucide-inline" /> {entry.signedIn || reauth ? t('pages.developer.remoteSignIn.sign_in_again') : t('pages.developer.remoteSignIn.sign_in', { name })}
+              <LogIn className="lucide-inline" /> {entry.signedIn ? t('pages.developer.remoteSignIn.sign_in_again') : t('pages.developer.remoteSignIn.sign_in', { name })}
             </Btn>
           )}
           {entry.signedIn && !open && !reauth && (

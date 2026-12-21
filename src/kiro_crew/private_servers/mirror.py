@@ -190,24 +190,33 @@ def catch_up_rows(entries: list[dict[str, Any]], origin: str, session: str) -> l
 # -- which session a chat posts to -------------------------------------------------------
 
 
-def runner_target(slot_key: str) -> Optional[tuple[str, str, str]]:
-    """``(server, folder, session)`` when the chat runs in a shared folder's session."""
-    from kiro_crew.private_servers.folder_choices import PROVIDER_ID, is_session_key
+def runner_target(session_key: str) -> Optional[tuple[str, str, str]]:
+    """``(server, folder, session)`` when the chat runs in a shared folder's session.
+
+    ``session_key`` is the session its turns run on (``effective_session_key``), as the
+    environment choices are kept; the slot key, which the links use, finds nothing.
+    """
+    from kiro_crew.private_servers.folder_choices import (
+        PROVIDER_ID,
+        is_session_key,
+        parse_choice_id,
+    )
     from kiro_crew.session_environment import SessionEnvironmentUnavailable, _choices
 
     choices = _choices()
     try:
-        resolved = choices.resolve_choice(slot_key)
+        resolved = choices.resolve_choice(session_key)
     except SessionEnvironmentUnavailable:
         return None
-    if resolved is None or resolved[2] != PROVIDER_ID or resolved[1] != slot_key:
+    if resolved is None or resolved[2] != PROVIDER_ID or resolved[1] != session_key:
         return None
-    placement = choices.placement(slot_key)
-    session = placement.get("session", "")
-    server, folder = placement.get("server", ""), placement.get("folder", "")
-    if not (is_session_key(session) and server and folder):
+    # The choice names the server and folder from the moment the chat is placed; its
+    # placement does only once a runner was opened for it.
+    parsed = parse_choice_id(resolved[0])
+    session = choices.placement(session_key).get("session", "")
+    if parsed is None or not is_session_key(session):
         return None
-    return server, folder, session
+    return parsed[0], parsed[1], session
 
 
 def folder_chain(folders: Any, folder_id: str) -> list[str]:
@@ -236,17 +245,14 @@ async def reach_of(server_id: str) -> Optional[tuple[str, str]]:
 
 
 async def _target(
-    slot_key: str, title: str, folder_ids: list[str]
+    slot_key: str, session_key: str, title: str, folder_ids: list[str]
 ) -> Optional[tuple[dict[str, Any], str]]:
     """``(session link, ran)`` for the chat, linking it to a new session when its
     folder is shared and it has none yet; ``None`` when the chat is not shared."""
-    bound = await asyncio.to_thread(runner_target, slot_key)
+    bound = await asyncio.to_thread(runner_target, session_key)
     if bound is not None:
         server, folder, session = bound
-        link = await asyncio.to_thread(shares.session_link, slot_key)
-        if link is None or link.get("session") != session:
-            await asyncio.to_thread(shares.link_session, slot_key, server, folder, session)
-            link = await asyncio.to_thread(shares.session_link, slot_key)
+        link = await asyncio.to_thread(shares.join_session, slot_key, server, folder, session)
         return (link, RAN_RUNNER) if link else None
     link = await asyncio.to_thread(shares.session_link, slot_key)
     if link is not None:
@@ -271,13 +277,20 @@ async def _target(
 
 
 async def post_turns(
-    slot_key: str, title: str, folder_ids: list[str], messages: list[dict[str, Any]]
+    slot_key: str,
+    session_key: str,
+    title: str,
+    folder_ids: list[str],
+    messages: list[dict[str, Any]],
 ) -> int:
-    """Post what the chat's window holds past its last post; how many entries went."""
+    """Post what the chat's window holds past its last post; how many entries went.
+
+    The chat's link and origin go by ``slot_key``; where it runs by ``session_key``.
+    """
     lock = _LOCKS.setdefault(slot_key, asyncio.Lock())
     async with lock:
         try:
-            target = await _target(slot_key, title, folder_ids)
+            target = await _target(slot_key, session_key, title, folder_ids)
         except ServerRefused as exc:
             logger.info("shared chat %s: no session on the server: %s", slot_key, exc)
             return 0
@@ -326,6 +339,7 @@ def gated() -> bool:
 def install(state: Any) -> None:
     """Post every shared chat's turns once each ends (a dashboard turn observer)."""
     from kiro_crew.dashboard.chat_runner import register_turn_observer
+    from kiro_crew.dashboard.chat_utils import effective_session_key
 
     async def admitted(_slot: Any, _row: Any) -> None:
         return None
@@ -343,8 +357,9 @@ def install(state: Any) -> None:
         key = str(slot.key)
         messages = [dict(row) for row in slot.messages]
         folder_ids = folder_chain(getattr(state, "_folders", None), str(slot.folder_id or ""))
+        title = str(getattr(slot, "display_title", "") or "")
         task = loop.create_task(
-            post_turns(key, str(getattr(slot, "display_title", "") or ""), folder_ids, messages)
+            post_turns(key, effective_session_key(slot), title, folder_ids, messages)
         )
         _TASKS.add(task)
         task.add_done_callback(_TASKS.discard)

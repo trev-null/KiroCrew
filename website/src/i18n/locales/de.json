@@ -11889,8 +11889,8 @@
       },
       "harnessSignIn": {
         "server_title": "{{harness}} ist auf {{server}} abgemeldet",
-        "server_body": "Die Anmeldung, die du mit {{server}} geteilt hast, ist abgelaufen oder wurde widerrufen. Melde dich erneut an und teile sie dann mit {{server}}.",
-        "share_again": "Erneut mit {{server}} teilen",
+        "server_body": "{{server}} hat keine funktionierende {{harness}}-Anmeldung von dir. Melde dich hier an und teile sie dann mit {{server}}.",
+        "share": "Mit {{server}} teilen",
         "update_in_settings": "In Agent Harness aktualisieren",
         "shared": "Mit {{server}} geteilt. Setze fort, um weiterzumachen.",
         "nothing_here": "{{harness}} ist auf diesem Computer nicht eingerichtet. Richte es zuerst in Agent Harness ein.",

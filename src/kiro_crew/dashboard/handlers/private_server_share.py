@@ -30,6 +30,7 @@ from typing import Any, Optional
 
 from aiohttp import web
 
+from kiro_crew.dashboard.chat_utils import effective_session_key
 from kiro_crew.dashboard.handlers.private_servers import _body, _error, _gate, _ok, _refused
 
 _KEY_MAX = 512
@@ -176,14 +177,16 @@ async def api_share_put(request: web.Request) -> web.Response:
     if people is None or not isinstance(server_id, str):
         return _error("Name the server and the people.", "INVALID_REQUEST")
     kind, local_id, name = target
-    messages = None
+    messages, session_key = None, ""
     if kind == sharing.KIND_SESSION:
         slot = request.app["state"]._slots.get(local_id)
-        messages = [dict(row) for row in slot.messages] if slot is not None else None
+        if slot is not None:
+            messages = [dict(row) for row in slot.messages]
+            session_key = effective_session_key(slot)
     try:
         if not _SERVER_RE.fullmatch(server_id) and await sharing.current(kind, local_id) is None:
             return _error("Pick a server.", "INVALID_REQUEST")
-        found = await sharing.share(kind, local_id, name, server_id, people, messages)
+        found = await sharing.share(kind, local_id, name, server_id, people, messages, session_key)
     except Exception as exc:  # noqa: BLE001 - mapped, or raised again
         return _answer(exc)
     return _ok({"share": found})
@@ -208,7 +211,7 @@ async def api_share_delete(request: web.Request) -> web.Response:
 
 async def api_session_catch_up(request: web.Request) -> web.Response:
     """POST: show what others posted to a folder session in the chat that opened it."""
-    from kiro_crew.private_servers import sharing
+    from kiro_crew.private_servers import incoming, sharing
 
     denied = await _guard(request, "private_servers.folders.open")
     if denied is not None:
@@ -233,10 +236,7 @@ async def api_session_catch_up(request: web.Request) -> web.Response:
         rows = await sharing.catch_up(server_id, folder_id, session_id, str(slot_key))
     except Exception as exc:  # noqa: BLE001 - mapped, or raised again
         return _answer(exc)
-    if rows:
-        from kiro_crew.private_servers import incoming
-
-        await incoming.add_rows(request.app["state"], slot, rows)
+    await incoming.join(request.app["state"], slot, server_id, folder_id, session_id, rows)
     return _ok({"added": len(rows)})
 
 

@@ -11630,9 +11630,9 @@
         "move_failed": "无法移到后台"
       },
       "harnessSignIn": {
-        "server_title": "{{harness}} 在 {{server}} 上已退出登录",
-        "server_body": "你与 {{server}} 共享的登录已过期或被撤销。请重新登录，然后再与 {{server}} 共享。",
-        "share_again": "再次与 {{server}} 共享",
+        "server_title": "{{harness}} 在 {{server}} 上未登录",
+        "server_body": "{{server}} 上没有你可用的 {{harness}} 登录。请在此登录，然后与 {{server}} 共享。",
+        "share": "与 {{server}} 共享",
         "update_in_settings": "在 Agent Harness 中更新",
         "shared": "已与 {{server}} 共享。恢复即可继续。",
         "nothing_here": "此电脑上尚未设置 {{harness}}。请先在 Agent Harness 中设置。",
