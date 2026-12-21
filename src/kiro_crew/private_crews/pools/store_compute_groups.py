@@ -58,6 +58,12 @@ CREATE TABLE IF NOT EXISTS compute_group_members (
 );
 """
 
+#: A lease asked through a group is placed where the most capacity is free
+#: (``placement.plan_balanced``), then and at every later try by the sweep.
+LEASE_BALANCE_SCHEMA = """
+ALTER TABLE runner_leases ADD COLUMN balance INTEGER NOT NULL DEFAULT 0;
+"""
+
 #: The ``meta`` row saying the Default group was made once.
 SEEDED_KEY = "compute_groups_seeded"
 DEFAULT_GROUP_NAME = "Default"
@@ -343,6 +349,7 @@ class ComputeGroupRecords:
 
 __all__ = [
     "COMPUTE_GROUPS_SCHEMA",
+    "LEASE_BALANCE_SCHEMA",
     "DEFAULT_GROUP_NAME",
     "MAX_COMPUTE_GROUPS",
     "MAX_GROUP_POOLS",

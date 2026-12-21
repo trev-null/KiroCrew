@@ -51,7 +51,7 @@ from kiro_crew.private_crews.pools.leases import (
     admits,
     pool_settings,
 )
-from kiro_crew.private_crews.pools.placement import plan
+from kiro_crew.private_crews.pools.placement import plan, plan_balanced
 from kiro_crew.private_crews.pools.runner_routes import demand_of
 from kiro_crew.private_crews.pools.store_pools import (
     LEASE_LIVE,
@@ -609,14 +609,16 @@ async def preview(request: web.Request) -> web.Response:
     except model.PoolError as exc:
         raise ApiError(400, "invalid_requires", str(exc)) from None
     service = leases_of(ctx)
+    asked = tuple(body["pools"])
     try:
-        pools, need, _ = await call(ctx, service.expand, member, tuple(body["pools"]), need)
+        pools, need, _ = await call(ctx, service.expand, member, asked, need)
     except LeaseError as exc:
         raise _from_lease_error(exc) from None
     views = await call(ctx, service.views, member, pools)
     if not views:
         raise not_found("pool")
-    result = plan(views, need)
+    balance = any(compute_groups.is_target(p) for p in asked)
+    result = plan_balanced(views, need) if balance else plan(views, need)
     return json_ok(
         {"plan": result.to_public(), "unsatisfiable": result.unsatisfiable, "class": need.key}
     )

@@ -47,7 +47,7 @@ from kiro_crew.private_crews.pools import (
     snapshots,
     transfers,
 )
-from kiro_crew.private_crews.pools.placement import Candidate, Plan, PoolView, plan
+from kiro_crew.private_crews.pools.placement import Candidate, Plan, PoolView, plan, plan_balanced
 from kiro_crew.private_crews.pools.store_execs import LeaseExec
 from kiro_crew.private_crews.pools.store_pools import (
     LEASE_ACTIVE,
@@ -294,6 +294,7 @@ class LeaseService:
         parent_id: str,
     ) -> Requested:
         store = self.ctx.store
+        balance = any(compute_groups.is_target(p) for p in pools)
         pools, need, from_groups = self.expand(member, pools, need)
         found = [store.pool(p) for p in pools]
         missing = [p for p, pool in zip(pools, found) if pool is None]
@@ -343,7 +344,7 @@ class LeaseService:
                         " Release one first.",
                     )
         views = self.views(member, pools)
-        result = plan(views, need)
+        result = plan_balanced(views, need) if balance else plan(views, need)
         if result.unsatisfiable:
             # A group may lead with a pool that has no runner to name what is missing.
             first_step = next(
@@ -376,6 +377,7 @@ class LeaseService:
             hold_minutes=model.hold_minutes(settings, hold_minutes),
             idle_minutes=settings.idle_minutes,
             exec_secret=exec_secret,
+            balance=balance,
         )
         self.ctx.audit(member, "lease.request", lease.id, kind=kind, pools=list(pools))
         placed = self._place(lease, member, result) if result.placed else None
@@ -530,7 +532,8 @@ class LeaseService:
             need = model.parse_requires(lease.requires)
         except model.PoolError:
             need = model.Requires()
-        result = plan(self.views(member, lease.pools), need)
+        views = self.views(member, lease.pools)
+        result = plan_balanced(views, need) if lease.balance else plan(views, need)
         if result.placed:
             self._place(lease, member, result)
         return result

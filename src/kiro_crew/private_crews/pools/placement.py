@@ -12,6 +12,11 @@ requirement is ``unsatisfiable`` (naming the first fact missing), and one whose
 matching runners are all busy or offline is ``full``. Otherwise the pool's
 strategy picks among its matching runners with a free slot, and the first pool
 that picks one wins.
+
+A lease asked through a compute group is placed balanced instead
+(:func:`plan_balanced`): it goes to the kind of runner (OS and architecture)
+with the most free slots, in the pool with the most of them, so the kinds
+that are scarce stay free for the work that needs them.
 """
 
 from __future__ import annotations
@@ -216,3 +221,65 @@ def _pick(
     if strategy == STRATEGY_LEAST_LOADED:
         return min(ordered, key=lambda r: (r.used / r.capacity, r.name, r.id)), None
     raise ValueError(f"unknown strategy {strategy!r}")
+
+
+def _free_matching(pool: PoolView, requires: Requires) -> list[Candidate]:
+    """The runners of ``pool`` that could take a lease needing ``requires`` now."""
+    if not pool.admits:
+        return []
+    try:
+        need = pool.settings.requires.tighten(requires)
+    except PoolError:
+        return []
+    cap = pool.settings.per_person
+    if cap and pool.person_load >= cap:
+        return []
+    used = sum(r.used for r in pool.runners if r.online)
+    capacity = sum(r.capacity for r in pool.runners if r.online)
+    if capacity and used < capacity and used * 100 >= pool.settings.spill_at * capacity:
+        return []
+    return [
+        r
+        for r in pool.runners
+        if r.online and not r.draining and r.free > 0 and not need.missing(r.facts, r.labels)
+    ]
+
+
+def _kind(runner: Candidate) -> tuple[str, str]:
+    return (str(runner.facts.get("os") or ""), str(runner.facts.get("arch") or ""))
+
+
+def plan_balanced(
+    pools: Sequence[PoolView],
+    requires: Requires,
+    *,
+    rng: Callable[[], float] = random.random,
+) -> Plan:
+    """:func:`plan`, sent where the most capacity is free.
+
+    Of the kinds of runner (OS and architecture) free to take the lease now,
+    the one with the most free slots is chosen (the first in pool order on a
+    tie), and the pools are tried most free slots of that kind first. With
+    nothing free, it is :func:`plan` as asked, so a wait or a refusal reads the
+    same.
+    """
+    free: dict[tuple[str, str], int] = {}
+    by_pool: dict[str, dict[tuple[str, str], int]] = {}
+    for pool in pools:
+        for runner in _free_matching(pool, requires):
+            kind = _kind(runner)
+            free[kind] = free.get(kind, 0) + runner.free
+            here = by_pool.setdefault(pool.id, {})
+            here[kind] = here.get(kind, 0) + runner.free
+    if not free:
+        return plan(pools, requires, rng=rng)
+    best = max(free, key=lambda k: free[k])
+    os_name, arch = best
+    try:
+        need = requires.tighten(
+            Requires(os=(os_name,) if os_name else (), arch=(arch,) if arch else ())
+        )
+    except PoolError:
+        return plan(pools, requires, rng=rng)
+    ordered = sorted(pools, key=lambda p: -by_pool.get(p.id, {}).get(best, 0))
+    return plan(ordered, need, rng=rng)

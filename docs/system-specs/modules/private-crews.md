@@ -457,8 +457,9 @@ use every pool.
   narrowed to named people (one narrowed to nobody stays admins only). It is
   never made again, so an admin may rename, narrow or remove it.
 - **Split.** A split group whose active runners are of several kinds (OS and
-  architecture) is offered as one choice per kind, `<group> · <arch> · <OS>`,
-  with the target id `g-<id>-<kind>`, the kind an 8-character base32 digest of
+  architecture) is offered first as the whole group, `<group> · Any OS`
+  (`g-<id>`, for work that does not mind its OS), then as one choice per kind,
+  `<group> · <arch> · <OS>`, with the target id `g-<id>-<kind>`, the kind an 8-character base32 digest of
   `os\0arch` (`variant_key`), so the id fits a client's profile ids. A group of
   one kind, or unsplit, is one choice, `g-<id>`. A group with no active runner
   is offered only when it holds a pool other than the static runners' (one that
@@ -471,7 +472,14 @@ use every pool.
   do not admit is `404 pool_not_found`; a kind no runner of the group still has
   is `409 variant_gone`, never placed on another kind. A borrow (`aux`) leaves
   out the group's pools that lend no runners and is refused `aux_disabled` only
-  when none is left. A lease placed at once takes its hold and idle rules from
+  when none is left.
+- **Balanced.** A lease or preview that names any group target is placed
+  balanced (`placement.plan_balanced`, the lease's `balance` kept so a waiting
+  lease is placed the same way by the sweep): of the kinds of runner free to
+  take it now, it goes to the one with the most free slots (the first in pool
+  order on a tie), in the pool with the most of them, so a scarce kind stays
+  free for work that needs it. With nothing free it waits or is refused as an
+  ordinary lease would. A lease placed at once takes its hold and idle rules from
   the pool it lands on. A pool id named outright still works (clients before
   groups keep it), admitted by the same rule.
 - **Routes** (admin, session only for writes): `GET/POST
@@ -1259,7 +1267,10 @@ folders, their shares and their sessions (`store_folders.FOLDERS_SCHEMA`). Step 
 *Keys*, or `connect`) and `platform`, marking a token made by a connect before it
 by that token's `token.create` audit row with `via: connect`. Step 7
 (`store_runners.DESKTOP_RUNNERS_SCHEMA`) adds the runner's `owner_id`, the member
-a desktop runner belongs to (section 4, "Desktops"). A new table or
+a desktop runner belongs to (section 4, "Desktops"). Step 8
+(`pools.store_compute_groups.COMPUTE_GROUPS_SCHEMA`) adds compute groups, their
+pools and their members, and step 9 (`LEASE_BALANCE_SCHEMA`) the runner lease's
+`balance` (section 4, "Compute groups"). A new table or
 column is a new step at the end, never an edit to a released one. A database
 from a newer server (more steps than this one knows) is refused.
 
