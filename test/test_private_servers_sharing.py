@@ -1,0 +1,227 @@
+"""Sharing a sidebar folder or a chat on a Private Shared Crews server, from this computer.
+
+The share makes a shared folder on the server and links it here; each shared
+chat's turns are posted to a session of that folder, read by the people it is
+shared with, and handed to the folder's runner when one of them continues it.
+
+Spec: ``docs/system-specs/modules/private-crews.md``, "Shared folders".
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+
+import pytest
+from private_crews_helpers import Browser
+from private_crews_pool_helpers import LINUX, World, enroll_token, pool_of, world
+
+from kiro_crew.private_servers import folder_client, mirror, runner_session, shares, sharing
+from kiro_crew.private_servers import store as server_store
+from kiro_crew.private_servers.store import Connection
+
+SERVER = "ps-0123456789ab"
+
+
+def _row(role: str, content: str, ts: str, **meta: Any) -> dict[str, Any]:
+    return {"role": role, "content": content, "ts": ts, "meta": meta}
+
+
+def test_a_turn_posts_its_prompt_and_its_reply_once() -> None:
+    window = [
+        _row("user", "Make the header sticky", "2026-12-21T09:00:01Z"),
+        _row("assistant", "Looking at header.css", "2026-12-21T09:00:02Z"),
+        _row("assistant", "Done.", "2026-12-21T09:00:03Z"),
+        _row("assistant", "Memory updated", "2026-12-21T09:00:04Z", kind="memory_change"),
+        _row("user", "From Bea", "2026-12-21T09:00:05Z", sharedEntry=3, sharedBy="Bea"),
+    ]
+    entries, newest = mirror.rows_to_post(window, "")
+    assert entries == [
+        {"role": "user", "text": "Make the header sticky"},
+        {"role": "assistant", "text": "Looking at header.css\n\nDone."},
+    ]
+    assert newest == "2026-12-21T09:00:05Z"
+    # Nothing past what was posted: the next turn posts only its own rows.
+    window.append(_row("user", "And blue", "2026-12-21T09:01:00Z"))
+    assert mirror.rows_to_post(window, newest)[0] == [{"role": "user", "text": "And blue"}]
+
+
+def test_the_runner_is_handed_only_the_turns_it_did_not_run() -> None:
+    def entry(seq: int, role: str, ran: str) -> dict[str, Any]:
+        return {"seq": seq, "role": role, "text": f"t{seq}", "ran": ran, "by": {"name": "Ada"}}
+
+    entries = [entry(1, "user", "local"), entry(2, "assistant", "local")]
+    assert mirror.pending_for_runner(entries) == entries
+    entries += [entry(3, "user", "runner"), entry(4, "assistant", "runner")]
+    assert mirror.pending_for_runner(entries) == []
+    entries.append(entry(5, "user", "local"))
+    assert [e["seq"] for e in mirror.pending_for_runner(entries)] == [5]
+    seed = mirror.seed_text(mirror.pending_for_runner(entries))
+    assert "Ada asked:\nt5" in seed and seed.startswith("[Shared session so far]")
+    assert mirror.seed_text([]) == ""
+
+
+def test_the_first_prompt_on_the_runner_carries_the_shared_context_once() -> None:
+    prepared = runner_session.PreparedRunnerSession(
+        server_id=SERVER,
+        server_name="Server",
+        url="https://server.example",
+        lease_id="lease",
+        session_key="dashboard:x",
+        pool_name="pool",
+        seed="[Shared session so far] ...",
+    )
+    relay = runner_session.RunnerSessionRelay(prepared, "claude")
+    prompt = {"method": "session/prompt", "params": {"prompt": [{"type": "text", "text": "hi"}]}}
+    first = relay._frame(prompt)["msg"]["params"]["prompt"]
+    assert [b["text"] for b in first] == ["[Shared session so far] ...", "hi"]
+    again = relay._frame(prompt)["msg"]["params"]["prompt"]
+    assert [b["text"] for b in again] == ["hi"]
+
+
+async def _token(browser: Browser) -> str:
+    status, body, _ = await browser.post("/api/v1/tokens", {"name": "test"})
+    assert status == 201, body
+    return str(body.get("secret") or body.get("token"))
+
+
+class _As:
+    """Which member this computer is signed in to the test server as."""
+
+    def __init__(self, w: World, tokens: dict[str, str]) -> None:
+        self.url = str(w.client.make_url("")).rstrip("/")
+        self.tokens = tokens
+        self.who = "ada"
+
+    def server(self, server_id: str) -> dict[str, str] | None:
+        return {"id": SERVER, "url": self.url, "name": "Corp"} if server_id == SERVER else None
+
+    def connection(self, server_id: str) -> Connection | None:
+        if server_id != SERVER:
+            return None
+        return Connection(self.tokens[self.who], "", self.who.title(), "")
+
+
+@pytest.mark.asyncio
+async def test_a_shared_folder_posts_its_chats_turns_for_the_people_it_is_shared_with(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(shares, "path", lambda: tmp_path / "home" / "shares.json")
+    monkeypatch.setattr(mirror, "_runner_target", lambda _key: None)
+    async with world(tmp_path / "server") as w:
+        pool = await pool_of(w, everyone=True)
+        token = await enroll_token(w, pool["id"])
+        await w.enroll(token["secret"], "linux-1", LINUX)
+        bea = Browser(w.client)
+        await bea.dev_login("bea@corp.example", "Bea")
+        signed = _As(w, {"ada": await _token(w.ada), "bea": await _token(bea)})
+        monkeypatch.setattr(server_store, "server", signed.server)
+        monkeypatch.setattr(server_store, "connection", signed.connection)
+
+        # Ada shares her sidebar folder with Bea: one shared folder on the server.
+        bea_share = [{"type": "email", "id": "bea@corp.example"}]
+        shared = await sharing.share("folder", "local-1", "Site", SERVER, bea_share)
+        assert [p["name"] for p in shared["people"]] == ["Bea"]
+        assert shares.folder_link("local-1") == {"server": SERVER, "folder": shared["folderId"]}
+
+        # A chat in a subfolder runs here and its turn is posted.
+        window = [
+            _row("user", "Make the header sticky", "2026-12-21T09:00:01Z"),
+            _row("assistant", "Done: header.css pins it.", "2026-12-21T09:00:02Z"),
+        ]
+        folders = [{"id": "local-2", "parent_id": "local-1"}, {"id": "local-1"}]
+        chain = mirror.folder_chain(folders, "local-2")
+        assert chain == ["local-2", "local-1"]
+        assert await mirror.post_turns("dashboard:a", "Header", chain, window) == 2
+        # The next turn posts only its own rows.
+        assert await mirror.post_turns("dashboard:a", "Header", chain, window) == 0
+
+        # Bea sees the session and what was said in it.
+        signed.who = "bea"
+        (session,) = await folder_client.list_sessions(
+            signed.url, signed.tokens["bea"], shared["folderId"]
+        )
+        assert session["title"] == "Header" and session["last_sender"]["name"] == "Ada"
+        rows = await sharing.catch_up(SERVER, shared["folderId"], session["id"], "dashboard:b")
+        assert [(r["role"], r["content"], r["meta"]["sharedBy"]) for r in rows] == [
+            ("user", "Make the header sticky", "Ada"),
+            ("assistant", "Done: header.css pins it.", ""),
+        ]
+        entries = await folder_client.list_all_entries(
+            signed.url, signed.tokens["bea"], shared["folderId"], session["id"]
+        )
+        assert "Ada asked:\nMake the header sticky" in mirror.seed_text(
+            mirror.pending_for_runner(entries)
+        )
+
+        # Bea continues on the folder's runner; her turn is posted as the runner's.
+        monkeypatch.setattr(
+            mirror, "_runner_target", lambda _key: (SERVER, shared["folderId"], session["id"])
+        )
+        bea_window = [
+            {**_row(r["role"], r["content"], f"2026-12-21T10:00:0{i}Z"), "meta": r["meta"]}
+            for i, r in enumerate(rows)
+        ] + [
+            _row("user", "And make it blue", "2026-12-21T10:01:00Z"),
+            _row("assistant", "Blue now.", "2026-12-21T10:01:01Z"),
+        ]
+        assert await mirror.post_turns("dashboard:b", "", [], bea_window) == 2
+        entries = await folder_client.list_all_entries(
+            signed.url, signed.tokens["bea"], shared["folderId"], session["id"]
+        )
+        assert [e["ran"] for e in entries] == ["local", "local", "runner", "runner"]
+        assert mirror.pending_for_runner(entries) == []
+
+        # Ada changes who it is shared with, then stops sharing it.
+        signed.who = "ada"
+        assert (await sharing.current("folder", "local-1"))["people"][0]["name"] == "Bea"
+        changed = await sharing.share("folder", "local-1", "Site", "", [])
+        assert changed["people"] == []
+        assert await sharing.stop("folder", "local-1") is True
+        assert shares.links() == {"version": 1, "folders": {}, "sessions": {}}
+        assert await sharing.current("folder", "local-1") is None
+
+
+@pytest.mark.asyncio
+async def test_a_chat_shared_on_its_own_posts_what_it_already_said(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(shares, "path", lambda: tmp_path / "home" / "shares.json")
+    monkeypatch.setattr(mirror, "_runner_target", lambda _key: None)
+    async with world(tmp_path / "server") as w:
+        pool = await pool_of(w, everyone=True)
+        token = await enroll_token(w, pool["id"])
+        await w.enroll(token["secret"], "linux-1", LINUX)
+        signed = _As(w, {"ada": await _token(w.ada)})
+        monkeypatch.setattr(server_store, "server", signed.server)
+        monkeypatch.setattr(server_store, "connection", signed.connection)
+        window = [
+            _row("user", "Plan the launch", "2026-12-21T09:00:01Z"),
+            # A reply is prose: its line breaks and tabs go to the server as written.
+            _row("assistant", "Three steps:\n\t1. Build", "2026-12-21T09:00:02Z"),
+        ]
+        shared = await sharing.share("session", "dashboard:c", "Launch", SERVER, [], window)
+        link = shares.session_link("dashboard:c")
+        assert link is not None and link["own"] and link["through"] == "2026-12-21T09:00:02Z"
+        entries = await folder_client.list_all_entries(
+            signed.url, signed.tokens["ada"], shared["folderId"], link["session"]
+        )
+        assert [e["text"] for e in entries] == ["Plan the launch", "Three steps:\n\t1. Build"]
+        # A chat shared through its folder is not a chat shared on its own.
+        assert (await sharing.current("session", "dashboard:c")) is not None
+        assert await sharing.current("folder", "dashboard:c") is None
+
+
+@pytest.mark.asyncio
+async def test_a_server_with_no_runners_says_so_instead_of_sharing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(shares, "path", lambda: tmp_path / "home" / "shares.json")
+    async with world(tmp_path / "server") as w:
+        signed = _As(w, {"ada": await _token(w.ada)})
+        monkeypatch.setattr(server_store, "server", signed.server)
+        monkeypatch.setattr(server_store, "connection", signed.connection)
+        with pytest.raises(sharing.ShareRefused) as refused:
+            await sharing.share("folder", "local-1", "Site", SERVER, [])
+        assert refused.value.code == "NO_RUNNERS"
+        assert shares.links()["folders"] == {}

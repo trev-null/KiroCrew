@@ -912,17 +912,23 @@ ROUTES: Final[dict[tuple[str, str], RouteAccess]] = {
     ("GET", "/api/private-servers/{server_id}/folders"): RouteAccess(
         "private_servers.folders.read", UNSTABLE
     ),
-    ("POST", "/api/private-servers/{server_id}/folders"): RouteAccess(
-        "private_servers.folders.write", UNSTABLE
-    ),
-    ("PUT", "/api/private-servers/{server_id}/folders/{folder_id}/shares"): RouteAccess(
-        "private_servers.folders.write", UNSTABLE
-    ),
-    ("DELETE", "/api/private-servers/{server_id}/folders/{folder_id}"): RouteAccess(
-        "private_servers.folders.write", UNSTABLE
-    ),
     ("GET", "/api/private-servers/{server_id}/folders/{folder_id}/sessions"): RouteAccess(
         "private_servers.folders.read", UNSTABLE
+    ),
+    (
+        "POST",
+        "/api/private-servers/{server_id}/folders/{folder_id}/sessions/{session_id}/catch-up",
+    ): RouteAccess("private_servers.folders.open", UNSTABLE),
+    # Share a sidebar folder or a chat on a server (handlers/private_server_share.py).
+    ("GET", "/api/private-servers/shares"): RouteAccess("private_servers.shares.read", UNSTABLE),
+    ("GET", "/api/private-servers/shares/one"): RouteAccess(
+        "private_servers.shares.read", UNSTABLE
+    ),
+    ("PUT", "/api/private-servers/shares/one"): RouteAccess(
+        "private_servers.shares.write", UNSTABLE
+    ),
+    ("DELETE", "/api/private-servers/shares/one"): RouteAccess(
+        "private_servers.shares.write", UNSTABLE
     ),
     # Owner dashboard only (handlers/kas_api_key.py): save the KIRO_API_KEY the
     # built-in engine signs in with, with its settings, or take it out again.

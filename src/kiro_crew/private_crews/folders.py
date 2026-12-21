@@ -98,7 +98,8 @@ def visible(store: Any, folder_id: str, member: Member) -> Optional[Folder]:
 # -- views ---------------------------------------------------------------------------------
 
 
-def _person(store: Any, member_id: str) -> dict[str, Any]:
+def person(store: Any, member_id: str) -> dict[str, Any]:
+    """``{id, name, email}`` of a member, blank when there is none (runs under the store)."""
     found = store.member(member_id) if member_id else None
     if found is None:
         return {"id": member_id, "name": "", "email": ""}
@@ -114,7 +115,7 @@ def view(ctx: ServerContext, folder: Folder, member: Member) -> dict[str, Any]:
     out: dict[str, Any] = {
         "id": folder.id,
         "name": folder.name,
-        "owner": _person(store, folder.owner_id),
+        "owner": person(store, folder.owner_id),
         "mine": folder.owner_id == member.id,
         "can_manage": may_manage(folder, member),
         "can_open": may_open(store, folder, member),
@@ -138,16 +139,16 @@ def shares_view(store: Any, folder: Folder) -> list[dict[str, Any]]:
     for share in store.folder_shares(folder.id):
         row: dict[str, Any] = {"type": share.grantee_type, "id": share.grantee}
         if share.grantee_type == GRANTEE_MEMBER:
-            person = _person(store, share.grantee)
-            row["name"], row["email"] = person["name"], person["email"]
+            who = person(store, share.grantee)
+            row["name"], row["email"] = who["name"], who["email"]
         out.append(row)
     return out
 
 
 def session_view(store: Any, session: Any) -> dict[str, Any]:
     view = dict(session.to_public())
-    view["created_by"] = _person(store, session.created_by)
-    view["last_sender"] = _person(store, session.last_sender) if session.last_sender else None
+    view["created_by"] = person(store, session.created_by)
+    view["last_sender"] = person(store, session.last_sender) if session.last_sender else None
     return view
 
 

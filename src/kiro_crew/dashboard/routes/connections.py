@@ -30,6 +30,7 @@ from kiro_crew.dashboard.handlers import (
     private_server_folders,
     private_server_harness_profile,
     private_server_idle,
+    private_server_share,
     private_servers,
 )
 from kiro_crew.dashboard.handlers.auth_mobile import (
@@ -335,6 +336,8 @@ def register(app: web.Application) -> None:
     harness_remote_login.install(app)
     # The shared folders on a server: list, make, share, delete, their sessions.
     private_server_folders.install(app)
+    # Share a sidebar folder or a chat on a server, and post its turns there.
+    private_server_share.install(app)
     # A server may run its person's own work on this computer; on per server
     # until turned off on its card. Starts the runner service with the app.
     private_server_desktop_runner.install(app)

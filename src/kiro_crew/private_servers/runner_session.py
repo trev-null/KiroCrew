@@ -90,6 +90,10 @@ class PreparedRunnerSession:
     #: A ``session/new`` joins the conversation the host already holds for the key
     #: (a shared folder's session someone else started), instead of starting one.
     join: bool = False
+    #: Context the chat's first prompt starts with: turns of a shared folder's
+    #: session that people ran on their own computers, which the runner's session
+    #: has not seen (:func:`.mirror.seed_text`).
+    seed: str = ""
 
     @property
     def session_key_wire(self) -> str:
@@ -281,6 +285,8 @@ class RunnerSessionRelay:
         self._tasks: set[asyncio.Future[Any]] = set()
         #: Requests sent up and not answered yet: ``json.dumps(id)`` -> (frame, sent at).
         self._pending: dict[str, tuple[dict[str, Any], float]] = {}
+        #: Sent once, ahead of the first prompt's own content.
+        self._seed = prepared.seed
 
     async def start(self) -> int:
         self._server = await asyncio.start_server(self._serve, "127.0.0.1", 0, limit=_LINE_LIMIT)
@@ -455,6 +461,9 @@ class RunnerSessionRelay:
         }
         if msg.get("method") == "session/prompt":
             frame["mode"] = self.mode
+            if self._seed:
+                frame["msg"] = _with_seed(msg, self._seed)
+                self._seed = ""
         elif msg.get("method") == "session/new" and self.prepared.join:
             frame[contract.FIELD_JOIN] = True
         return frame
@@ -550,6 +559,15 @@ class RunnerSessionRelay:
                     "that the runner is online and has this agent harness installed",
                     starts_only=True,
                 )
+
+
+def _with_seed(msg: dict[str, Any], seed: str) -> dict[str, Any]:
+    """``msg`` (a ``session/prompt``) with ``seed`` as a text block ahead of its prompt."""
+    params = msg.get("params")
+    if not isinstance(params, dict) or not isinstance(params.get("prompt"), list):
+        return msg
+    prompt = params["prompt"]
+    return {**msg, "params": {**params, "prompt": [{"type": "text", "text": seed}, *prompt]}}
 
 
 def session_key_wire(session_key: str) -> str:

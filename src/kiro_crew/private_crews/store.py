@@ -68,6 +68,7 @@ from kiro_crew.private_crews.pools.store_pools import POOLS_SCHEMA, PoolRecords
 from kiro_crew.private_crews.pools.store_snapshots import SnapshotRecords
 from kiro_crew.private_crews.store_accounts import ACCOUNTS_SCHEMA, AccountRecords
 from kiro_crew.private_crews.store_checkpoint import Checkpointer
+from kiro_crew.private_crews.store_folder_entries import FOLDER_ENTRIES_SCHEMA, FolderEntryRecords
 from kiro_crew.private_crews.store_folders import FOLDERS_SCHEMA, FolderRecords
 from kiro_crew.private_crews.store_harness_profiles import (
     HARNESS_PROFILES_SCHEMA,
@@ -333,6 +334,9 @@ MIGRATIONS: tuple[str, ...] = (
     # Cloud sandbox pools: the provider that starts a pool's runners and its
     # sealed API key (``pools.store_cloud``).
     POOL_CLOUD_SCHEMA,
+    # The shared transcript of each folder session: the prompts and replies its
+    # participants' clients post, wherever they ran them (``store_folder_entries``).
+    FOLDER_ENTRIES_SCHEMA,
 )
 SCHEMA_VERSION = len(MIGRATIONS)
 
@@ -494,6 +498,7 @@ class Store(
     AccountRecords,
     HarnessProfileRecords,
     FolderRecords,
+    FolderEntryRecords,
     RunnerRecords,
     PoolRecords,
     CloudRecords,

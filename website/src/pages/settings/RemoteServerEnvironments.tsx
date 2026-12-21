@@ -12,9 +12,9 @@
  * (`PrivateServerHarnessSignIns`). With no server yet the section opens on the
  * sign-in steps, in place, so there is nothing to add first. Sign-in, Connect
  * again and Connect a server all open in the page (`ConnectPrivateServerDialog`
- * inline), never over it. Which people and shared folders may use a server's
- * runners is decided with the shared folder, not here: the card lists the
- * server's shared folders (`PrivateServerFolders`).
+ * inline), never over it. Sharing is not here: a folder or a chat is shared from
+ * its own right-click Share (`ShareDialog`), and folders others shared show in
+ * the sidebar's Shared with you (`SharedWithYou`).
  */
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -27,7 +27,6 @@ import {
 import { fmtNumber } from '../../i18n/format'
 import ConnectPrivateServerDialog, { ServerMark } from '../../components/ConnectPrivateServerDialog'
 import PrivateServerHarnessSignIns from '../../components/PrivateServerHarnessSignIns'
-import PrivateServerFolders from '../../components/PrivateServerFolders'
 import PrivateServerDesktopRunner from '../../components/PrivateServerDesktopRunner'
 import PrivateServerIdle from '../../components/PrivateServerIdle'
 import { useConfirm } from '../../components/ConfirmDialog'
@@ -124,7 +123,6 @@ function ServerCard({ server }: { server: PrivateServer }) {
           <PrivateServerIdle serverId={server.id} />
           <PrivateServerHarnessSignIns serverId={server.id} serverName={host} />
           <ServerRunners server={server} />
-          <PrivateServerFolders serverId={server.id} serverName={host} />
         </>
       )}
       {!server.signedIn && !reconnecting && (
