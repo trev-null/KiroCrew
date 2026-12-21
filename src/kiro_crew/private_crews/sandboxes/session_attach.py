@@ -39,6 +39,10 @@ class LocalClients:
         #: The conversation id each opened, which it goes on using when the person
         #: starts the chat's conversation over.
         self._opened_as: dict[str, str] = {}
+        #: Those that read what the agent does between their own prompts. One still
+        #: starting would turn an ask down.
+        self._reading: set[str] = set()
+        self._waking: set[str] = set()
         #: client id -> (the session it attached to, its writer)
         self.clients: dict[str, tuple[str, asyncio.StreamWriter]] = {}
         self._ids = itertools.count(1)
@@ -64,6 +68,7 @@ class LocalClients:
         finally:
             self.clients.pop(client, None)
             self._opened_as.pop(client, None)
+            self._reading.discard(client)
             session.queue = [q for q in session.queue if q[0] != client]
 
     async def _on_message(self, client: str, session: "_Session", msg: dict[str, Any]) -> None:
@@ -72,7 +77,6 @@ class LocalClients:
             asked = (msg.get("params") or {}).get("sessionId")
             self._opened_as[client] = str(asked or session.acp_session)
             await self._answer(client, msg_id, self._opened(session, method == "session/new"))
-            await self._hand_asks(client, session)
             return
         if method in SETTING_METHODS:
             options = (session.opened or {}).get("configOptions")
@@ -87,6 +91,8 @@ class LocalClients:
                 error = {"code": -32601, "message": f"{method} is the person's own client's"}
                 await self._write(client, {"jsonrpc": "2.0", "id": msg_id, "error": error})
             return
+        if method == "session/prompt":
+            self._reading.add(client)
         params = msg.get("params")
         if isinstance(params, dict) and "sessionId" in params:
             msg = {**msg, "params": {**params, "sessionId": session.acp_session}}
@@ -123,12 +129,25 @@ class LocalClients:
         """Give an ask nobody else can answer to the lease's gateway, attaching it if needed."""
         if session.about is None or not reads_unprompted_turns(session.harness):
             return
-        attached = self.of(session.key)
-        if attached:
-            await self._write(attached[0], msg)
+        reading = [c for c in self.of(session.key) if c in self._reading]
+        if reading:
+            await self._write(reading[0], msg)
             return
         # In the background: the harness's own output must be read on meanwhile.
-        self.host.keep(self.host._adopt(session, wake=True))
+        if session.key not in self._waking:
+            self._waking.add(session.key)
+            self.host.keep(self._wake(session))
+
+    async def _wake(self, session: "_Session") -> None:
+        """Have the gateway attach, then give it every ask that still has nobody."""
+        try:
+            await self.host._adopt(session, wake=True)
+        finally:
+            self._waking.discard(session.key)
+        attached = self.of(session.key)
+        self._reading.update(attached)
+        if attached:
+            await self._hand_asks(attached[0], session)
 
     async def _hand_asks(self, client: str, session: "_Session") -> None:
         turn = session.turn

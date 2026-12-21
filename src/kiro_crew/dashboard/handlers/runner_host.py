@@ -13,6 +13,7 @@ sign-in it names now.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import logging
 import os
 from typing import TYPE_CHECKING, Any
@@ -30,6 +31,8 @@ logger = logging.getLogger(__name__)
 SLOT_PREFIX = "runner-"
 MODES = ("normal", "trust_reads", "trust")
 _AUDIT_CALLER = "runner-host"
+#: Under the host's own wait for this answer (``session_crew.WAKE_SECONDS``).
+_WAKE_SECONDS = 50.0
 #: Session key -> the token its tool servers were given; one per conversation, so a
 #: harness restarted with the servers it had still proves the same chat.
 _TOKENS: dict[str, str] = {}
@@ -73,7 +76,7 @@ async def api_runner_host_adopt(request: web.Request) -> web.Response:
     await _set_mode(state, slot, mode)
     token = await _identity(session_key)
     if body.get("wake") is True:
-        _wake(state, slot)
+        await _wake(state, slot)
     return web.json_response({"slot": slot.key, "session_key": session_key, "token": token})
 
 
@@ -151,11 +154,12 @@ async def _identity(session_key: str) -> str:
     return token
 
 
-def _wake(state: DashboardState, slot: Any) -> None:
+async def _wake(state: DashboardState, slot: Any) -> None:
     """Attach this gateway to the conversation now, to answer what the agent asks.
 
     The host asks for it when a permission ask has nobody else to go to: the ask
-    then runs through the chat's own approval path here.
+    then runs through the chat's own approval path here. It sends the ask once this
+    returns, since a runtime still starting would turn it down.
     """
     from kiro_crew.config import live
     from kiro_crew.dashboard.chat_turn.agent_started import _watch_agent_turns
@@ -163,7 +167,10 @@ def _wake(state: DashboardState, slot: Any) -> None:
     from kiro_crew.dashboard.chat_utils import effective_session_key
     from kiro_crew.start_priority import StartPriority
 
+    attached = asyncio.Event()
+
     def watch(_failure: Exception | None = None) -> None:
+        attached.set()
         provider = state.sessions.get_provider(effective_session_key(slot))
         if provider is not None:
             _watch_agent_turns(state, slot, provider, live.snapshot())
@@ -174,6 +181,8 @@ def _wake(state: DashboardState, slot: Any) -> None:
     schedule_eager_spawn(
         state, slot, start_priority=StartPriority.FOREGROUND, on_ended=watch, debounce=0.0
     )
+    with contextlib.suppress(asyncio.TimeoutError):
+        await asyncio.wait_for(attached.wait(), _WAKE_SECONDS)
 
 
 __all__ = ["api_runner_host_adopt"]

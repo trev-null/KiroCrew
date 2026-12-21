@@ -49,6 +49,8 @@ START_WAIT_SECONDS = 50.0
 #: How soon a gateway that failed to start is tried again.
 RETRY_SECONDS = 60.0
 _ASK_SECONDS = 20.0
+#: How long the gateway has to attach to a conversation it was not attached to.
+WAKE_SECONDS = 60.0
 _CHUNK = 256 * 1024
 MAX_CHANNELS = 128
 _LINE_LIMIT = 1 << 20
@@ -211,7 +213,7 @@ class LeaseCrew:
             **{k: about[k] for k in ("title", "agent", "mode") if isinstance(about.get(k), str)},
         }
         try:
-            async with self._http() as http:
+            async with self._http(WAKE_SECONDS if wake else _ASK_SECONDS) as http:
                 async with http.post(
                     self._url("/api/runner-host/adopt"),
                     json=body,
@@ -243,14 +245,14 @@ class LeaseCrew:
             self._dir_fd = os.open(self.host_dir, os.O_RDONLY)
         return f"/proc/self/fd/{self._dir_fd}/{SOCKET_NAME}"
 
-    def _http(self) -> aiohttp.ClientSession:
+    def _http(self, seconds: float = _ASK_SECONDS) -> aiohttp.ClientSession:
         connector: Optional[aiohttp.BaseConnector] = None
         if self.in_container:
             connector = aiohttp.UnixConnector(path=self._socket_path())
         return aiohttp.ClientSession(
             connector=connector,
             trust_env=False,
-            timeout=aiohttp.ClientTimeout(total=_ASK_SECONDS),
+            timeout=aiohttp.ClientTimeout(total=seconds),
         )
 
     def _url(self, path: str) -> str:
