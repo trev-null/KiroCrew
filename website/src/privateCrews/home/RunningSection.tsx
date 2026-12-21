@@ -96,7 +96,7 @@ export function RunningSection({ leases, poolNames, folderLeases }: {
   const { confirm, confirmDialog } = useConfirm()
   const change = useMutation({
     mutationFn: ({ lease, action }: { lease: RunnerLease; action: LeaseAction }) =>
-      action === 'release' ? portalApi.releaseLease(lease.id) : action === 'resume' ? portalApi.resumeLease(lease.id) : portalApi.endLease(lease.id),
+      action === 'release' ? portalApi.releaseLease(lease.id).then(() => undefined) : action === 'resume' ? portalApi.resumeLease(lease.id).then(() => undefined) : portalApi.endLease(lease.id),
     onSuccess: (_v, { lease, action }) => {
       void client.invalidateQueries({ queryKey: QK.leases })
       void client.invalidateQueries({ queryKey: QK.myPools })

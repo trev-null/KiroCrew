@@ -78,7 +78,7 @@ describe('runner settings in the portal', () => {
     vi.setSystemTime(NOW * 1000)
     portalApi.rememberCsrf('')
     server.use(
-      http.get('*/api/v1/info', () => HttpResponse.json(INFO)),
+      http.get('*/api/v1/info', () => HttpResponse.json({ server: INFO })),
       http.get('*/api/v1/me', () => HttpResponse.json({ member: ADA, csrf: 'c' })),
       http.get('*/api/v1/admin/deploy-templates', ({ request }) =>
         HttpResponse.json(templates(new URL(request.url).searchParams.get('pool') || undefined))),

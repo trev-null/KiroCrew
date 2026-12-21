@@ -40,12 +40,12 @@ function renderPortal(route: string) {
 describe('the portal', () => {
   beforeEach(() => {
     portalApi.rememberCsrf('')
-    server.use(http.get('*/api/v1/info', () => HttpResponse.json(INFO)))
+    server.use(http.get('*/api/v1/info', () => HttpResponse.json({ server: INFO })))
   })
 
   it('paints no organization colour, even from a server that still sends one', async () => {
     server.use(
-      http.get('*/api/v1/info', () => HttpResponse.json({ ...INFO, accent_color: '#1a7f37' })),
+      http.get('*/api/v1/info', () => HttpResponse.json({ server: { ...INFO, accent_color: '#1a7f37' } })),
       http.get('*/api/v1/me', () => HttpResponse.json({ error: { code: 'unauthorized', message: '' } }, { status: 401 })),
     )
     const view = renderPortal('/')
@@ -65,8 +65,8 @@ describe('the portal', () => {
 
   it('shows first-boot setup while the server has no administrator', async () => {
     server.use(
-      http.get('*/api/v1/info', () => HttpResponse.json({ ...INFO, setup_required: true })),
-      http.get('*/api/v1/setup', () => HttpResponse.json({ required: true, code_required: true, password_min_length: 12 })),
+      http.get('*/api/v1/info', () => HttpResponse.json({ server: { ...INFO, setup_required: true } })),
+      http.get('*/api/v1/setup', () => HttpResponse.json({ setup: { required: true, code_required: true, password_min_length: 12 } })),
     )
     const view = renderPortal('/')
     expect(await screen.findByText('Setup code')).toBeVisible()
@@ -91,9 +91,9 @@ describe('the portal', () => {
   it.each(['/crews', '/machines'])('lands a member on Home from %s, inside the shell', async route => {
     server.use(
       http.get('*/api/v1/me', () => HttpResponse.json({ member: { ...ADA, role: 'member' }, csrf: 'c' })),
-      http.get('*/api/v1/pools', () => HttpResponse.json({ pools: [] })),
+      http.get('*/api/v1/compute', () => HttpResponse.json({ choices: [] })),
       http.get('*/api/v1/leases', () => HttpResponse.json({ leases: [] })),
-      http.get('*/api/v1/tokens', () => HttpResponse.json({ tokens: [] })),
+      http.get('*/api/v1/me/tokens', () => HttpResponse.json({ tokens: [] })),
       http.get('*/api/v1/me/harness-profile', () => HttpResponse.json({ harnesses: [], suggested: {} })),
       http.get('*/api/v1/folders', () => HttpResponse.json({ error: { code: 'not_found', message: '' } }, { status: 404 })),
     )
@@ -106,9 +106,9 @@ describe('the portal', () => {
 
   it('walks a new administrator to the next setup step instead of saying all set', async () => {
     server.use(
-      http.get('*/api/v1/info', () => HttpResponse.json({ ...INFO, providers: [] })),
+      http.get('*/api/v1/info', () => HttpResponse.json({ server: { ...INFO, providers: [] } })),
       http.get('*/api/v1/me', () => HttpResponse.json({ member: ADA, csrf: 'c' })),
-      http.get('*/api/v1/pools', () => HttpResponse.json({ pools: [] })),
+      http.get('*/api/v1/compute', () => HttpResponse.json({ choices: [] })),
       http.get('*/api/v1/leases', () => HttpResponse.json({ leases: [] })),
       http.get('*/api/v1/admin/pools', () => HttpResponse.json({ pools: [] })),
       http.get('*/api/v1/admin/members', () => HttpResponse.json({ members: [ADA] })),
@@ -128,9 +128,9 @@ describe('the portal', () => {
   it('ticks the sign-in step once the server has a second member', async () => {
     const SAM = { ...ADA, id: 'm2', email: 'sam@example.com', name: 'Sam Rivera', role: 'member' }
     server.use(
-      http.get('*/api/v1/info', () => HttpResponse.json({ ...INFO, providers: [] })),
+      http.get('*/api/v1/info', () => HttpResponse.json({ server: { ...INFO, providers: [] } })),
       http.get('*/api/v1/me', () => HttpResponse.json({ member: ADA, csrf: 'c' })),
-      http.get('*/api/v1/pools', () => HttpResponse.json({ pools: [] })),
+      http.get('*/api/v1/compute', () => HttpResponse.json({ choices: [] })),
       http.get('*/api/v1/leases', () => HttpResponse.json({ leases: [] })),
       http.get('*/api/v1/admin/pools', () => HttpResponse.json({ pools: [] })),
       http.get('*/api/v1/admin/members', () => HttpResponse.json({ members: [ADA, SAM] })),
@@ -144,9 +144,9 @@ describe('the portal', () => {
 
   it('lets an administrator mark the sign-in step done, and remembers it', async () => {
     server.use(
-      http.get('*/api/v1/info', () => HttpResponse.json({ ...INFO, providers: [] })),
+      http.get('*/api/v1/info', () => HttpResponse.json({ server: { ...INFO, providers: [] } })),
       http.get('*/api/v1/me', () => HttpResponse.json({ member: ADA, csrf: 'c' })),
-      http.get('*/api/v1/pools', () => HttpResponse.json({ pools: [] })),
+      http.get('*/api/v1/compute', () => HttpResponse.json({ choices: [] })),
       http.get('*/api/v1/leases', () => HttpResponse.json({ leases: [] })),
       http.get('*/api/v1/admin/pools', () => HttpResponse.json({ pools: [] })),
       http.get('*/api/v1/admin/members', () => HttpResponse.json({ members: [ADA] })),
@@ -171,7 +171,7 @@ describe('the portal', () => {
   it('lists only API tokens on the Keys page', async () => {
     server.use(
       http.get('*/api/v1/me', () => HttpResponse.json({ member: ADA, csrf: 'c' })),
-      http.get('*/api/v1/tokens', () => HttpResponse.json({ tokens: [] })),
+      http.get('*/api/v1/me/tokens', () => HttpResponse.json({ tokens: [] })),
     )
     const view = renderPortal('/keys')
     expect(await screen.findByTestId('new-token')).toBeVisible()
@@ -189,7 +189,7 @@ describe('the portal', () => {
         seen.push(new URL(request.url).search)
         return HttpResponse.json({
           entries: [{ id: 1, at: 1_700_000_000, actor: 'm1', actor_label: 'Ada Lovelace', action: 'pool.create', target: 'p1', detail: null }],
-          next_before: null,
+          next_cursor: null,
           labels: { p1: 'Build farm' },
         })
       }),

@@ -41,7 +41,7 @@ async def _internal(request: web.Request, handler: Any) -> web.StreamResponse:
 async def _desktop(
     w: World, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, off: set[str]
 ) -> AsyncIterator[tuple[TestClient, desktop_runner.DesktopRunners]]:
-    status, body, _ = await w.ada.post("/api/v1/tokens", {"name": "gateway"})
+    status, body, _ = await w.ada.post("/api/v1/me/tokens", {"name": "gateway"})
     assert status == 201, body
     row = {"id": SID, "url": str(w.client.make_url("")).rstrip("/"), "name": "Corp"}
     vault: dict[str, desktop_runner.Registration] = {}
@@ -133,9 +133,9 @@ async def test_bobs_runner_pool_work_never_reaches_adas_desktop(
         await enroll_token(w, pool["id"])
         async with _desktop(w, tmp_path, monkeypatch, set()) as (_gateway, runners):
             await runners.reconcile()
-            _s, listed, _ = await w.admin.get("/api/v1/pools")
+            _s, listed, _ = await w.admin.get("/api/v1/compute")
             # The admin has no desktop here: the desktops' pool is not theirs to use.
-            assert not any(p["desktop"] for p in listed["pools"])
+            assert not any(p["desktop"] for p in listed["choices"])
 
 
 def test_the_off_list_keeps_only_server_ids() -> None:

@@ -99,7 +99,7 @@ async def current(kind: str, local_id: str) -> Optional[dict[str, Any]]:
 
 async def _place(url: str, token: str) -> str:
     """The first place on the server a shared folder may live: not a desktop."""
-    rows = [p for p in await pool_client.list_pools(url, token) if not p.get("desktop")]
+    rows = [p for p in await pool_client.list_compute(url, token) if not p.get("desktop")]
     if not rows:
         raise ShareRefused(
             "NO_RUNNERS", "This server has no runners a shared folder can live on yet."

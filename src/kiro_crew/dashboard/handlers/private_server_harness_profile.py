@@ -128,10 +128,10 @@ async def api_harness_profile_delete(request: web.Request) -> web.Response:
     if harness is None:
         return _error("Name a harness such as kiro or claude.", "INVALID_REQUEST")
     try:
-        removed = await harness_profile.remove_profile(row["url"], token, harness)
+        await harness_profile.remove_profile(row["url"], token, harness)
     except client.ServerRefused as exc:
         return _refused(exc)
-    return _ok({"removed": removed})
+    return _ok({"removed": True})
 
 
 async def api_server_pools(request: web.Request) -> web.Response:

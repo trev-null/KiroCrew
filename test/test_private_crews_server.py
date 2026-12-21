@@ -183,7 +183,7 @@ async def test_an_https_server_uses_host_prefixed_secure_cookies(tmp_path: Path)
         status, me, _ = await browser.get("/api/v1/me")
         assert status == 200
         browser.csrf = me["csrf"]
-        status, _b, _h = await browser.post("/api/v1/tokens", {"name": "x"})
+        status, _b, _h = await browser.post("/api/v1/me/tokens", {"name": "x"})
     assert status == 201
 
 
@@ -328,7 +328,8 @@ async def test_dev_sign_in_waits_for_setup_and_makes_nobody_an_admin(tmp_path: P
     ctx = make_ctx(tmp_path, auth={"dev_login": True})
     async with running(ctx) as client:
         browser = Browser(client)
-        _status, info, _ = await browser.get("/api/v1/info")
+        _status, answer, _ = await browser.get("/api/v1/info")
+        info = answer["server"]
         assert info["setup_required"] is True
         status, _body, _ = await browser.post(
             "/api/v1/setup",

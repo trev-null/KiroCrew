@@ -63,7 +63,7 @@ describe('runner pools in the portal', () => {
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(NOW * 1000)
     portalApi.rememberCsrf('')
-    server.use(http.get('*/api/v1/info', () => HttpResponse.json(INFO)))
+    server.use(http.get('*/api/v1/info', () => HttpResponse.json({ server: INFO })))
   })
   afterEach(() => { vi.useRealTimers() })
 
@@ -85,7 +85,7 @@ describe('runner pools in the portal', () => {
     let resumed = ''
     server.use(
       http.get('*/api/v1/me', () => HttpResponse.json({ member: BOB, csrf: 'c' })),
-      http.get('*/api/v1/pools', () => HttpResponse.json({ pools: [pool()] })),
+      http.get('*/api/v1/compute', () => HttpResponse.json({ choices: [pool()] })),
       http.get('*/api/v1/leases', () => HttpResponse.json({ leases: [lease()] })),
       http.post('*/api/v1/leases/:id/resume', ({ params }) => {
         resumed = String(params.id)
@@ -110,7 +110,7 @@ describe('runner pools in the portal', () => {
   it('says so when a member holds no runner', async () => {
     server.use(
       http.get('*/api/v1/me', () => HttpResponse.json({ member: BOB, csrf: 'c' })),
-      http.get('*/api/v1/pools', () => HttpResponse.json({ pools: [pool({ targets: [], free: 0, runners_online: 0 })] })),
+      http.get('*/api/v1/compute', () => HttpResponse.json({ choices: [pool({ targets: [], free: 0, runners_online: 0 })] })),
       http.get('*/api/v1/leases', () => HttpResponse.json({ leases: [] })),
     )
     const view = renderPortal('/')
@@ -120,7 +120,7 @@ describe('runner pools in the portal', () => {
   })
 
   it('lists pools for an administrator with runners, demand and tokens, and drains a runner', async () => {
-    let drained: unknown = null
+    let drained = ''
     let patched: unknown = null
     const admin = pool({
       settings: {
@@ -144,9 +144,9 @@ describe('runner pools in the portal', () => {
         id: 'pt-1', pool_id: 'p-mac', kind: 'enroll', name: 'Mac minis', labels: [], created_at: NOW - 100,
         expires_at: NOW + 86400, revoked_at: null, last_used_at: null, uses: 1, live: true,
       }] })),
-      http.post('*/api/v1/admin/runners/:id/drain', async ({ request }) => {
-        drained = await request.json()
-        return HttpResponse.json({ draining: true })
+      http.post('*/api/v1/admin/runners/:id/drain', ({ params }) => {
+        drained = String(params.id)
+        return new HttpResponse(null, { status: 204 })
       }),
       http.patch('*/api/v1/admin/pools/:id', async ({ request }) => {
         patched = await request.json()
@@ -161,7 +161,7 @@ describe('runner pools in the portal', () => {
     expect(within(panel).getByTestId('pool-runner')).toHaveTextContent('mini-1')
     expect(await within(panel).findByTestId('pool-token')).toHaveTextContent('Mac minis')
     fireEvent.click(within(panel).getByTestId('pool-runner-drain'))
-    await waitFor(() => expect(drained).toEqual({ draining: true }))
+    await waitFor(() => expect(drained).toBe('r-1'))
     // What a lease's end does on its runner is switched in place: both on by default.
     const cleanup = within(panel).getByTestId('pool-cleanup')
     const retire = within(cleanup).getByRole('switch', { name: 'Replace the runner with a fresh one' })
@@ -234,7 +234,7 @@ describe('runner pools in the portal', () => {
     }
     server.use(
       http.get('*/api/v1/me', () => HttpResponse.json({ member: ADA, csrf: 'c' })),
-      http.get('*/api/v1/metrics', () => HttpResponse.json(metrics)),
+      http.get('*/api/v1/metrics', () => HttpResponse.json({ metrics })),
       http.get('*/api/v1/admin/metrics-tokens', () => HttpResponse.json({ tokens: [] })),
     )
     const view = renderPortal('/admin/monitoring')

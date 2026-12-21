@@ -46,7 +46,7 @@ async def test_a_profile_is_kept_sealed_and_read_back_by_name_only(tmp_path: Pat
         assert harness_profiles.env_for(w.ctx, admin.id, "claude") is None
 
         status, body, _ = await w.ada.request("DELETE", "/api/v1/me/harness-profile/claude")
-        assert status == 200 and body["removed"] is True
+        assert status == 204
         assert harness_profiles.env_for(w.ctx, ada.id, "claude") is None
     actions = [e.action for e in w.ctx.store.audit_entries()]
     assert {"harness_profile.set", "harness_profile.remove"} <= set(actions)
@@ -91,7 +91,7 @@ async def _active_lease(w: World) -> tuple[dict[str, Any], dict[str, Any]]:
 
 
 async def _ada_token(w: World) -> str:
-    status, body, _ = await w.ada.post("/api/v1/tokens", {"name": "test"})
+    status, body, _ = await w.ada.post("/api/v1/me/tokens", {"name": "test"})
     assert status == 201, body
     return str(body.get("secret") or body.get("token"))
 
@@ -170,7 +170,7 @@ async def test_only_the_leases_runner_hosts_and_only_its_owner_attaches(tmp_path
             headers={"Authorization": "Bearer pcr_nope"},
         ) as response:
             assert response.status == 401
-        status, body, _ = await w.admin.post("/api/v1/tokens", {"name": "test"})
+        status, body, _ = await w.admin.post("/api/v1/me/tokens", {"name": "test"})
         assert status == 201, body
         admin_token = str(body.get("secret") or body.get("token"))
         async with w.client.get(

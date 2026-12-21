@@ -1,4 +1,4 @@
-"""The caller and the server: ``/info``, ``/me``, ``/directory``, ``/tokens``.
+"""The caller and the server: ``/info``, ``/me``, ``/directory``, ``/me/tokens``.
 
 ``GET /api/v1/info`` is the public call a sign-in page or an embedding console
 needs before anyone signs in: the product's name, the sign-in providers,
@@ -24,10 +24,13 @@ from kiro_crew.private_crews.api_common import (
     ctx_of,
     json_ok,
     member_of,
+    no_content,
     not_found,
+    paged,
     query_int,
     query_text,
     read_body,
+    read_page,
 )
 from kiro_crew.private_crews.config import DEFAULT_PRODUCT_NAME, ServerConfig
 from kiro_crew.private_crews.store import Member, WebSession
@@ -80,7 +83,7 @@ async def info(request: web.Request) -> web.Response:
     ctx = ctx_of(request)
     fields = info_fields(ctx.config)
     fields["setup_required"] = await state_of(ctx).needed(ctx)
-    return json_ok(fields)
+    return json_ok({"server": fields})
 
 
 async def me(request: web.Request) -> web.Response:
@@ -125,8 +128,10 @@ async def directory(request: web.Request) -> web.Response:
 async def list_tokens(request: web.Request) -> web.Response:
     ctx = ctx_of(request)
     member = member_of(request)
+    page = read_page(request)
     tokens = await call(ctx, ctx.store.api_tokens, member.id)
-    return json_ok({"tokens": [t.to_public() for t in tokens]})
+    shown, cursor = paged(tokens, lambda t: (t.created_at, t.id), page, descending=True)
+    return json_ok({"tokens": [t.to_public() for t in shown], "next_cursor": cursor})
 
 
 async def create_token(request: web.Request) -> web.Response:
@@ -151,4 +156,4 @@ async def delete_token(request: web.Request) -> web.Response:
     if not deleted:
         raise not_found("token")
     await call(ctx, ctx.audit, member, "token.delete", token_id)
-    return web.Response(status=204)
+    return no_content()

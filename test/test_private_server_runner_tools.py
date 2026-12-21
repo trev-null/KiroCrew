@@ -43,7 +43,7 @@ async def _internal(request: web.Request, handler: Any) -> web.StreamResponse:
 
 @contextlib.asynccontextmanager
 async def _gateway(w: World, monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[TestClient]:
-    status, body, _ = await w.ada.post("/api/v1/tokens", {"name": "gateway"})
+    status, body, _ = await w.ada.post("/api/v1/me/tokens", {"name": "gateway"})
     assert status == 201, body
     row = {"id": "ps-0123456789ab", "url": str(w.client.make_url("")).rstrip("/"), "name": "Corp"}
     monkeypatch.setattr(store, "servers", lambda: [row])

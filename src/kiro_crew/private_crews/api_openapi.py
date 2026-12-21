@@ -149,7 +149,7 @@ LOCAL_ACCOUNT = _obj(
 )
 SETTINGS_SECTION = _obj(
     {
-        "section": _obj(
+        "definition": _obj(
             {
                 "id": _STR,
                 "kind": {"type": "string", "enum": ["config", "records"]},
@@ -168,7 +168,7 @@ SETTINGS_SECTION = _obj(
             "description": "Stored secrets the section names: vault name to {name, hint}.",
         },
     },
-    ("section", "settings", "source", "file_sets", "secrets"),
+    ("definition", "settings", "source", "file_sets", "secrets"),
 )
 ERROR = _obj(
     {"error": _obj({"code": _STR, "message": _STR}, ("code", "message"))},
@@ -254,7 +254,8 @@ POOL_TOKEN = _obj(
 LEASE = _obj(
     {
         "id": _STR,
-        "kind": {"type": "string", "enum": ["crew", "workspace", "aux"]},
+        "kind": {"type": "string", "enum": ["workspace", "aux"]},
+        "label": _STR,
         "owner_id": _STR,
         "pool_id": _NULL_STR,
         "pool_name": _NULL_STR,
@@ -340,6 +341,139 @@ METRICS_TOKEN = _obj(
     ("id", "name"),
 )
 
+PERSON_REF = {"$ref": "#/components/schemas/Person"}
+INFO = _obj(
+    {
+        "api_version": _INT,
+        "product_name": _STR,
+        "public_url": _STR,
+        "providers": {
+            "type": "array",
+            "items": _obj({"id": _STR, "name": _STR}, ("id", "name")),
+        },
+        "dev_login": _BOOL,
+        "local_login": _BOOL,
+        "hosted_ui": _BOOL,
+        "setup_required": {"type": "boolean", "description": "Absent from a connect answer."},
+    },
+    ("api_version", "product_name", "public_url", "providers"),
+)
+SETUP_STATE = _obj(
+    {"required": _BOOL, "code_required": _BOOL, "password_min_length": _INT},
+    ("required", "code_required", "password_min_length"),
+)
+FOLDER = _obj(
+    {
+        "id": _STR,
+        "name": _STR,
+        "owner": PERSON_REF,
+        "mine": _BOOL,
+        "can_manage": _BOOL,
+        "can_open": _BOOL,
+        "pool_id": _STR,
+        "pool_name": _NULL_STR,
+        "lease_id": _NULL_STR,
+        "lease_state": _NULL_STR,
+        "runner_name": _NULL_STR,
+        "shares": {
+            "type": "array",
+            "items": _obj(
+                {
+                    "type": {"type": "string", "enum": ["member", "group", "email"]},
+                    "id": _STR,
+                    "name": {"type": "string", "description": "A member's, by id."},
+                    "email": {"type": "string", "description": "A member's verified email."},
+                },
+                ("type", "id"),
+            ),
+        },
+        "created_at": _NUM,
+        "updated_at": _NUM,
+    },
+    ("id", "name", "owner", "pool_id"),
+)
+FOLDER_SESSION = _obj(
+    {
+        "id": _STR,
+        "folder_id": _STR,
+        "title": _STR,
+        "created_by": PERSON_REF,
+        "created_at": _NUM,
+        "last_sender": {"oneOf": [PERSON_REF, {"type": "null"}]},
+        "last_active_at": _NUM,
+        "turns": _INT,
+    },
+    ("id", "folder_id", "title"),
+)
+FOLDER_ENTRY = _obj(
+    {
+        "seq": _INT,
+        "role": {"type": "string", "enum": ["user", "assistant"]},
+        "text": _STR,
+        "by": PERSON_REF,
+        "origin": _STR,
+        "ran": {"type": "string", "enum": ["local", "runner"]},
+        "at": _NUM,
+    },
+    ("seq", "role", "text", "by"),
+)
+DESKTOP = _obj(
+    {
+        "id": _STR,
+        "name": _STR,
+        "capacity": _INT,
+        "online": _BOOL,
+        "facts": {"type": "object"},
+        "created_at": _NUM,
+        "last_seen_at": _NULL_NUM,
+    },
+    ("id", "name"),
+)
+COMPUTE_CHOICE = _obj(
+    {
+        "id": {
+            "type": "string",
+            "description": "What a lease names in pools: g-<group> or g-<group>-<kind>, or the"
+            " desktops' pool id.",
+        },
+        "name": _STR,
+        "static": _BOOL,
+        "desktop": _BOOL,
+        "group": {"type": ["object", "null"], "description": "{id, name} of its compute group."},
+        "variant": {"type": ["object", "null"], "description": "{os, arch} of a split choice."},
+        "runners_online": _INT,
+        "capacity": _INT,
+        "in_use": _INT,
+        "free": _INT,
+        "waiting": _INT,
+        "held": _INT,
+        "typical_wait_seconds": _NULL_NUM,
+        "targets": {"type": "array", "items": {"type": "object"}},
+        "hold": {"type": "object"},
+        "requires": {"type": "object"},
+        "aux": {"type": "object"},
+        "idle_minutes": _INT,
+    },
+    ("id", "name", "free", "waiting"),
+)
+METRICS = _obj(
+    {
+        "pools": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "description": "id, name, leases by state, waiting, oldest_wait_seconds,"
+                " runners by state, capacity_slots, used_slots, desired_runners and the"
+                " last hour's waits.",
+            },
+        },
+        "snapshot_stored_bytes": _INT,
+        "counters": {"type": "array", "items": {"type": "object"}},
+        "at": _NUM,
+    },
+    ("pools", "snapshot_stored_bytes", "counters", "at"),
+)
+
 COMPONENTS: dict[str, Any] = {
     "Person": PERSON,
     "Member": MEMBER,
@@ -354,6 +488,14 @@ COMPONENTS: dict[str, Any] = {
     "AuditEntry": AUDIT_ENTRY,
     "LocalAccount": LOCAL_ACCOUNT,
     "SettingsSection": SETTINGS_SECTION,
+    "Info": INFO,
+    "SetupState": SETUP_STATE,
+    "Folder": FOLDER,
+    "FolderSession": FOLDER_SESSION,
+    "FolderEntry": FOLDER_ENTRY,
+    "Desktop": DESKTOP,
+    "ComputeChoice": COMPUTE_CHOICE,
+    "Metrics": METRICS,
     "Error": ERROR,
 }
 
@@ -364,7 +506,23 @@ def wrap(key: str, schema: dict[str, Any]) -> dict[str, Any]:
 
 
 def list_of(key: str, item: str) -> dict[str, Any]:
+    """A whole list: one that is bounded (a member's four desktops, a pool's tokens)."""
     return wrap(key, {"type": "array", "items": ref(item)})
+
+
+def paged_list_of(key: str, item: str, **extra: Any) -> dict[str, Any]:
+    """One page of a list that can grow, and the cursor of the next (``api_common.paged``)."""
+    return _obj(
+        {
+            key: {"type": "array", "items": ref(item)},
+            "next_cursor": {
+                "type": ["string", "null"],
+                "description": "Send as cursor for the next page; null on the last.",
+            },
+            **extra,
+        },
+        (key, "next_cursor"),
+    )
 
 
 def _public_schema(schema: Any) -> Any:
@@ -444,7 +602,12 @@ def document(config: ServerConfig, routes: Iterable[Route]) -> dict[str, Any]:
                 "Browser calls authenticate with the session cookie and send the X-PCS-CSRF "
                 "header (the csrf value GET /api/v1/me returns) and a same-origin Origin on "
                 "every write. Programs send Authorization: Bearer pcs_pat_... instead. "
-                'Errors are {"error": {"code", "message"}}.'
+                'Errors are {"error": {"code", "message"}}, the error object adding facts of '
+                "its own where the caller can act on them. A success that names one record "
+                'answers it under its kind ({"lease": ...}); a list that can grow answers one '
+                "page, taking limit and cursor and answering next_cursor (null on the last "
+                "page); a DELETE answers 204 with no body unless the body says something the "
+                "caller needs. Times are seconds since the Unix epoch (UTC), as numbers."
             ),
         },
         "servers": [{"url": config.public_url + API_PREFIX}],

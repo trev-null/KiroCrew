@@ -32,16 +32,20 @@ from kiro_crew.private_crews import config as config_module
 from kiro_crew.private_crews import ids
 from kiro_crew.private_crews.api_common import (
     ACCESS_ADMIN,
+    PAGE_QUERY,
     ApiError,
     Route,
     call,
     ctx_of,
     json_ok,
     member_of,
+    no_content,
     not_found,
+    paged,
     read_body,
+    read_page,
 )
-from kiro_crew.private_crews.api_openapi import list_of, ref
+from kiro_crew.private_crews.api_openapi import paged_list_of, ref, wrap
 from kiro_crew.private_crews.config import (
     ConfigError,
     OidcProvider,
@@ -186,7 +190,7 @@ async def list_sections(request: web.Request) -> web.Response:
 async def get_section(request: web.Request) -> web.Response:
     ctx = ctx_of(request)
     section_id = _section_id(request)
-    return json_ok(await call(ctx, _view, ctx, section_id))
+    return json_ok({"section": await call(ctx, _view, ctx, section_id)})
 
 
 async def save_section(request: web.Request) -> web.Response:
@@ -202,7 +206,7 @@ async def save_section(request: web.Request) -> web.Response:
         raise _from_settings_error(exc) from None
     ctx.apply_config(config)
     await call(ctx, ctx.audit, actor, "settings.save", section_id, **changed)
-    return json_ok(await call(ctx, _view, ctx, section_id))
+    return json_ok({"section": await call(ctx, _view, ctx, section_id)})
 
 
 async def revert_section(request: web.Request) -> web.Response:
@@ -215,7 +219,7 @@ async def revert_section(request: web.Request) -> web.Response:
         raise _from_settings_error(exc) from None
     ctx.apply_config(config)
     await call(ctx, ctx.audit, actor, "settings.revert", section_id)
-    return json_ok(await call(ctx, _view, ctx, section_id))
+    return no_content()
 
 
 # -- trying a provider -------------------------------------------------------------------
@@ -306,9 +310,13 @@ def _accounts_sync(store: Store) -> list[dict[str, Any]]:
 
 async def list_accounts(request: web.Request) -> web.Response:
     ctx = ctx_of(request)
+    page = read_page(request)
+    found = await call(ctx, _accounts_sync, ctx.store)
+    shown, next_cursor = paged(found, lambda a: (a["username"], a["member_id"]), page)
     return json_ok(
         {
-            "accounts": await call(ctx, _accounts_sync, ctx.store),
+            "accounts": shown,
+            "next_cursor": next_cursor,
             "local_login": ctx.config.auth.local_login,
         }
     )
@@ -372,11 +380,11 @@ async def change_password(request: web.Request) -> web.Response:
     keep = session.csrf if isinstance(session, WebSession) else ""
     await call(ctx, ctx.store.change_local_password, member.id, new_hash, keep)
     await call(ctx, ctx.audit, member, "auth.password_changed", member.id)
-    return web.Response(status=204)
+    return no_content()
 
 
 _SECTION_PATH = "/admin/settings/{section}"
-_SECTION_VIEW = ref("SettingsSection")
+_SECTION_VIEW = wrap("section", ref("SettingsSection"))
 _ACCOUNT = ref("LocalAccount")
 _LINK = {
     "link": {"type": "string", "format": "uri"},
@@ -410,7 +418,8 @@ ROUTES: list[Route] = [
         "Local accounts: people who sign in with a username and password",
         access=ACCESS_ADMIN,
         tag="settings",
-        response=list_of("accounts", "LocalAccount"),
+        query=PAGE_QUERY,
+        response=paged_list_of("accounts", "LocalAccount", local_login={"type": "boolean"}),
     ),
     Route(
         "POST",
@@ -486,7 +495,7 @@ ROUTES: list[Route] = [
         access=ACCESS_ADMIN,
         session_only=True,
         tag="settings",
-        response=_SECTION_VIEW,
+        status=204,
     ),
     Route(
         "POST",

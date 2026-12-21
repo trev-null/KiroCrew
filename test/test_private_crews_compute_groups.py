@@ -78,8 +78,8 @@ async def test_a_group_of_several_kinds_is_offered_split_and_lands_on_its_kind(
         mac = await w.enroll(token["secret"], "mac-1", MAC)
         group = await default_group(w)
 
-        _s, body, _ = await w.ada.get("/api/v1/pools")
-        offered = {p["name"]: p for p in body["pools"]}
+        _s, body, _ = await w.ada.get("/api/v1/compute")
+        offered = {p["name"]: p for p in body["choices"]}
         # The whole group leads, for work that does not mind its OS; then each kind.
         assert list(offered) == [
             "Default · Any OS",
@@ -102,15 +102,15 @@ async def test_a_group_of_several_kinds_is_offered_split_and_lands_on_its_kind(
         assert body["lease"]["runner_name"] == "mac-1"
         assert body["lease"]["requires"] == {"arch": ["arm64"], "os": ["macos"]}
         status, body, _ = await w.ada.post(
-            "/api/v1/pools/preview", {"pools": [offered["Default · x86_64 · Linux"]["id"]]}
+            "/api/v1/compute/preview", {"pools": [offered["Default · x86_64 · Linux"]["id"]]}
         )
         assert status == 200 and body["plan"]["runner"] == linux["runner_id"]
 
         # Unsplit, the group is one choice that takes either kind.
         await share_with(w, group["id"], split=False)
-        _s, body, _ = await w.ada.get("/api/v1/pools")
-        assert [(p["id"], p["name"]) for p in body["pools"]] == [(group["id"], "Default")]
-        assert body["pools"][0]["runners_online"] == 2
+        _s, body, _ = await w.ada.get("/api/v1/compute")
+        assert [(p["id"], p["name"]) for p in body["choices"]] == [(group["id"], "Default")]
+        assert body["choices"][0]["runners_online"] == 2
         _s, admin_view, _ = await w.admin.get("/api/v1/admin/compute-groups")
         assert admin_view["groups"][0]["choices"] == [
             {"id": group["id"], "name": "Default", "runners": 2}
@@ -129,7 +129,7 @@ async def test_any_os_lands_where_the_most_capacity_is_free(tmp_path: Path) -> N
         await w.enroll(token["secret"], "b-linux-2", LINUX)
         group = await default_group(w)
 
-        status, body, _ = await w.ada.post("/api/v1/pools/preview", {"pools": [group["id"]]})
+        status, body, _ = await w.ada.post("/api/v1/compute/preview", {"pools": [group["id"]]})
         assert status == 200 and body["plan"]["runner"] != mac["runner_id"]
         status, body, _ = await w.ada.post(
             "/api/v1/leases", {"kind": "workspace", "pools": [group["id"]]}
@@ -177,8 +177,8 @@ async def test_groups_name_their_pools_and_who_may_use_them(tmp_path: Path) -> N
         builds = body["group"]
         assert builds["pools"] == [{"id": pool["id"], "name": "Build"}]
         assert builds["members"][0]["label"] == "Ada"
-        _s, body, _ = await w.ada.get("/api/v1/pools")
-        assert [p["name"] for p in body["pools"]] == ["Builds"]
+        _s, body, _ = await w.ada.get("/api/v1/compute")
+        assert [p["name"] for p in body["choices"]] == ["Builds"]
 
         # Names are unique, a group holds pools, and a desktop is no one's to share.
         status, body, _ = await w.admin.post(
@@ -237,8 +237,8 @@ async def test_a_group_caps_how_long_a_lease_stays_once_work_stops(tmp_path: Pat
         group = await default_group(w)
         changed = await share_with(w, group["id"], max_idle_minutes=10)
         assert changed["max_idle_minutes"] == 10
-        _s, body, _ = await w.ada.get("/api/v1/pools")
-        assert body["pools"][0]["idle_minutes"] == 10
+        _s, body, _ = await w.ada.get("/api/v1/compute")
+        assert body["choices"][0]["idle_minutes"] == 10
 
         async def idle(asked: Optional[int]) -> int:
             req: dict[str, Any] = {"kind": "workspace", "pools": [group["id"]]}
