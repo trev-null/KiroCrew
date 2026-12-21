@@ -12610,6 +12610,7 @@
       "archived_count_one": "{{count}}টি আর্কাইভ করা",
       "archived_count_other": "{{count}}টি আর্কাইভ করা",
       "waiting_for_memory": "খালি RAM-এর অপেক্ষায়",
+      "crew_status_asleep": "ঘুমন্ত",
       "crew_status_disabled": "বন্ধ",
       "crew_group_disabled": "বন্ধ আছে। চালু না করা পর্যন্ত সংযোগ হবে না।",
       "crew_enable": "চালু করো",

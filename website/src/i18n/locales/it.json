@@ -12924,6 +12924,7 @@
       "archived_count_one": "{{count}} archiviata",
       "archived_count_other": "{{count}} archiviate",
       "waiting_for_memory": "In attesa di RAM libera",
+      "crew_status_asleep": "In pausa",
       "crew_status_disabled": "Spento",
       "crew_group_disabled": "Spento. Nessuna connessione finché non lo attivi.",
       "crew_enable": "Attiva",

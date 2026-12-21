@@ -76,6 +76,7 @@ import { clearDictated, isDictated, markDictated, noteComposerEdit, takeDictated
 import { announcementTail, pendingApprovalsOf, useTranscriptAnnouncement, type AnnouncementTail } from '../../../hooks/useTranscriptAnnouncement'
 import { useUserRowSpeaker } from '../shared-crew/MessageByline'
 import { TranscriptLiveRegion } from '../TranscriptLiveRegion'
+import { isRunnerChat } from '../../../utils/remoteCrew'
 
 interface PeerApproval { origin?: string; request_id?: string; request_mid?: string; request_instance?: string; tool?: string; tool_purpose?: string }
 interface PeerSlot extends PeerModelFields, PeerAgentModeFields {
@@ -164,8 +165,14 @@ export default function CrewChatWindow({ target, onClose = closeCrewWindow }: { 
   const slotKeyQ = useMemo(() => ['crew-window', instanceId, key, 'slot'] as const, [instanceId, key])
   const detailKeyQ = useMemo(() => ['crew-window', instanceId, key, 'detail'] as const, [instanceId, key])
   const instancesQ = useQuery({ queryKey: ['instances'], queryFn: () => api.listInstances() })
-  const name = instancesQ.data?.instances.find(i => i.id === instanceId)?.name || instanceId
+  const crew = instancesQ.data?.instances.find(i => i.id === instanceId)
+    ?? instancesQ.data?.runner_chats?.find(i => i.id === instanceId)
+  const name = crew?.name || instanceId
   const { selectInstance } = useSelectInstance(instancesQ.data?.instances ?? NO_INSTANCES)
+  // A runner chat's own Kiro Crew has no pane to switch to.
+  const openCrewDashboard = crew && isRunnerChat(crew)
+    ? undefined
+    : <Btn onClick={() => selectInstance(instanceId)}>{i18nT('pages.chat.crewWindow.open_crew_dashboard', { name })}</Btn>
   // A tunnel that is down answers `version: ""`, which reads as a mismatch;
   // re-ask until the versions match so a reconnect unlocks the window.
   const capsQ = useQuery({
@@ -177,7 +184,7 @@ export default function CrewChatWindow({ target, onClose = closeCrewWindow }: { 
   // dashboard pane is kept loaded, and the viewport evicts past its cap while
   // the tunnel stays up.
   const warm = useAppSelector(s => !!s.instances?.warm?.[instanceId])
-  const tunnelUp = instancesQ.data?.instances.find(i => i.id === instanceId)?.status?.state === 'connected'
+  const tunnelUp = crew?.status?.state === 'connected'
   const connected = (warm || tunnelUp) && versionOk
 
   // The peer's slot row carries `running` and the pending approval; the
@@ -860,7 +867,7 @@ export default function CrewChatWindow({ target, onClose = closeCrewWindow }: { 
               testId="crew-window-unreachable"
               message={i18nT('pages.chat.crewWindow.unreachable', { name })}
               onDismiss={() => action.reset()}
-              footer={<Btn onClick={() => selectInstance(instanceId)}>{i18nT('pages.chat.crewWindow.open_crew_dashboard', { name })}</Btn>}
+              footer={openCrewDashboard}
             />
           )}
           {action.error && !isUnreachable(action.error) && (
@@ -868,7 +875,7 @@ export default function CrewChatWindow({ target, onClose = closeCrewWindow }: { 
               title={i18nT('pages.chat.crewWindow.action_failed', { name })}
               message={errMessage(action.error)}
               onDismiss={() => action.reset()}
-              footer={<Btn onClick={() => selectInstance(instanceId)}>{i18nT('pages.chat.crewWindow.open_crew_dashboard', { name })}</Btn>}
+              footer={openCrewDashboard}
             />
           )}
           {/* No hand-off: the composer below may hold an unsent draft. A
@@ -888,7 +895,7 @@ export default function CrewChatWindow({ target, onClose = closeCrewWindow }: { 
               title={i18nT('pages.chat.crewWindow.action_failed', { name })}
               message={errMessage(picker.error)}
               onDismiss={picker.clearError}
-              footer={<Btn onClick={() => selectInstance(instanceId)}>{i18nT('pages.chat.crewWindow.open_crew_dashboard', { name })}</Btn>}
+              footer={openCrewDashboard}
             />
           )}
           {/* Opaque under the warn tint: the column floats over the transcript. */}

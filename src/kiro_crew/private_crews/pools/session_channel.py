@@ -11,15 +11,17 @@ also gets the sender's harness sign-in, ``env``, from their profile
 (:mod:`kiro_crew.private_crews.harness_profiles`); nothing else does, and a
 client's own ``env`` is dropped. ``mcp`` frames (the agent's tool servers,
 which run on the client's computer) pass under the same admission as ``acp``
-ones, and the host is told when a client leg closes (``left``).
+ones, and the host is told when a client leg closes (``left``). ``crew`` frames
+(streams to a chat's own Kiro Crew on the runner) name no session and never keep a
+lease placed; every ``state`` frame passed on says this server knows them.
 
 Who may attach and which frames go through is :attr:`SessionChannel.admit`: by
 default only the lease's owner, every frame. A caller that lets more people in
 passes its own rule. A lease handed out with a secret also takes it here
 (:mod:`.lease_access`).
 
-The host leg counts as activity: while the host reports a session running, the
-lease's last activity is refreshed, so a turn that runs while every client is
+The host leg counts as activity: while the host reports a session running, or work
+going in the chat's own Kiro Crew there (a thread, a check-in loop), the lease's last activity is refreshed, so a turn that runs while every client is
 offline is not held or saved under it. A client's harness work counts too: it
 refreshes an active lease and takes a held one back (:meth:`SessionChannel._keep_placed`). Pairing is in memory, so one server
 process holds every pair (private-crews.md, "One node per database").
@@ -70,7 +72,12 @@ CLOSE_REPLACED = 4409
 TOUCH_SECONDS = 60.0
 _WS_LIMIT = contract.MAX_FRAME_BYTES + 4096
 #: The frames a client may send.
-_CLIENT_TYPES = (contract.TYPE_HELLO, contract.TYPE_ACP, contract.TYPE_MCP)
+_CLIENT_TYPES = (
+    contract.TYPE_HELLO,
+    contract.TYPE_ACP,
+    contract.TYPE_MCP,
+    contract.TYPE_CREW,
+)
 _SESSION_KEY_RE = re.compile(r"[A-Za-z0-9._-]{1,%d}" % contract.MAX_SESSION_KEY_CHARS)
 _STAMPED = ("client", "member", "to", contract.FIELD_ENV)
 
@@ -91,6 +98,9 @@ async def owner_only(lease: RunnerLease, member: Member, frame: Optional[dict[st
 class _Client:
     ws: web.WebSocketResponse
     member: Member
+    #: It opened only to reach the chat's own Kiro Crew: no conversation is copied to it.
+    crew_only: bool = False
+    spoke: bool = False
 
 
 @dataclass
@@ -192,9 +202,10 @@ class SessionChannel:
             running = isinstance(sessions, dict) and any(
                 isinstance(s, dict) and s.get("running") for s in sessions.values()
             )
-            if running:
+            if running or frame.get(contract.FIELD_CREW_BUSY) is True:
                 await self._touch(lease, slot)
             frame["clients"] = len(slot.clients)
+            frame[contract.TYPE_CREW] = True
         target = frame.pop("to", None)
         text = json.dumps(frame)
         if isinstance(target, str):
@@ -202,7 +213,7 @@ class SessionChannel:
             if client is not None:
                 await _send(client.ws, text)
             return
-        await self._broadcast(slot, text)
+        await self._broadcast(slot, text, talk=frame.get("type") == contract.TYPE_ACP)
 
     async def _touch(self, lease: RunnerLease, slot: _Lease) -> None:
         now = time.monotonic()
@@ -231,9 +242,10 @@ class SessionChannel:
             return
         await self._touch(lease, slot)
 
-    async def _broadcast(self, slot: _Lease, text: str) -> None:
+    async def _broadcast(self, slot: _Lease, text: str, *, talk: bool = False) -> None:
         for client in list(slot.clients.values()):
-            await _send(client.ws, text)
+            if not (talk and client.crew_only):
+                await _send(client.ws, text)
 
     # -- a client leg ---------------------------------------------------------------------
     async def client(self, request: web.Request) -> web.StreamResponse:
@@ -314,9 +326,13 @@ class SessionChannel:
             return
         if frame is None or frame.get("type") not in _CLIENT_TYPES:
             await _send(
-                client.ws, _error(contract.CODE_BAD_FRAME, "Send hello, acp or mcp frames.")
+                client.ws, _error(contract.CODE_BAD_FRAME, "Send hello, acp, mcp or crew frames.")
             )
             return
+        client.crew_only = frame["type"] == contract.TYPE_CREW and (
+            client.crew_only or not client.spoke
+        )
+        client.spoke = True
         for key in _STAMPED:
             frame.pop(key, None)
         if frame["type"] in (contract.TYPE_ACP, contract.TYPE_MCP):
@@ -336,6 +352,8 @@ class SessionChannel:
                 harness = frame.get("harness")
                 env = await self.env_for(member.id, harness) if isinstance(harness, str) else None
                 frame[contract.FIELD_ENV] = env or {}
+        elif frame["type"] == contract.TYPE_CREW and not await self.admit(lease, member, frame):
+            return
         frame["client"], frame["member"] = client_id, member.id
         if slot.host is None:
             await _send(

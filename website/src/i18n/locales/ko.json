@@ -12296,6 +12296,7 @@
       "archived_sessions_kept_other": "보관된 세션 {{count}}개는 이전 세션에 남습니다",
       "archived_count_other": "보관됨 {{count}}개",
       "waiting_for_memory": "여유 RAM 대기 중",
+      "crew_status_asleep": "절전 중",
       "crew_status_disabled": "꺼짐",
       "crew_group_disabled": "꺼짐. 켜기 전까지 연결하지 않습니다.",
       "crew_enable": "사용",

@@ -77,6 +77,8 @@ SESSIONS_FILE = "sessions.json"
 MAX_REPLAY = 5000
 REDIAL_MIN = 1.0
 REDIAL_MAX = 30.0
+#: How often a host with work going says so again (``session_channel.TOUCH_SECONDS``).
+BEAT_SECONDS = 30.0
 _LINE_LIMIT = contract.MAX_FRAME_BYTES
 _ALLOW_KINDS = ("allow_once", "allow_always")
 
@@ -170,6 +172,8 @@ class SessionHost:
         self.dir = shell.folder / HOST_DIR
         self.seq = 0
         self._task: Optional["asyncio.Task[None]"] = None
+        self._beat: Optional["asyncio.Task[None]"] = None
+        self._crew_busy = False
         self._stopping = asyncio.Event()
         self._write = asyncio.Lock()
         self._locks: dict[str, asyncio.Lock] = {}
@@ -182,6 +186,7 @@ class SessionHost:
         mkdirs_owner_only(self.dir)
         self.seq = self._last_seq()
         self._task = asyncio.ensure_future(self._start(http))
+        self._beat = asyncio.ensure_future(self._beat_forever())
 
     async def _start(self, http: aiohttp.ClientSession) -> None:
         try:
@@ -191,11 +196,21 @@ class SessionHost:
             logger.warning("lease %s: tool servers unavailable (%s)", self.lease_id, exc)
         await self._dial_forever(http)
 
+    async def _beat_forever(self) -> None:
+        """Say again, while work goes on, that it does: the server reads silence as idle."""
+        while True:
+            await asyncio.sleep(BEAT_SECONDS)
+            was, self._crew_busy = self._crew_busy, await self.crew.busy()
+            if was or self._crew_busy or any(s.turn for s in self.sessions.values()):
+                with contextlib.suppress(Exception):
+                    await self._send_state()
+
     async def stop(self) -> None:
         self._stopping.set()
-        if self._task is not None:
-            self._task.cancel()
-            await asyncio.gather(self._task, return_exceptions=True)
+        for task in (self._task, self._beat):
+            if task is not None:
+                task.cancel()
+                await asyncio.gather(task, return_exceptions=True)
         for session in list(self.sessions.values()):
             await self._kill(session)
         await self.crew.stop()
@@ -253,12 +268,13 @@ class SessionHost:
         client, member = frame.get("client"), frame.get("member")
         if not isinstance(client, str) or not isinstance(member, str):
             return
-        new_client = client not in self.clients
-        self.clients[client] = member
         if frame.get("type") == contract.TYPE_CREW:
-            # Before anything waits: a stream's frames keep their order.
+            # Before anything waits: a stream's frames keep their order. A client that
+            # only streams is nobody to ask: it never joins ``clients``.
             await self.crew.on_frame(client, frame)
             return
+        new_client = client not in self.clients
+        self.clients[client] = member
         if frame.get("type") == contract.TYPE_HELLO:
             await self._replay(client, frame.get("since"))
             await self._send_state()
@@ -786,6 +802,8 @@ class SessionHost:
                     k: {"harness": s.harness, "running": s.turn is not None}
                     for k, s in self.sessions.items()
                 },
+                contract.FIELD_CREW_RUNNING: self.crew.running,
+                contract.FIELD_CREW_BUSY: self._crew_busy,
             }
         )
 

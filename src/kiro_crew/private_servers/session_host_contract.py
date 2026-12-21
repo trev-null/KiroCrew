@@ -53,7 +53,12 @@ Host to client:
   (with ``"to"`` and no ``seq``) the answer to that client's own request. A
   harness request (a permission ask) goes ``"to"`` the client whose prompt is
   running, else to every client of its sender, else the turn's ``mode`` answers.
-* ``{"type": "state", "sessions": {<key>: {"harness", "running"}}, "clients": <n>}``.
+* ``{"type": "state", "sessions": {<key>: {"harness", "running"}}, "clients": <n>,
+  "crew_running": <bool>}``: ``crew_running`` (:data:`FIELD_CREW_RUNNING`) once the
+  chat's own Kiro Crew (below) serves on the runner, and ``"crew_busy": true``
+  (:data:`FIELD_CREW_BUSY`) while a thread or a loop started there is at work. Sent
+  on every change, and again every half minute while a turn or that work goes on, which
+  is what keeps the lease from counting as idle.
 * ``{"type": "error", "code": ..., "message": ...}``.
 
 **Tool servers** (``mcp`` frames, :data:`TYPE_MCP`). The agent's MCP servers
@@ -124,8 +129,6 @@ CREW_OPEN: Final[str] = MCP_OPEN
 CREW_DATA: Final[str] = MCP_DATA
 CREW_CLOSE: Final[str] = MCP_CLOSE
 CREW_TOKEN: Final[str] = "token"
-#: The name prefix of Kiro Crew's own tool servers.
-OWN_SERVER_PREFIX: Final[str] = "kirocrew-"
 #: The tool server that calls a tool on the client's computer, for a chat whose
 #: own Kiro Crew runs on the runner.
 CLIENT_TOOLS_SERVER: Final[str] = "computer-tools"
@@ -145,6 +148,10 @@ FIELD_ENV: Final[str] = "env"
 FIELD_JOIN: Final[str] = "join"
 #: What a chat that wants its own Kiro Crew on the runner says about itself.
 FIELD_CREW: Final[str] = "crew"
+#: The ``state`` field that says that Kiro Crew serves.
+FIELD_CREW_RUNNING: Final[str] = "crew_running"
+#: The ``state`` field that says it has work of its own going.
+FIELD_CREW_BUSY: Final[str] = "crew_busy"
 #: The ACP methods whose frames the server adds the sender's ``env`` to.
 ENV_METHODS: Final[tuple[str, ...]] = (
     "initialize",
@@ -188,6 +195,8 @@ __all__ = [
     "MAX_CLIENTS_PER_LEASE",
     "ENV_METHODS",
     "FIELD_CREW",
+    "FIELD_CREW_BUSY",
+    "FIELD_CREW_RUNNING",
     "FIELD_ENV",
     "FIELD_JOIN",
     "MAX_FRAME_BYTES",
@@ -198,7 +207,6 @@ __all__ = [
     "MCP_CLOSE",
     "MCP_DATA",
     "MCP_OPEN",
-    "OWN_SERVER_PREFIX",
     "PIPE_MCP_METHOD",
     "TUNNEL_COMMAND",
     "TYPE_ACP",

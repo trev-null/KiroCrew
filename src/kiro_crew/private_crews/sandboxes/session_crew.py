@@ -223,9 +223,7 @@ class LeaseCrew:
                     if answer.status != 200:
                         raise ValueError(str(doc.get("error") or answer.status))
         except (aiohttp.ClientError, asyncio.TimeoutError, OSError, ValueError) as exc:
-            logger.warning(
-                "lease %s: its own Kiro Crew refused the chat (%s)", self.lease_id, exc
-            )
+            logger.warning("lease %s: its own Kiro Crew refused the chat (%s)", self.lease_id, exc)
             return {}
         identity = {
             "KIROCREW_HOME": gateway.home,
@@ -234,6 +232,21 @@ class LeaseCrew:
             "KIROCREW_SESSION_KEY": str(doc.get("session_key") or ""),
         }
         return {name: {**entry, "env": identity} for name, entry in gateway.servers.items()}
+
+    async def busy(self) -> bool:
+        """Whether a thread or a loop started in the gateway is still at work."""
+        if self._gateway is None or not self._alive():
+            return False
+        try:
+            async with self._http() as http:
+                async with http.get(
+                    self._url("/api/runner-host/activity"),
+                    headers={"X-Internal-Secret": self._gateway.secret},
+                ) as answer:
+                    doc = await answer.json()
+                    return answer.status == 200 and doc.get("busy") is True
+        except (aiohttp.ClientError, asyncio.TimeoutError, OSError, ValueError):
+            return False
 
     # -- reaching it --------------------------------------------------------------------
     def _socket_path(self) -> str:

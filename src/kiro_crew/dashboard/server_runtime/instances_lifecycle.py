@@ -12,6 +12,9 @@ from typing import TYPE_CHECKING
 
 from aiohttp import web
 
+from kiro_crew.dashboard.runner_crew_rows import RunnerCrewRows
+from kiro_crew.instances.registry import RUNNER_METHOD
+
 if TYPE_CHECKING:
     from kiro_crew.dashboard.server import (
         DashboardState,
@@ -71,6 +74,7 @@ async def _retake_hops_then_revive(
         registry, manager, state, max_attempts=max_attempts, backoff_max_secs=backoff_max_secs
     )
     if state is not None:
+        await RunnerCrewRows(state).revive()
         # Remote dispatch (preview): close retired remote worker slots once, now that
         # the revived crews read connected. Off, it does nothing. After the retries,
         # not the first pass, so a crew that came back on a retry is swept too.
@@ -130,7 +134,11 @@ async def _revive_intended_instances(
     pending = [
         inst.id
         for inst in registry.list()
-        if inst.was_connected and not inst.disabled and not inst.cloud_stopped
+        # A runner chat's row follows its runner (``runner_crew_rows``), not this.
+        if inst.was_connected
+        and not inst.disabled
+        and not inst.cloud_stopped
+        and inst.connection_method != RUNNER_METHOD
     ]
     if not pending:
         return
@@ -211,6 +219,9 @@ def _register_instances_hooks(app: web.Application, state: DashboardState, port:
 
     async def _instances_startup(app_: web.Application) -> None:
         nonlocal unregister_pre_exec_stop
+        # First, and with instances off too: a runner chat's tools run on its runner
+        # whether or not its threads are listed here.
+        RunnerCrewRows(state).install()
         _cfg = KiroCrewConfig.load()
         if not _cfg.instances.enabled:
             return

@@ -174,6 +174,8 @@ const ALL_TARGETS: readonly RefreshTarget[] = [
  *  server's status, so an open server list shows it without a reload.
  *  `artifact_folders` is pushed when an artifact folder is deleted, so every
  *  open library drops it: no `artifact_update` frame names a folder.
+ *  `instances` is pushed when a runner chat's own Kiro Crew comes, goes or is
+ *  renamed, so the sidebar lists its threads without waiting for the poll.
  *
  *  Every other kind invalidates everything, and so do a kind this client does
  *  not know and a frame with no kinds. That includes `turn_end`, pushed at the
@@ -185,6 +187,7 @@ const NARROW_KINDS: Readonly<Record<string, readonly RefreshTarget[]>> = {
   cron_history: CRON_TARGETS,
   mcp_servers: [MCP_SERVERS_TARGET],
   artifact_folders: ARTIFACT_TARGETS,
+  instances: [{ queryKey: ['instances'], exact: true }],
 }
 
 /** Invalidate one cache a frame made stale. The crew registry (and the roster under
@@ -274,7 +277,7 @@ function scheduleTurnEndCronRefresh(qc: QueryClient, onCronsStale?: () => void):
  *  frame when it starts and when it ends. */
 const REGISTRY_NEUTRAL_KINDS: readonly string[] = [
   'crons', 'cron_history', 'lessons', 'taskrunner', 'update_available', 'update_failed', 'updating',
-  'mcp_servers',
+  'mcp_servers', 'instances',
 ]
 
 /** Whether a `refresh` frame can have changed an agent, a template or a crewmate.

@@ -34,6 +34,9 @@ RUNNER_DIRECTIVES = frozenset(
     }
 )
 
+#: The key prefix of the chat a gateway keeps for a hosted conversation.
+SLOT_PREFIX = "runner-"
+
 BRIDGE_MODULE = "kiro_crew.private_servers.session_mcp_bridge"
 _KEY_FILE = "session-host.key"
 
@@ -120,6 +123,7 @@ __all__ = [
     "HostedEngine",
     "HostedSession",
     "RUNNER_DIRECTIVES",
+    "SLOT_PREFIX",
     "apply_runner_directive",
     "attach_hosted_engine",
     "hosted_session",

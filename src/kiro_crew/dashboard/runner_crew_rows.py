@@ -1,0 +1,191 @@
+"""The rows that show, on this computer, the threads a runner chat started.
+
+A runner chat's Kiro Crew runs in its lease on the runner
+(:mod:`kiro_crew.private_servers.runner_crew`). While it serves, this gateway keeps
+one ``runner`` instance row for it, named after the chat and connected, so the
+sidebar lists its threads and opens them like any other crew's. Nobody adds or
+edits these rows: they come with the chat, sleep when its runner does, and go when
+its lease ends. Off when instances are off; the chat's tools run on the runner
+either way.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+from typing import TYPE_CHECKING, Any, Optional
+
+from kiro_crew.private_servers import runner_crew
+
+if TYPE_CHECKING:
+    from kiro_crew.dashboard.state import DashboardState
+
+logger = logging.getLogger(__name__)
+
+#: The refresh frame that makes open dashboards read the instance list again.
+REFRESH_KIND = "instances"
+_ENDED = ("ended", "failed")
+
+
+class RunnerCrewRows:
+    """Keeps the ``runner`` rows of one gateway in step with its chats' leases."""
+
+    def __init__(self, state: DashboardState) -> None:
+        self.state = state
+        self._lock = asyncio.Lock()
+        #: Lease refs with a pass queued, so frames that repeat add none.
+        self._queued: set[str] = set()
+
+    def install(self) -> None:
+        runner_crew.install(self.about, self.serving)
+
+    # -- what a chat says about itself --------------------------------------------------
+    def _slot(self, session_key: str) -> Any:
+        from kiro_crew.dashboard.chat_utils import effective_session_key
+
+        for slot in list(self.state._slots.values()):
+            if effective_session_key(slot) == session_key:
+                return slot
+        return None
+
+    def about(self, session_key: str) -> Optional[dict[str, str]]:
+        """Its title, agent and approval mode; ``None`` for a session with no chat here.
+
+        Only what the chat itself holds: a gateway-wide YOLO ends on this computer's
+        clock, so the runner is never told of one.
+        """
+        from kiro_crew.dashboard.approval_inheritance import held_posture
+
+        slot = self._slot(session_key)
+        if slot is None:
+            return None
+        return {
+            "title": slot.display_title or "",
+            "agent": slot.agent or "",
+            "mode": held_posture(slot),
+        }
+
+    # -- its row ------------------------------------------------------------------------
+    def serving(self, session_key: str, server_id: str, lease_id: str) -> None:
+        """The chat's own Kiro Crew answers: show it. Called on every state frame."""
+        if getattr(self.state, "instances_manager", None) is None:
+            return
+        ref = runner_crew.lease_ref(server_id, lease_id)
+        if ref in self._queued:
+            return
+        slot = self._slot(session_key)
+        self._queued.add(ref)
+        self._keep(self._show(ref, (slot.display_title if slot is not None else "") or ""))
+
+    def _keep(self, work: Any) -> None:
+        task = asyncio.ensure_future(work)
+        self.state._background_tasks.add(task)
+        task.add_done_callback(self.state._background_tasks.discard)
+
+    async def _show(self, ref: str, title: str) -> None:
+        from kiro_crew.instances.registry import (
+            INSTANCE_NAME_MAX,
+            RUNNER_METHOD,
+            InstanceDisabledError,
+            InstancesError,
+        )
+        from kiro_crew.instances.ssh_tunnel_manager import TunnelState
+
+        reg, manager = self.state.instances_registry, self.state.instances_manager
+        name = title.strip()[:INSTANCE_NAME_MAX]
+        try:
+            async with self._lock:
+                rows = await asyncio.to_thread(reg.list)
+                row = next((r for r in rows if r.runner_lease == ref), None)
+                changed, added = False, row is None
+                if row is None:
+                    lease = ref.partition("/")[2]
+                    row = await asyncio.to_thread(
+                        reg.add,
+                        name=name or lease,
+                        connection_method=RUNNER_METHOD,
+                        runner_lease=ref,
+                        instance_id=_row_id(ref),
+                    )
+                    # Shown until the person disconnects it, also when this first
+                    # connect fails.
+                    row = await asyncio.to_thread(reg.update, row.id, was_connected=True)
+                    changed = True
+                elif name and row.name != name:
+                    row = await asyncio.to_thread(reg.update, row.id, name=name)
+                    changed = True
+                now = manager.status(row.id)
+                up = now is not None and now.state in (
+                    TunnelState.CONNECTED,
+                    TunnelState.CONNECTING,
+                )
+                if row.was_connected and not row.disabled and not up:
+                    await manager.connect(row.id, only_if_intended=True)
+                    changed = True
+            if changed:
+                self.state.push_refresh(REFRESH_KIND)
+            if added:
+                # A new lease is when an older one of the same chat has ended.
+                await self._drop_ended()
+        except (InstanceDisabledError, KeyError):
+            pass
+        except InstancesError as exc:
+            logger.warning("could not list a runner chat's threads: %s", exc)
+        finally:
+            self._queued.discard(ref)
+
+    async def revive(self) -> None:
+        """At startup: drop the rows whose lease ended, connect those on a runner now.
+
+        A sleeping runner's row stays as it is. Its chat's next message brings the
+        runner back, and :meth:`serving` then connects the row.
+        """
+        for ref in await self._drop_ended():
+            if ref not in self._queued:
+                self._queued.add(ref)
+                await self._show(ref, "")
+
+    async def _drop_ended(self) -> list[str]:
+        """Remove the rows whose lease ended; the refs of those on a runner now."""
+        from kiro_crew.instances.registry import RUNNER_METHOD
+
+        reg = self.state.instances_registry
+        rows = await asyncio.to_thread(reg.list)
+        gone, active = False, []
+        for row in (r for r in rows if r.connection_method == RUNNER_METHOD):
+            state = await _lease_state(row.runner_lease)
+            if state in _ENDED:
+                await self.state.instances_manager.disconnect(row.id)
+                await asyncio.to_thread(reg.remove, row.id)
+                gone = True
+            elif state == "active":
+                active.append(row.runner_lease)
+        if gone:
+            self.state.push_refresh(REFRESH_KIND)
+        return active
+
+
+def _row_id(ref: str) -> str:
+    """The row's id, the same for the same lease, so its sidebar state survives."""
+    import hashlib
+
+    return "runner-" + hashlib.sha256(ref.encode("utf-8")).hexdigest()[:16]
+
+
+async def _lease_state(ref: str) -> str:
+    """The lease's state on its server; ``""`` when the server cannot be asked."""
+    from kiro_crew.private_servers import pool_client, store
+    from kiro_crew.private_servers.client import ServerRefused
+
+    server_id, _, lease_id = ref.partition("/")
+    row = await asyncio.to_thread(store.server, server_id)
+    conn = await asyncio.to_thread(store.connection, server_id)
+    if row is None or conn is None:
+        return ""
+    try:
+        return str((await pool_client.get_lease(row["url"], conn.token, lease_id)).get("state"))
+    except ServerRefused as exc:
+        return "ended" if exc.status == 404 else ""
+
+
+__all__ = ["REFRESH_KIND", "RunnerCrewRows"]

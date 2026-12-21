@@ -1,4 +1,6 @@
-"""``POST /api/runner-host/adopt``: a runner's session host hands this gateway a conversation.
+"""``/api/runner-host/*``: what a runner's session host asks of a chat's own gateway.
+
+``POST /api/runner-host/adopt`` hands this gateway a conversation.
 
 Only a runner chat's own gateway is ever asked (``private_servers.lease_gateway``),
 by the session host that runs the chat's harness in the same lease. The answer is
@@ -8,6 +10,10 @@ servers prove to it, so the tools the host gives the harness act as that chat.
 Internal only: the caller presents this gateway's own secret. Asked again for the
 same conversation it answers the same chat, with the title, approval mode and
 sign-in it names now.
+
+``GET /api/runner-host/activity`` answers whether this gateway has work going, so
+the server does not take the runner back while a thread or a check-in loop started
+here is still at it.
 """
 
 from __future__ import annotations
@@ -28,7 +34,7 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-SLOT_PREFIX = "runner-"
+SLOT_PREFIX = hosted_sessions.SLOT_PREFIX
 MODES = ("normal", "trust_reads", "trust")
 _AUDIT_CALLER = "runner-host"
 #: Under the host's own wait for this answer (``session_crew.WAKE_SECONDS``).
@@ -78,6 +84,23 @@ async def api_runner_host_adopt(request: web.Request) -> web.Response:
     if body.get("wake") is True:
         await _wake(state, slot)
     return web.json_response({"slot": slot.key, "session_key": session_key, "token": token})
+
+
+async def api_runner_host_activity(request: web.Request) -> web.Response:
+    if not request.get("internal_auth"):
+        return web.json_response({"error": "internal only", "code": "internal_only"}, status=403)
+    return web.json_response({"busy": _busy(request.app["state"])})
+
+
+def _busy(state: DashboardState) -> bool:
+    """A turn, a background task, a queued message or an armed loop."""
+    from kiro_crew.autonudge import get_instance
+    from kiro_crew.dashboard.handlers.updates_apply import _busy_census
+
+    if _busy_census(state) is not None:
+        return True
+    loops = get_instance()
+    return loops is not None and any(loop.active for loop in loops.list_all())
 
 
 async def _slot_for(state: DashboardState, wire: str, body: dict[str, Any]) -> Any:
@@ -185,4 +208,4 @@ async def _wake(state: DashboardState, slot: Any) -> None:
         await asyncio.wait_for(attached.wait(), _WAKE_SECONDS)
 
 
-__all__ = ["api_runner_host_adopt"]
+__all__ = ["api_runner_host_activity", "api_runner_host_adopt"]
