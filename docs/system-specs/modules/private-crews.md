@@ -971,10 +971,24 @@ A member whose status is not `active` can do neither.
   the runner starts with the turns run on a computer after the runner's last
   (`mirror.pending_for_runner`, `seed_text`), so the agent there continues the
   conversation. Its own turns are posted as `ran: runner`. The session
-  environment picker still lists each folder beside the pools. Whether a chat runs
-  there is read by the session its turns run on (`mirror.runner_target`,
+  environment picker still lists each folder beside the pools, with its pool under
+  its name. In a chat on a server runner the composer chip names the pool and the
+  runner in use, never the shared folder or session: `GET .../environment` answers
+  `runs_on` (`{pool, runner, server}`), read from the folder's listed lease, else
+  from the runner session the chat's live runtime is piped to.
+  Whether a chat runs on the folder's runner is read by the session its turns run on (`mirror.runner_target`,
   `effective_session_key`), as the environment choices are kept; its link and
   `origin` go by the slot key.
+- **On the client: teammates' chats in a folder you share.** The sidebar folder
+  itself lists the sessions other people started in it, after its own chats, each
+  with who started it (`components/TeammateChats.tsx`, `GET
+  /api/private-servers/shares/chats`, `sharing.teammate_chats`, asked every 15
+  seconds while a folder is shared). A click opens one as Shared with you does,
+  but files the chat in that folder. A session the owner started, and one a chat
+  open here is already in, is not listed: that chat is in the sidebar itself, and
+  closing it lists a teammate's session again. The rows count toward the folder's
+  number and keep it from hiding as empty; a search or a filter leaves them out,
+  and so do the flat list and the board, which draw only this gateway's chats.
 - **On the client: teammates' turns come back** (`private_servers/incoming.py`).
   Every `POLL_SECONDS` (15) while sharing is on, the gateway lists the sessions of
   each shared folder a chat open here is linked to. A session whose `last_seq` is

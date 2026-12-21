@@ -36,6 +36,7 @@ import type { LaneRows } from './laneRows'
 import type { SidebarScope } from './scope'
 import { KindSectionHeader, sectionHeaders, sectionRankOf, sectionRows } from './kindSections'
 import OfflineMenuReason from '../../components/OfflineMenuReason'
+import { TeammateChatRows } from '../../components/TeammateChats'
 import ShareMenuItem from '../../components/ShareMenuItem'
 import { offlineMenuRow, offlineProps } from '../../utils/offline'
 
@@ -51,7 +52,11 @@ export function createFolderBlocks(shell: SidebarScope & LaneRows) {
     searchRanked, setEditName, setEditScope, setEditingId, setFolderCleanupRoot, setFolderCloseAllRoot, setFolderCreateError, setFolderModal, setFolderOfflineNotice, sidebarRows,
     slotFilter, slotFolders, splitStale, staleExpanded, startsAutomaticSection, suppressMenuRestore, kindSections,
     toggleCollapse, toggleFolderFilter, toggleReveal, unreadSet, updateFolderMutation,
-    conductorExpanded, subagentApprovalCounts, searchScope } = shell
+    conductorExpanded, subagentApprovalCounts, searchScope, teammateChats } = shell
+  /** The chats other people started in *folder*, which is shared from here. They
+   *  are not sessions of this gateway, so a filter has nothing to match on them
+   *  and a narrowed list leaves them out. */
+  const teammateChatsIn = (folder: ChatFolder) => (listNarrowed ? undefined : teammateChats.get(folder.id))
   /** The signals a folded crew's line reads: the same ones each worker's own row
    *  renders from, so the line and the rows it stands for agree. */
   /** Whether the person's menu on *folder* is its Delete-only menu: an empty
@@ -433,13 +438,13 @@ export function createFolderBlocks(shell: SidebarScope & LaneRows) {
     // The row model's folder index: a peer row is never in a folder, so a peer key
     // colliding with a local one cannot count a session this machine does not own
     // toward the folder it does.
-    const childSlots = sidebarRows.folderTree.rowsIn(folder.id)
     // With "Include Subfolder Contents in Folder Counts" on, each drawable
     // subfolder's total is added in, by the same two predicates, so the number
     // is the sum of the numbers on the rows under it.
+    const chatsIn = (f: ChatFolder) => sidebarRows.folderTree.rowsIn(f.id).length + (teammateChatsIn(f)?.sessions.length ?? 0)
     const count = countSubfolderContents
-      ? countWithSubfolders(folder, drawableChildFolders, f => sidebarRows.folderTree.rowsIn(f.id).length)
-      : childSlots.length + childFolders.length
+      ? countWithSubfolders(folder, drawableChildFolders, chatsIn)
+      : chatsIn(folder) + childFolders.length
     const collapsed = !!folder.collapsed
     // One derivation, not two: `renderFolderBlock` decides the body from the nodes
     // it renders, and this row follows that decision. With the count now built
@@ -1020,6 +1025,8 @@ export function createFolderBlocks(shell: SidebarScope & LaneRows) {
       const workerNodes = crew ? crewWorkerNodes(s, treeChildScope, treeChildContainer) : null
       if (workerNodes) childNodes.push(workerNodes)
     })
+    const fromTeammates = teammateChatsIn(folder)
+    if (fromTeammates) childNodes.push(<TeammateChatRows key={`teammate-chats-${folder.id}`} folderId={folder.id} chats={fromTeammates} />)
     if (!searchRanked && staleExpanded.has(folder.id)
       && staleChildSlots.length > 0 && freshChildSlots.length > 0
       && pinned.has(freshChildSlots[freshChildSlots.length - 1].key)) {

@@ -233,6 +233,22 @@ describe('SessionEnvironmentChip', () => {
     expect(row.querySelector('.lucide-server')).not.toBeNull()
   })
 
+  it('names the pool and runner a shared folder chat uses, not the folder', async () => {
+    const folder = { id: 'ps-aaaaaaaaaaaa_f-site', name: 'Sharing test', provider: 'private_server_folder', workdir: '', server: 'Example Crews', pool_name: 'Build' }
+    mockEnv({
+      ...envResponse(folder.id, [DEV, folder]), provider: 'private_server_folder',
+      runs_on: { pool: 'Build', runner: 'build-1', server: 'Example Crews' },
+    })
+    const u = userEvent.setup()
+    chip()
+    const picker = await button('Runs on Build · build-1 · Example Crews')
+    expect(picker).toHaveTextContent(/^Build · build-1$/)
+    expect(picker.querySelector('.lucide-server')).not.toBeNull()
+    await u.click(picker)
+    // The picker still offers the folder by its own name, with where it runs under it.
+    expect(await radio(/Sharing test/)).toHaveTextContent('Build · Example Crews')
+  })
+
   it('unbinds back to this machine with null, and re-picking the current one sends nothing', async () => {
     devEnv()
     const put = vi.spyOn(api, 'setChatSlotEnvironment').mockResolvedValue({ profile: null, applies: 'next_start' })
