@@ -187,7 +187,9 @@ export default function ConnectPrivateServerDialog({ onClose, initialUrl = '', i
     if (code.trim() && flow && !finish.isPending) finish.mutate()
   }
   const onEnter = (submit: () => void) => (e: KeyboardEvent<HTMLInputElement>) => {
-    if (ime.claimEnter(e)) submit()
+    // claimEnter cancels the key it is given, so only Enter may reach it: any
+    // other key would never type.
+    if (e.key === 'Enter' && ime.claimEnter(e)) submit()
   }
   const busy = probe.isPending || finish.isPending || signingIn
 

@@ -1,4 +1,5 @@
 import { fireEvent, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { describe, expect, it, vi } from 'vitest'
 import { server } from '../../../integration/mocks/server'
@@ -61,6 +62,41 @@ describe('RemoteServerEnvironments', () => {
     expect(await within(empty).findByTestId('private-server-identity')).toHaveTextContent('https://localhost:8443')
     expect(tried).toEqual(['http://localhost:8443', 'https://localhost:8443'])
     expect(outerSubmit).not.toHaveBeenCalled()
+  })
+
+  // Real keystrokes: fireEvent.change sets the value even when a keydown handler
+  // cancels the key, so it cannot see a field nobody can type in.
+  it('takes the address and the sign-in code as typed, Enter submitting each', async () => {
+    answers([])
+    const finished: unknown[] = []
+    const info = { url: 'https://crews.example.com', productName: 'Trial', accentColor: null, logoUrl: null, providers: [] }
+    server.use(
+      http.post('*/api/private-servers/probe', () => HttpResponse.json({ id: 'ps-bbbbbbbbbbbb', server: info })),
+      http.post('*/api/private-servers/connect', () => HttpResponse.json({ state: 'st', authorizeUrl: 'https://crews.example.com/authorize', pasteCode: true })),
+      http.post('*/api/private-servers/connect/finish', async ({ request }) => {
+        finished.push(await request.json())
+        return HttpResponse.json({ error: 'invalid', code: 'INVALID_CODE' }, { status: 400 })
+      }),
+    )
+    const tab = { opener: null, location: { replace: vi.fn() }, close: vi.fn() }
+    const open = vi.spyOn(window, 'open').mockReturnValue(tab as unknown as Window)
+    try {
+      const user = userEvent.setup()
+      renderWithProviders(<RemoteServerEnvironments />)
+      const field = await screen.findByTestId('private-server-url')
+      await user.type(field, 'crews.example.com')
+      expect(field).toHaveValue('crews.example.com')
+      await user.keyboard('{Enter}')
+      await user.click(await screen.findByTestId('private-server-sign-in'))
+      const code = await screen.findByTestId('private-server-code')
+      await user.type(code, 'ABCD')
+      expect(code).toHaveValue('ABCD')
+      await user.keyboard('{Enter}')
+      await vi.waitFor(() => expect(finished).toHaveLength(1))
+      expect(finished[0]).toMatchObject({ code: 'ABCD' })
+    } finally {
+      open.mockRestore()
+    }
   })
 
   it('takes https for an address with no scheme, http first only on this machine', () => {
