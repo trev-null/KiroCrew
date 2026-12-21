@@ -22,6 +22,7 @@ from pathlib import Path
 from typing import Optional
 
 from kiro_crew.private_crews.sandboxes.base import SandboxError
+from kiro_crew.private_crews.sandboxes.lease_mounts import engine_call, mount_source
 from kiro_crew.private_crews.sandboxes.lease_secrets import CONTAINER_SECRETS, LeaseSecrets
 from kiro_crew.private_crews.sandboxes.runner_pool_agent import (
     CONTAINER_WORKDIR,
@@ -30,27 +31,6 @@ from kiro_crew.private_crews.sandboxes.runner_pool_agent import (
 )
 
 CONTAINER_PREFIX = "kcw-"
-#: Marks a container that has the secrets folder mounted; one without it is replaced.
-SECRETS_LABEL = "kirocrew.secrets"
-_ENGINE_CALL_SECONDS = 120.0
-
-
-async def engine_call(engine: str, *args: str) -> tuple[int, str]:
-    """Run ``engine <args>``: its exit code and its output, stripped."""
-    proc = await asyncio.create_subprocess_exec(
-        engine,
-        *args,
-        stdin=asyncio.subprocess.DEVNULL,
-        stdout=asyncio.subprocess.PIPE,
-        stderr=asyncio.subprocess.STDOUT,
-    )
-    try:
-        out, _ = await asyncio.wait_for(proc.communicate(), _ENGINE_CALL_SECONDS)
-    except asyncio.TimeoutError:
-        proc.kill()
-        await proc.wait()
-        raise SandboxError(f"{engine} {args[0]} did not answer") from None
-    return proc.returncode or 0, out.decode("utf-8", "replace").strip()
 
 
 class LeaseShell:
@@ -86,15 +66,19 @@ class LeaseShell:
         if self.engine is None:
             return
         async with self._ready:
-            code, out = await self._engine(
-                "inspect",
-                "--format",
-                '{{.State.Running}} {{index .Config.Labels "%s"}}' % SECRETS_LABEL,
-                self.container,
+            # The leases folder is two up: ``<leases>/<lease>/work``.
+            source = await mount_source(
+                self.engine, self.image, self.folder, self.folder.parent.parent
             )
-            if code == 0 and out == "true 1":
+            secrets_dir = await asyncio.to_thread(self.secrets.ensure_dir)
+            secrets = await mount_source(
+                self.engine, self.image, secrets_dir, self.folder.parent.parent
+            )
+            code, out = await self._engine(
+                "inspect", "--format", "{{.State.Running}}", self.container
+            )
+            if code == 0 and out == "true" and await self._mounts(source, secrets):
                 return
-            secrets = await asyncio.to_thread(self.secrets.ensure_dir)
             if code == 0:
                 await self._engine("rm", "-f", self.container)
             user = [f"--user={os.getuid()}:{os.getgid()}"] if hasattr(os, "getuid") else []
@@ -105,8 +89,6 @@ class LeaseShell:
                 self.container,
                 "--label",
                 lease_label(self.lease_id),
-                "--label",
-                f"{SECRETS_LABEL}=1",
                 *user,
                 "--cap-drop",
                 "ALL",
@@ -117,7 +99,7 @@ class LeaseShell:
                 "-e",
                 f"KIROCREW_LEASE_ID={self.lease_id}",
                 "-v",
-                f"{self.folder}:{CONTAINER_WORKDIR}",
+                f"{source}:{CONTAINER_WORKDIR}",
                 "-v",
                 f"{secrets}:{CONTAINER_SECRETS}:ro",
                 "-w",
@@ -130,6 +112,17 @@ class LeaseShell:
             )
             if code != 0:
                 raise SandboxError(f"could not start the lease's container: {out[-200:]}")
+
+    async def _mounts(self, source: str, secrets: str) -> bool:
+        """Whether the running container has both folders: one an older runner started may not."""
+        code, out = await self._engine(
+            "inspect", "--format", "{{json .HostConfig.Binds}}", self.container
+        )
+        return (
+            code == 0
+            and f'"{source}:{CONTAINER_WORKDIR}' in out
+            and f'"{secrets}:{CONTAINER_SECRETS}:ro' in out
+        )
 
     def argv(self, argv: list[str], env: Optional[dict[str, str]] = None) -> list[str]:
         """``argv`` as it starts inside the lease, with ``env`` added to its environment."""
@@ -153,9 +146,14 @@ class LeaseShell:
         return env
 
     async def start(
-        self, argv: list[str], env: Optional[dict[str, str]] = None
+        self,
+        argv: list[str],
+        env: Optional[dict[str, str]] = None,
+        *,
+        line_limit: int = 1 << 16,
     ) -> asyncio.subprocess.Process:
-        """Start ``argv`` in the lease with stdio piped."""
+        """Start ``argv`` in the lease with stdio piped; ``line_limit`` is the longest
+        line its output's ``readline`` returns."""
         await self.ensure()
         return await asyncio.create_subprocess_exec(
             *self.argv(argv, env),
@@ -164,6 +162,7 @@ class LeaseShell:
             stdin=asyncio.subprocess.PIPE,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
+            limit=line_limit,
             start_new_session=sys.platform != "win32",
         )
 
