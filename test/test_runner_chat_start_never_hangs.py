@@ -15,6 +15,7 @@ from typing import Any
 
 import pytest
 
+from kiro_crew.acp.structured_error_data import SESSION_HOST_REFUSAL_DATA
 from kiro_crew.private_servers import runner_session
 from kiro_crew.private_servers import session_host_contract as contract
 from kiro_crew.private_servers.runner_session import PreparedRunnerSession, RunnerSessionRelay
@@ -146,7 +147,8 @@ async def test_a_harness_missing_on_the_runner_answers_initialize_with_why(tmp_p
     [answer] = [f for f in sent if f.get("type") == "acp"]
     assert answer["to"] == "k-1" and answer["msg"]["id"] == 0
     message = answer["msg"]["error"]["message"]
-    assert message.startswith("the claude harness is not installed on this runner")
+    assert message.startswith("The claude harness is not installed on this runner")
+    assert answer["msg"]["error"]["data"] == SESSION_HOST_REFUSAL_DATA
 
 
 @pytest.mark.asyncio
@@ -158,7 +160,7 @@ async def test_a_harness_that_dies_at_start_names_what_it_printed(tmp_path: Path
     folder.mkdir()
     script = tmp_path / "dies.py"
     script.write_text(
-        "import sys\nsys.stderr.write('exec: claude-agent-acp: not found\\n')\nsys.exit(127)\n",
+        "import sys\nsys.stderr.write('claude-agent-acp: bad flag\\n')\nsys.exit(2)\n",
         encoding="utf-8",
     )
     host = SessionHost(
@@ -181,7 +183,63 @@ async def test_a_harness_that_dies_at_start_names_what_it_printed(tmp_path: Path
     [answer] = [f for f in sent if f.get("type") == "acp" and f.get("to") == "k-1"]
     message = answer["msg"]["error"]["message"]
     assert "did not start on this runner" in message
-    assert "claude-agent-acp: not found" in message
+    assert "claude-agent-acp: bad flag" in message
+
+
+@pytest.mark.asyncio
+async def test_a_harness_its_container_cannot_find_reads_as_not_installed(tmp_path: Path):
+    """``docker exec`` prints a missing program on STDOUT and exits 127."""
+    from kiro_crew.private_crews.sandboxes.runner_lease_shell import LeaseShell
+    from kiro_crew.private_crews.sandboxes.session_host import SessionHost
+
+    folder = tmp_path / "lease"
+    folder.mkdir()
+    script = tmp_path / "exec.py"
+    script.write_text(
+        'import sys\nprint(\'OCI runtime exec failed: exec: "codex-acp": '
+        "executable file not found in $PATH: unknown')\nsys.exit(127)\n",
+        encoding="utf-8",
+    )
+    host = SessionHost(
+        "lease",
+        LeaseShell("lease", folder),
+        "ws://unused",
+        lambda: "t",
+        argv_for=lambda _h: [sys.executable, "-I", str(script)],
+    )
+    sent: list[dict[str, Any]] = []
+
+    async def send(frame: dict[str, Any]) -> None:
+        sent.append(frame)
+
+    host._send = send  # type: ignore[method-assign]
+    frame = {"type": "acp", "session": "s-1", "harness": "codex", "msg": _INIT}
+    await asyncio.wait_for(
+        host._on_frame(json.dumps({**frame, "client": "k-1", "member": "m-1"})), 30
+    )
+    [answer] = [f for f in sent if f.get("type") == "acp" and f.get("to") == "k-1"]
+    message = answer["msg"]["error"]["message"]
+    assert message.startswith("The codex harness is not installed on this runner: ")
+    assert "executable file not found" in message
+
+
+def test_the_runtime_shows_a_runner_refusal_as_its_sentence():
+    from kiro_crew.acp.runtime_reader_loop import (
+        AcpRuntimeError,
+        _format_runtime_rpc_error,
+        _runtime_rpc_exception,
+    )
+    from kiro_crew.acp.transport_errors import _format_acp_error
+
+    error = {
+        "code": -32000,
+        "message": "The codex harness is not installed on this runner: codex-acp was not found",
+        "data": SESSION_HOST_REFUSAL_DATA,
+    }
+    assert _format_runtime_rpc_error(error) == error["message"]
+    raised = _runtime_rpc_exception(error)
+    assert isinstance(raised, AcpRuntimeError) and str(raised) == error["message"]
+    assert _format_acp_error(error) == error["message"]
 
 
 def test_the_runner_reason_arrives_before_the_runtimes_bare_timeout():

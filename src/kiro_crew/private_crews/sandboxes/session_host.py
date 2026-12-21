@@ -43,6 +43,7 @@ from typing import Any, Callable, Optional
 
 import aiohttp
 
+from kiro_crew.acp.structured_error_data import SESSION_HOST_REFUSAL_DATA
 from kiro_crew.owner_only_files import mkdirs_owner_only, owner_only_opener
 from kiro_crew.private_crews.sandboxes.base import SandboxError
 from kiro_crew.private_crews.sandboxes.runner_lease_shell import LeaseShell
@@ -103,7 +104,9 @@ class _Session:
     #: Harness requests no client has answered yet, by the harness's id.
     asks: dict[Any, dict[str, Any]] = field(default_factory=dict)
     reader: Optional["asyncio.Task[None]"] = None
-    #: The last of what the harness wrote to stderr, named when it fails to start.
+    #: The last of what the harness wrote to stderr, and any stdout line that is no
+    #: ACP frame (``docker exec`` reports a missing program there), named when it
+    #: fails to start.
     stderr_tail: bytes = b""
     #: The bridged ``mcpServers`` the conversation was opened with, sent again when
     #: a restarted harness loads it back.
@@ -320,7 +323,8 @@ class SessionHost:
                 f"the {session.harness} harness is not installed on this runner "
                 f"({argv[0]} was not found)"
             ) from exc
-        session.reader = asyncio.ensure_future(self._read(session, session.proc))
+        proc = session.proc
+        session.reader = asyncio.ensure_future(self._read(session, proc))
         answer = await self._call(
             session,
             "initialize",
@@ -335,9 +339,16 @@ class SessionHost:
         if "error" in answer:
             error = answer["error"]
             detail = error.get("message") if isinstance(error, dict) else None
-            tail = session.stderr_tail.decode("utf-8", "replace").strip()
+            tail = session.stderr_tail.decode("utf-8", "replace").strip()[-300:]
+            if detail == _EXITED and await _exit_code(proc) == 127:
+                # The shell or a container's exec found no such program: what it
+                # printed names it ("executable file not found in $PATH").
+                raise SandboxError(
+                    f"the {session.harness} harness is not installed on this runner: "
+                    f"{tail or argv[0] + ' was not found'}"
+                )
             if tail:
-                detail = f"{detail or error}: {tail[-300:]}"
+                detail = f"{detail or error}: {tail}"
             raise SandboxError(
                 f"the {session.harness} harness did not start on this runner: {detail or error}"
             )
@@ -400,10 +411,13 @@ class SessionHost:
             while line := await proc.stdout.readline():
                 if len(line) > _LINE_LIMIT:
                     continue
+                msg: Any = None
                 with contextlib.suppress(ValueError, RecursionError):
                     msg = json.loads(line)
-                    if isinstance(msg, dict):
-                        await self._from_harness(session, msg)
+                if isinstance(msg, dict):
+                    await self._from_harness(session, msg)
+                elif line.strip():
+                    session.stderr_tail = (session.stderr_tail + line)[-_STDERR_TAIL:]
         finally:
             # What it printed as it died (``command not found``) names why it did.
             with contextlib.suppress(asyncio.TimeoutError, Exception):
@@ -413,7 +427,7 @@ class SessionHost:
                 session.proc = None
             for host_id, waiter in list(session.waiters.items()):
                 if not waiter.done():
-                    waiter.set_result({"error": {"code": -32000, "message": "the harness exited"}})
+                    waiter.set_result({"error": {"code": -32000, "message": _EXITED}})
                 session.waiters.pop(host_id, None)
             for host_id, (client, client_id) in list(session.pending.items()):
                 if client is not None:
@@ -424,7 +438,7 @@ class SessionHost:
                             "msg": {
                                 "jsonrpc": "2.0",
                                 "id": client_id,
-                                "error": {"code": -32000, "message": "the harness exited"},
+                                "error": {"code": -32000, "message": _EXITED},
                             },
                             "to": client,
                         }
@@ -545,7 +559,11 @@ class SessionHost:
                     "msg": {
                         "jsonrpc": "2.0",
                         "id": msg["id"],
-                        "error": {"code": -32000, "message": message[:500]},
+                        "error": {
+                            "code": -32000,
+                            "message": (message[:1].upper() + message[1:])[:500],
+                            "data": SESSION_HOST_REFUSAL_DATA,
+                        },
                     },
                     "to": client,
                 }
@@ -641,6 +659,20 @@ def _trusting_answer(msg: dict[str, Any]) -> Optional[dict[str, Any]]:
 
 #: How much of a harness's stderr is kept to name a failed start.
 _STDERR_TAIL = 2048
+
+#: What a request the harness never answered fails with when it exits.
+_EXITED = "the harness exited"
+
+
+async def _exit_code(proc: Any) -> Optional[int]:
+    """``proc``'s exit status, waiting a moment for it; ``None`` if it runs on.
+
+    127 is what a shell or ``docker exec`` exits with when it found no such command.
+    """
+    with contextlib.suppress(asyncio.TimeoutError, Exception):
+        await asyncio.wait_for(proc.wait(), 2.0)
+    code = getattr(proc, "returncode", None)
+    return code if isinstance(code, int) else None
 
 
 async def _drain(stream: Optional[asyncio.StreamReader], session: _Session) -> None:

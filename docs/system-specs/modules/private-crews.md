@@ -342,7 +342,13 @@ and the runner-side routes) and `api` (the HTTP routes).
   comes back). A prompt whose `env` differs from the running harness's restarts
   it and loads the session back. A request the host cannot serve (a harness
   not installed on the runner, one that exits as it starts, whose stderr tail
-  the answer quotes) gets a JSON-RPC error answer, never silence. On the
+  the answer quotes) gets a JSON-RPC error answer, never silence. Stdout lines
+  that are no ACP frame join that tail, because `docker exec` prints a missing
+  program there, and a harness that exits 127 (no such command, from a shell
+  or a container's exec) reads "not installed on this runner" with what it
+  printed. The answer's `data` is `SESSION_HOST_REFUSAL_DATA`
+  (`acp/structured_error_data.py`) and its `message` a sentence, so the
+  runtime shows that sentence instead of the raw `RPC error: {...}` frame. On the
   gateway, `RunnerSessionRelay` keeps the requests it sent until answered: a
   server `error` frame answers them with its message, a start request the
   server dropped while the host leg was absent is sent again every
