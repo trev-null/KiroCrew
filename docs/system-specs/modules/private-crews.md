@@ -178,6 +178,10 @@ and the runner-side routes) and `api` (the HTTP routes).
 - **Drain.** `POST /runner/v1/drain` (the runner, on SIGTERM) or
   `POST /api/v1/admin/runners/{id}/drain` stops new placements on a runner; its
   leases stay. A poll answers `draining`. Audit `runner.drain` / `runner.undrain`.
+  A runner that drained itself writes `drained.json` in its state directory,
+  and its next start sends `{"draining": false}` and removes it, so a service
+  restart (SIGTERM, then a kill) does not leave it taking no work; a drain an
+  admin set leaves no such file and outlives a restart.
 - **Leases** (`l-` id; kinds `workspace` and `aux`; states `waiting`,
   `starting`, `active`, `held`, `saving`, `parked`, `ended`, `failed`). `POST /api/v1/leases` plans
   across the pools given in order: a plan no pool can ever meet is refused
