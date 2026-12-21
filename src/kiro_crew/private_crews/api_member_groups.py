@@ -16,15 +16,19 @@ from kiro_crew.private_crews import ids
 from kiro_crew.private_crews.api_account import person
 from kiro_crew.private_crews.api_common import (
     ACCESS_ADMIN,
+    PAGE_QUERY,
     Route,
     call,
     ctx_of,
     json_ok,
     member_of,
+    no_content,
     not_found,
+    paged,
     read_body,
+    read_page,
 )
-from kiro_crew.private_crews.api_openapi import list_of, ref, wrap
+from kiro_crew.private_crews.api_openapi import paged_list_of, ref, wrap
 from kiro_crew.private_crews.context import ServerContext
 from kiro_crew.private_crews.store_member_groups import (
     MAX_GROUP_MEMBERS,
@@ -84,8 +88,11 @@ async def _group(request: web.Request) -> MemberGroup:
 
 async def list_groups(request: web.Request) -> web.Response:
     ctx = ctx_of(request)
+    page = read_page(request)
     groups = await call(ctx, ctx.store.member_groups)
-    return json_ok({"groups": [await call(ctx, group_view, ctx, g) for g in groups]})
+    shown, next_cursor = paged(groups, lambda g: (g.name.lower(), g.id), page)
+    views = [await call(ctx, group_view, ctx, g) for g in shown]
+    return json_ok({"groups": views, "next_cursor": next_cursor})
 
 
 async def create_group(request: web.Request) -> web.Response:
@@ -143,7 +150,7 @@ async def delete_group(request: web.Request) -> web.Response:
     group = await _group(request)
     await call(ctx, ctx.store.delete_member_group, group.id)
     await call(ctx, ctx.audit, actor, "member_group.delete", group.id, name=group.name)
-    return web.Response(status=204)
+    return no_content()
 
 
 ROUTES: list[Route] = [
@@ -155,7 +162,8 @@ ROUTES: list[Route] = [
         "Every group kept on this server, with its members",
         access=ACCESS_ADMIN,
         tag="admin",
-        response=list_of("groups", "MemberGroup"),
+        query=PAGE_QUERY,
+        response=paged_list_of("groups", "MemberGroup"),
     ),
     Route(
         "POST",

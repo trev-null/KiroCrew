@@ -193,8 +193,8 @@ async def test_a_hand_registered_runner_serves_the_static_pool(tmp_path: Path) -
         static_id = w.ctx.store.static_pool_id()
         assert static_id
         # Hidden from members until a runner serves it.
-        _s, listed, _ = await w.ada.get("/api/v1/pools")
-        assert static_id not in [p["id"] for p in listed["pools"]]
+        _s, listed, _ = await w.ada.get("/api/v1/compute")
+        assert static_id not in [p["id"] for p in listed["choices"]]
 
         status, body, _ = await w.admin.post("/api/v1/admin/runners/registration-tokens", {})
         assert status == 201, body

@@ -282,7 +282,7 @@ async def test_the_runner_harness_calls_a_tool_that_runs_on_the_persons_computer
     server.write_text(_FAKE_SERVER, encoding="utf-8")
     async with world(tmp_path) as w:
         runner, lease = await _active_lease(w)
-        status, body, _ = await w.ada.post("/api/v1/tokens", {"name": "test"})
+        status, body, _ = await w.ada.post("/api/v1/me/tokens", {"name": "test"})
         assert status == 201, body
         member_token = str(body.get("secret") or body.get("token"))
 
@@ -408,7 +408,7 @@ async def test_the_server_passes_tool_frames_and_tells_the_host_a_client_left(
 ) -> None:
     async with world(tmp_path) as w:
         runner, lease = await _active_lease(w)
-        status, body, _ = await w.ada.post("/api/v1/tokens", {"name": "test"})
+        status, body, _ = await w.ada.post("/api/v1/me/tokens", {"name": "test"})
         token = str(body.get("secret") or body.get("token"))
         host = await w.client.ws_connect(
             contract.HOST_PATH.format(lease_id=lease["id"]),

@@ -26,6 +26,7 @@ from kiro_crew.private_crews.api_common import (
     query_int,
     read_body,
 )
+from kiro_crew.private_crews.api_openapi import list_of
 from kiro_crew.private_crews.store_folder_entries import RAN, ROLES
 from kiro_crew.private_crews.store_folders import FolderSession
 
@@ -64,32 +65,7 @@ APPEND_BODY: dict[str, Any] = {
     },
 }
 
-_PERSON = {
-    "type": "object",
-    "properties": {
-        "id": {"type": "string"},
-        "name": {"type": "string"},
-        "email": {"type": "string"},
-    },
-}
-_ENTRY = {
-    "type": "object",
-    "properties": {
-        "seq": {"type": "integer"},
-        "role": {"type": "string", "enum": list(ROLES)},
-        "text": {"type": "string"},
-        "by": _PERSON,
-        "origin": {"type": "string"},
-        "ran": {"type": "string", "enum": list(RAN)},
-        "at": {"type": "number"},
-    },
-    "required": ["seq", "role", "text", "by"],
-}
-_ENTRIES_ANSWER = {
-    "type": "object",
-    "properties": {"entries": {"type": "array", "items": _ENTRY}},
-    "required": ["entries"],
-}
+_ENTRIES_ANSWER = list_of("entries", "FolderEntry")
 
 
 async def _session(request: web.Request) -> FolderSession:
@@ -171,7 +147,7 @@ ROUTES: list[Route] = [
         _PATH,
         list_entries,
         "listFolderSessionEntries",
-        "The session's prompts and replies, oldest first, numbered after `after`",
+        "The session's prompts and replies, oldest first: a log you tail by seq, not a paged list",
         tag="folders",
         query=(
             ("after", "integer", "Only entries numbered after this one"),

@@ -157,11 +157,11 @@ async def test_a_lease_is_placed_started_held_resumed_and_ended(tmp_path: Path) 
         await share_with(w, group["id"], members=[{"type": "member", "id": me.id}])
 
         # Ada is offered the group, not the pool, and its one kind of runner unsplit.
-        _s, listed, _ = await w.ada.get("/api/v1/pools")
-        assert [(p["id"], p["name"]) for p in listed["pools"]] == [(group["id"], "Default")]
-        assert listed["pools"][0]["targets"][0]["label"] == "x86_64 · Linux"
-        assert listed["pools"][0]["group"] == {"id": group["id"], "name": "Default"}
-        assert "settings" not in listed["pools"][0]
+        _s, listed, _ = await w.ada.get("/api/v1/compute")
+        assert [(p["id"], p["name"]) for p in listed["choices"]] == [(group["id"], "Default")]
+        assert listed["choices"][0]["targets"][0]["label"] == "x86_64 · Linux"
+        assert listed["choices"][0]["group"] == {"id": group["id"], "name": "Default"}
+        assert "settings" not in listed["choices"][0]
 
         status, body, _ = await w.ada.post(
             "/api/v1/leases", {"kind": "workspace", "pools": [group["id"]], "label": "my thread"}
@@ -356,7 +356,7 @@ async def test_a_borrowed_runner_ends_with_its_thread(tmp_path: Path) -> None:
         parent = body["lease"]
 
         status, body, _ = await w.ada.post(
-            "/api/v1/pools/preview", {"pools": [macs["id"]], "requires": {"os": "macos"}}
+            "/api/v1/compute/preview", {"pools": [macs["id"]], "requires": {"os": "macos"}}
         )
         assert status == 200 and body["plan"]["placed"] and body["class"] == "os=macos"
 
@@ -436,7 +436,7 @@ async def test_rotation_overlap_revocation_and_the_scale_endpoint(tmp_path: Path
             f"/api/v1/admin/pools/{pool['id']}/tokens/{token['token']['id']}",
             params={"runners": "true"},
         )
-        assert status == 200 and body["runners_revoked"] == 1
+        assert status == 204
         assert (await w.runner_call("/runner/v1/poll", new, {"wait": 0}))[0] == 401
         async with w.client.post(
             "/runner/v1/register",

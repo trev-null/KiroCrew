@@ -38,7 +38,7 @@ async def put(browser: Browser, section: str, settings: Any) -> tuple[int, Any]:
     status, body, _ = await browser.request(
         "PUT", f"{SETTINGS}/{section}", json_body={"settings": settings}
     )
-    return status, body
+    return status, body["section"] if status == 200 else body
 
 
 async def admin(client: Any) -> Browser:
@@ -70,7 +70,9 @@ async def test_adding_an_oidc_provider_shows_at_once_and_keeps_its_secret(tmp_pa
     async with idp_running(Clock()) as (_idp, fetcher):
         async with running(ctx, fetcher) as client:
             browser = await admin(client)
-            status, view, _ = await browser.get(f"{SETTINGS}/sign_in")
+            status, answer, _ = await browser.get(f"{SETTINGS}/sign_in")
+            view = answer["section"]
+            assert view["definition"]["id"] == "sign_in"
             assert view["urls"]["oidc_redirect_uri"] == ctx.config.public_url + "/auth/callback"
             # An unset number shows the value in force, not an empty field.
             assert view["defaults"]["session_hours"] == DEFAULT_SESSION_HOURS
@@ -85,7 +87,7 @@ async def test_adding_an_oidc_provider_shows_at_once_and_keeps_its_secret(tmp_pa
             assert saved["secrets"][secret_ref[6:]]["hint"] == "wxyz"
             assert "okta-client-secret" not in repr(saved)
             _status, info, _ = await Browser(client).get("/api/v1/info")
-            assert [p["id"] for p in info["providers"]] == ["corp", "okta"]
+            assert [p["id"] for p in info["server"]["providers"]] == ["corp", "okta"]
             okta = ctx.config.provider("okta")
             assert (
                 okta is not None and resolve_secret(okta.client_secret) == "okta-client-secret-wxyz"
@@ -147,8 +149,10 @@ async def test_a_save_applies_live_and_reverts(tmp_path: Path) -> None:
         status, body = await put(browser, "sign_in", {"session_hours": 5})
         assert status == 200, body
         assert ctx.config.auth.session_hours == 5
-        status, view, _ = await browser.request("DELETE", f"{SETTINGS}/sign_in")
-        assert status == 200 and view["source"] == "file"
+        status, _b, _ = await browser.request("DELETE", f"{SETTINGS}/sign_in")
+        assert status == 204
+        _s, answer, _ = await browser.get(f"{SETTINGS}/sign_in")
+        assert answer["section"]["source"] == "file"
         assert ctx.config.auth.session_hours != 5
         status, body, _ = await browser.request("DELETE", f"{SETTINGS}/sign_in")
         assert status == 409 and body["error"]["code"] == "not_saved"
@@ -284,7 +288,7 @@ async def test_an_admin_token_cannot_make_an_admin_account(tmp_path: Path) -> No
     ctx = make_ctx(tmp_path, Clock())
     async with running(ctx) as client:
         browser = await admin(client)
-        status, made, _ = await browser.post("/api/v1/tokens", {"name": "leaked"})
+        status, made, _ = await browser.post("/api/v1/me/tokens", {"name": "leaked"})
         assert status == 201
         robot = Browser(client)
         robot.token = made["secret"]

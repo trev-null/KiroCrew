@@ -219,9 +219,11 @@ async def get_setup(request: web.Request) -> web.Response:
     needed = await state_of(ctx).needed(ctx)
     return json_ok(
         {
-            "required": needed,
-            "code_required": needed and not code_exempt(request, ctx.config),
-            "password_min_length": MIN_PASSWORD_CHARS,
+            "setup": {
+                "required": needed,
+                "code_required": needed and not code_exempt(request, ctx.config),
+                "password_min_length": MIN_PASSWORD_CHARS,
+            }
         }
     )
 

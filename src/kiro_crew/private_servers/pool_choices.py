@@ -4,7 +4,7 @@ The composer's environment picker (``SessionEnvironmentChip``) lists "This
 machine", the saved Session Environments, and, while runner pools are on
 (:mod:`kiro_crew.runner_pools.flag`, Session Environments' switches), one row per pool the person
 may use on each connected server, read live with their member token
-(:func:`.pool_client.list_pools`).
+(:func:`.pool_client.list_compute`).
 
 A row's id names the server and the choice (``ps-<12 hex>_g-<id>`` for a
 compute group the server shares, ``ps-<12 hex>_g-<id>-<kind>`` for one kind of
@@ -99,7 +99,7 @@ async def server_pool_rows(server: dict[str, str]) -> list[dict[str, object]]:
     if conn is None:
         raise ServerRefused("SIGNED_OUT", "this server has no sign-in here")
     pools = await asyncio.wait_for(
-        pool_client.list_pools(server["url"], conn.token), LIST_TIMEOUT_SECONDS
+        pool_client.list_compute(server["url"], conn.token), LIST_TIMEOUT_SECONDS
     )
     rows = [pool_row(server, p) for p in pools]
     return [r for r in rows if r is not None]

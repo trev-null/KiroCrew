@@ -25,6 +25,7 @@ from typing import Any, Optional
 from aiohttp import web
 
 from kiro_crew.private_crews import ids
+from kiro_crew.private_crews.api_common import error_response
 from kiro_crew.private_crews.context import ServerContext
 from kiro_crew.private_crews.pools import model
 from kiro_crew.private_crews.pools.leases import ONLINE_SECONDS, pool_settings
@@ -54,7 +55,7 @@ def _json(body: dict[str, Any], status: int = 200) -> web.Response:
 
 
 def _error(status: int, code: str, message: str) -> web.Response:
-    return _json({"error": {"code": code, "message": message}, "code": code}, status)
+    return error_response(status, code, message)
 
 
 def _bearer(request: web.Request) -> str:

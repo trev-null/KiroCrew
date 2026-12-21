@@ -194,12 +194,12 @@ async def test_a_group_kept_here_opens_a_shared_folder_and_compute(tmp_path: Pat
             everyone=False,
             members=[{"type": "group", "id": "local:Launch crew"}],
         )
-        _s, offered, _ = await bea.get("/api/v1/pools")
-        assert offered["pools"], offered
+        _s, offered, _ = await bea.get("/api/v1/compute")
+        assert offered["choices"], offered
 
         # Removed from the group, she loses both.
         await w.admin.request("PATCH", f"{_PATH}/{group['id']}", json_body={"members": []})
         _s, listed, _ = await bea.get("/api/v1/folders")
         assert listed["folders"] == []
-        _s, offered, _ = await bea.get("/api/v1/pools")
-        assert offered["pools"] == []
+        _s, offered, _ = await bea.get("/api/v1/compute")
+        assert offered["choices"] == []

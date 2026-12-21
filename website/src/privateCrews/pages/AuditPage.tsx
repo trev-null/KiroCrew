@@ -219,8 +219,8 @@ export function AuditPage() {
   const audit = useInfiniteQuery({
     queryKey: QK.audit(actor, category, since),
     queryFn: ({ pageParam }) => portalApi.audit(pageParam, PAGE, { actor, action: category, since }),
-    initialPageParam: null as number | null,
-    getNextPageParam: last => last.nextBefore ?? undefined,
+    initialPageParam: null as string | null,
+    getNextPageParam: last => last.nextCursor ?? undefined,
   })
   const entries = audit.data?.pages.flatMap(p => p.entries) ?? []
   const labels = Object.assign({}, ...(audit.data?.pages.map(p => p.labels) ?? [])) as Record<string, string>
@@ -239,13 +239,13 @@ export function AuditPage() {
     try {
       const rows: AuditEntry[] = []
       const names: Record<string, string> = {}
-      let before: number | null = null
+      let cursor: string | null = null
       do {
-        const page = await portalApi.audit(before, 500, { actor, action: category, since })
+        const page = await portalApi.audit(cursor, 500, { actor, action: category, since })
         rows.push(...page.entries)
         Object.assign(names, page.labels)
-        before = page.nextBefore
-      } while (before !== null && rows.length < EXPORT_MAX)
+        cursor = page.nextCursor
+      } while (cursor !== null && rows.length < EXPORT_MAX)
       const stamp = new Date().toISOString().slice(0, 10)
       downloadBlob(new Blob([auditCsv(rows, names, actionLabel, providers)], { type: 'text/csv;charset=utf-8' }), `audit-log-${stamp}.csv`)
     } catch (err) {

@@ -9,6 +9,7 @@
  *
  * Errors are `{"error": {"code", "message"}}` (private-crews.md § 5), surfaced
  * as `PortalApiError` with the server's code, so a screen can branch on it.
+ * A list that can grow answers one page and a `next_cursor`; `all` walks them.
  */
 import { apiTransport } from '../api/apiTransport'
 import type {
@@ -44,6 +45,13 @@ interface RequestOptions {
 }
 
 const enc = (v: string) => encodeURIComponent(v)
+
+/** The page size the portal asks for, the server's most (private-crews.md § 5). */
+const PAGE = 500
+/** The most pages one list walks before it shows what it has. */
+const MAX_PAGES = 20
+
+interface Paged { next_cursor?: string | null }
 
 export class PrivateCrewsApi {
   private csrf = ''
@@ -102,8 +110,21 @@ export class PrivateCrewsApi {
     return (payload ?? {}) as T
   }
 
+  /** Every row of a paged list, following `next_cursor` until it is null. */
+  private async all<T>(path: string, key: string, query: RequestOptions['query'] = {}): Promise<T[]> {
+    const rows: T[] = []
+    let cursor = (query.cursor as string | null | undefined) ?? null
+    for (let n = 0; n < MAX_PAGES; n++) {
+      const page: Paged & Record<string, unknown> = await this.request<Paged & Record<string, unknown>>('GET', path, { query: { ...query, limit: PAGE, cursor } })
+      rows.push(...((page[key] as T[] | undefined) ?? []))
+      cursor = page.next_cursor ?? null
+      if (!cursor) break
+    }
+    return rows
+  }
+
   // -- identity -------------------------------------------------------------
-  info = () => this.request<ServerInfo>('GET', '/api/v1/info')
+  info = async () => (await this.request<{ server: ServerInfo }>('GET', '/api/v1/info')).server
 
   me = async (): Promise<Me> => {
     const answer = await this.request<Me>('GET', '/api/v1/me')
@@ -146,7 +167,7 @@ export class PrivateCrewsApi {
     return answer
   }
 
-  setupState = () => this.request<SetupState>('GET', '/api/v1/setup')
+  setupState = async () => (await this.request<{ setup: SetupState }>('GET', '/api/v1/setup')).setup
 
   completeSetup = async (body: { code?: string; username: string; name?: string; email?: string; password: string }): Promise<Me> => {
     const answer = await this.request<Me>('POST', '/api/v1/setup', { body, anonymous: true })
@@ -161,24 +182,23 @@ export class PrivateCrewsApi {
   }
 
   // -- the member's API tokens ----------------------------------------------
-  listTokens = async () => (await this.request<{ tokens?: ApiToken[] }>('GET', '/api/v1/tokens')).tokens ?? []
-  createToken = (name: string) => this.request<{ token: ApiToken; secret: string }>('POST', '/api/v1/tokens', { body: { name } })
-  revokeToken = (id: string) => this.request<void>('DELETE', `/api/v1/tokens/${enc(id)}`)
+  listTokens = () => this.all<ApiToken>('/api/v1/me/tokens', 'tokens')
+  createToken = (name: string) => this.request<{ token: ApiToken; secret: string }>('POST', '/api/v1/me/tokens', { body: { name } })
+  revokeToken = (id: string) => this.request<void>('DELETE', `/api/v1/me/tokens/${enc(id)}`)
 
   // -- administration -------------------------------------------------------
-  listMembers = async () => (await this.request<{ members?: Member[] }>('GET', '/api/v1/admin/members')).members ?? []
+  listMembers = () => this.all<Member>('/api/v1/admin/members', 'members')
   updateMember = async (id: string, changes: Partial<Pick<Member, 'role' | 'status'>>) => {
     const answer = await this.request<{ member?: Member } & Member>('PATCH', `/api/v1/admin/members/${enc(id)}`, { body: changes })
     return answer.member ?? answer
   }
-  listMemberGroups = async () =>
-    (await this.request<{ groups?: MemberGroup[] }>('GET', '/api/v1/admin/groups')).groups ?? []
+  listMemberGroups = () => this.all<MemberGroup>('/api/v1/admin/groups', 'groups')
   createMemberGroup = async (body: { name: string; members?: string[] }) =>
     (await this.request<{ group: MemberGroup }>('POST', '/api/v1/admin/groups', { body })).group
   updateMemberGroup = async (id: string, body: { name?: string; members?: string[] }) =>
     (await this.request<{ group: MemberGroup }>('PATCH', `/api/v1/admin/groups/${enc(id)}`, { body })).group
   deleteMemberGroup = (id: string) => this.request<void>('DELETE', `/api/v1/admin/groups/${enc(id)}`)
-  listRunners = async () => (await this.request<{ runners?: Runner[] }>('GET', '/api/v1/admin/runners')).runners ?? []
+  listRunners = () => this.all<Runner>('/api/v1/admin/runners', 'runners')
   createRegistrationToken = (labels: string[]) =>
     this.request<RegistrationToken>('POST', '/api/v1/admin/runners/registration-tokens', { body: labels.length ? { labels } : {} })
   deployTemplates = (pool?: string) =>
@@ -187,15 +207,14 @@ export class PrivateCrewsApi {
   getRunner = async (id: string) => (await this.request<{ runner: Runner }>('GET', `/api/v1/admin/runners/${enc(id)}`)).runner
   updateRunner = async (id: string, change: RunnerChange) =>
     (await this.request<{ runner: Runner }>('PATCH', `/api/v1/admin/runners/${enc(id)}`, { body: change })).runner
-  audit = async (before?: number | null, limit = 50, filter: { actor?: string; action?: string; since?: number } = {}) => {
-    const query = { before, limit, actor: filter.actor || undefined, action: filter.action || undefined, since: filter.since || undefined }
-    const answer = await this.request<{ entries?: AuditEntry[]; next_before?: number | null; labels?: Record<string, string> }>('GET', '/api/v1/admin/audit', { query })
-    return { entries: answer.entries ?? [], nextBefore: answer.next_before ?? null, labels: answer.labels ?? {} }
+  audit = async (cursor?: string | null, limit = 50, filter: { actor?: string; action?: string; since?: number } = {}) => {
+    const query = { cursor, limit, actor: filter.actor || undefined, action: filter.action || undefined, since: filter.since || undefined }
+    const answer = await this.request<{ entries?: AuditEntry[]; next_cursor?: string | null; labels?: Record<string, string> }>('GET', '/api/v1/admin/audit', { query })
+    return { entries: answer.entries ?? [], nextCursor: answer.next_cursor ?? null, labels: answer.labels ?? {} }
   }
 
   // -- compute groups --------------------------------------------------------
-  listComputeGroups = async () =>
-    (await this.request<{ groups?: ComputeGroup[] }>('GET', '/api/v1/admin/compute-groups')).groups ?? []
+  listComputeGroups = () => this.all<ComputeGroup>('/api/v1/admin/compute-groups', 'groups')
   createComputeGroup = async (body: ComputeGroupChange & { name: string }) =>
     (await this.request<{ group: ComputeGroup }>('POST', '/api/v1/admin/compute-groups', { body })).group
   updateComputeGroup = async (id: string, body: ComputeGroupChange) =>
@@ -203,7 +222,7 @@ export class PrivateCrewsApi {
   deleteComputeGroup = (id: string) => this.request<void>('DELETE', `/api/v1/admin/compute-groups/${enc(id)}`)
 
   // -- runner pools ---------------------------------------------------------
-  listPoolsAdmin = async () => (await this.request<{ pools?: Pool[] }>('GET', '/api/v1/admin/pools')).pools ?? []
+  listPoolsAdmin = () => this.all<Pool>('/api/v1/admin/pools', 'pools')
   createPool = async (name: string, settings: DeepPartial<PoolSettings>) =>
     (await this.request<{ pool: Pool }>('POST', '/api/v1/admin/pools', { body: { name, settings } })).pool
   updatePool = async (id: string, changes: { name?: string; settings?: DeepPartial<PoolSettings> }) =>
@@ -215,44 +234,56 @@ export class PrivateCrewsApi {
     this.request<NewPoolToken>('POST', `/api/v1/admin/pools/${enc(poolId)}/tokens`, { body })
   /** With `runners`, every runner the token enrolled is cut off too. */
   revokePoolToken = (poolId: string, tokenId: string, runners = false) =>
-    this.request<{ revoked: boolean; runners_revoked?: number }>('DELETE', `/api/v1/admin/pools/${enc(poolId)}/tokens/${enc(tokenId)}`, { query: { runners: runners ? 'true' : undefined } })
+    this.request<void>('DELETE', `/api/v1/admin/pools/${enc(poolId)}/tokens/${enc(tokenId)}`, { query: { runners: runners ? 'true' : undefined } })
   getPoolCloud = (poolId: string) =>
     this.request<PoolCloudAnswer>('GET', `/api/v1/admin/pools/${enc(poolId)}/cloud`)
   setPoolCloud = (poolId: string, body: PoolCloudChange) =>
     this.request<PoolCloudAnswer>('PUT', `/api/v1/admin/pools/${enc(poolId)}/cloud`, { body })
   deletePoolCloud = (poolId: string) => this.request<void>('DELETE', `/api/v1/admin/pools/${enc(poolId)}/cloud`)
+  /** Drain a runner (no new work; what runs finishes), or put it back to work. */
   drainRunner = (runnerId: string, draining: boolean) =>
-    this.request<{ draining: boolean }>('POST', `/api/v1/admin/runners/${enc(runnerId)}/drain`, { body: { draining } })
-  /** The pools the person may use, with what is free on each. */
-  listPools = async () => (await this.request<{ pools?: Pool[] }>('GET', '/api/v1/pools')).pools ?? []
-  listLeases = async () => (await this.request<{ leases?: RunnerLease[] }>('GET', '/api/v1/leases')).leases ?? []
+    this.request<void>('POST', `/api/v1/admin/runners/${enc(runnerId)}/${draining ? 'drain' : 'undrain'}`)
+  /** Where the person may run work, with what is free on each. */
+  listCompute = async () => (await this.request<{ choices?: Pool[] }>('GET', '/api/v1/compute')).choices ?? []
+  listLeases = () => this.all<RunnerLease>('/api/v1/leases', 'leases')
   releaseLease = async (id: string, hold = true) =>
     (await this.request<{ lease: RunnerLease }>('POST', `/api/v1/leases/${enc(id)}/release`, { body: { hold } })).lease
   resumeLease = async (id: string) => (await this.request<{ lease: RunnerLease }>('POST', `/api/v1/leases/${enc(id)}/resume`)).lease
-  endLease = async (id: string) => (await this.request<{ lease: RunnerLease }>('DELETE', `/api/v1/leases/${enc(id)}`)).lease
+  endLease = (id: string) => this.request<void>('DELETE', `/api/v1/leases/${enc(id)}`)
   // -- the person's shared folders ---------------------------------------------
   /** The shared folders the person owns or is shared, or null on a server without them. */
   listFolders = async (): Promise<SharedFolder[] | null> => {
     try {
-      return (await this.request<{ folders?: SharedFolder[] }>('GET', '/api/v1/folders')).folders ?? []
+      return await this.all<SharedFolder>('/api/v1/folders', 'folders')
     } catch (err) {
       if (err instanceof PortalApiError && err.status === 404) return null
       throw err
     }
   }
-  metrics = () => this.request<MetricsSnapshot>('GET', '/api/v1/metrics')
+  metrics = async () => (await this.request<{ metrics: MetricsSnapshot }>('GET', '/api/v1/metrics')).metrics
   listMetricsTokens = async () => (await this.request<{ tokens?: MetricsToken[] }>('GET', '/api/v1/admin/metrics-tokens')).tokens ?? []
   createMetricsToken = (name: string) => this.request<{ token: MetricsToken; secret: string }>('POST', '/api/v1/admin/metrics-tokens', { body: { name } })
   revokeMetricsToken = (id: string) => this.request<void>('DELETE', `/api/v1/admin/metrics-tokens/${enc(id)}`)
 
   settingsSections = () => this.request<SettingsList>('GET', '/api/v1/admin/settings')
-  getSettings = (id: string) => this.request<SettingsView>('GET', `/api/v1/admin/settings/${enc(id)}`)
-  saveSettings = (id: string, settings: SettingsDoc) => this.request<SettingsView>('PUT', `/api/v1/admin/settings/${enc(id)}`, { body: { settings } })
-  revertSettings = (id: string) => this.request<SettingsView>('DELETE', `/api/v1/admin/settings/${enc(id)}`)
+  getSettings = async (id: string) =>
+    (await this.request<{ section: SettingsView }>('GET', `/api/v1/admin/settings/${enc(id)}`)).section
+  saveSettings = async (id: string, settings: SettingsDoc) =>
+    (await this.request<{ section: SettingsView }>('PUT', `/api/v1/admin/settings/${enc(id)}`, { body: { settings } })).section
+  /** Drop the saved section so server.json applies again; the section as it now reads. */
+  revertSettings = async (id: string) => {
+    await this.request<void>('DELETE', `/api/v1/admin/settings/${enc(id)}`)
+    return this.getSettings(id)
+  }
   /** Read a provider's discovery or metadata without saving it. */
   testProvider = (provider: SettingsDoc) =>
     this.request<{ ok: boolean; type: string; detail: Record<string, unknown> }>('POST', '/api/v1/admin/settings/sign_in/test', { body: { provider } })
-  listAccounts = () => this.request<{ accounts: LocalAccount[]; local_login: boolean }>('GET', '/api/v1/admin/settings/users')
+  listAccounts = async () => {
+    const first = await this.request<Paged & { accounts?: LocalAccount[]; local_login: boolean }>('GET', '/api/v1/admin/settings/users', { query: { limit: PAGE } })
+    const accounts = first.accounts ?? []
+    if (first.next_cursor) accounts.push(...await this.all<LocalAccount>('/api/v1/admin/settings/users', 'accounts', { cursor: first.next_cursor }))
+    return { accounts, local_login: first.local_login }
+  }
   createAccount = (body: { username: string; name?: string; email?: string; role: string }) =>
     this.request<{ account: LocalAccount } & PasswordLink>('POST', '/api/v1/admin/settings/users', { body })
   resetAccount = (memberId: string) => this.request<PasswordLink>('POST', `/api/v1/admin/settings/users/${enc(memberId)}/reset`)

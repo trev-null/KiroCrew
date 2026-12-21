@@ -217,7 +217,7 @@ async def test_the_key_is_write_only_and_sealed(tmp_path: Path) -> None:
         await _service(w, FakeProvider())
         pool = await pool_of(w, autoscale={"min": 0, "max": 3})
         status, body = await _put(w, pool["id"], template="kirocrew-runner")
-        assert (status, body["code"]) == (400, "invalid_cloud")
+        assert (status, body["error"]["code"]) == (400, "invalid_cloud")
         status, body = await _put(
             w, pool["id"], template="kirocrew-runner", api_key="e2b_secretkey1234"
         )
@@ -246,7 +246,7 @@ async def test_the_static_pool_takes_no_cloud(tmp_path: Path) -> None:
         await _service(w, FakeProvider())
         static = w.ctx.store.static_pool_id()
         status, body = await _put(w, static, template="t", api_key="e2b_secretkey1234")
-        assert (status, body["code"]) == (400, "fixed_pool")
+        assert (status, body["error"]["code"]) == (400, "fixed_pool")
 
 
 @pytest.mark.asyncio

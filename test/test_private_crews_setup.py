@@ -111,13 +111,15 @@ async def test_a_server_with_no_admin_answers_only_its_setup(tmp_path: Path) -> 
     ctx = fresh_ctx(tmp_path, Clock())
     async with running(ctx) as client:
         browser = Browser(client)
-        status, info, _ = await browser.get("/api/v1/info")
+        status, answer, _ = await browser.get("/api/v1/info")
+        info = answer["server"]
         assert status == 200 and info["setup_required"] is True and info["local_login"] is True
         status, body, _ = await browser.get("/api/v1/crews")
         assert status == 503 and body["error"]["code"] == "setup_required"
         assert (await browser.get("/auth/login?provider=corp"))[0] == 503
         assert (await browser.get("/"))[0] == 200
-        status, state, _ = await browser.get("/api/v1/setup")
+        status, answer, _ = await browser.get("/api/v1/setup")
+        state = answer["setup"]
         assert state == {"required": True, "code_required": False, "password_min_length": 12}
 
 
@@ -125,7 +127,8 @@ async def test_a_server_with_no_admin_answers_only_its_setup(tmp_path: Path) -> 
 async def test_a_configured_admin_path_needs_no_setup(tmp_path: Path) -> None:
     ctx = make_ctx(tmp_path, Clock())
     async with running(ctx) as client:
-        _status, info, _ = await Browser(client).get("/api/v1/info")
+        _status, answer, _ = await Browser(client).get("/api/v1/info")
+        info = answer["server"]
     assert info["setup_required"] is False
 
 
@@ -161,7 +164,8 @@ async def test_setup_on_loopback_creates_the_first_admin_and_signs_them_in(tmp_p
         assert (await browser.get("/api/v1/admin/settings"))[0] == 200
         status, again = await do_setup(Browser(client))
         assert status == 409 and again["error"]["code"] == "already_set_up"
-        _status, info, _ = await browser.get("/api/v1/info")
+        _status, answer, _ = await browser.get("/api/v1/info")
+        info = answer["server"]
         assert info["setup_required"] is False
     actions = [e.action for e in ctx.store.audit_entries()]
     assert "setup.complete" in actions and "auth.sign_in" in actions
@@ -174,7 +178,8 @@ async def test_a_public_server_needs_its_setup_code_once(tmp_path: Path) -> None
     assert code == setup.ensure_code(ctx.store, settings_of(ctx).box)
     async with running(ctx) as client:
         browser = remote(client)
-        _status, state, _ = await browser.get("/api/v1/setup")
+        _status, answer, _ = await browser.get("/api/v1/setup")
+        state = answer["setup"]
         assert state["code_required"] is True
         status, body = await do_setup(browser)
         assert status == 403 and body["error"]["code"] == "setup_code_invalid"
@@ -426,7 +431,7 @@ async def test_password_sign_in_is_gone_when_turned_off(tmp_path: Path) -> None:
             _s, info, _ = await Browser(client).get("/api/v1/info")
     finally:
         ctx.store.close()
-    assert info["local_login"] is False
+    assert info["server"]["local_login"] is False
 
 
 @pytest.mark.asyncio
