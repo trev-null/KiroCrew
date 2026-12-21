@@ -22537,6 +22537,8 @@
     "openCoder": "Coder'ı aç",
     "picker": {
       "appliesNext": "İlk iletiyi gönderdiğinizde sabitlenir. Başka bir yerde çalıştırmak için yeni bir sohbet başlatın.",
+      "movesNext": "Alt ajanlar bitince bir sonraki mesajınla {{name}} üzerine geçer",
+      "appliesNextMessage": "Bir sonraki mesajınla geçiş yapılır.",
       "busy": "Profil değiştirmek için geçerli yanıtı durdurun",
       "choicesUnreadable": "Profilleriniz yüklenemedi. Yeniden denemek için menüyü tekrar açın.",
       "environmentLocked": "Bir sohbetin ortamı, ilk iletisi gönderildiğinde sabitlenir.",

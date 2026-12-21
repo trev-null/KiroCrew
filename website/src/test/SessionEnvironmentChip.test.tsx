@@ -292,6 +292,28 @@ describe('SessionEnvironmentChip', () => {
     expect(get).toHaveBeenCalledTimes(1)
   })
 
+  it('takes a pick for the next message while a server runner chat works', async () => {
+    const pool = (id: string, name: string) => ({ ...DEV, id, name, provider: 'private_server_pool' })
+    let next: SlotEnvironment['next'] = null
+    vi.spyOn(api, 'chatSlotEnvironment').mockImplementation(async () => (
+      { profile: 'a', provider: 'private_server_pool', profiles: [pool('a', 'Pool A'), pool('b', 'Pool B')], attached: true, next }))
+    const put = vi.spyOn(api, 'setChatSlotEnvironment').mockImplementation(async (_slot, profile) => {
+      next = profile === 'a' ? null : { profile }
+      return { profile, applies: 'next_message' }
+    })
+    const u = userEvent.setup()
+    chip(true)
+    await u.click(await button('Runs on Pool A'))
+    expect(screen.getByText('Switches with your next message.')).toBeInTheDocument()
+    await u.click(await radio(/Pool B/))
+    const moves = 'Moves to Pool B with your next message, once any subagents finish'
+    await u.click(await button(moves))
+    // Picking the runner it is on takes the waiting pick back.
+    await u.click(await radio(/Pool A/))
+    expect(put.mock.calls.map((c) => c[1])).toEqual(['b', 'a'])
+    expect(await button('Runs on Pool A')).toBeInTheDocument()
+  })
+
   it('is a fixed status, not a picker, once the session has started', async () => {
     devEnv({ locked: true })
     const put = vi.spyOn(api, 'setChatSlotEnvironment')

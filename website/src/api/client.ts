@@ -1183,6 +1183,8 @@ export interface SlotEnvironment {
   profile: string | null
   /** What to call the bound choice, even when `profiles` no longer lists it. Older gateways omit it. */
   profile_name?: string | null
+  /** A pick that takes over with the chat's next message (`profile` null is this machine). Older gateways omit it. */
+  next?: { profile: string | null; name?: string | null } | null
   profiles: SessionEnvironmentProfile[]
   /** True once the session has a message: its environment can no longer change. */
   locked?: boolean

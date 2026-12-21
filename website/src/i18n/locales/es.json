@@ -23097,6 +23097,8 @@
       "unknownProfile": "Ese perfil ya no está configurado en Ajustes.",
       "environmentLocked": "El entorno de un chat queda fijo cuando se envía su primer mensaje.",
       "appliesNext": "Queda fijado al enviar el primer mensaje. Para ejecutarlo en otro sitio, inicia un chat nuevo.",
+      "movesNext": "Pasa a {{name}} con tu próximo mensaje, cuando terminen los subagentes",
+      "appliesNextMessage": "El cambio se hace con tu próximo mensaje.",
       "stage": {
         "checking": "Comprobando el perfil",
         "provisioning": "Iniciando el espacio de trabajo",
