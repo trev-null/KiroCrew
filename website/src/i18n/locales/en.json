@@ -11116,6 +11116,8 @@
         "api_key": "API key",
         "api_key_keep": "Saved key ends {{hint}}. Leave empty to keep it.",
         "api_url": "API address",
+        "sandbox_domain": "Sandbox domain",
+        "connect_to": "Connect to",
         "lifetime": "Longest life (minutes)",
         "lifetime_short": "Stopped after {{n}} min at most",
         "cpu": "CPUs",
