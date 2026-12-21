@@ -131,3 +131,44 @@ async def test_a_claude_chat_on_a_server_runner_spawns_its_own_piped_runtime(
     runtime.spawn.assert_awaited_once()
     # Never placed on a shared local process: the engine is the runner's.
     assert share.await_args.kwargs["remote_workspace"] is True
+
+
+@pytest.mark.asyncio
+async def test_a_fresh_runner_runtime_writes_its_relay_key_to_a_window_of_its_own(
+    tmp_path, monkeypatch
+):
+    """The pipe's argv is built before the launch allocates scratch, so the relay
+    key goes in this process's private-state directory, mounted for it alone."""
+    from pathlib import Path
+
+    from test_subagent_shared_scratch import TestSpawnersMountTheTreeWindow
+
+    from kiro_crew import agent_scratch
+    from kiro_crew.acp import runtime as runtime_mod
+    from kiro_crew.acp.runtime_remote_engine import set_remote_engine
+
+    home = tmp_path / "home"
+    home.mkdir()
+    monkeypatch.setattr(agent_scratch, "config_dir", lambda: home)
+    written: list[Path] = []
+
+    class Relay:
+        def write_token(self, directory: Path) -> Path:
+            written.append(Path(directory))
+            return Path(directory) / "r.relay"
+
+        def client_argv(self, python: str) -> list[str]:
+            return [python, "-m", "kiro_crew.remote_session.client", "--pipe"]
+
+    wrapped, stop = TestSpawnersMountTheTreeWindow._install_capture(
+        monkeypatch, runtime_mod, tmp_path, "create_subprocess_limited"
+    )
+    runtime = runtime_mod.AcpRuntime(work_dir=tmp_path / "workspace")
+    set_remote_engine(runtime, Relay())
+    with pytest.raises(stop):
+        await runtime.spawn()
+    [key_dir] = written
+    assert key_dir.parent == home / "scratch"
+    assert str(key_dir) in wrapped["kwargs"]["extra_private_dirs"]  # type: ignore[index]
+    assert "kiro_crew.remote_session.client" in wrapped["argv"]  # type: ignore[operator]
+    assert key_dir != runtime.work_scratch_dir
