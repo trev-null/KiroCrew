@@ -49,6 +49,13 @@ LEASE_POLL_SECONDS = 2.0
 REDIAL_MIN = 1.0
 REDIAL_MAX = 20.0
 _LINE_LIMIT = contract.MAX_FRAME_BYTES
+#: How long the runner may take to answer a request that starts the agent
+#: (:data:`_START_METHODS`) before the chat's start fails with a reason.
+START_ANSWER_SECONDS = 180.0
+#: How soon a start request the server dropped (its runner's session host was not
+#: connected yet) is sent again.
+HOST_ABSENT_RETRY_SECONDS = 2.0
+_START_METHODS = ("initialize", "session/new", "session/load")
 _PLACED = ("active", "held")
 _WAITING = ("waiting", "starting", "parked", "saving")
 
@@ -217,6 +224,8 @@ class RunnerSessionRelay:
         self.port = 0
         self.seq = 0
         self._tasks: set[asyncio.Future[Any]] = set()
+        #: Requests sent up and not answered yet: ``json.dumps(id)`` -> (frame, sent at).
+        self._pending: dict[str, tuple[dict[str, Any], float]] = {}
 
     async def start(self) -> int:
         self._server = await asyncio.start_server(self._serve, "127.0.0.1", 0, limit=_LINE_LIMIT)
@@ -288,10 +297,14 @@ class RunnerSessionRelay:
                 with contextlib.suppress(ValueError, RecursionError):
                     msg = json.loads(line)
                     if isinstance(msg, dict):
-                        outbox.put_nowait(self._frame(msg))
+                        frame = self._frame(msg)
+                        if msg.get("method") and msg.get("id") is not None:
+                            self._pending[json.dumps(msg["id"])] = (frame, time.monotonic())
+                        outbox.put_nowait(frame)
             outbox.put_nowait(None)
 
         pipe = asyncio.ensure_future(read_pipe())
+        watchdog = asyncio.ensure_future(self._watch_start(writer))
         delay = REDIAL_MIN
         held: Optional[dict[str, Any]] = None
         try:
@@ -329,7 +342,8 @@ class RunnerSessionRelay:
                 delay = min(delay * 2, REDIAL_MAX)
         finally:
             pipe.cancel()
-            await asyncio.gather(pipe, return_exceptions=True)
+            watchdog.cancel()
+            await asyncio.gather(pipe, watchdog, return_exceptions=True)
 
     async def _session(
         self,
@@ -362,7 +376,7 @@ class RunnerSessionRelay:
                 with contextlib.suppress(ValueError, RecursionError):
                     frame = json.loads(msg.data)
                     if isinstance(frame, dict):
-                        await self._deliver(frame, writer)
+                        await self._deliver(frame, writer, outbox)
 
         sender = asyncio.ensure_future(up())
         receiver = asyncio.ensure_future(down())
@@ -390,10 +404,15 @@ class RunnerSessionRelay:
             frame[contract.FIELD_JOIN] = True
         return frame
 
-    async def _deliver(self, frame: dict[str, Any], writer: asyncio.StreamWriter) -> None:
+    async def _deliver(
+        self,
+        frame: dict[str, Any],
+        writer: asyncio.StreamWriter,
+        outbox: "Optional[asyncio.Queue[Optional[dict[str, Any]]]]" = None,
+    ) -> None:
         kind = frame.get("type")
         if kind == contract.TYPE_ERROR:
-            logger.info("runner session %s: %s", self.name, frame.get("message"))
+            await self._on_error(frame, writer, outbox)
             return
         if kind != contract.TYPE_ACP or frame.get("session") != self.prepared.session_key_wire:
             return
@@ -404,8 +423,78 @@ class RunnerSessionRelay:
             self.seq = seq
         msg = frame.get("msg")
         if isinstance(msg, dict):
+            if msg.get("method") is None and msg.get("id") is not None:
+                if self._pending.pop(json.dumps(msg["id"]), None) is None and "to" in frame:
+                    # An answer already given (a start request sent twice).
+                    return
             writer.write(json.dumps(msg).encode("utf-8") + b"\n")
             await writer.drain()
+
+    async def _on_error(
+        self,
+        frame: dict[str, Any],
+        writer: asyncio.StreamWriter,
+        outbox: "Optional[asyncio.Queue[Optional[dict[str, Any]]]]",
+    ) -> None:
+        """A refusal from the server or the runner: never left to hang the chat.
+
+        The runner's session host not being connected yet is the one refusal that
+        passes: the server dropped the frame, so a start request still unanswered is
+        sent again shortly, until :data:`START_ANSWER_SECONDS` runs out. Any other
+        refusal answers every request still waiting with its message.
+        """
+        code, message = frame.get("code"), str(frame.get("message") or "")
+        logger.info("runner session %s: %s (%s)", self.name, message, code)
+        if code == contract.CODE_HOST_ABSENT:
+            starts = [
+                pending
+                for pending, _sent in self._pending.values()
+                if pending.get("msg", {}).get("method") in _START_METHODS
+            ]
+            if starts and outbox is not None:
+                await asyncio.sleep(HOST_ABSENT_RETRY_SECONDS)
+                for pending in starts:
+                    outbox.put_nowait(pending)
+            return
+        await self._fail_pending(writer, f"{self.prepared.server_name} refused it: {message}")
+
+    async def _fail_pending(
+        self, writer: asyncio.StreamWriter, reason: str, *, starts_only: bool = False
+    ) -> None:
+        """Answer each request still waiting (or only the start requests) with ``reason``."""
+        for key, (pending, _sent) in list(self._pending.items()):
+            msg = pending.get("msg", {})
+            if starts_only and msg.get("method") not in _START_METHODS:
+                continue
+            self._pending.pop(key, None)
+            answer = {
+                "jsonrpc": "2.0",
+                "id": msg.get("id"),
+                "error": {"code": -32000, "message": reason},
+            }
+            with contextlib.suppress(ConnectionError, RuntimeError):
+                writer.write(json.dumps(answer).encode("utf-8") + b"\n")
+                await writer.drain()
+
+    async def _watch_start(self, writer: asyncio.StreamWriter) -> None:
+        """Fail a start request the runner has not answered in :data:`START_ANSWER_SECONDS`."""
+        while True:
+            await asyncio.sleep(min(START_ANSWER_SECONDS / 6, 10.0))
+            now = time.monotonic()
+            overdue = any(
+                pending.get("msg", {}).get("method") in _START_METHODS
+                and now - sent > START_ANSWER_SECONDS
+                for pending, sent in self._pending.values()
+            )
+            if overdue:
+                minutes = round(START_ANSWER_SECONDS / 60)
+                await self._fail_pending(
+                    writer,
+                    f"the runner on {self.prepared.server_name} did not start the "
+                    f"{self.harness} agent within {minutes} minutes. Check that the "
+                    "runner is online and has this agent harness installed",
+                    starts_only=True,
+                )
 
 
 def session_key_wire(session_key: str) -> str:

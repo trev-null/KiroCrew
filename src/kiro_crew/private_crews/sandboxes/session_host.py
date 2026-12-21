@@ -100,6 +100,8 @@ class _Session:
     #: Harness requests no client has answered yet, by the harness's id.
     asks: dict[Any, dict[str, Any]] = field(default_factory=dict)
     reader: Optional["asyncio.Task[None]"] = None
+    #: The last of what the harness wrote to stderr, named when it fails to start.
+    stderr_tail: bytes = b""
 
 
 class SessionHost:
@@ -203,8 +205,8 @@ class SessionHost:
             lock = self._locks.setdefault(key if isinstance(key, str) else "", asyncio.Lock())
             async with lock:
                 await self._on_acp(client, member, frame)
-        except SandboxError as exc:
-            await self._error(client, contract.CODE_HARNESS, str(exc))
+        except (SandboxError, OSError) as exc:
+            await self._refuse(client, frame, str(exc))
 
     async def _on_acp(self, client: str, member: str, frame: dict[str, Any]) -> None:
         key, msg = frame.get("session"), frame.get("msg")
@@ -278,7 +280,15 @@ class SessionHost:
             return
         if env is not None:
             session.env = {str(k): str(v) for k, v in env.items()}
-        session.proc = await self.shell.start(self.argv_for(session.harness), session.env)
+        argv = self.argv_for(session.harness)
+        session.stderr_tail = b""
+        try:
+            session.proc = await self.shell.start(argv, session.env)
+        except FileNotFoundError as exc:
+            raise SandboxError(
+                f"the {session.harness} harness is not installed on this runner "
+                f"({argv[0]} was not found)"
+            ) from exc
         session.reader = asyncio.ensure_future(self._read(session, session.proc))
         answer = await self._call(
             session,
@@ -292,7 +302,14 @@ class SessionHost:
             },
         )
         if "error" in answer:
-            raise SandboxError(f"the {session.harness} harness did not start: {answer['error']}")
+            error = answer["error"]
+            detail = error.get("message") if isinstance(error, dict) else None
+            tail = session.stderr_tail.decode("utf-8", "replace").strip()
+            if tail:
+                detail = f"{detail or error}: {tail[-300:]}"
+            raise SandboxError(
+                f"the {session.harness} harness did not start on this runner: {detail or error}"
+            )
         session.init_result = answer.get("result")
         if session.acp_session:
             # A restarted harness takes the conversation back before anything else.
@@ -343,7 +360,7 @@ class SessionHost:
 
     async def _read(self, session: _Session, proc: asyncio.subprocess.Process) -> None:
         assert proc.stdout is not None
-        stderr = asyncio.ensure_future(_drain(proc.stderr))
+        stderr = asyncio.ensure_future(_drain(proc.stderr, session))
         try:
             while line := await proc.stdout.readline():
                 if len(line) > _LINE_LIMIT:
@@ -353,6 +370,9 @@ class SessionHost:
                     if isinstance(msg, dict):
                         await self._from_harness(session, msg)
         finally:
+            # What it printed as it died (``command not found``) names why it did.
+            with contextlib.suppress(asyncio.TimeoutError, Exception):
+                await asyncio.wait_for(asyncio.shield(stderr), 1.0)
             stderr.cancel()
             if session.proc is proc:
                 session.proc = None
@@ -461,6 +481,26 @@ class SessionHost:
             }
         )
 
+    async def _refuse(self, client: str, frame: dict[str, Any], message: str) -> None:
+        """Tell ``client`` its frame failed: a request gets its own error answer, so
+        the client's call ends instead of waiting; anything else, an error frame."""
+        msg, key = frame.get("msg"), frame.get("session")
+        if isinstance(msg, dict) and msg.get("method") and msg.get("id") is not None:
+            await self._send(
+                {
+                    "type": "acp",
+                    "session": key,
+                    "msg": {
+                        "jsonrpc": "2.0",
+                        "id": msg["id"],
+                        "error": {"code": -32000, "message": message[:500]},
+                    },
+                    "to": client,
+                }
+            )
+            return
+        await self._error(client, contract.CODE_HARNESS, message)
+
     async def _error(self, client: str, code: str, message: str) -> None:
         await self._send(
             {"type": contract.TYPE_ERROR, "code": code, "message": message[:500], "to": client}
@@ -547,11 +587,15 @@ def _trusting_answer(msg: dict[str, Any]) -> Optional[dict[str, Any]]:
     return None
 
 
-async def _drain(stream: Optional[asyncio.StreamReader]) -> None:
+#: How much of a harness's stderr is kept to name a failed start.
+_STDERR_TAIL = 2048
+
+
+async def _drain(stream: Optional[asyncio.StreamReader], session: _Session) -> None:
     if stream is None:
         return
-    while await stream.read(65536):
-        pass
+    while chunk := await stream.read(65536):
+        session.stderr_tail = (session.stderr_tail + chunk)[-_STDERR_TAIL:]
 
 
 _TASKS: set["asyncio.Future[Any]"] = set()

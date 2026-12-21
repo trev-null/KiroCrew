@@ -1,0 +1,184 @@
+"""A chat on a server runner fails its start with a reason instead of hanging.
+
+A harness the runner does not have, a refusal from the server, or a runner that
+never answers each end the chat's start request with a message the person sees.
+Spec: ``docs/system-specs/modules/private-crews.md``, "A chat on a runner pool".
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import sys
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from kiro_crew.private_servers import runner_session
+from kiro_crew.private_servers import session_host_contract as contract
+from kiro_crew.private_servers.runner_session import PreparedRunnerSession, RunnerSessionRelay
+
+KEY = "dashboard:runner-chat"
+
+
+class _Writer:
+    def __init__(self) -> None:
+        self.lines: list[dict[str, Any]] = []
+
+    def write(self, data: bytes) -> None:
+        self.lines.extend(json.loads(line) for line in data.splitlines() if line.strip())
+
+    async def drain(self) -> None:
+        return None
+
+
+def _relay() -> RunnerSessionRelay:
+    prepared = PreparedRunnerSession(
+        server_id="srv",
+        server_name="Team server",
+        url="https://server.example",
+        lease_id="lease",
+        session_key=KEY,
+        pool_name="Static runners",
+    )
+    return RunnerSessionRelay(prepared, "claude")
+
+
+def _sent(relay: RunnerSessionRelay, msg: dict[str, Any], at: float) -> dict[str, Any]:
+    frame = relay._frame(msg)
+    relay._pending[json.dumps(msg["id"])] = (frame, at)
+    return frame
+
+
+_INIT = {"jsonrpc": "2.0", "id": 0, "method": "initialize", "params": {}}
+
+
+@pytest.mark.asyncio
+async def test_a_refusal_answers_the_waiting_start_request():
+    relay, writer = _relay(), _Writer()
+    _sent(relay, _INIT, 0.0)
+    await relay._deliver(
+        {"type": contract.TYPE_ERROR, "code": contract.CODE_NOT_RUNNING, "message": "not running"},
+        writer,  # type: ignore[arg-type]
+    )
+    [answer] = writer.lines
+    assert answer["id"] == 0
+    assert answer["error"]["message"] == "Team server refused it: not running"
+    assert relay._pending == {}
+
+
+@pytest.mark.asyncio
+async def test_a_start_dropped_while_the_host_was_away_is_sent_again(monkeypatch):
+    monkeypatch.setattr(runner_session, "HOST_ABSENT_RETRY_SECONDS", 0.0)
+    relay, writer = _relay(), _Writer()
+    frame = _sent(relay, _INIT, 0.0)
+    outbox: asyncio.Queue[Any] = asyncio.Queue()
+    await relay._deliver(
+        {"type": contract.TYPE_ERROR, "code": contract.CODE_HOST_ABSENT, "message": "not yet"},
+        writer,  # type: ignore[arg-type]
+        outbox,
+    )
+    assert writer.lines == []
+    assert outbox.get_nowait() is frame
+
+
+@pytest.mark.asyncio
+async def test_an_answer_ends_the_wait_and_a_second_copy_is_dropped():
+    relay, writer = _relay(), _Writer()
+    _sent(relay, _INIT, 0.0)
+    answer = {
+        "type": contract.TYPE_ACP,
+        "session": relay.prepared.session_key_wire,
+        "msg": {"jsonrpc": "2.0", "id": 0, "result": {}},
+        "to": "k-1",
+    }
+    await relay._deliver(answer, writer)  # type: ignore[arg-type]
+    await relay._deliver(answer, writer)  # type: ignore[arg-type]
+    assert writer.lines == [{"jsonrpc": "2.0", "id": 0, "result": {}}]
+
+
+@pytest.mark.asyncio
+async def test_a_runner_that_never_answers_fails_the_start_with_a_reason(monkeypatch):
+    monkeypatch.setattr(runner_session, "START_ANSWER_SECONDS", 0.06)
+    relay, writer = _relay(), _Writer()
+    _sent(relay, _INIT, 0.0)
+    prompt = {"jsonrpc": "2.0", "id": 5, "method": "session/prompt", "params": {}}
+    _sent(relay, prompt, 0.0)
+    watch = asyncio.ensure_future(relay._watch_start(writer))  # type: ignore[arg-type]
+    try:
+        for _ in range(200):
+            if writer.lines:
+                break
+            await asyncio.sleep(0.01)
+    finally:
+        watch.cancel()
+    [answer] = writer.lines
+    assert answer["id"] == 0
+    assert "did not start the claude agent" in answer["error"]["message"]
+    assert "harness installed" in answer["error"]["message"]
+    # A turn may run long; only the start is bounded.
+    assert list(relay._pending) == ["5"]
+
+
+@pytest.mark.asyncio
+async def test_a_harness_missing_on_the_runner_answers_initialize_with_why(tmp_path: Path):
+    from kiro_crew.private_crews.sandboxes.runner_lease_shell import LeaseShell
+    from kiro_crew.private_crews.sandboxes.session_host import SessionHost
+
+    folder = tmp_path / "lease"
+    folder.mkdir()
+    host = SessionHost(
+        "lease",
+        LeaseShell("lease", folder),
+        "ws://unused",
+        lambda: "t",
+        argv_for=lambda _h: [str(tmp_path / "claude-agent-acp")],
+    )
+    sent: list[dict[str, Any]] = []
+
+    async def send(frame: dict[str, Any]) -> None:
+        sent.append(frame)
+
+    host._send = send  # type: ignore[method-assign]
+    frame = {"type": "acp", "session": "s-1", "harness": "claude", "msg": _INIT}
+    await host._on_frame(json.dumps({**frame, "client": "k-1", "member": "m-1"}))
+    [answer] = [f for f in sent if f.get("type") == "acp"]
+    assert answer["to"] == "k-1" and answer["msg"]["id"] == 0
+    message = answer["msg"]["error"]["message"]
+    assert message.startswith("the claude harness is not installed on this runner")
+
+
+@pytest.mark.asyncio
+async def test_a_harness_that_dies_at_start_names_what_it_printed(tmp_path: Path):
+    from kiro_crew.private_crews.sandboxes.runner_lease_shell import LeaseShell
+    from kiro_crew.private_crews.sandboxes.session_host import SessionHost
+
+    folder = tmp_path / "lease"
+    folder.mkdir()
+    script = tmp_path / "dies.py"
+    script.write_text(
+        "import sys\nsys.stderr.write('exec: claude-agent-acp: not found\\n')\nsys.exit(127)\n",
+        encoding="utf-8",
+    )
+    host = SessionHost(
+        "lease",
+        LeaseShell("lease", folder),
+        "ws://unused",
+        lambda: "t",
+        argv_for=lambda _h: [sys.executable, "-I", str(script)],
+    )
+    sent: list[dict[str, Any]] = []
+
+    async def send(frame: dict[str, Any]) -> None:
+        sent.append(frame)
+
+    host._send = send  # type: ignore[method-assign]
+    frame = {"type": "acp", "session": "s-1", "harness": "claude", "msg": _INIT}
+    await asyncio.wait_for(
+        host._on_frame(json.dumps({**frame, "client": "k-1", "member": "m-1"})), 30
+    )
+    [answer] = [f for f in sent if f.get("type") == "acp" and f.get("to") == "k-1"]
+    message = answer["msg"]["error"]["message"]
+    assert "did not start on this runner" in message
+    assert "claude-agent-acp: not found" in message

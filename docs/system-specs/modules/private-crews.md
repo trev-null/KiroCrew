@@ -280,7 +280,15 @@ and the runner-side routes) and `api` (the HTTP routes).
   prompting client, else any client of the sender, else the turn's `mode`
   (`trust` picks the first allowing option, `ask` holds it until the sender
   comes back). A prompt whose `env` differs from the running harness's restarts
-  it and loads the session back. A host frame with `running` sessions keeps
+  it and loads the session back. A request the host cannot serve (a harness
+  not installed on the runner, one that exits as it starts, whose stderr tail
+  the answer quotes) gets a JSON-RPC error answer, never silence. On the
+  gateway, `RunnerSessionRelay` keeps the requests it sent until answered: a
+  server `error` frame answers them with its message, a start request the
+  server dropped while the host leg was absent is sent again every
+  `HOST_ABSENT_RETRY_SECONDS`, and a start request (`initialize`,
+  `session/new`, `session/load`) unanswered after `START_ANSWER_SECONDS` fails
+  with a reason. A host frame with `running` sessions keeps
   the lease from going idle. `GET /api/v1/leases/{id}/stream` is the plain
   command form: one command's stdio spliced to the owner over the runner's
   `/runner/v1/streams/{channel}` (`lease_stream` work, tag-byte frames,
