@@ -583,6 +583,7 @@ async def api_chat_slot_environment_get(request: web.Request) -> web.Response:
         except SessionEnvironmentUnavailable as exc:
             return web.json_response({"error": str(exc), "code": "choices_unreadable"}, status=500)
     profiles = await asyncio.to_thread(_profiles)
+    from kiro_crew.private_servers.runner_engine import attached as runner_attached
     from kiro_crew.session_environment import remote_workspace_for, start_progress
 
     slot = request.app["state"]._slots.get(request.match_info["slot"])
@@ -608,8 +609,9 @@ async def api_chat_slot_environment_get(request: web.Request) -> web.Response:
             "profiles": profiles,
             "starting": start_progress(key),
             "locked": await _choice_locked(slot, key, profile),
-            # None attached: a turn is still setting up before its first stage.
-            "attached": remote_workspace_for(key) is not None,
+            # None attached: a turn is still setting up before its first stage. A chat
+            # on a server runner attaches no workspace here, only a pipe to its runner.
+            "attached": remote_workspace_for(key) is not None or runner_attached(key),
         }
     )
 

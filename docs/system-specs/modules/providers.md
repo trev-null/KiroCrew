@@ -1300,7 +1300,12 @@ Its spawn owes only the local engine's reserve ([subagent](subagent.md)).
 A first start can take minutes, so `session_environment.report_start_stage`
 records `checking`, `provisioning` (only when compute is created or started),
 `connecting` and `starting_agent`, plus `entered` (stages so far) and
-`reconnect` (this gateway already had the session attached). The record is in
+`reconnect` (this gateway already had the session attached). Reporting the
+stage the record already holds keeps its `entered_at`, so a waiting runner's
+timer counts from when the wait began, not from the last poll. A chat piped to
+a Kiro Crew Server runner reads as attached once its relay is set
+(`runner_engine.attached`), so its first turn does not sit on "Checking
+profile". The record is in
 memory, bounded, and cleared in the `finally` of
 `AcpProvider._start_kiro_runtime`. `GET /api/chat/slots/{slot}/environment`
 returns it as `starting`; the chip polls once a second only while a turn runs.

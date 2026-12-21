@@ -326,6 +326,18 @@ async def test_endpoint_reports_a_start_in_flight(tmp_path, monkeypatch):
 
 
 @sync
+async def test_a_chat_piped_to_its_server_runner_reads_as_attached(tmp_path, monkeypatch):
+    # A runner chat attaches no workspace here; without this its whole first turn
+    # read as "Checking profile" once the start's stages had cleared.
+    from kiro_crew.private_servers import runner_engine
+
+    async with _client(tmp_path, monkeypatch) as client:
+        assert (await _env_of(client))["attached"] is False
+        monkeypatch.setitem(runner_engine._ATTACHED, "dashboard:main", 1)
+        assert (await _env_of(client))["attached"] is True
+
+
+@sync
 async def test_browse_endpoint_maps_failures(tmp_path, monkeypatch):
     async with _client(tmp_path, monkeypatch) as client:
         fake_browse = _scripted(
