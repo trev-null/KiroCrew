@@ -27,7 +27,7 @@ export function ConnectPanel({ address, onClose }: { address: string; onClose?: 
     i18nT('privateCrews.home.connect_step_open'),
     i18nT('privateCrews.home.connect_step_add', {
       settings: i18nT('privateCrews.nav.settings'),
-      section: i18nT('components.privateServers.section_title'),
+      section: `${i18nT('sessionEnvironments.title')} › ${i18nT('sessionEnvironments.kiroCrewServer')}`,
       button: i18nT('components.privateServers.connect_button'),
     }),
     i18nT('privateCrews.home.connect_step_allow'),

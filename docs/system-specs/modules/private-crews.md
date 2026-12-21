@@ -454,7 +454,7 @@ A member whose status is not `active` can do neither.
   conversation. A member's own chat shows their own turns live; another member's
   turns reach it through the shared harness conversation and the folder's session
   list, not as a live mirror.
-- **On the client.** Settings, Private servers, Shared folders
+- **On the client.** Settings, Session Environments, Kiro Crew Server, Shared folders
   (`components/PrivateServerFolders.tsx`, the dashboard's
   `/api/private-servers/{server}/folders` proxy in
   `dashboard/handlers/private_server_folders.py`) lists, makes, shares and

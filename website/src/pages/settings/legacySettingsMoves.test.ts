@@ -36,3 +36,9 @@ describe('legacy Display highlights', () => {
     })
   })
 })
+
+describe('legacy Private servers tab', () => {
+  it('forwards /settings/private-servers to Session Environments', () => {
+    expect(legacySettingsMove('private-servers', undefined, null)).toEqual({ path: '/settings/session-environments' })
+  })
+})

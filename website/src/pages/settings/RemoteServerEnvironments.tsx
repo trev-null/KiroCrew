@@ -1,9 +1,12 @@
 /**
- * Settings → Session Environments → Remote servers: run chats on a Private
- * Shared Crews server.
+ * Settings → Session Environments → Kiro Crew Server: the Private Shared Crews
+ * servers this gateway connected to, and the one place they are managed.
+ * Rendered by the Provider choice of `SessionEnvironmentsCard`, or on its own
+ * when the Session Environments preview is off.
  *
  * One card per server you signed in to, shown by its address with who you are
- * signed in as under it. There is no profile to build: the card shows whether
+ * signed in as under it, with whether that server may run your own work on
+ * this computer (`PrivateServerDesktopRunner`). There is no profile to build: the card shows whether
  * your own setup (the agent sign-ins in Settings → Agent Harness) is shared with
  * that server, one switch, and which harnesses that covers
  * (`PrivateServerHarnessSignIns`). With no server yet the section opens on the
@@ -25,6 +28,7 @@ import { fmtNumber } from '../../i18n/format'
 import ConnectPrivateServerDialog, { ServerMark } from '../../components/ConnectPrivateServerDialog'
 import PrivateServerHarnessSignIns from '../../components/PrivateServerHarnessSignIns'
 import PrivateServerFolders from '../../components/PrivateServerFolders'
+import PrivateServerDesktopRunner from '../../components/PrivateServerDesktopRunner'
 import { useConfirm } from '../../components/ConfirmDialog'
 import ErrorNotice from '../../components/ErrorNotice'
 import { Btn, PanelSectionHeader } from '../../components/ui'
@@ -115,6 +119,7 @@ function ServerCard({ server }: { server: PrivateServer }) {
       )}
       {server.signedIn && (
         <>
+          <PrivateServerDesktopRunner serverId={server.id} />
           <PrivateServerHarnessSignIns serverId={server.id} serverName={host} />
           <ServerRunners server={server} />
           <PrivateServerFolders serverId={server.id} serverName={host} />

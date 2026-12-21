@@ -187,8 +187,13 @@ running there and holds no lease while Session Environments is off.
 - **UI**: Settings has no editor for pools or runner profiles; they are written
   through the routes above (and the agent's runner-pool tools). Which people and
   shared folders may use a server's runners is decided with the shared folder.
-  Settings > Session Environments instead shows *Remote servers*
-  (`RemoteServerEnvironments.tsx`): one card per Private Shared Crews server
+  Settings > Session Environments instead offers *Kiro Crew Server* as a
+  fourth Provider choice, beside Coder, Sprites and boxd, while the build shows
+  private servers. Choosing it replaces the Configure, Verify and Manage steps
+  with *Remote servers* (`RemoteServerEnvironments.tsx`, rendered by
+  `SessionEnvironmentsCard.tsx`), and the card opens on it by itself when no
+  machine provider has anything saved and a server is connected. It lists one
+  card per Private Shared Crews server
   you signed in to, named by the server's address with who you are signed in as
   under it, with a read-only list of the runners it lends you
   (`GET /api/private-servers/{server_id}/pools`). There is no profile to build:

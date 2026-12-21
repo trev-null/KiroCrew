@@ -8450,9 +8450,7 @@
       "dismiss_failed": "この通知を閉じたことを保存できませんでした。再び表示される場合があります。"
     },
     "privateServers": {
-      "section_title": "プライベートサーバー",
       "connect_button": "サーバーに接続",
-      "empty": "組織のサーバーに接続すると、サインインして共有ランナーで作業を実行できます。",
       "connect_title": "プライベートサーバーに接続",
       "connect_desc": "組織の Crew サーバーのアドレスを入力してください。管理者に確認できます。",
       "address_label": "サーバーのアドレス",
@@ -8467,7 +8465,6 @@
       "connected": "{{name}} に接続しました。チャットでそのランナーを使えるようになりました。",
       "done": "完了",
       "cancel": "キャンセル",
-      "signed_in_as": "{{host}} の {{who}}",
       "connect_again": "再接続",
       "disconnect": "接続を解除",
       "disconnect_title": "「{{name}}」との接続を解除しますか？",
@@ -22168,6 +22165,7 @@
     "checkBoxdOk": "{{name}}: このマシンで boxd にサインイン済み",
     "checkSpritesTokenOk": "{{name}}: Sprites API トークンが受け入れられました",
     "coder": "Coder",
+    "kiroCrewServer": "{{productName}} サーバー",
     "profilesBoxdHint": "boxd プロファイルは、任意の開始スナップショット、マシンのサイズ、作業フォルダーを設定します。メッセージ欄の横にある「このチャットの実行先」メニューで選んでください。",
     "profilesSpritesHint": "Sprites プロファイルは、Sprites の API トークンを保存するシークレットと、作業フォルダーを指定します。メッセージ欄の横にある「このチャットの実行先」メニューで選んでください。",
     "provider": "プロバイダー",

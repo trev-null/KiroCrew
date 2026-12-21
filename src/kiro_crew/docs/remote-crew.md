@@ -705,7 +705,7 @@ lends their Kiro Crew its runner pools: machines the organization runs, where
 your chats can keep working while this computer is offline. The server hosts no
 Crew of its own; your Crew is this one.
 
-**Connect.** Settings → Remote Crew → Private servers → *Connect to a private
+**Connect.** Settings → Session Environments → Kiro Crew Server → *Connect to a private
 server*. Type the server's address (`https://crews.example.com`); Kiro Crew
 reads the server's name and logo from it. *Sign in* opens the server's own
 sign-in page in a new tab (your organization's single sign-on, a password, or

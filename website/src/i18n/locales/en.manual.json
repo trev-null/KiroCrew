@@ -12956,6 +12956,7 @@
     "checkBoxdOk": "{{name}}: signed in to boxd on this computer",
     "checkSpritesTokenOk": "{{name}}: Sprites API token accepted",
     "coder": "Coder",
+    "kiroCrewServer": "{{productName}} Server",
     "profilesBoxdHint": "A boxd profile sets an optional starting snapshot, a machine size and the working folder. Choose it in the “Run this chat on” menu next to the message box.",
     "profilesSpritesHint": "A Sprites profile names the secret that holds your Sprites API token, and the working folder. Choose it in the “Run this chat on” menu next to the message box.",
     "provider": "Provider",

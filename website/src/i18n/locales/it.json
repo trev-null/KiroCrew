@@ -8772,9 +8772,7 @@
       "dismiss_failed": "Impossibile salvare che hai chiuso questo avviso, quindi potrebbe ricomparire."
     },
     "privateServers": {
-      "section_title": "Server privati",
       "connect_button": "Connetti un server",
-      "empty": "Connettiti al server della tua organizzazione per accedere ed eseguire lavoro sui suoi runner condivisi.",
       "connect_title": "Connetti a un server privato",
       "connect_desc": "Inserisci l'indirizzo del server Crew della tua organizzazione. Il tuo amministratore può dartelo.",
       "address_label": "Indirizzo del server",
@@ -8789,7 +8787,6 @@
       "connected": "Connesso a {{name}}. Le tue chat ora possono usare i suoi runner.",
       "done": "Fatto",
       "cancel": "Annulla",
-      "signed_in_as": "{{who}} su {{host}}",
       "connect_again": "Riconnetti",
       "disconnect": "Disconnetti",
       "disconnect_title": "Disconnettere da «{{name}}»?",
@@ -23208,6 +23205,7 @@
     "checkBoxdOk": "{{name}}: accesso a boxd effettuato su questa macchina",
     "checkSpritesTokenOk": "{{name}}: token API di Sprites accettato",
     "coder": "Coder",
+    "kiroCrewServer": "Server {{productName}}",
     "profilesBoxdHint": "Un profilo boxd imposta uno snapshot di partenza facoltativo, una dimensione della macchina e la cartella di lavoro. Sceglilo nel menu «Esegui questa chat su» accanto alla casella del messaggio.",
     "profilesSpritesHint": "Un profilo Sprites indica il secret che contiene il tuo token API di Sprites, e la cartella di lavoro. Sceglilo nel menu «Esegui questa chat su» accanto alla casella del messaggio.",
     "provider": "Fornitore",
