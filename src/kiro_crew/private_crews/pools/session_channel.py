@@ -15,7 +15,8 @@ ones, and the host is told when a client leg closes (``left``).
 
 Who may attach and which frames go through is :attr:`SessionChannel.admit`: by
 default only the lease's owner, every frame. A caller that lets more people in
-passes its own rule.
+passes its own rule. A lease handed out with a secret also takes it here
+(:mod:`.lease_access`).
 
 The host leg counts as activity: while the host reports a session running, the
 lease's last activity is refreshed, so a turn that runs while every client is
@@ -46,6 +47,7 @@ from kiro_crew.private_crews.api_common import (
     not_found,
 )
 from kiro_crew.private_crews.context import ServerContext
+from kiro_crew.private_crews.pools.lease_access import opens
 from kiro_crew.private_crews.pools.store_pools import (
     LEASE_ACTIVE,
     LEASE_HELD,
@@ -55,6 +57,10 @@ from kiro_crew.private_crews.pools.store_pools import (
 )
 from kiro_crew.private_crews.store import Member, Runner
 from kiro_crew.private_servers import session_host_contract as contract
+from kiro_crew.private_servers.lease_secret_contract import (
+    CODE_SECRET_REQUIRED,
+    SECRET_REQUIRED_MESSAGE,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -245,7 +251,8 @@ class SessionChannel:
         lease: RunnerLease = found
         if not await self.admit(lease, member, None):
             raise not_found("lease")
-        if lease.state == LEASE_HELD:
+        allowed = opens(lease, request)
+        if allowed and lease.state == LEASE_HELD:
             try:
                 lease = await self.leases.resume(lease, member)
             except Exception:  # noqa: BLE001 -- answered below as not running
@@ -254,6 +261,10 @@ class SessionChannel:
         if not ws.can_prepare(request).ok:
             raise ApiError(426, "upgrade_required", "Open this path as a WebSocket.")
         await ws.prepare(request)
+        if not allowed:
+            # A frame, not a 403: a chat shows a frame's message, and only redials on a 403.
+            await _close_with(ws, CODE_SECRET_REQUIRED, SECRET_REQUIRED_MESSAGE)
+            return ws
         if lease.state != LEASE_ACTIVE:
             await _close_with(
                 ws,

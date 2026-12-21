@@ -39,9 +39,10 @@ from typing import Any, Optional
 import aiohttp
 
 from kiro_crew.acp.structured_error_data import SESSION_HOST_REFUSAL_DATA
-from kiro_crew.private_servers import pool_client
+from kiro_crew.private_servers import lease_secrets, pool_client
 from kiro_crew.private_servers import session_host_contract as contract
 from kiro_crew.private_servers.client import USER_AGENT, ServerRefused
+from kiro_crew.private_servers.lease_secret_contract import SECRET_REQUIRED_MESSAGE, secret_headers
 from kiro_crew.private_servers.pool_choices import parse_choice_id
 from kiro_crew.session_environment import (
     SessionEnvironmentUnavailable,
@@ -100,6 +101,8 @@ class PreparedRunnerSession:
     #: session that people ran on their own computers, which the runner's session
     #: has not seen (:func:`.mirror.seed_text`).
     seed: str = ""
+    #: Shown when attaching to the lease (:mod:`.lease_secrets`); a shared folder's has none.
+    lease_secret: str = field(default="", repr=False)
 
     @property
     def session_key_wire(self) -> str:
@@ -148,6 +151,7 @@ async def prepare_runner_session(
             lease = await pool_client.get_lease(row["url"], token, lease_id)
             if lease.get("state") in ("ended", "failed"):
                 # Its folder is gone with it (no snapshot kept it): start anew.
+                await asyncio.to_thread(lease_secrets.forget, row["url"], lease_id)
                 lease, lease_id = None, ""
         if lease is None:
             if owner_key != session_key:
@@ -172,6 +176,9 @@ async def prepare_runner_session(
                 "private_server_pool",
                 placement={**placement, "server": server_id, "pool": pool_id, "lease": lease_id},
             )
+        secret = await asyncio.to_thread(lease_secrets.recall, row["url"], lease_id)
+        if lease.get("needs_secret") and not secret:
+            raise SessionEnvironmentUnavailable(SECRET_REQUIRED_MESSAGE)
         if lease.get("state") == "held" or lease.get("state") == "parked":
             lease = await pool_client.change_lease(row["url"], token, lease_id, "resume")
         lease = await _wait_placed(row["url"], token, lease_id, lease, session_key)
@@ -193,6 +200,7 @@ async def prepare_runner_session(
         workspace=runner_name or pool_name,
         created=created,
         runner_name=runner_name,
+        lease_secret=secret,
     )
 
 
@@ -382,7 +390,11 @@ class RunnerSessionRelay:
                     async with aiohttp.ClientSession(trust_env=False) as http:
                         async with http.ws_connect(
                             _ws_url(self.prepared.url, self.prepared.lease_id),
-                            headers={"Authorization": f"Bearer {token}", "User-Agent": USER_AGENT},
+                            headers={
+                                "Authorization": f"Bearer {token}",
+                                "User-Agent": USER_AGENT,
+                                **secret_headers(self.prepared.lease_secret),
+                            },
                             max_msg_size=contract.MAX_FRAME_BYTES + 4096,
                             heartbeat=25.0,
                             proxy=_proxy(self.prepared.url),

@@ -47,6 +47,7 @@ from kiro_crew.private_crews.pools import (
     streams,
 )
 from kiro_crew.private_crews.pools.cloud_sandboxes import TOKEN_NAME_PREFIX as CLOUD_TOKEN_PREFIX
+from kiro_crew.private_crews.pools.lease_access import SECRET_PARAMETER, owned_lease
 from kiro_crew.private_crews.pools.leases import (
     END_CANCELLED,
     MAX_COMMAND_CHARS,
@@ -70,6 +71,7 @@ from kiro_crew.private_crews.pools.store_pools import (
 )
 from kiro_crew.private_crews.pools.transfers import MAX_COLLECT_PATHS
 from kiro_crew.private_crews.store import GRANTEE_GROUP, GRANTEE_MEMBER, Member
+from kiro_crew.private_servers.lease_secret_contract import LEASE_SECRET_HEADER
 
 LEASES_KEY = "kiro_crew.private_crews.pools.leases"
 DEFAULT_TOKEN_DAYS = 90
@@ -793,7 +795,7 @@ async def _change(request: web.Request, op: str) -> web.Response:
 async def exec_in_lease(request: web.Request) -> web.Response:
     ctx = ctx_of(request)
     member = member_of(request)
-    lease = await _lease(request)
+    lease = await owned_lease(request)
     body = await read_body(request, EXEC_BODY)
     service = leases_of(ctx)
     try:
@@ -818,7 +820,7 @@ async def exec_in_lease(request: web.Request) -> web.Response:
 
 async def get_exec(request: web.Request) -> web.Response:
     ctx = ctx_of(request)
-    lease = await _lease(request)
+    lease = await owned_lease(request)
     exec_id = request.match_info["exec_id"]
     wait = query_int(request, "wait", 0, 0, MAX_EXEC_WAIT)
     found = (
@@ -1027,8 +1029,9 @@ ROUTES: list[Route] = [
         "requestLease",
         "Ask for a runner: a workspace for a thread, or one a thread borrows for a step",
         description=(
-            "exec_secret is shown once: the gateway keeps it to attach to the lease's"
-            " workspace. 409 unsatisfiable names what no runner in the pools has."
+            "exec_secret is shown once: the caller keeps it and sends it as"
+            f" {LEASE_SECRET_HEADER} to work in the lease (commands, files, streams,"
+            " sessions). 409 unsatisfiable names what no runner in the pools has."
         ),
         tag="pools",
         body=LEASE_BODY,
@@ -1080,6 +1083,7 @@ ROUTES: list[Route] = [
         "execInLease",
         "Run a command in the lease's folder on its runner",
         tag="pools",
+        parameters=(SECRET_PARAMETER,),
         body=EXEC_BODY,
         response=_EXEC,
         description="Answers 200 once it finishes within wait_seconds, else 202; then poll.",
@@ -1091,6 +1095,7 @@ ROUTES: list[Route] = [
         "getLeaseExec",
         "A command's state, exit code and output",
         tag="pools",
+        parameters=(SECRET_PARAMETER,),
         response=_EXEC,
         query=(("wait", "integer", "Seconds to wait for it to finish (0-55)."),),
     ),
@@ -1115,6 +1120,7 @@ ROUTES: list[Route] = [
             " (0 stdin, 4 stdin closed; 1 stdout, 2 stderr, 3 exit code) and data."
         ),
         tag="pools",
+        parameters=(SECRET_PARAMETER,),
         extra={"responses": {"101": {"description": "Switched to a WebSocket."}}},
     ),
     Route(
@@ -1128,6 +1134,7 @@ ROUTES: list[Route] = [
             " naming a session; the host's acp, state and error frames come back."
         ),
         tag="pools",
+        parameters=(SECRET_PARAMETER,),
         extra={"responses": {"101": {"description": "Switched to a WebSocket."}}},
     ),
     *api_metrics.ROUTES,
