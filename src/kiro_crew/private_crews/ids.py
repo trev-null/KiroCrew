@@ -41,7 +41,7 @@ API_TOKEN_PREFIX = "pcs_pat_"
 RUNNER_TOKEN_PREFIX = "pcr_"
 REGISTRATION_TOKEN_PREFIX = "pcreg_"
 #: A pool's reusable enrollment token, its autoscaler's scale token, and the
-#: secret a gateway attaches to one workspace lease with.
+#: secret a gateway works in one lease with (``pools.lease_access``).
 POOL_ENROLL_TOKEN_PREFIX = "pcs_pool_"
 POOL_SCALE_TOKEN_PREFIX = "pcs_scale_"
 LEASE_EXEC_PREFIX = "pcs_lx_"

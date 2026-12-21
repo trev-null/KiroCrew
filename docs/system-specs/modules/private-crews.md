@@ -226,7 +226,7 @@ and the runner-side routes) and `api` (the HTTP routes).
   `unsatisfiable` (409) with the missing fact, a person outside every pool gets
   `not_member` (403), and a plan with no free runner leaves the lease `waiting`.
   A placed lease queues `lease_start` work (the work row's `crew_id` is the lease
-  id) and answers an exec secret (`pcs_lx_`) once. The runner's report turns it
+  id). The answer carries the lease's secret once (below). The runner's report turns it
   `active`. `release` holds it for the pool's `hold.minutes` (or ends it past
   `hold.per_person`), `resume` makes it active on the same runner, `DELETE` ends
   it, queueing `lease_end`. An `aux` lease is a runner a thread borrows for a step:
@@ -293,9 +293,28 @@ and the runner-side routes) and `api` (the HTTP routes).
   A restored lease whose runner is lost parks again from its snapshot. Ending a
   lease deletes its snapshots; the sweep ends a lease parked past its retention
   (`snapshot_expired`).
+- **A lease's secret** (`pools.lease_access`, header and code in
+  `private_servers.lease_secret_contract`). `POST /api/v1/leases` answers
+  `exec_secret` (`pcs_lx_`) once and the server keeps its SHA-256
+  (`runner_leases.exec_digest`). Everything that reaches inside the lease takes
+  it in `X-Kirocrew-Lease-Secret` beside the owner's member token: `.../exec` and
+  its results, `.../uploads`, `.../collected`, `.../stream` and `.../session`. So
+  a member token alone opens none of its owner's running workspaces. Without it,
+  or with a wrong one, an HTTP call is refused 403 `lease_secret_required`; a
+  WebSocket is accepted, sent one `error` frame with that code and closed, because
+  a chat shows a frame's message and only redials on a 403 (a refused socket does
+  not take a held lease back). Someone who is not the owner gets 404, secret or
+  not. Listing, reading, holding, resuming and ending a lease take no secret (the
+  portal and an administrator do those). A lease's `needs_secret` says whether it
+  has one. Two kinds do not: a shared folder's, which the server asks for itself
+  (`request(with_secret=False)`) and whose rule is "Shared folders", and one from
+  before schema step 16, which cleared the digests no gateway had kept; those
+  stay open to their owner until they end. A Kiro Crew older than this check does
+  not keep secrets: what it borrows or starts after the server is updated is
+  refused with a message to update.
 - **Commands on a lease** (`pools.store_execs`, `LeaseService.exec`).
   `POST /api/v1/leases/{id}/exec` (the lease's owner only, admins included in
-  that rule) queues `lease_exec` beside the lease's other work
+  that rule, with the lease's secret) queues `lease_exec` beside the lease's other work
   (`enqueue_work(supersede=False)`), wakes a held lease, audits `lease.exec`, and
   answers 200 once it finishes within `wait_seconds` (at most 55) or 202 to poll
   with `GET .../exec/{exec_id}?wait=`. The runner runs it in the background,
@@ -463,7 +482,7 @@ and the runner-side routes) and `api` (the HTTP routes).
   row naming the server, and the chat's card signs in again here and shares it
   with that server again (`dashboard/chat_turn/sign_in_row.py`, `kas-auth.md`).
 - **Secrets for chats** (`private_crews.member_secrets`, `secret_kinds`,
-  `store_member_secrets`, schema step 16). A member keeps up to 50 secrets
+  `store_member_secrets`, schema step 17). A member keeps up to 50 secrets
   (256,000 characters in all), each sealed under
   `member-secret:<member>:<secret>`. A read answers the plain fields and a hint
   of each secret one, never a value, to that member alone. Kinds:
@@ -932,8 +951,8 @@ password sign-in the portal posts to; `/connect` the client approval page;
 | `POST /api/v1/me/password` | local member, session | change their own password |
 | `GET /api/v1/compute`, `POST /api/v1/compute/preview` | member | `{choices}`: where they may run work; where a lease would go |
 | `GET/POST /api/v1/leases`, `GET/PATCH/DELETE .../{lease_id}` (`PATCH` sets `hold_minutes` and `label`), `POST .../release`, `.../resume`, `.../exec`, `GET .../exec/{exec_id}` | member (their own leases; `scope=all` for an admin) | runner leases (section 4) |
-| `POST /api/v1/leases/{id}/uploads`, `GET .../exec/{exec_id}/collected` | the lease's owner | files around a command |
-| `GET /api/v1/leases/{id}/session`, `GET .../stream` | the lease's owner (session: also whoever may open the lease's shared folder) | a chat's session channel; one command's stdio |
+| `POST /api/v1/leases/{id}/uploads`, `GET .../exec/{exec_id}/collected` | the lease's owner, with its secret | files around a command |
+| `GET /api/v1/leases/{id}/session`, `GET .../stream` | the lease's owner, with its secret (session: also whoever may open the lease's shared folder) | a chat's session channel; one command's stdio |
 | `GET/POST /api/v1/folders`, `GET/PATCH/DELETE .../{folder_id}`, `POST .../open`, `PUT .../shares`, `GET/POST .../sessions`, `PATCH .../sessions/{session_id}`, `GET/POST .../sessions/{session_id}/entries` | member (open, sessions and entries: who it is shared with; rename, shares, delete: the owner or an admin) | shared folders (section 4) |
 | `GET/PATCH /api/v1/admin/members` | admin | list, change role or status |
 | `GET/POST /api/v1/admin/groups`, `PATCH/DELETE .../{group_id}` | admin (writes: session only) | groups kept on the server (section 2) |
@@ -1332,6 +1351,16 @@ pick up the same lease and command. Each run is a SEL row
 (`private_servers.runner_run`: server, pool, the command's first 200
 characters). Archives each way are capped at 40 MiB compressed.
 
+**The secrets of the leases it asked for** (`private_servers.lease_secrets`).
+`pool_client.request_lease` keeps each lease's secret (section 4, "A lease's
+secret") in the vault, one entry per server (`private-server-leases.<id>`,
+`{lease id: secret}`, the newest `MAX_SECRETS`), and gives the runner back when it
+cannot. The command and file calls and a chat's channel send it. It goes when the
+lease is ended from here or found ended; disconnecting a server keeps the entry,
+because its chats stay on their runners and connecting again opens them. A held
+runner whose secret this gateway does not have is not taken back, and a chat on
+one says so instead of starting.
+
 **Releasing a runner sooner** (`private_servers.idle`,
 `dashboard/handlers/private_server_idle.py`). Each server's card has *Release a
 runner after work stops (minutes)*: `private_servers.idle_minutes` maps a server
@@ -1654,7 +1683,8 @@ sandbox provider and its sealed key (section 4, "Cloud sandbox pools"). Step 13 
 (`store_member_groups.MEMBER_GROUPS_SCHEMA`) adds `member_groups` and the
 member's `local_groups_json` (section 2, "Groups kept on the server"). Step 15
 (`store_folders.FOLDER_KIND_SCHEMA`) records whether a shared record is a folder
-or one chat. Step 16
+or one chat. Step 16 (`pools.store_pools.LEASE_SECRETS_SCHEMA`) is where lease
+secrets start being checked (section 4). Step 17
 (`store_member_secrets.MEMBER_SECRETS_SCHEMA`) adds `member_secrets` (section 4,
 "Secrets for chats"). A new table or
 column is a new step at the end, never an edit to a released one. A database

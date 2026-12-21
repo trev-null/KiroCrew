@@ -159,7 +159,7 @@ async def test_a_chats_work_carries_its_senders_mounted_secrets_and_nothing_else
         )
         client = await w.client.ws_connect(
             contract.CLIENT_PATH.format(lease_id=lease["id"]),
-            headers={"Authorization": f"Bearer {await _ada_token(w)}"},
+            headers={"Authorization": f"Bearer {await _ada_token(w)}", **lease["secret"]},
         )
         await client.send_str(_prompt())
         [got] = (await _next(host))["secrets"]

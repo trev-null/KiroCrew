@@ -192,7 +192,7 @@ async def test_a_chat_starts_with_its_secrets_and_a_change_reaches_its_next_mess
                     await asyncio.sleep(0.05)
                 client = await w.client.ws_connect(
                     contract.CLIENT_PATH.format(lease_id=lease["id"]),
-                    headers={"Authorization": f"Bearer {token}"},
+                    headers={"Authorization": f"Bearer {token}", **lease["secret"]},
                 )
                 ids = iter(range(1, 100))
 

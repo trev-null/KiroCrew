@@ -13,7 +13,7 @@ from typing import Any
 
 import aiohttp
 import pytest
-from private_crews_pool_helpers import LINUX, World, enroll_token, pool_of, world
+from private_crews_pool_helpers import LINUX, World, enroll_token, lease_secret, pool_of, world
 
 from kiro_crew.private_crews.ids import new_lease_id
 from kiro_crew.private_crews.pools.leases import PARKED_LOST_DETAIL
@@ -67,7 +67,7 @@ def _agent(w: World, state_dir: Path, token: str, **kw: Any) -> RunnerAgent:
 async def _lease(w: World, pool_id: str) -> dict[str, Any]:
     status, body, _ = await w.ada.post("/api/v1/leases", {"kind": "workspace", "pools": [pool_id]})
     assert status == 201, body
-    return dict(body["lease"])
+    return {**body["lease"], "secret": lease_secret(body)}
 
 
 @pytest.mark.asyncio
@@ -410,13 +410,14 @@ async def test_a_command_runs_in_the_lease_folder_and_reports_its_output(
                     "command": "echo hi > made.txt; pwd; echo ${KIROCREW_PRIVATE_CREWS_RUNNER_TOKEN:-none}; exit 3",
                     "wait_seconds": 0,
                 },
+                headers=lease["secret"],
             )
             assert status == 202 and body["exec"]["state"] == "queued"
             exec_id = body["exec"]["id"]
             await agent.cycle(http, wait=0)  # claims it; it runs in the background
             for _ in range(50):
                 await agent.cycle(http, wait=0)
-                _s, got, _ = await w.ada.get(f"{path}/{exec_id}")
+                _s, got, _ = await w.ada.get(f"{path}/{exec_id}", headers=lease["secret"])
                 if got["exec"]["state"] != "queued":
                     break
             done = got["exec"]
@@ -427,12 +428,14 @@ async def test_a_command_runs_in_the_lease_folder_and_reports_its_output(
 
             # A held lease wakes for a command; an ended one takes none.
             await w.ada.post(f"/api/v1/leases/{lease['id']}/release", {})
-            status, body, _ = await w.ada.post(path, {"command": "true", "wait_seconds": 0})
+            status, body, _ = await w.ada.post(
+                path, {"command": "true", "wait_seconds": 0}, headers=lease["secret"]
+            )
             assert status == 202
             await w.ada.request("DELETE", f"/api/v1/leases/{lease['id']}")
-            _s, got, _ = await w.ada.get(f"{path}/{body['exec']['id']}")
+            _s, got, _ = await w.ada.get(f"{path}/{body['exec']['id']}", headers=lease["secret"])
             assert got["exec"]["state"] == "failed"
-            status, body, _ = await w.ada.post(path, {"command": "true"})
+            status, body, _ = await w.ada.post(path, {"command": "true"}, headers=lease["secret"])
             assert status == 409 and body["error"]["code"] == "lease_not_running"
 
 

@@ -304,6 +304,10 @@ LEASE = _obj(
     {
         "id": _STR,
         "kind": {"type": "string", "enum": ["workspace", "aux"]},
+        "needs_secret": {
+            "type": "boolean",
+            "description": "Working in it takes the exec_secret its request answered.",
+        },
         "label": _STR,
         "owner_id": _STR,
         "pool_id": _NULL_STR,
@@ -620,6 +624,7 @@ def _operation(route: Route) -> dict[str, Any]:
         }
         for name, kind, text in route.query
     ]
+    params += [dict(p) for p in route.parameters]
     if params:
         op["parameters"] = params
     if route.body is not None:
