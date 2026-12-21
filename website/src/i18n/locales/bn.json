@@ -8646,12 +8646,6 @@
       "refusal_generic": "সার্ভারের সঙ্গে যোগাযোগে সমস্যা হয়েছে। আবার চেষ্টা করো।",
       "signed_in_as_who": "{{who}} হিসেবে সাইন ইন করা",
       "harness_heading": "{{name}}-এ চ্যাটের সাইন-ইন",
-      "harness_not_set": "সেট করা নেই",
-      "harness_use_local": "এই কম্পিউটারেরটা ব্যবহার করো",
-      "harness_enter": "লেখো",
-      "harness_remove": "সরাও",
-      "harness_remove_label": "{{name}}-এর সাইন-ইন সরাও",
-      "harness_save": "সেভ করো",
       "harness_kept_hint": "{{name}} …{{hint}}",
       "folders_heading": "{{name}}-এ শেয়ার করা ফোল্ডার",
       "folders_new": "নতুন ফোল্ডার",
@@ -8671,7 +8665,13 @@
       "folders_delete": "মুছুন",
       "folders_delete_label": "{{name}} ফোল্ডারটি মুছুন",
       "folders_delete_title": "{{name}} মুছবেন?",
-      "folders_delete_body": "রানারে এর ফাইল ও চ্যাট যাদের সঙ্গে শেয়ার করা আছে সবার জন্য মুছে যাবে। এটি পূর্বাবস্থায় ফেরানো যাবে না।"
+      "folders_delete_body": "রানারে এর ফাইল ও চ্যাট যাদের সঙ্গে শেয়ার করা আছে সবার জন্য মুছে যাবে। এটি পূর্বাবস্থায় ফেরানো যাবে না।",
+      "harness_none": "এই কম্পিউটারে এখনও কিছু সেট করা নেই।",
+      "harness_set_up": "Agent Harness-এ সেট করো",
+      "share_sign_ins": "আমার এজেন্ট সাইন-ইন শেয়ার করো",
+      "harness_sync": "সিঙ্ক করো",
+      "harness_not_shared": "শেয়ার করা নেই",
+      "share_notice": "শুধু সংযোগ করলে এখনও কিছু শেয়ার হয় না। শেয়ার চালু করলে Agent Harness-এর তোমার এজেন্ট সাইন-ইন (API কী আর অ্যাকাউন্ট টোকেন) {{name}}-এ পাঠানো হয়, যাতে তার রানারে চ্যাটগুলো তোমার নামে সাইন ইন করে।"
     }
   },
   "hooks": {
@@ -13637,6 +13637,19 @@
       },
       "kiroAccountCredits": {
         "title": "ক্রেডিট"
+      },
+      "remoteSignIn": {
+        "title": "রিমোট সার্ভারের জন্য সাইন-ইন",
+        "signed_in": "সাইন ইন করা আছে",
+        "not_signed_in": "সাইন ইন করা নেই",
+        "sign_in": "তোমার {{name}} অ্যাকাউন্ট দিয়ে সাইন ইন করো",
+        "sign_in_again": "আবার সাইন ইন করো",
+        "remove": "সরাও",
+        "remove_label": "রিমোট সার্ভারের জন্য {{name}} সাইন-ইন সরাও",
+        "open_page": "সাইন-ইন পেজ খোলো",
+        "code_label": "সাইন-ইন পেজে কোড দেখালে সেই কোড",
+        "send_code": "কোড পাঠাও",
+        "cancel": "বাতিল"
       }
     },
     "developerPage": {
@@ -22689,12 +22702,10 @@
     "computeSurvivesStopMicroVm": "নিশ্চিত নও? চালু রাখো, যদি না ওয়ার্কস্পেস থামলে এই টেমপ্লেটের ফাইল হারিয়ে যায়।",
     "checkCoderLogin": "সাইন ইন করতে এই মেশিনের টার্মিনালে <code>coder login</code> চালাও।",
     "remoteServer": {
-      "title": "রিমোট প্রোফাইল",
+      "title": "রিমোট সার্ভার",
       "pools": "রানার",
       "noPools": "{{name}}-এ আপনি ব্যবহার করতে পারেন এমন কোনো রানার নেই।",
-      "free": "{{free}}টি খালি",
-      "default": "ডিফল্ট",
-      "newProfile": "নতুন প্রোফাইল"
+      "free": "{{free}}টি খালি"
     }
   },
   "crewEditorNext": {

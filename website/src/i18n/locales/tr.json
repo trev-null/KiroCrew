@@ -8626,12 +8626,6 @@
       "refusal_generic": "Sunucuyla iletişimde bir sorun oluştu. Yeniden deneyin.",
       "signed_in_as_who": "{{who}} olarak oturum açıldı",
       "harness_heading": "{{name}} üzerindeki sohbetler için oturumlar",
-      "harness_not_set": "Ayarlanmadı",
-      "harness_use_local": "Bu bilgisayardakini kullan",
-      "harness_enter": "Gir",
-      "harness_remove": "Kaldır",
-      "harness_remove_label": "{{name}} oturumunu kaldır",
-      "harness_save": "Kaydet",
       "harness_kept_hint": "{{name}} …{{hint}}",
       "folders_heading": "{{name}} üzerindeki paylaşılan klasörler",
       "folders_new": "Yeni klasör",
@@ -8651,7 +8645,13 @@
       "folders_delete": "Sil",
       "folders_delete_label": "{{name}} klasörünü sil",
       "folders_delete_title": "{{name}} silinsin mi?",
-      "folders_delete_body": "Runner'daki dosyaları ve sohbetleri, paylaşıldığı herkes için silinir. Bu işlem geri alınamaz."
+      "folders_delete_body": "Runner'daki dosyaları ve sohbetleri, paylaşıldığı herkes için silinir. Bu işlem geri alınamaz.",
+      "harness_none": "Bu bilgisayarda henüz hiçbir şey ayarlanmadı.",
+      "harness_set_up": "Agent Harness'ta ayarla",
+      "share_sign_ins": "Ajan oturumlarımı paylaş",
+      "harness_sync": "Eşitle",
+      "harness_not_shared": "Paylaşılmadı",
+      "share_notice": "Bağlanmak henüz hiçbir şey paylaşmaz. Paylaşımı açınca Agent Harness'taki ajan oturumların (API anahtarları ve hesap belirteçleri) {{name}} sunucusuna gönderilir; böylece oradaki çalıştırıcılardaki sohbetler senin adına oturum açar."
     }
   },
   "connectedComputers": {
@@ -14428,6 +14428,19 @@
         "start_failed": "Kurulum başlatılamadı",
         "title": "Python ortamı",
         "upgrade": "Python ortamını yükselt"
+      },
+      "remoteSignIn": {
+        "title": "Uzak sunucular için oturum açma",
+        "signed_in": "Oturum açıldı",
+        "not_signed_in": "Oturum açılmadı",
+        "sign_in": "{{name}} hesabınla oturum aç",
+        "sign_in_again": "Yeniden oturum aç",
+        "remove": "Kaldır",
+        "remove_label": "Uzak sunucular için {{name}} oturumunu kaldır",
+        "open_page": "Oturum açma sayfasını aç",
+        "code_label": "Oturum açma sayfası gösterirse oradaki kod",
+        "send_code": "Kodu gönder",
+        "cancel": "İptal"
       }
     },
     "developerPage": {
@@ -22612,12 +22625,10 @@
     "workspacesError": "Çalışma alanı listesi okunamadı.",
     "workspacesNone": "{{productName}} için henüz çalışma alanı yok.",
     "remoteServer": {
-      "title": "Uzak profiller",
+      "title": "Uzak sunucular",
       "pools": "Çalıştırıcılar",
       "noPools": "{{name}} üzerinde kullanabileceğiniz çalıştırıcı yok.",
-      "free": "{{free}} boş",
-      "default": "Varsayılan",
-      "newProfile": "Yeni profil"
+      "free": "{{free}} boş"
     }
   },
   "settings": {

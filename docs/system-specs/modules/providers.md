@@ -187,15 +187,18 @@ running there and holds no lease while Session Environments is off.
 - **UI**: Settings has no editor for pools or runner profiles; they are written
   through the routes above (and the agent's runner-pool tools). Which people and
   shared folders may use a server's runners is decided with the shared folder.
-  Settings > Session Environments instead shows *Remote profiles*
-  (`RemoteServerEnvironments.tsx`): one profile per Private Shared Crews server
+  Settings > Session Environments instead shows *Remote servers*
+  (`RemoteServerEnvironments.tsx`): one card per Private Shared Crews server
   you signed in to, named by the server's address with who you are signed in as
-  under it, holding that server's harness sign-ins and a read-only list of the
-  runners it lends you (`GET /api/private-servers/{server_id}/pools`). With no
-  server yet the section shows a *Default* profile open on the sign-in steps, so
-  there is nothing to add first; the first server is marked *Default*. Sign-in,
-  *Connect again* and *New profile* open in place
-  (`ConnectPrivateServerDialog` with `inline`), never in a modal.
+  under it, with a read-only list of the runners it lends you
+  (`GET /api/private-servers/{server_id}/pools`). There is no profile to build:
+  the card has one *Share my agent sign-ins* switch, which sends this computer's
+  own setup (the sign-ins in Settings > Agent Harness) to that server or takes
+  it back, and lists which harnesses that covers (`PrivateServerHarnessSignIns`).
+  With no server yet the section opens on the sign-in steps, so there is nothing
+  to add first. Sign-in, *Connect again* and *Connect a server* open in place
+  (`ConnectPrivateServerDialog` with `inline`), never in a modal, and the
+  sign-in step says what sharing sends before the person signs in.
 
 ### Placement and the tool fence
 

@@ -1,132 +1,67 @@
 /**
- * The harness sign-ins a private server keeps for the person, set from this computer.
+ * Whether this computer's agent sign-ins are shared with a private server.
  *
  * A chat placed on one of the server's runner pools runs its agent on the
  * runner, signed in with what the person keeps on that server for the chat's
- * harness. One row per harness the server knows a sign-in for: the variables it
- * holds (name and hint, never a value), *Use this computer's* when this
- * computer has the values, *Enter* to type them, and *Remove*.
+ * harness. There is nothing to set up here: the sign-ins are the ones in
+ * Settings → Agent Harness (an API key, or Claude Code's account sign-in for
+ * remote servers). One switch shares them with this server or takes them back,
+ * and the list shows which harnesses that covers: each one set up on this
+ * computer, or kept on the server, with its kept names and hints (never a
+ * value). *Sync* sends them again after one changed or a new one was set up.
  *
- * Shown on each server's card in Settings → Private servers and as the connect
- * dialog's last step. Routes: `handlers/private_server_harness_profile.py`.
+ * Shown on each server in Settings → Session Environments and as the connect
+ * steps' last step. Routes: `handlers/private_server_harness_profile.py`.
  */
-import { useId, useState, type FormEvent } from 'react'
+import { useId } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { KeyRound, Laptop, Trash2 } from 'lucide-react'
-import { api, type PrivateServerHarnessProfile, type PrivateServerHarnessSignIn } from '../api/client'
+import { RefreshCw } from 'lucide-react'
+import { api, type PrivateServerHarnessProfile } from '../api/client'
 import { acpBackendName } from '../api/acpBackend'
 import { privateServerErrorCode, privateServerRefusalText } from '../hooks/usePrivateServers'
+import { AGENT_HARNESS_SETTINGS_TAB } from '../pages/developer/kiroSignInLink'
 import ErrorNotice from './ErrorNotice'
-import { Badge, Btn, Input, PanelSectionHeader } from './ui'
+import { SettingsLink } from './SettingsLink'
+import { Badge, Btn, PanelSectionHeader, Toggle } from './ui'
 
 export const harnessProfileKey = (serverId: string) => ['private-servers', serverId, 'harness-profile'] as const
 
-function HarnessRow({ serverId, harness, names, kept, local }: {
-  serverId: string
-  harness: string
-  names: string[]
-  kept: PrivateServerHarnessSignIn | undefined
-  local: string[]
-}) {
-  const { t } = useTranslation()
-  const queryClient = useQueryClient()
-  const formId = useId()
-  const [typing, setTyping] = useState(false)
-  const [values, setValues] = useState<Record<string, string>>({})
-  const refresh = () => void queryClient.invalidateQueries({ queryKey: harnessProfileKey(serverId) })
-  const save = useMutation({
-    mutationFn: (body: { env: Record<string, string> } | { fromThisComputer: true }) =>
-      api.privateServerSetHarnessSignIn(serverId, harness, body),
-    onSuccess: () => { setTyping(false); setValues({}); refresh() },
-  })
-  const remove = useMutation({
-    mutationFn: () => api.privateServerRemoveHarnessSignIn(serverId, harness),
-    onSuccess: refresh,
-  })
-  const failed = save.error ?? remove.error
-  const submit = (e: FormEvent) => {
-    e.preventDefault()
-    const env = Object.fromEntries(Object.entries(values).filter(([, v]) => v.trim() !== ''))
-    if (Object.keys(env).length) save.mutate({ env })
+/** Each harness set up on this computer or kept on the server, in the server's order. */
+function rowsOf(profile: PrivateServerHarnessProfile): string[] {
+  const local = (h: string) => (profile.onThisComputer[h] ?? []).length > 0
+  const rows = Object.keys(profile.suggested).filter(local)
+  for (const h of Object.keys(profile.onThisComputer)) {
+    if (!rows.includes(h) && local(h)) rows.push(h)
   }
-  const busy = save.isPending || remove.isPending
-  const name = acpBackendName({ id: harness })
-  return (
-    <li className="py-2" data-testid="harness-sign-in-row" data-harness={harness}>
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="text-[13px] font-medium text-text-strong min-w-0 flex-1 basis-[8rem]">{name}</span>
-        {kept ? (
-          <Badge variant="ok" className="text-[12px] px-1.5 py-0" data-testid="harness-sign-in-kept">
-            {kept.variables.map(v => (v.hint ? t('components.privateServers.harness_kept_hint', { name: v.name, hint: v.hint }) : v.name)).join(', ')}
-          </Badge>
-        ) : (
-          <Badge variant="muted" className="text-[12px] px-1.5 py-0" data-testid="harness-sign-in-missing">
-            {t('components.privateServers.harness_not_set')}
-          </Badge>
-        )}
-        <div className="flex items-center gap-2 ml-auto">
-          {local.length > 0 && (
-            <Btn onClick={() => save.mutate({ fromThisComputer: true })} busy={save.isPending} disabled={busy} data-testid="harness-sign-in-local">
-              <Laptop className="lucide-inline" /> {t('components.privateServers.harness_use_local')}
-            </Btn>
-          )}
-          {!typing && (
-            <Btn onClick={() => setTyping(true)} disabled={busy} data-testid="harness-sign-in-enter">
-              <KeyRound className="lucide-inline" /> {t('components.privateServers.harness_enter')}
-            </Btn>
-          )}
-          {kept && (
-            <Btn onClick={() => remove.mutate()} busy={remove.isPending} disabled={busy} aria-label={t('components.privateServers.harness_remove_label', { name })} data-testid="harness-sign-in-remove">
-              <Trash2 className="lucide-inline" /> {t('components.privateServers.harness_remove')}
-            </Btn>
-          )}
-        </div>
-      </div>
-      {typing && (
-        <form id={formId} onSubmit={submit} className="mt-2 space-y-2" data-testid="harness-sign-in-form">
-          {names.map(n => (
-            <label key={n} className="block text-[12px] text-muted">
-              {n}
-              <Input
-                type="password"
-                autoComplete="off"
-                spellCheck={false}
-                value={values[n] ?? ''}
-                onChange={e => setValues(v => ({ ...v, [n]: e.target.value }))}
-                className="mt-1 block w-full max-w-md"
-                data-testid="harness-sign-in-value"
-              />
-            </label>
-          ))}
-          <div className="flex justify-end gap-2">
-            <Btn type="button" onClick={() => { setTyping(false); setValues({}) }}>{t('components.privateServers.cancel')}</Btn>
-            <Btn primary type="submit" busy={save.isPending} disabled={busy || !Object.values(values).some(v => v.trim())} data-testid="harness-sign-in-save">
-              {t('components.privateServers.harness_save')}
-            </Btn>
-          </div>
-        </form>
-      )}
-      {/* No hand-off: a typed sign-in is a draft the hand-off would leave. */}
-      {failed && <ErrorNotice variant="inline" message={privateServerRefusalText(privateServerErrorCode(failed))} testId="harness-sign-in-error" />}
-    </li>
-  )
-}
-
-/** The rows, in the server's order: every harness it names a sign-in for, then any it keeps one for besides. */
-function rowsOf(profile: PrivateServerHarnessProfile): { harness: string; names: string[] }[] {
-  const rows = Object.entries(profile.suggested).map(([harness, names]) => ({ harness, names }))
   for (const kept of profile.harnesses) {
-    if (!(kept.harness in profile.suggested)) rows.push({ harness: kept.harness, names: kept.variables.map(v => v.name) })
+    if (!rows.includes(kept.harness)) rows.push(kept.harness)
   }
   return rows
 }
 
 export default function PrivateServerHarnessSignIns({ serverId, serverName }: { serverId: string; serverName: string }) {
   const { t } = useTranslation()
+  const queryClient = useQueryClient()
+  const switchId = useId()
   const profile = useQuery({
     queryKey: harnessProfileKey(serverId),
     queryFn: () => api.privateServerHarnessProfile(serverId),
+  })
+  const refresh = () => void queryClient.invalidateQueries({ queryKey: harnessProfileKey(serverId) })
+  // Share sends every harness this computer has a sign-in for; Stop takes back
+  // every one the server keeps. One call per harness, one after another.
+  const share = useMutation({
+    mutationFn: async (harnesses: string[]) => {
+      for (const h of harnesses) await api.privateServerSetHarnessSignIn(serverId, h, { fromThisComputer: true })
+    },
+    onSettled: refresh,
+  })
+  const stop = useMutation({
+    mutationFn: async (harnesses: string[]) => {
+      for (const h of harnesses) await api.privateServerRemoveHarnessSignIn(serverId, h)
+    },
+    onSettled: refresh,
   })
   if (profile.isLoading) return null
   if (profile.isError || !profile.data) {
@@ -135,22 +70,63 @@ export default function PrivateServerHarnessSignIns({ serverId, serverName }: { 
   }
   const data = profile.data
   const rows = rowsOf(data)
-  if (rows.length === 0) return null
+  const localRows = rows.filter(h => (data.onThisComputer[h] ?? []).length > 0)
+  const kept = new Map(data.harnesses.map(k => [k.harness, k]))
+  const shared = kept.size > 0
+  const busy = share.isPending || stop.isPending
+  const failed = share.error ?? stop.error
+  const label = t('components.privateServers.share_sign_ins')
   return (
-    <section aria-label={t('components.privateServers.harness_heading', { name: serverName })} data-testid="harness-sign-ins">
+    <section aria-label={t('components.privateServers.harness_heading', { name: serverName })} data-testid="harness-sign-ins" data-shared={shared}>
       <PanelSectionHeader label={t('components.privateServers.harness_heading', { name: serverName })} />
-      <ul className="divide-y divide-border">
-        {rows.map(r => (
-          <HarnessRow
-            key={r.harness}
-            serverId={serverId}
-            harness={r.harness}
-            names={r.names}
-            kept={data.harnesses.find(h => h.harness === r.harness)}
-            local={data.onThisComputer[r.harness] ?? []}
-          />
-        ))}
-      </ul>
+      {rows.length === 0 ? (
+        <p className="py-2 text-[13px] text-muted" data-testid="harness-sign-ins-none">
+          {t('components.privateServers.harness_none')}{' '}
+          <SettingsLink tab={AGENT_HARNESS_SETTINGS_TAB} className="rounded font-medium text-accent hover:underline focus-ring-accent">
+            {t('components.privateServers.harness_set_up')}
+          </SettingsLink>
+        </p>
+      ) : (
+        <>
+          <div className="flex flex-wrap items-center gap-2 py-2" data-testid="harness-share">
+            <label htmlFor={switchId} className="text-[13px] font-medium text-text-strong min-w-0 flex-1 basis-[10rem]">{label}</label>
+            {shared && localRows.length > 0 && (
+              <Btn onClick={() => share.mutate(localRows)} busy={share.isPending} disabled={busy} data-testid="harness-share-sync">
+                <RefreshCw className="lucide-inline" /> {t('components.privateServers.harness_sync')}
+              </Btn>
+            )}
+            <Toggle
+              id={switchId}
+              checked={shared}
+              busy={busy}
+              disabled={!shared && localRows.length === 0}
+              label={label}
+              onChange={on => (on ? share.mutate(localRows) : stop.mutate([...kept.keys()]))}
+            />
+          </div>
+          <ul className="divide-y divide-border">
+            {rows.map(h => {
+              const k = kept.get(h)
+              return (
+                <li key={h} className="flex flex-wrap items-center gap-2 py-2" data-testid="harness-sign-in-row" data-harness={h}>
+                  <span className="text-[13px] text-text min-w-0 flex-1 basis-[8rem]">{acpBackendName({ id: h })}</span>
+                  {k ? (
+                    <Badge variant="ok" className="text-[12px] px-1.5 py-0" data-testid="harness-sign-in-kept">
+                      {k.variables.map(v => (v.hint ? t('components.privateServers.harness_kept_hint', { name: v.name, hint: v.hint }) : v.name)).join(', ')}
+                    </Badge>
+                  ) : (
+                    <Badge variant="muted" className="text-[12px] px-1.5 py-0" data-testid="harness-sign-in-missing">
+                      {t('components.privateServers.harness_not_shared')}
+                    </Badge>
+                  )}
+                </li>
+              )
+            })}
+          </ul>
+        </>
+      )}
+      {/* askAgent on: nothing here is a draft. */}
+      {failed && <ErrorNotice variant="inline" message={privateServerRefusalText(privateServerErrorCode(failed))} testId="harness-sign-in-error" askAgent />}
     </section>
   )
 }

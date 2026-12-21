@@ -6,12 +6,14 @@ as the person with the sign-in they keep on that server for the chat's harness
 up, right after connecting the server or later from Settings:
 
 * ``GET /api/private-servers/{server_id}/harness-profile``: what the server holds
-  (names and hints, never a value), the variables each harness signs in with, and
-  for each harness the variables this computer has a value for (a secret of that
-  name in this gateway's vault, or the gateway's environment). Never a value.
+  (names and hints, never a value), the variables each harness signs in with (the
+  server's list and this build's), and for each harness the variables this
+  computer has a value for (what Settings > Agent Harness keeps for it, a secret
+  of that name in this gateway's vault, or the gateway's environment). Never a
+  value.
 * ``PUT /api/private-servers/{server_id}/harness-profile/{harness}``
-  ``{"env": {NAME: value}}`` sends typed values, or ``{"fromThisComputer": true}``
-  sends this computer's values for that harness's variables. Either way the
+  ``{"fromThisComputer": true}`` sends this computer's sign-in for that harness
+  (what *Enable* sends), or ``{"env": {NAME: value}}`` typed values. Either way the
   values go only to that server, over its own sign-in.
 * ``DELETE /api/private-servers/{server_id}/harness-profile/{harness}``.
 * ``GET /api/private-servers/{server_id}/pools``: the server's runner pools the
@@ -77,8 +79,9 @@ async def api_harness_profile_get(request: web.Request) -> web.Response:
         profile = await harness_profile.read_profile(row["url"], token)
     except client.ServerRefused as exc:
         return _refused(exc)
-    local = await _off_loop(harness_profile.local_names, profile["suggested"])
-    return _ok({**profile, "onThisComputer": local})
+    suggested = harness_profile.sign_in_names(profile["suggested"])
+    local = await _off_loop(harness_profile.local_names, suggested)
+    return _ok({**profile, "suggested": suggested, "onThisComputer": local})
 
 
 async def api_harness_profile_put(request: web.Request) -> web.Response:
@@ -95,14 +98,12 @@ async def api_harness_profile_put(request: web.Request) -> web.Response:
     try:
         if body.get("fromThisComputer") is True:
             profile = await harness_profile.read_profile(row["url"], token)
-            names = profile["suggested"].get(harness) or []
-            if not names:
-                return _error(f"The server names no sign-in for {harness}.", "INVALID_REQUEST")
-            env = await _off_loop(harness_profile.local_env, names)
+            names = harness_profile.sign_in_names(profile["suggested"]).get(harness)
+            if names is None:
+                return _error(f"No sign-in is known for {harness}.", "INVALID_REQUEST")
+            env = await _off_loop(harness_profile.local_env, harness, names)
             if not env:
-                return _error(
-                    f"This computer has no {', '.join(names)} to send.", "NOTHING_LOCAL", 409
-                )
+                return _error(f"{harness} is not set up on this computer.", "NOTHING_LOCAL", 409)
         else:
             raw = body.get("env")
             if not isinstance(raw, dict) or not raw:

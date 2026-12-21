@@ -8807,12 +8807,6 @@
       "refusal_generic": "Algo salió mal al comunicarse con el servidor. Inténtalo de nuevo.",
       "signed_in_as_who": "Sesión iniciada como {{who}}",
       "harness_heading": "Inicios de sesión para chats en {{name}}",
-      "harness_not_set": "Sin configurar",
-      "harness_use_local": "Usar los de este equipo",
-      "harness_enter": "Introducir",
-      "harness_remove": "Quitar",
-      "harness_remove_label": "Quitar el inicio de sesión de {{name}}",
-      "harness_save": "Guardar",
       "harness_kept_hint": "{{name}} …{{hint}}",
       "folders_heading": "Carpetas compartidas en {{name}}",
       "folders_new": "Nueva carpeta",
@@ -8832,7 +8826,13 @@
       "folders_delete": "Eliminar",
       "folders_delete_label": "Eliminar la carpeta {{name}}",
       "folders_delete_title": "¿Eliminar {{name}}?",
-      "folders_delete_body": "Sus archivos y chats en el runner se eliminan para todas las personas con quienes se comparte. No se puede deshacer."
+      "folders_delete_body": "Sus archivos y chats en el runner se eliminan para todas las personas con quienes se comparte. No se puede deshacer.",
+      "harness_none": "Todavía no hay nada configurado en este equipo.",
+      "harness_set_up": "Configurar en Agent Harness",
+      "share_sign_ins": "Compartir mis inicios de sesión de agente",
+      "harness_sync": "Sincronizar",
+      "harness_not_shared": "No compartido",
+      "share_notice": "Al conectar todavía no se comparte nada. Si activas el uso compartido, tus inicios de sesión de agente de Agent Harness (claves de API y tokens de cuenta) se envían a {{name}}, para que los chats en sus runners inicien sesión como tú."
     }
   },
   "hooks": {
@@ -13970,6 +13970,19 @@
       },
       "kiroAccountCredits": {
         "title": "Créditos"
+      },
+      "remoteSignIn": {
+        "title": "Inicio de sesión para servidores remotos",
+        "signed_in": "Sesión iniciada",
+        "not_signed_in": "Sin sesión iniciada",
+        "sign_in": "Iniciar sesión con tu cuenta de {{name}}",
+        "sign_in_again": "Volver a iniciar sesión",
+        "remove": "Quitar",
+        "remove_label": "Quitar el inicio de sesión de {{name}} para servidores remotos",
+        "open_page": "Abrir la página de inicio de sesión",
+        "code_label": "Código de la página de inicio de sesión, si muestra uno",
+        "send_code": "Enviar código",
+        "cancel": "Cancelar"
       }
     },
     "developerPage": {
@@ -23209,12 +23222,10 @@
     "computeSurvivesStopMicroVm": "¿No estás seguro? Déjalo activado, salvo que los archivos de esta plantilla se pierdan cuando un espacio de trabajo se detiene.",
     "checkCoderLogin": "Para iniciar sesión, ejecuta <code>coder login</code> en una terminal de esta máquina.",
     "remoteServer": {
-      "title": "Perfiles remotos",
+      "title": "Servidores remotos",
       "pools": "Ejecutores",
       "noPools": "No hay ejecutores que puedas usar en {{name}}.",
-      "free": "{{free}} libres",
-      "default": "Predeterminado",
-      "newProfile": "Nuevo perfil"
+      "free": "{{free}} libres"
     }
   },
   "crewEditorNext": {

@@ -12978,12 +12978,10 @@
     "computeSurvivesStopMicroVm": "Not sure? Leave it on unless this template's files are lost when a workspace stops.",
     "checkCoderLogin": "To sign in, run <code>coder login</code> in a terminal on this machine.",
     "remoteServer": {
-      "title": "Remote profiles",
+      "title": "Remote servers",
       "pools": "Runners",
       "noPools": "No runners you can use on {{name}}.",
-      "free": "{{free}} free",
-      "default": "Default",
-      "newProfile": "New profile"
+      "free": "{{free}} free"
     }
   },
   "crewEditorNext": {

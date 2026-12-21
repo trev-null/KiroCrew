@@ -874,6 +874,24 @@ ROUTES: Final[dict[tuple[str, str], RouteAccess]] = {
     ("GET", "/api/private-servers/{server_id}/pools"): RouteAccess(
         "private_servers.pools.read", UNSTABLE
     ),
+    # Settings > Agent Harness: a harness's account sign-in for remote profiles
+    # (handlers/harness_remote_login.py), kept in this computer's vault.
+    ("GET", "/api/harness-remote-login"): RouteAccess("harness_remote_login.read", UNSTABLE),
+    ("POST", "/api/harness-remote-login/{harness}"): RouteAccess(
+        "harness_remote_login.start", UNSTABLE
+    ),
+    ("DELETE", "/api/harness-remote-login/{harness}"): RouteAccess(
+        "harness_remote_login.forget", UNSTABLE
+    ),
+    ("GET", "/api/harness-remote-login/{harness}/{login_id}"): RouteAccess(
+        "harness_remote_login.read", UNSTABLE
+    ),
+    ("DELETE", "/api/harness-remote-login/{harness}/{login_id}"): RouteAccess(
+        "harness_remote_login.start", UNSTABLE
+    ),
+    ("POST", "/api/harness-remote-login/{harness}/{login_id}/code"): RouteAccess(
+        "harness_remote_login.start", UNSTABLE
+    ),
     # The shared folders on a connected server (handlers/private_server_folders.py).
     ("GET", "/api/private-servers/{server_id}/folders"): RouteAccess(
         "private_servers.folders.read", UNSTABLE
