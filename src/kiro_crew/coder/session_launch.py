@@ -58,6 +58,11 @@ PRIVATE_SERVER_POOL_PROVIDER_ID = "private_server_pool"
 #: ``private_servers.folder_choices.PROVIDER_ID``: a chat in a connected server's
 #: shared folder, whose agent runs in the folder's lease, in one of its sessions.
 PRIVATE_SERVER_FOLDER_PROVIDER_ID = "private_server_folder"
+#: The providers whose harness runs on a server runner, not here: the chat's
+#: runtime only pipes to it, so any harness may run there (no KAS fence needed).
+SERVER_RUNNER_PROVIDERS = frozenset(
+    {PRIVATE_SERVER_POOL_PROVIDER_ID, PRIVATE_SERVER_FOLDER_PROVIDER_ID}
+)
 CHOICE_PROVIDERS = frozenset(PROVIDER_IDS) | {
     CONNECTED_COMPUTER_PROVIDER_ID,
     RUNNER_PROFILE_PROVIDER_ID,
@@ -624,14 +629,9 @@ async def prepare_for_session(
         raise SessionEnvironmentUnavailable(KIRO_CLOUD_REMOVED)
     # Cleared by the caller when the start ends (providers/acp.py).
     report_start_stage(session_key, "checking")
-    if before_compute is not None:
-        # Refuse an unsupported runtime before any workspace starts.
-        before_compute()
-    if recorded_provider == CONNECTED_COMPUTER_PROVIDER_ID:
-        # The user's own computer: enrolled, never provisioned, never moved.
-        from kiro_crew.connected_computers.provider import prepare_connected_session
-
-        return await prepare_connected_session(session_key, profile_id)
+    # A server runner's chat is prepared before ``before_compute``: that check is
+    # that this runtime can fence a workspace's tools, and the harness of such a
+    # chat runs on the runner, so any harness may (SERVER_RUNNER_PROVIDERS).
     if recorded_provider == PRIVATE_SERVER_POOL_PROVIDER_ID:
         # The agent itself runs on a server's runner; nothing is prepared here
         # but the lease it runs in (private_servers.runner_session).
@@ -643,6 +643,14 @@ async def prepare_for_session(
         from kiro_crew.private_servers.folder_choices import prepare_folder_session
 
         return await prepare_folder_session(choices, session_key, owner_key, profile_id)  # type: ignore[no-any-return]
+    if before_compute is not None:
+        # Refuse an unsupported runtime before any workspace starts.
+        before_compute()
+    if recorded_provider == CONNECTED_COMPUTER_PROVIDER_ID:
+        # The user's own computer: enrolled, never provisioned, never moved.
+        from kiro_crew.connected_computers.provider import prepare_connected_session
+
+        return await prepare_connected_session(session_key, profile_id)
     config = live.snapshot()
     if config is None:
         config = await asyncio.to_thread(KiroCrewConfig.load)

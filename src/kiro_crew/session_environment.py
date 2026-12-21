@@ -435,6 +435,24 @@ def session_runs_remotely(session_key: str | None) -> bool:
         return True
 
 
+def session_runs_on_server_runner(session_key: str | None) -> bool:
+    """Whether ``session_key``'s harness runs on a server runner, not here.
+
+    Such a chat's runtime pipes to the runner (``private_servers.runner_engine``),
+    so it starts on the runtime arm with any harness. Unreadable is False: the
+    caller then takes its usual remote refusal.
+    """
+    if not session_key:
+        return False
+    from kiro_crew.coder.session_launch import SERVER_RUNNER_PROVIDERS
+
+    try:
+        resolved = _choices().resolve_choice(session_key)
+    except SessionEnvironmentUnavailable:
+        return False
+    return resolved is not None and resolved[2] in SERVER_RUNNER_PROVIDERS
+
+
 def session_attached_remotely(session_key: str | None) -> bool:
     """True only on a confirmed remote binding (attached here, or recorded); unreadable
     is False, never widening a local server named like the workspace."""

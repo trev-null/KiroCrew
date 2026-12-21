@@ -915,6 +915,9 @@ async def _start_kiro_runtime_impl(
         remember_remote_workspace,
     )
 
+    # The harness runs on a server runner: this runtime only pipes to it, so it
+    # never shares a local process and any harness gets one of its own.
+    on_server_runner = isinstance(remote, PreparedRunnerSession)
     if isinstance(remote, PreparedRunnerSession):
         # The agent itself runs on a server runner: no workspace to attach here,
         # only the pipe its harness command becomes (private_servers.runner_session).
@@ -1015,9 +1018,13 @@ async def _start_kiro_runtime_impl(
             mcp_gateway_socket=mcp_gateway_socket,
             configured_model=configured_model,
             launch_agent=_launch_agent(self),
-            remote_workspace=remote is not None,
+            remote_workspace=remote is not None or on_server_runner,
         )
-    if share is None and self._client.backend in ACP_BACKENDS_SHARED_RUNTIME_ONLY_FOR_CHATS:
+    if (
+        share is None
+        and not on_server_runner
+        and self._client.backend in ACP_BACKENDS_SHARED_RUNTIME_ONLY_FOR_CHATS
+    ):
         # Never a process of its own on this arm: that is the per-chat client's.
         raise AcpRuntimeError(
             f"the {self._client.backend!r} chat lost its shared placement before it "
