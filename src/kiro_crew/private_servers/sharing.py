@@ -114,10 +114,12 @@ async def share(
     server_id: str,
     people: list[dict[str, str]],
     messages: Optional[list[dict[str, Any]]] = None,
+    session_key: str = "",
 ) -> dict[str, Any]:
     """Share the folder or chat with ``people``, or change who an existing share names.
 
-    ``messages`` is a shared chat's window, posted as its session's first entries.
+    ``messages`` is a shared chat's window, posted as its session's first entries, and
+    ``session_key`` the session its turns run on (``effective_session_key``).
     """
     link = await _link(kind, local_id)
     if link is not None:
@@ -125,7 +127,7 @@ async def share(
         folder = await folder_client.set_shares(server["url"], token, link["folder"], people)
         if kind != KIND_FOLDER and messages:
             # Whatever an earlier post did not deliver; posted turns are not sent again.
-            await mirror.post_turns(local_id, name, [], messages)
+            await mirror.post_turns(local_id, session_key, name, [], messages)
         return _view(server, folder)
     server, token = await _reach(server_id)
     place = await _place(server["url"], token)
@@ -141,7 +143,7 @@ async def share(
             shares.link_session, local_id, server_id, remote, str(made.get("id") or ""), own=True
         )
         if messages:
-            await mirror.post_turns(local_id, name, [], messages)
+            await mirror.post_turns(local_id, session_key, name, [], messages)
     return _view(server, folder)
 
 

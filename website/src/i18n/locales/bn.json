@@ -11888,9 +11888,9 @@
         "move_failed": "ব্যাকগ্রাউন্ডে পাঠানো যায়নি"
       },
       "harnessSignIn": {
-        "server_title": "{{server}}-এ {{harness}} থেকে সাইন আউট হয়ে গেছে",
-        "server_body": "আপনি {{server}}-এর সাথে যে সাইন-ইন শেয়ার করেছিলেন তার মেয়াদ শেষ হয়েছে বা সেটি বাতিল করা হয়েছে। আবার সাইন ইন করুন, তারপর সেটি {{server}}-এর সাথে শেয়ার করুন।",
-        "share_again": "{{server}}-এর সাথে আবার শেয়ার করুন",
+        "server_title": "{{server}}-এ {{harness}} সাইন ইন করা নেই",
+        "server_body": "{{server}}-এ আপনার কোনো কার্যকর {{harness}} সাইন-ইন নেই। এখানে সাইন ইন করুন, তারপর সেটি {{server}}-এর সাথে শেয়ার করুন।",
+        "share": "{{server}}-এর সাথে শেয়ার করুন",
         "update_in_settings": "Agent Harness-এ আপডেট করুন",
         "shared": "{{server}}-এর সাথে শেয়ার করা হয়েছে। চালিয়ে যেতে আবার শুরু করুন।",
         "nothing_here": "এই কম্পিউটারে {{harness}} সেট আপ করা নেই। আগে Agent Harness-এ সেট আপ করুন।",
@@ -12653,6 +12653,7 @@
       "archived_count_one": "{{count}}টি আর্কাইভ করা",
       "archived_count_other": "{{count}}টি আর্কাইভ করা",
       "waiting_for_memory": "খালি RAM-এর অপেক্ষায়",
+      "crew_status_asleep": "ঘুমন্ত",
       "crew_status_disabled": "বন্ধ",
       "crew_group_disabled": "বন্ধ আছে। চালু না করা পর্যন্ত সংযোগ হবে না।",
       "crew_enable": "চালু করো",

@@ -17,7 +17,7 @@ Who may open a folder is its owner and everyone it is shared with, a member, a
 group, or an email nobody had signed in with when it was shared (whoever later
 signs in with it verified), read at every call: removing a share or disabling a member refuses their
 next attach and their next frame, and a change of shares shuts out whoever is
-attached and may no longer open it (:func:`recheck_attached`). Admins manage a
+attached and may not open it any more (:func:`recheck_attached`). Admins manage a
 folder's shares and may delete it, but do not open it unless it is shared with
 them.
 
@@ -49,6 +49,7 @@ from kiro_crew.private_crews.pools.store_pools import (
 from kiro_crew.private_crews.store import GRANTEE_GROUP, GRANTEE_MEMBER, Member
 from kiro_crew.private_crews.store_accounts import valid_email
 from kiro_crew.private_crews.store_folders import GRANTEE_EMAIL, KIND_SESSION, Folder
+from kiro_crew.private_servers import session_host_contract as contract
 
 logger = logging.getLogger(__name__)
 
@@ -288,7 +289,7 @@ async def ensure_lease(
 
 
 async def recheck_attached(ctx: ServerContext, leases: Any, folder: Folder) -> None:
-    """Tell the clients attached to ``folder``'s lease that may no longer open it."""
+    """Tell the clients attached to ``folder``'s lease that may not open it."""
     store = ctx.store
     lease = await store.call(store.runner_lease, folder.lease_id) if folder.lease_id else None
     if lease is not None:
@@ -307,6 +308,11 @@ def admit_for(ctx: ServerContext, fallback: Any) -> Any:
             return False
         if frame is None:
             return True
+        # One Kiro Crew serves a whole lease and holds the sign-in of whoever last
+        # prompted it, so a folder several people open never gets one.
+        frame.pop(contract.FIELD_CREW, None)
+        if frame.get("type") == contract.TYPE_CREW:
+            return False
         key = frame.get("session")
         base, _, helper = key.partition(".") if isinstance(key, str) else ("", "", "")
         session = (

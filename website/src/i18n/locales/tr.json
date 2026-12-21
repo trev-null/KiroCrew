@@ -12641,8 +12641,8 @@
       },
       "harnessSignIn": {
         "server_title": "{{harness}}, {{server}} üzerinde oturumu kapalı",
-        "server_body": "{{server}} ile paylaştığın oturum açma bilgisinin süresi doldu veya iptal edildi. Yeniden oturum aç, ardından {{server}} ile paylaş.",
-        "share_again": "{{server}} ile yeniden paylaş",
+        "server_body": "{{server}} üzerinde çalışan bir {{harness}} oturum açma bilgin yok. Burada oturum aç, ardından {{server}} ile paylaş.",
+        "share": "{{server}} ile paylaş",
         "update_in_settings": "Agent Harness'te güncelle",
         "shared": "{{server}} ile paylaşıldı. Devam etmek için sürdür.",
         "nothing_here": "{{harness}} bu bilgisayarda kurulu değil. Önce Agent Harness'te kur.",
@@ -13052,6 +13052,7 @@
       "crew_row_offline": "Şu anda bağlı değil",
       "crew_row_open_here": "Burada açmak için tıklayın",
       "crew_spaces_unavailable": "{{name}} kaynağındaki klasörler yüklenemedi. Sohbetleri klasörsüz listeleniyor.",
+      "crew_status_asleep": "Uykuda",
       "crew_status_disabled": "Kapalı",
       "crew_status_error": "Hata",
       "crew_status_offline": "Çevrimdışı",

@@ -60,7 +60,12 @@ Host to client:
   (with ``"to"`` and no ``seq``) the answer to that client's own request. A
   harness request (a permission ask) goes ``"to"`` the client whose prompt is
   running, else to every client of its sender, else the turn's ``mode`` answers.
-* ``{"type": "state", "sessions": {<key>: {"harness", "running"}}, "clients": <n>}``.
+* ``{"type": "state", "sessions": {<key>: {"harness", "running"}}, "clients": <n>,
+  "crew_running": <bool>}``: ``crew_running`` (:data:`FIELD_CREW_RUNNING`) once the
+  chat's own Kiro Crew (below) serves on the runner, and ``"crew_busy": true``
+  (:data:`FIELD_CREW_BUSY`) while a thread or a loop started there is at work. Sent
+  on every change, and again every half minute while a turn or that work goes on, which
+  is what keeps the lease from counting as idle.
 * ``{"type": "error", "code": ..., "message": ...}``.
 
 **Tool servers** (``mcp`` frames, :data:`TYPE_MCP`). The agent's MCP servers
@@ -80,6 +85,25 @@ bridge's lines travel as ``mcp`` frames:
 * client to host: ``"op": "data"`` and ``"op": "close"`` for a channel the host
   opened to that client; any other channel's frame is dropped.
 
+A chat may ask for **its own Kiro Crew on the runner** (:data:`FIELD_CREW` on its
+``initialize``, ``session/new``, ``session/load`` and ``session/prompt`` frames:
+the chat's title, whether it is trusted, its governance files). The host then runs
+one small gateway in the lease (:mod:`.lease_gateway`) and gives the harness that
+gateway's own tool servers in place of the ``kirocrew-*`` placeholders, so they
+work with no client attached. The person's connectors stay on their computer, and
+one more server, :data:`CLIENT_TOOLS_SERVER`, calls a tool there on request.
+
+``crew`` frames (:data:`TYPE_CREW`) reach that gateway from a client:
+
+* client to host: ``{"type": "crew", "channel", "op": "open"}`` opens one byte
+  stream to the gateway's port, ``"op": "data", "data": <base64>`` carries bytes,
+  ``"op": "close"`` ends it, and ``"op": "token"`` asks for a sign-in to it.
+* host to client: ``data`` and ``close`` for a channel that client opened, and
+  ``"op": "token"`` with ``token``, or ``error`` when the gateway is not up.
+
+The server passes ``crew`` frames only when it knows them, and says so with
+``"crew": true`` on every ``state`` frame it forwards.
+
 Server to host: ``{"type": "left", "client": <id>}`` (:data:`TYPE_LEFT`) when a
 client leg closes, so the host stops routing to it and fails the tool calls
 it held.
@@ -87,7 +111,7 @@ it held.
 Server to client, before any host frame: ``{"type": "error", "code":
 `` :data:`CODE_HOST_ABSENT` ``}`` when the runner's host leg is not connected.
 
-Server to client, when the member may no longer open the lease (a shared folder
+Server to client, when the member may not open the lease (a shared folder
 or chat they were removed from): ``{"type": "error", "code":
 `` :data:`CODE_NOT_SHARED` ``}``, sent when the share ends and again for each
 frame they send after. The leg stays open and carries no host frame until they
@@ -107,11 +131,23 @@ TYPE_STATE: Final[str] = "state"
 TYPE_ERROR: Final[str] = "error"
 TYPE_MCP: Final[str] = "mcp"
 TYPE_LEFT: Final[str] = "left"
+TYPE_CREW: Final[str] = "crew"
 
 #: ``mcp`` frame operations.
 MCP_OPEN: Final[str] = "open"
 MCP_DATA: Final[str] = "data"
 MCP_CLOSE: Final[str] = "close"
+#: ``crew`` frame operations: the three above, and asking for a sign-in.
+CREW_OPEN: Final[str] = MCP_OPEN
+CREW_DATA: Final[str] = MCP_DATA
+CREW_CLOSE: Final[str] = MCP_CLOSE
+CREW_TOKEN: Final[str] = "token"
+#: The tool server that calls a tool on the client's computer, for a chat whose
+#: own Kiro Crew runs on the runner.
+CLIENT_TOOLS_SERVER: Final[str] = "computer-tools"
+#: The server a bridge names to carry a whole ACP client instead of a tool server:
+#: the lease's own gateway, attaching to a conversation the host holds.
+ATTACH_SERVER: Final[str] = "@agent"
 #: The ``command`` of a client's placeholder ``mcpServers`` entry: a server the
 #: client runs on its own computer, which the host replaces with a bridge to it.
 TUNNEL_COMMAND: Final[str] = "kirocrew-session-mcp"
@@ -125,6 +161,12 @@ FIELD_ENV: Final[str] = "env"
 FIELD_SECRETS: Final[str] = "secrets"
 #: A ``session/new`` field: join the session's conversation when it already has one.
 FIELD_JOIN: Final[str] = "join"
+#: What a chat that wants its own Kiro Crew on the runner says about itself.
+FIELD_CREW: Final[str] = "crew"
+#: The ``state`` field that says that Kiro Crew serves.
+FIELD_CREW_RUNNING: Final[str] = "crew_running"
+#: The ``state`` field that says it has work of its own going.
+FIELD_CREW_BUSY: Final[str] = "crew_busy"
 #: The ACP methods whose frames the server adds the sender's ``env`` to.
 ENV_METHODS: Final[tuple[str, ...]] = (
     "initialize",
@@ -158,6 +200,12 @@ CODE_NOT_SHARED: Final[str] = "not_shared"
 NOT_SHARED_MESSAGE: Final[str] = "This chat is no longer shared with you."
 
 __all__ = [
+    "ATTACH_SERVER",
+    "CLIENT_TOOLS_SERVER",
+    "CREW_CLOSE",
+    "CREW_DATA",
+    "CREW_OPEN",
+    "CREW_TOKEN",
     "CLIENT_PATH",
     "CODE_BAD_FRAME",
     "CODE_HARNESS",
@@ -168,6 +216,9 @@ __all__ = [
     "HOST_PATH",
     "MAX_CLIENTS_PER_LEASE",
     "ENV_METHODS",
+    "FIELD_CREW",
+    "FIELD_CREW_BUSY",
+    "FIELD_CREW_RUNNING",
     "FIELD_ENV",
     "FIELD_JOIN",
     "FIELD_SECRETS",
@@ -184,6 +235,7 @@ __all__ = [
     "PIPE_MCP_METHOD",
     "TUNNEL_COMMAND",
     "TYPE_ACP",
+    "TYPE_CREW",
     "TYPE_ERROR",
     "TYPE_HELLO",
     "TYPE_LEFT",

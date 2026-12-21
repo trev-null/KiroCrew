@@ -12147,8 +12147,8 @@
       },
       "harnessSignIn": {
         "server_title": "{{harness}} è disconnesso su {{server}}",
-        "server_body": "L'accesso che hai condiviso con {{server}} è scaduto o è stato revocato. Accedi di nuovo, poi condividilo con {{server}}.",
-        "share_again": "Condividi di nuovo con {{server}}",
+        "server_body": "{{server}} non ha un tuo accesso a {{harness}} funzionante. Accedi qui, poi condividilo con {{server}}.",
+        "share": "Condividi con {{server}}",
         "update_in_settings": "Aggiornalo in Agent Harness",
         "shared": "Condiviso con {{server}}. Riprendi per continuare.",
         "nothing_here": "{{harness}} non è configurato su questo computer. Configuralo prima in Agent Harness.",
@@ -12967,6 +12967,7 @@
       "archived_count_one": "{{count}} archiviata",
       "archived_count_other": "{{count}} archiviate",
       "waiting_for_memory": "In attesa di RAM libera",
+      "crew_status_asleep": "In pausa",
       "crew_status_disabled": "Spento",
       "crew_group_disabled": "Spento. Nessuna connessione finché non lo attivi.",
       "crew_enable": "Attiva",

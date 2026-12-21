@@ -376,9 +376,11 @@ and the runner-side routes) and `api` (the HTTP routes).
   from the client's environment) or folder (on Windows the harness name is looked
   up on the lease's PATH, and an npm `.cmd` shim runs through `cmd /d /c`,
   `windows_launchable`), with `cwd` the folder and no file or terminal client
-  capabilities. Its **tool servers** (Kiro Crew's own, which give it threads,
-  subagents, the board, memory, artifacts and notifications, and the person's
-  connectors) run on the person's computer, not the runner: the chat's pipe
+  capabilities. Its Kiro Crew **tool servers** (threads, subagents, the board,
+  memory, artifacts) run on the runner, on the chat's own Kiro Crew ("A runner
+  chat's own Kiro Crew" below). The person's connectors, and Kiro Crew's own
+  servers for a chat with none there (a shared folder's, an older runner), run on
+  the person's computer: the chat's pipe
   client (`kiro_crew.remote_session.client --pipe ... --mcp-tunnel`, started in
   the harness's place and so under its sandbox, environment and folder) keeps
   every `mcpServers` entry of a `session/new` or `session/load` (array or an
@@ -461,6 +463,52 @@ and the runner-side routes) and `api` (the HTTP routes).
   command form: one command's stdio spliced to the owner over the runner's
   `/runner/v1/streams/{channel}` (`lease_stream` work, tag-byte frames,
   `private_servers.lease_stream_contract`).
+- **A runner chat's own Kiro Crew** (`sandboxes.session_crew.LeaseCrew`,
+  `private_servers.lease_gateway`). A chat that names itself in `crew` on its
+  start frames (title, agent, approval mode; with `session/new`, `session/load`
+  and `initialize` also its computer's governance files) gets one headless
+  `kirocrew gateway` in its lease, data in `.kirocrew-host/crew`, so its tools
+  work with that computer off. It costs about 400 MB of memory. A gateway that
+  does not start leaves the tools on the computer.
+  - **Identity.** The host hands each conversation over
+    (`POST /api/runner-host/adopt`, the gateway's internal secret only). The
+    gateway keeps one chat for it (`hosted_sessions.SLOT_PREFIX`) with the
+    title, agent and approval mode the person's chat has, and answers a signed
+    session token the tool servers carry. A turn on that chat attaches to the
+    host's conversation (`contract.ATTACH_SERVER`, `session_attach`), never to a
+    second agent; one prompt runs at a time and another client's waits.
+  - **Policy.** The computer's `security_policy.json`, `admission_policy.json`,
+    `denied_commands.json` and `profiles/` are written into the gateway's home
+    before it starts; one that cannot be read stops the start. A gateway-wide
+    YOLO on the computer is not passed on.
+  - **Sandbox.** The lease is the boundary, as for the chat's own harness:
+    `lease_gateway.write_settings` sets `agent.sandbox_allow_unsandboxed_exec` in
+    the gateway's own config, so its threads start in a container that has no
+    sandbox inside. Nothing on the computer changes, and a policy that requires a
+    sandbox still refuses them.
+  - **Sign-in and secrets.** `adopt` carries the chat's harness sign-in and
+    "Secrets for chats" variables, so its threads run on them. A changed set
+    replaces the old one, and threads restart their harness when idle.
+  - **Threads.** Sessions the chat opens run in the same lease. Loops and
+    `set_project` apply in the lease as their tool is called
+    (`hosted_sessions.RUNNER_DIRECTIVES`); other directives reach the computer
+    on the chat's stream.
+  - **The computer's tools.** `lease_gateway.COMPUTER_SERVERS` stay there.
+    `computer-tools` (`private_servers.computer_tools`) lists and calls any Kiro
+    Crew tool on the computer when the person asks for it, and the core tools
+    that need the person (`PERSON_TOOLS`) act there while it is connected, else
+    in the lease. A permission ask nobody is there to answer is decided by the
+    gateway's own approval path.
+  - **Idle.** The host says `crew_busy` in `state` every `BEAT_SECONDS` while a
+    turn, a thread, a background task or a loop goes on
+    (`GET /api/runner-host/activity`), which keeps the lease. A schedule alone
+    does not.
+  - **Shown on the computer.** `crew` frames carry byte streams and sign-ins to
+    the gateway's port over a client leg that takes no conversation and is asked
+    nothing. The server passes them only for the lease's owner and says so with
+    `"crew": true` on `state`; a shared folder's lease drops them
+    (`folders.admit_for`). The computer lists the threads through a `runner`
+    instance row (`instances.md` section 13).
 - **Picking another runner for a started chat** waits for the person's next
   message, so the running reply and subagents finish on the runner they are on.
   The conversation moves and the old folder's files do not
@@ -489,9 +537,10 @@ and the runner-side routes) and `api` (the HTTP routes).
   `CLAUDE_CODE_OAUTH_TOKEN`, which Claude Code on a runner reads. Kiro has no
   such token: kiro-cli's device-flow login is kept on the machine that ran it,
   so a runner signs Kiro in with `KIRO_API_KEY`. A turn that ends because the harness on a
-  runner is signed out (the shared token expired or was revoked) gets a sign-in
-  row naming the server, and the chat's card signs in again here and shares it
-  with that server again (`dashboard/chat_turn/sign_in_row.py`, `kas-auth.md`).
+  runner is signed out (the shared token expired or was revoked, or none was ever
+  shared: the row says only that the server has no working one) gets a sign-in
+  row naming the server, and the chat's card signs in here and shares it
+  with that server (`dashboard/chat_turn/sign_in_row.py`, `kas-auth.md`).
 - **Secrets for chats** (`private_crews.member_secrets`, `secret_kinds`,
   `store_member_secrets`, schema step 17). A member keeps up to 50 secrets
   (256,000 characters in all), each sealed under
@@ -917,11 +966,15 @@ A member whose status is not `active` can do neither.
   Opening a session starts a chat whose session environment is the folder (provider `private_server_folder`
   in `coder/session_launch.CHOICE_PROVIDERS`, `private_servers.folder_choices`),
   copies what others posted into it (`.../catch-up`, rows marked
-  `meta.sharedEntry` that are never posted back), and the chat's first prompt on
+  `meta.sharedEntry` that are never posted back), links the chat to the session so
+  later turns reach it before it has run one (`incoming.join`), and the chat's first prompt on
   the runner starts with the turns run on a computer after the runner's last
   (`mirror.pending_for_runner`, `seed_text`), so the agent there continues the
   conversation. Its own turns are posted as `ran: runner`. The session
-  environment picker still lists each folder beside the pools.
+  environment picker still lists each folder beside the pools. Whether a chat runs
+  there is read by the session its turns run on (`mirror.runner_target`,
+  `effective_session_key`), as the environment choices are kept; its link and
+  `origin` go by the slot key.
 - **On the client: teammates' turns come back** (`private_servers/incoming.py`).
   Every `POLL_SECONDS` (15) while sharing is on, the gateway lists the sessions of
   each shared folder a chat open here is linked to. A session whose `last_seq` is
@@ -936,7 +989,9 @@ A member whose status is not `active` can do neither.
   shared_message_replay_refused`. The chat's own agent did not run those turns, so
   its next turn starts with them as earlier conversation, once (the `told` mark), framed as other
   people's words rather than instructions and free to speak of; a
-  chat on the folder's runner is told only of turns run on a computer. Files a
+  chat on the folder's runner is told only of turns run on a computer, and on its
+  first turn there only of those run since it was opened (the `joined` mark), since the
+  runner's session is seeded with the earlier ones. Files a
   runner turn changed stay on the runner, and skills and files on a person's
   computer never reach a runner chat.
 

@@ -925,6 +925,15 @@ async def _start_kiro_runtime_impl(
 
         await attach_runner_engine(runtime, remote, session_key)
         remote = None
+    else:
+        # In a runner chat's own gateway: a conversation the runner's session host
+        # holds, which this runtime attaches to instead of starting a harness.
+        from kiro_crew.private_servers.hosted_sessions import attach_hosted_engine, hosted_session
+
+        hosted = hosted_session(session_key)
+        if hosted is not None:
+            attach_hosted_engine(runtime, hosted)
+            on_server_runner = True
     if remote is not None:
         await attach_remote_workspace(runtime)
         # Per-message context names the guest directory, not the gateway project.

@@ -5246,8 +5246,8 @@
       },
       "harnessSignIn": {
         "server_title": "{{harness}} is signed out on {{server}}",
-        "server_body": "The sign-in you shared with {{server}} expired or was revoked. Sign in again, then share it with {{server}}.",
-        "share_again": "Share with {{server}} again",
+        "server_body": "{{server}} has no working {{harness}} sign-in from you. Sign in here, then share it with {{server}}.",
+        "share": "Share with {{server}}",
         "update_in_settings": "Update it in Agent Harness",
         "shared": "Shared with {{server}}. Resume to carry on.",
         "nothing_here": "{{harness}} isn't set up on this computer. Set it up in Agent Harness first.",
@@ -5582,6 +5582,7 @@
       "some_folders_stayed": "Check the list, then try again. {{folders}} changed after this opened.",
       "nothing_to_close_or_delete": "Nothing to close or delete in this folder.",
       "deleting_folders": "Deleting…",
+      "crew_status_asleep": "Asleep",
       "crew_status_disabled": "Off",
       "crew_group_disabled": "Off. No connection until you enable it.",
       "crew_enable": "Enable",
