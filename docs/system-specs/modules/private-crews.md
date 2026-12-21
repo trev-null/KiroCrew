@@ -658,7 +658,10 @@ A member whose status is not `active` can do neither.
   `session/prompt` of the parent key (audited `folder.turn`).
 - **Who the channel admits** (`folders.admit_for`). On a folder's lease a client
   attaches when it may open the folder, and each `acp` frame must name a session
-  key of this folder; any other lease falls back to the owner-only rule. Each
+  key of this folder; any other lease falls back to the owner-only rule. Whoever
+  may open the folder also reads its lease (`GET /api/v1/leases/{id}`, the one
+  lease route that takes them), since their client waits for it to be placed
+  before it attaches; releasing, resuming or ending it stays its owner's. Each
   sender's own harness sign-in rides on their own prompts, so a turn runs on the
   account of the member who sent it.
 - **Joining a running session.** A client opening a folder session sends

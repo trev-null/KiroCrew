@@ -681,7 +681,11 @@ async def request_lease(request: web.Request) -> web.Response:
     )
 
 
-async def _lease(request: web.Request) -> RunnerLease:
+async def _lease(request: web.Request, *, folder_readers: bool = False) -> RunnerLease:
+    """The lease the path names, when ``member`` may act on it: their own, or any for
+    an admin. With ``folder_readers``, also a shared folder's lease for whoever may
+    open that folder: they chat on it (``folders.admit_for``), so they read its state
+    to wait for it to be placed, and nothing else."""
     ctx = ctx_of(request)
     member = member_of(request)
     lease_id = request.match_info["lease_id"]
@@ -690,14 +694,26 @@ async def _lease(request: web.Request) -> RunnerLease:
         if ids.LEASE_ID_RE.fullmatch(lease_id)
         else None
     )
-    if lease is None or (lease.owner_id != member.id and not member.is_admin):
+    if lease is None:
         raise not_found("lease")
-    return lease
+    if lease.owner_id == member.id or member.is_admin:
+        return lease
+    if folder_readers and await call(ctx, _opens_folder_of, ctx.store, lease, member):
+        return lease
+    raise not_found("lease")
+
+
+def _opens_folder_of(store: Any, lease: RunnerLease, member: Member) -> bool:
+    """Whether ``lease`` is a shared folder's that ``member`` may open (runs under the store)."""
+    from kiro_crew.private_crews.folders import may_open
+
+    folder = store.folder_for_lease(lease.id)
+    return folder is not None and may_open(store, folder, member)
 
 
 async def get_lease(request: web.Request) -> web.Response:
     ctx = ctx_of(request)
-    lease = await _lease(request)
+    lease = await _lease(request, folder_readers=True)
     return json_ok({"lease": await call(ctx, _lease_view, ctx, lease)})
 
 
