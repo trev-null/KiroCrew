@@ -31,6 +31,7 @@ talks to this server. What the server does:
   their own client, and its turns run on the runner. A person may share a
   folder of their own computer the same way and keep running it there: its
   turns are posted to the server for the others (section 4, "Shared folders").
+  One chat shared on its own is a shared session, not a folder.
 * **Administration.** Members, runners, pools, metrics, the audit log, settings,
   first boot and local accounts, through the JSON API and, with `hosted_ui` on,
   the server's own portal. Off, it serves the same JSON API, sign-in and connect
@@ -394,7 +395,15 @@ and the runner-side routes) and `api` (the HTTP routes).
   prompting client, else any client of the sender, else the turn's `mode`
   (`trust` picks the first allowing option, `ask` holds it until the sender
   comes back). A prompt whose `env` differs from the running harness's restarts
-  it and loads the session back. A request the host cannot serve (a harness
+  it and loads the session back. A client that comes back sends `session/load`: a
+  harness that still holds the conversation is not asked again, and the host
+  answers with what it said when it opened it (`modes`, `models`,
+  `configOptions`, with later changes: `sandboxes.session_open_state`), since a
+  client reads an answer without `modes` as a failed load and starts a new
+  conversation. A harness started since then gets the client's own
+  `session/load`, tool servers included, and its answer, refusal or not, is
+  passed on. A load naming another conversation than the session's is refused.
+  A request the host cannot serve (a harness
   not installed on the runner, one that exits as it starts, whose stderr tail
   the answer quotes) gets a JSON-RPC error answer, never silence. Stdout lines
   that are no ACP frame join that tail, because `docker exec` prints a missing
@@ -715,6 +724,17 @@ a share, directly, by their verified email or through a group they hold now,
 may open it and chat in it.
 A member whose status is not `active` can do neither.
 
+- **A shared session** is one chat shared on its own. It is a folder record of
+  `kind: "session"` (`folders.kind`, else `"folder"`), made by `POST /api/v1/folders`
+  with that `kind`, which makes its one session under the same name in the same
+  step; every answer carries it as `session` (`null` on a folder). It takes no
+  second chat and its chat is not renamed apart from it (`409 one_session`):
+  renaming the record renames both. Its lease is labelled `Session <name>` and its
+  audit rows are `shared_session.*` (`folders.SESSION_ACTIONS`). The portal's Home
+  lists *Shared sessions* and *Shared folders* apart, each only when it has rows.
+  A chat shared before the kinds existed was a folder whose only session the
+  owner made under the same title within a minute of it; the schema step
+  (`store_folders.FOLDER_KIND_SCHEMA`) turns those into shared sessions.
 - **Its lease.** Creating or opening a folder makes sure it has a live lease
   (`folders.ensure_lease`, one at a time per folder): a `held` or `parked` lease
   resumes, an ended or failed one is replaced by a new `workspace` request in the
@@ -769,8 +789,8 @@ A member whose status is not `active` can do neither.
   passed through to the server's `GET /directory`, `sharing.suggest`), picked
   with the arrow keys and Enter or a click; an email no member matches is offered
   as itself. It makes
-  a shared folder on the first non-desktop place the person may use there, named
-  like the folder or chat, and links it in `<data home>/private_servers/shares.json`
+  a shared folder, or for a chat a shared session, on the first non-desktop
+  place the person may use there, named like the folder or chat, and links it in `<data home>/private_servers/shares.json`
   (`private_servers/shares.py`). Nothing moves: the chats keep running on this
   computer, and after each turn `private_servers/mirror.py` (a dashboard turn
   observer) posts the turn's prompt and reply to the chat's session as `ran:
@@ -782,9 +802,11 @@ A member whose status is not `active` can do neither.
   here. Disconnecting a server drops its links.
 - **On the client: shared with you.** The sidebar's Shared with you
   (`components/SharedWithYou.tsx`, the `/api/private-servers/{server}/folders`
-  proxy in `dashboard/handlers/private_server_folders.py`) lists the folders
-  others shared with the person and their sessions. Opening a session starts a
-  chat whose session environment is the folder (provider `private_server_folder`
+  proxy in `dashboard/handlers/private_server_folders.py`) lists the
+  sessions others shared with the person, each opened with a click, then the
+  folders, each unfolding to its sessions. The composer's environment picker lists
+  a shared session only for a chat already in it, since no new chat starts there.
+  Opening a session starts a chat whose session environment is the folder (provider `private_server_folder`
   in `coder/session_launch.CHOICE_PROVIDERS`, `private_servers.folder_choices`),
   copies what others posted into it (`.../catch-up`, rows marked
   `meta.sharedEntry` that are never posted back), and the chat's first prompt on

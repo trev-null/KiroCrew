@@ -1,4 +1,4 @@
-import { fireEvent, screen, within } from '@testing-library/react'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { http, HttpResponse } from 'msw'
 import { describe, expect, it } from 'vitest'
 import { server } from '../../integration/mocks/server'
@@ -43,6 +43,30 @@ describe('SharedWithYou', () => {
     const session = await screen.findByTestId('folder-session-row')
     expect(session).toHaveTextContent('Fix the header')
     expect(session).toHaveTextContent('Started by Ada')
+  })
+
+  it('lists a session shared on its own first, as a chat to open and not a folder', async () => {
+    let bound: unknown = null
+    const session = {
+      id: 'fs-bbbbbbbbbbbbbbbb', folder_id: 'f-bbbbbbbbbbbbbbbb', title: 'Plan the launch',
+      created_by: { id: 'm-ada', name: 'Ada', email: '' }, created_at: 1, last_sender: null, last_active_at: 1, turns: 0,
+    }
+    answers([folder(), folder({ id: 'f-bbbbbbbbbbbbbbbb', name: 'Plan the launch', kind: 'session', session })])
+    server.use(
+      http.post('*/api/chat/slots', () => HttpResponse.json({ ok: true, key: 'dashboard:n', slot: { key: 'dashboard:n' } })),
+      http.put('*/api/chat/slots/:slot/environment', async ({ request }) => {
+        bound = await request.json()
+        return HttpResponse.json({ error: 'stop here' }, { status: 500 })
+      }),
+    )
+    renderWithProviders(<SharedWithYou />)
+    const row = await screen.findByTestId('shared-session-row')
+    expect(row).toHaveTextContent('Plan the launchStarted by Ada')
+    expect(within(row).queryByTestId('folder-new-chat')).toBeNull()
+    const folderRow = screen.getByTestId('folder-row')
+    expect(row.compareDocumentPosition(folderRow) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    fireEvent.click(within(row).getByTestId('shared-session-open'))
+    await waitFor(() => expect(bound).toEqual({ profile: `${SID}_f-bbbbbbbbbbbbbbbb`, folderSession: session.id }))
   })
 
   it('shows nothing when only your own folders are shared', async () => {

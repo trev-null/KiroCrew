@@ -25,12 +25,10 @@ from typing import TYPE_CHECKING, Any
 
 from kiro_crew.agent_sdk.backends import ACP_BACKENDS_AGENT_STARTED_TURNS, backend_from_stored
 from kiro_crew.private_crews.sandboxes.base import SandboxError
+from kiro_crew.private_crews.sandboxes.session_open_state import SETTING_METHODS
 
 if TYPE_CHECKING:
     from kiro_crew.private_crews.sandboxes.session_host import SessionHost, _Session
-
-#: Requests that set something on the conversation.
-_SETTINGS = ("session/set_model", "session/set_mode", "session/set_config_option")
 
 
 class LocalClients:
@@ -70,8 +68,8 @@ class LocalClients:
             await self._answer(client, msg_id, self._opened(session, method == "session/new"))
             await self._hand_asks(client, session)
             return
-        if method in _SETTINGS:
-            options = session.opened.get("configOptions")
+        if method in SETTING_METHODS:
+            options = (session.opened or {}).get("configOptions")
             await self._answer(client, msg_id, {"configOptions": options} if options else {})
             return
         if method == "session/cancel":
@@ -96,7 +94,7 @@ class LocalClients:
 
     @staticmethod
     def _opened(session: "_Session", new: bool) -> dict[str, Any]:
-        opened = {k: v for k, v in session.opened.items() if k != "sessionId"}
+        opened = session.opened or {}
         return {"sessionId": session.acp_session, **opened} if new else opened
 
     # -- what the host sends ------------------------------------------------------------

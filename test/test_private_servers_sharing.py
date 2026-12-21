@@ -207,6 +207,10 @@ async def test_a_chat_shared_on_its_own_posts_what_it_already_said(
             signed.url, signed.tokens["ada"], shared["folderId"], link["session"]
         )
         assert [e["text"] for e in entries] == ["Plan the launch", "Three steps:\n\t1. Build"]
+        # On the server it is a shared session, not a folder.
+        (listed,) = await folder_client.list_folders(signed.url, signed.tokens["ada"])
+        assert (listed["kind"], listed["name"]) == ("session", "Launch")
+        assert listed["session"]["id"] == link["session"]
         # A chat shared through its folder is not a chat shared on its own.
         assert (await sharing.current("session", "dashboard:c")) is not None
         assert await sharing.current("folder", "dashboard:c") is None

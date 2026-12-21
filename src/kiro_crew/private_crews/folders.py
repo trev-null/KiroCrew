@@ -1,4 +1,9 @@
-"""Shared folders: a folder on a runner pool that several people open together.
+"""Shared folders and shared sessions: work on a runner pool several people open together.
+
+A shared session is one chat shared on its own. It is kept as a folder record of
+kind ``session`` that holds exactly that chat, so everything below (its lease, who
+may open it, the channel's rule) is the same; what differs is that it takes no
+second chat, and that lists, lease labels and the audit log call it a session.
 
 A folder is a record (:mod:`.store_folders`) and a ``workspace`` lease that holds
 its files on a pool runner, where the runner's session host runs its agents
@@ -41,7 +46,7 @@ from kiro_crew.private_crews.pools.store_pools import (
 )
 from kiro_crew.private_crews.store import GRANTEE_GROUP, GRANTEE_MEMBER, Member
 from kiro_crew.private_crews.store_accounts import valid_email
-from kiro_crew.private_crews.store_folders import GRANTEE_EMAIL, Folder
+from kiro_crew.private_crews.store_folders import GRANTEE_EMAIL, KIND_SESSION, Folder
 
 logger = logging.getLogger(__name__)
 
@@ -51,6 +56,17 @@ MAX_TITLE = 120
 #: How many shares one folder keeps.
 MAX_SHARES = 200
 LEASE_LABEL_PREFIX = "Folder "
+SESSION_LEASE_LABEL_PREFIX = "Session "
+#: What each audited folder action is called when the record is a shared session.
+SESSION_ACTIONS = {
+    "folder.create": "shared_session.create",
+    "folder.rename": "shared_session.rename",
+    "folder.delete": "shared_session.delete",
+    "folder.share": "shared_session.share",
+    "folder.unshare": "shared_session.unshare",
+    "folder.lease": "shared_session.lease",
+    "folder.turn": "shared_session.turn",
+}
 _PROMPT = "session/prompt"
 #: A helper (a subagent) of a folder session runs under ``<session>.<this>``.
 _HELPER_RE = re.compile(r"[A-Za-z0-9_-]{1,32}")
@@ -99,6 +115,13 @@ def visible(store: Any, folder_id: str, member: Member) -> Optional[Folder]:
     return None
 
 
+def audit(ctx: ServerContext, actor: Member, action: str, folder: Folder, **detail: Any) -> None:
+    """Record ``action`` on ``folder``, in a shared session's words when it is one."""
+    if folder.kind == KIND_SESSION:
+        action = SESSION_ACTIONS[action]
+    ctx.audit(actor, action, folder.id, **detail)
+
+
 # -- views ---------------------------------------------------------------------------------
 
 
@@ -118,6 +141,7 @@ def view(ctx: ServerContext, folder: Folder, member: Member) -> dict[str, Any]:
     runner = store.runner(lease.runner_id) if lease is not None and lease.runner_id else None
     out: dict[str, Any] = {
         "id": folder.id,
+        "kind": folder.kind,
         "name": folder.name,
         "owner": person(store, folder.owner_id),
         "mine": folder.owner_id == member.id,
@@ -132,7 +156,11 @@ def view(ctx: ServerContext, folder: Folder, member: Member) -> dict[str, Any]:
         "runner_name": runner.name if runner is not None else None,
         "created_at": folder.created_at,
         "updated_at": folder.updated_at,
+        "session": None,
     }
+    if folder.kind == KIND_SESSION:
+        session = next(iter(store.folder_sessions(folder.id, 1)), None)
+        out["session"] = session_view(store, session) if session is not None else None
     if out["can_manage"]:
         out["shares"] = shares_view(store, folder)
     return out
@@ -234,11 +262,20 @@ async def ensure_lease(
             owner,
             kind=LEASE_WORKSPACE,
             pools=[folder.pool_id],
-            label=LEASE_LABEL_PREFIX + folder.name,
+            label=(
+                SESSION_LEASE_LABEL_PREFIX if folder.kind == KIND_SESSION else LEASE_LABEL_PREFIX
+            )
+            + folder.name,
         )
         updated = await store.call(store.update_folder, folder.id, lease_id=made.lease.id)
         await store.call(
-            ctx.audit, actor, "folder.lease", folder.id, lease=made.lease.id, pool=folder.pool_id
+            audit,
+            ctx,
+            actor,
+            "folder.lease",
+            folder,
+            lease=made.lease.id,
+            pool=folder.pool_id,
         )
         return updated or folder, made.lease
 
@@ -271,7 +308,7 @@ def admit_for(ctx: ServerContext, fallback: Any) -> Any:
         msg = frame.get("msg")
         if not helper and isinstance(msg, dict) and msg.get("method") == _PROMPT:
             await store.call(store.note_folder_turn, session.id, member.id)
-            await store.call(ctx.audit, member, "folder.turn", folder.id, session=session.id)
+            await store.call(audit, ctx, member, "folder.turn", folder, session=session.id)
         return True
 
     return admit
@@ -283,7 +320,10 @@ __all__ = [
     "MAX_NAME",
     "MAX_SHARES",
     "MAX_TITLE",
+    "SESSION_ACTIONS",
+    "SESSION_LEASE_LABEL_PREFIX",
     "admit_for",
+    "audit",
     "ensure_lease",
     "may_manage",
     "may_open",
