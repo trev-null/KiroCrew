@@ -135,9 +135,14 @@ class LeaseShell:
         return env
 
     async def start(
-        self, argv: list[str], env: Optional[dict[str, str]] = None
+        self,
+        argv: list[str],
+        env: Optional[dict[str, str]] = None,
+        *,
+        line_limit: int = 1 << 16,
     ) -> asyncio.subprocess.Process:
-        """Start ``argv`` in the lease with stdio piped."""
+        """Start ``argv`` in the lease with stdio piped; ``line_limit`` is the longest
+        line its output's ``readline`` returns."""
         await self.ensure()
         return await asyncio.create_subprocess_exec(
             *self.argv(argv, env),
@@ -146,6 +151,7 @@ class LeaseShell:
             stdin=asyncio.subprocess.PIPE,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
+            limit=line_limit,
             start_new_session=sys.platform != "win32",
         )
 
