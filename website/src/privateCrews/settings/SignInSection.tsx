@@ -4,7 +4,7 @@
  */
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Pencil, Plus, ShieldCheck, Trash2 } from 'lucide-react'
+import { Pencil, Plus, Trash2 } from 'lucide-react'
 import { useConfirm } from '../../components/ConfirmDialog'
 import { SettingsCard, SettingsGroupHeader, SettingsToggle } from '../../components/settings'
 import { Btn, IconButton } from '../../components/ui'
@@ -66,7 +66,7 @@ export function SignInSection() {
     <SectionFrame editor={editor} title={i18nT('privateCrews.settingsNav.sign_in')} description={i18nT('privateCrews.signInSettings.body')}>
       <GroupHeaderRow title={i18nT('privateCrews.signInSettings.providers')} description={i18nT('privateCrews.signInSettings.providers_hint')} action={addMenu} />
       {providers.length === 0 ? (
-        <PortalEmpty art={ART.signIn} icon={<ShieldCheck size={26} />} title={i18nT('privateCrews.signInSettings.empty_title')} body={i18nT('privateCrews.signInSettings.empty_body')} />
+        <PortalEmpty art={ART.signIn} title={i18nT('privateCrews.signInSettings.empty_title')} body={i18nT('privateCrews.signInSettings.empty_body')} />
       ) : providers.map((p, i) => {
         const saml = str(p.type) === 'saml'
         const id = str(p.id)

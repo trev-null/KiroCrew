@@ -7,7 +7,7 @@
  */
 import { useEffect, useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, Pause, Play, Server, Trash2 } from 'lucide-react'
+import { ArrowLeft, Pause, Play, Trash2 } from 'lucide-react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import ErrorNotice from '../../components/ErrorNotice'
 import StatusNotice from '../../components/StatusNotice'
@@ -219,7 +219,6 @@ export function RunnerPage() {
         <>
           <PortalPageHeader
             art={ART.runners}
-            icon={<Server />}
             title={r.name}
             subtitle={factsLabel(r.facts) || undefined}
             actions={(

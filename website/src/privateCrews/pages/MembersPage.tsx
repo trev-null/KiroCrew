@@ -4,7 +4,7 @@
  */
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Ban, MoreHorizontal, ShieldCheck, ShieldOff, UserCheck, Users } from 'lucide-react'
+import { Ban, MoreHorizontal, ShieldCheck, ShieldOff, UserCheck } from 'lucide-react'
 import ErrorNotice from '../../components/ErrorNotice'
 import { useConfirm } from '../../components/ConfirmDialog'
 import { FilteredEmpty, IconButton, PanelSectionHeader, SearchInput } from '../../components/ui'
@@ -116,7 +116,7 @@ export function MembersPage({ self }: { self: Member }) {
 
   return (
     <div className="min-h-0 flex-1 overflow-y-auto pb-8" data-testid="members-page">
-      <PortalPageHeader art={ART.members} icon={<Users />} title={i18nT('privateCrews.members.title')} subtitle={i18nT('privateCrews.members.subtitle')} />
+      <PortalPageHeader art={ART.members} title={i18nT('privateCrews.members.title')} subtitle={i18nT('privateCrews.members.subtitle')} />
       <div className="px-4 md:px-6">
         {all.length > 0 && (
           <StatRow

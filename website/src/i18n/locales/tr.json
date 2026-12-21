@@ -23456,8 +23456,7 @@
       "dark": "Koyu mod",
       "light": "Açık mod",
       "menu": "{{name}} için hesap menüsü",
-      "sign_out": "Oturumu kapat",
-      "support": "Yardım al"
+      "sign_out": "Oturumu kapat"
     },
     "app": {
       "loading": "Her şey hazırlanıyor",
@@ -23586,19 +23585,6 @@
       "folder_lease": "paylaşılan bir klasörün runner'ını başlattı",
       "folder_session_start": "paylaşılan bir klasörde sohbet başlattı",
       "folder_turn": "paylaşılan bir klasörde mesaj gönderdi"
-    },
-    "branding": {
-      "accent_color": "Vurgu rengi",
-      "accent_hint": "#8e48ff gibi bir onaltılık renk. Düğmeler, vurgular ve oturum açma paneli bunu kullanır.",
-      "body": "Portalın ve Crew'larınızın ekibinize nasıl göründüğü.",
-      "logo_hint": "Bir https:// adresi veya bu sunucudaki bir yol. Kenar çubuğunda ve oturum açmada gösterilir.",
-      "logo_url": "Logo",
-      "mascot": "Hayalet maskot",
-      "mascot_hint": "Oturum açmada, yüklenirken ve Crew kartlarındaki hayaletler. Kapalıyken baş harfler gösterilir.",
-      "pick_color": "Renk seçin",
-      "preview": "Önizleme",
-      "product_name": "Ürün adı",
-      "product_name_hint": "Portal genelinde {{productName}} adının yerini alır."
     },
     "common": {
       "cancel": "İptal",
@@ -24015,7 +24001,6 @@
       "source_saved_file_hint": "Burada kaydedildi. Bu değerler geri alana kadar server.json'u geçersiz kılar."
     },
     "settingsNav": {
-      "branding": "Marka",
       "server": "Sunucu",
       "sign_in": "Oturum açma",
       "users": "Yerel hesaplar"

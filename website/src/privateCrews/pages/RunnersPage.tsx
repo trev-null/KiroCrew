@@ -9,7 +9,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { motion } from 'framer-motion'
-import { ChevronRight, Cpu, Plus, Server } from 'lucide-react'
+import { ChevronRight, Plus, Server } from 'lucide-react'
 import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import SegmentedControl from '../../components/SegmentedControl'
 import ErrorNotice from '../../components/ErrorNotice'
@@ -148,7 +148,6 @@ export function RunnersPage() {
     <div className="min-h-0 flex-1 overflow-y-auto pb-8" data-testid="runners-page">
       <PortalPageHeader
         art={ART.runners}
-        icon={<Server />}
         title={i18nT('privateCrews.runners.title')}
         subtitle={i18nT('privateCrews.runners.subtitle_leases')}
       />
@@ -189,7 +188,7 @@ export function RunnersPage() {
         {runners.isPending ? <CardSkeletons count={2} /> : runners.isError ? (
           <ErrorNotice message={errorText(runners.error, i18nT('privateCrews.runners.load_failed'))} noHandoffReason="the portal runs no agent" />
         ) : statics.length === 0 ? (
-          <PortalEmpty art={ART.runners} icon={<Server size={28} />} title={i18nT('privateCrews.runners.empty_title')} body={i18nT('privateCrews.runners.empty_body_static')} testId="static-runners-empty" />
+          <PortalEmpty art={ART.runners} title={i18nT('privateCrews.runners.empty_title')} body={i18nT('privateCrews.runners.empty_body_static')} testId="static-runners-empty" />
         ) : (
           <div data-settings-box="" data-testid="static-runners" className="overflow-hidden rounded-xl border border-border bg-card [&>*]:px-4 [&>*]:py-3 [&>*:not(:first-child)]:border-t [&>*:not(:first-child)]:border-border">
             {statics.map(r => <RunnerRow key={r.id} runner={r} />)}
@@ -201,7 +200,7 @@ export function RunnersPage() {
         {pools.isPending ? <CardSkeletons count={1} /> : pools.isError ? (
           <ErrorNotice message={errorText(pools.error, i18nT('privateCrews.pools.load_failed'))} noHandoffReason="the portal runs no agent" />
         ) : pooled.length === 0 ? (
-          <PortalEmpty art={ART.pools} icon={<Cpu size={28} />} title={i18nT('privateCrews.pools.empty_title')} body={i18nT('privateCrews.pools.empty_body')} testId="pools-empty" />
+          <PortalEmpty art={ART.pools} title={i18nT('privateCrews.pools.empty_title')} body={i18nT('privateCrews.pools.empty_body')} testId="pools-empty" />
         ) : (
           pooled.map((p, i) => (
             <PoolPanel key={p.id} pool={p} index={i} onEdit={() => setEditing(p)} onAddRunners={() => setEnrolling(p)} onDelete={() => { void askDelete(p) }} />

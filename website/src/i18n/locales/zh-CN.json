@@ -22929,8 +22929,7 @@
       "dark": "深色模式",
       "light": "浅色模式",
       "menu": "{{name}} 的账户菜单",
-      "sign_out": "登出",
-      "support": "获取帮助"
+      "sign_out": "登出"
     },
     "app": {
       "loading": "正在准备",
@@ -23059,19 +23058,6 @@
       "folder_lease": "启动了共享文件夹的运行器",
       "folder_session_start": "在共享文件夹中发起了对话",
       "folder_turn": "在共享文件夹中发送了消息"
-    },
-    "branding": {
-      "accent_color": "强调色",
-      "accent_hint": "十六进制颜色，例如 #8e48ff。按钮、高亮和登录面板会使用它。",
-      "body": "门户和 Crew 在你的成员眼中的样子。",
-      "logo_hint": "一个 https:// 地址或本服务器上的路径。显示在侧边栏和登录页。",
-      "logo_url": "徽标",
-      "mascot": "幽灵吉祥物",
-      "mascot_hint": "登录、加载和 Crew 卡片上的幽灵。关闭后改为显示姓名首字母。",
-      "pick_color": "选择颜色",
-      "preview": "预览",
-      "product_name": "产品名称",
-      "product_name_hint": "在整个门户中替换 {{productName}}。"
     },
     "common": {
       "cancel": "取消",
@@ -23488,7 +23474,6 @@
       "source_saved_file_hint": "已在此保存。在你还原之前，这些值会覆盖 server.json。"
     },
     "settingsNav": {
-      "branding": "品牌",
       "server": "服务器",
       "sign_in": "登录",
       "users": "本地账户"

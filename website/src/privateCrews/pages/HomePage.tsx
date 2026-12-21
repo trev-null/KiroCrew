@@ -8,7 +8,7 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { AnimatePresence } from 'framer-motion'
-import { Check, Copy, House } from 'lucide-react'
+import { Check, Copy } from 'lucide-react'
 import { Btn } from '../../components/ui'
 import { i18nT } from '../../i18n/t'
 import { safeGetItem, safeRemoveItem, safeSetItem } from '../../utils/safeStorage'
@@ -76,7 +76,7 @@ export function HomePage({ member }: { member: Member }) {
 
   return (
     <div className="min-h-0 flex-1 overflow-y-auto pb-8" data-testid="home-page">
-      <PortalPageHeader art={ART.machines} icon={<House />} title={i18nT('privateCrews.home.title')} actions={<AddressChip address={address} />} />
+      <PortalPageHeader art={ART.machines} title={i18nT('privateCrews.home.title')} actions={<AddressChip address={address} />} />
       <div className="px-4 md:px-6">
         <AdminSetup member={member} />
         {member.role === 'admin' && <ServerLine />}

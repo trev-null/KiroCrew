@@ -5,7 +5,7 @@
  */
 import { useMemo, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { FileJson, Palette, Server, ShieldCheck, Users } from 'lucide-react'
+import { FileJson, Server, ShieldCheck, Users } from 'lucide-react'
 import SidePanelLayout, { type SidePanelTab } from '../../components/SidePanelLayout'
 import ErrorNotice from '../../components/ErrorNotice'
 import { Btn, CardFrameContext, ContentSkeleton } from '../../components/ui'
@@ -14,7 +14,7 @@ import { portalApi } from '../api'
 import { QK, errorText } from '../queries'
 import { ROUTES } from '../routes'
 import { SignInSection } from './SignInSection'
-import { BrandingSection, JsonSection, ServerSection } from './SimpleSections'
+import { JsonSection, ServerSection } from './SimpleSections'
 import { UsersSection } from './UsersSection'
 import { SectionArtContext } from './fields'
 import { ART, type Art } from '../art'
@@ -27,7 +27,6 @@ function known(): Record<string, Known> {
   return {
     sign_in: { art: ART.signIn, label: i18nT('privateCrews.settingsNav.sign_in'), icon: <ShieldCheck size={16} />, tile: 'var(--tile-blue)', render: () => <SignInSection /> },
     users: { art: ART.users, label: i18nT('privateCrews.settingsNav.users'), icon: <Users size={16} />, tile: 'var(--tile-green)', render: () => <UsersSection /> },
-    branding: { art: ART.branding, label: i18nT('privateCrews.settingsNav.branding'), icon: <Palette size={16} />, tile: 'var(--tile-pink)', render: () => <BrandingSection /> },
   }
 }
 
@@ -40,9 +39,7 @@ export function SettingsPage() {
   const list = useQuery({ queryKey: QK.settings, queryFn: portalApi.settingsSections })
   const sections = useMemo(() => known(), [])
   const ids = (list.data?.sections ?? []).map(s => s.id)
-  const artOf = (tab: string) => (tab === SERVER
-    ? { art: ART.server, icon: <Server /> }
-    : sections[tab] ? { art: sections[tab].art, icon: sections[tab].icon } : { art: ART.settings, icon: <FileJson /> })
+  const artOf = (tab: string) => (tab === SERVER ? ART.server : sections[tab]?.art ?? ART.settings)
   const tabs: SidePanelTab[] = [
     ...ids.map(id => {
       const k = sections[id]

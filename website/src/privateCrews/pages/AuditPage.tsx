@@ -7,7 +7,7 @@
 import { useState } from 'react'
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { motion } from 'framer-motion'
-import { Download, ScrollText } from 'lucide-react'
+import { Download } from 'lucide-react'
 import ErrorNotice from '../../components/ErrorNotice'
 import SimpleSelect from '../../components/SimpleSelect'
 import { Btn } from '../../components/ui'
@@ -242,7 +242,7 @@ export function AuditPage() {
 
   return (
     <div className="min-h-0 flex-1 overflow-y-auto pb-8" data-testid="audit-page">
-      <PortalPageHeader art={ART.audit} icon={<ScrollText />} title={i18nT('privateCrews.audit.title')} subtitle={i18nT('privateCrews.audit.subtitle')} />
+      <PortalPageHeader art={ART.audit} title={i18nT('privateCrews.audit.title')} subtitle={i18nT('privateCrews.audit.subtitle')} />
       <div className="px-4 md:px-6">
         <div className="mb-4 flex flex-wrap items-center gap-2" data-testid="audit-filters">
           <div className="min-w-0 flex-1 sm:max-w-[240px]">
@@ -283,7 +283,6 @@ export function AuditPage() {
         ) : entries.length === 0 ? (
           <PortalEmpty
             art={ART.audit}
-            icon={<ScrollText size={28} />}
             title={filtered ? i18nT('privateCrews.audit.empty_filtered') : i18nT('privateCrews.audit.empty')}
             action={filtered ? <Btn onClick={() => { setActor(''); setCategory(''); pickWindow('0') }}>{i18nT('privateCrews.audit.clear_filters')}</Btn> : undefined}
           />

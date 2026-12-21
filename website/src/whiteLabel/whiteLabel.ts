@@ -27,7 +27,7 @@ export interface WhiteLabelWire {
   hidden_surfaces?: string[]
   support_url?: string
   show_powered_by?: boolean
-  /** The ghost mascot; a Private Shared Crews server's `branding.mascot`. */
+  /** The ghost mascot; on unless a caller of `readWhiteLabel` turns it off. */
   mascot?: boolean
   /** The organization manages some fields (a Crew hosted by Private Shared Crews). */
   managed?: boolean

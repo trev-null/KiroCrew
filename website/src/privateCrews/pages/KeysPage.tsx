@@ -79,7 +79,7 @@ export function KeysPage() {
 
   return (
     <div className="min-h-0 flex-1 overflow-y-auto pb-8" data-testid="keys-page">
-      <PortalPageHeader art={ART.keys} icon={<KeyRound />} title={i18nT('privateCrews.keys.title')} subtitle={i18nT('privateCrews.keys.subtitle')} />
+      <PortalPageHeader art={ART.keys} title={i18nT('privateCrews.keys.title')} subtitle={i18nT('privateCrews.keys.subtitle')} />
       <div className="px-4 md:px-2">
         <CardFrameContext.Provider value="grouped">
           <SettingsSection

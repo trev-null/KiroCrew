@@ -9,8 +9,7 @@ import { newQueryClient } from '../api/queryClient'
  * `ThemeProvider` and `LanguageProvider` read the workspace's theme boot and
  * installed-theme catalog from a gateway (`/api/theme/boot`, `/api/themes`).
  * A Private Shared Crews server has neither: its look is the stock theme in
- * the visitor's own light or dark mode, kept per browser, plus the
- * organization's accent (`branding.ts`). Seeding both answers with
+ * the visitor's own light or dark mode, kept per browser. Seeding both answers with
  * `staleTime: Infinity` keeps those providers from asking at all.
  */
 export const THEME_BOOT_KEY = ['theme-boot'] as const

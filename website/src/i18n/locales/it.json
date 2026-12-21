@@ -23983,8 +23983,7 @@
       "dark": "Modalità scura",
       "light": "Modalità chiara",
       "menu": "Menu account di {{name}}",
-      "sign_out": "Esci",
-      "support": "Ottieni assistenza"
+      "sign_out": "Esci"
     },
     "app": {
       "loading": "Prepariamo tutto",
@@ -24113,19 +24112,6 @@
       "folder_lease": "ha avviato il runner di una cartella condivisa",
       "folder_session_start": "ha avviato una chat in una cartella condivisa",
       "folder_turn": "ha inviato un messaggio in una cartella condivisa"
-    },
-    "branding": {
-      "accent_color": "Colore d'accento",
-      "accent_hint": "Un colore esadecimale come #8e48ff. Lo usano pulsanti, evidenziazioni e il pannello di accesso.",
-      "body": "Come appaiono il portale e le vostre Crew alle vostre persone.",
-      "logo_hint": "Un indirizzo https:// o un percorso su questo server. Compare nella barra laterale e all'accesso.",
-      "logo_url": "Logo",
-      "mascot": "Mascotte fantasma",
-      "mascot_hint": "I fantasmi dell'accesso, del caricamento e delle schede delle Crew. Disattivata, mostra le iniziali.",
-      "pick_color": "Scegli un colore",
-      "preview": "Anteprima",
-      "product_name": "Nome del prodotto",
-      "product_name_hint": "Sostituisce {{productName}} in tutto il portale."
     },
     "common": {
       "cancel": "Annulla",
@@ -24542,7 +24528,6 @@
       "source_saved_file_hint": "Salvato qui. Questi valori sostituiscono server.json finché non ripristini."
     },
     "settingsNav": {
-      "branding": "Branding",
       "server": "Server",
       "sign_in": "Accesso",
       "users": "Account locali"

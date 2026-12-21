@@ -457,7 +457,7 @@ repeats the nested one for clients written to the dashboard's error contract.
 
 | Route | Who | What |
 |---|---|---|
-| `GET /api/v1/info` | anyone | branding, sign-in providers, `hosted_ui` |
+| `GET /api/v1/info` | anyone | product name, sign-in providers, `hosted_ui` |
 | `GET /api/v1/openapi.json` | anyone | the API description |
 | `GET/POST /api/v1/setup` | anyone, only before the first admin | first boot (section 8) |
 | `GET /api/v1/me` | member | the member, how they signed in, and the CSRF value |
@@ -497,16 +497,12 @@ by `npm run build` into `kiro_crew/static/dist/` beside the dashboard's
 `index.html` and sharing its hashed `/assets` chunks. With `hosted_ui` on, the
 server answers every portal address (`portal.SPA_PATHS`: `/`, `/sign-in`,
 `/setup`, `/set-password`, `/keys`, `/machines` (which redirects to `/`), `/admin/...`)
-with that page, the organization's `product_name` HTML-escaped into its
-`kirocrew-product-name` meta and its title, and its `accent_color`, `mascot`
-(`on`/`off`) and `logo_url` into the `kirocrew-brand-accent`,
-`kirocrew-mascot` and `kirocrew-logo` metas, so the boot screen and the first
-paint already wear the organization's colour, mark and ghost before the
-branding read lands, under the page's own
+with that page, the product name HTML-escaped into its
+`kirocrew-product-name` meta and its title, under the page's own
 Content-Security-Policy (`portal.page_policy`: scripts and connections
 same-origin with no inline script, inline styles allowed for the app's motion
-and overlay libraries, images from `data:`, `blob:` and the logo's `https`
-host, `frame-ancestors` as below). `/assets/<file>` (immutable), `/fonts/<file>`
+and overlay libraries, images from `'self'`, `data:` and `blob:`,
+`frame-ancestors` as below). `/assets/<file>` (immutable), `/fonts/<file>`
 and the icons come from the build, each resolved per request inside it, so `..`
 and a link out of the build answer 404; `/logo.png` is the packaged product
 logo. With no build on disk the page is a short plain notice saying to build
@@ -519,8 +515,7 @@ on a phone, its topbar and drawer (`MobileNavGlyph`, `MOBILE_NAV_WIDTH`);
 every page header leads with that page's own ghost (`CrewAvatar` over the
 avatar poses and tiles, `privateCrews/art.tsx`), with `StatCard` rows, the
 dashboard's empty-roster hero for an empty page and card-shaped skeletons while
-loading; with the mascot off the ghosts become the page's icon on an accent
-tile and the empty states the plain `EmptyState`; the gate screens compose
+loading; the gate screens compose
 `KasLoginGate`'s scrim, panel and `ShellAside`; pages use `PageHeader`, `Btn`,
 `SearchInput`, `PanelSectionHeader`, `EmptyState`, `ErrorNotice`,
 `ConfirmDialog`, `Modal`, `SegmentedControl`, `SimpleSelect`, `SecretField`,
@@ -533,12 +528,11 @@ it is kept); the account
 menu is the Radix dropdown the dashboard uses; toasts are
 `FileMenuResultToastFrame`. Every string is in the web app's catalog under
 `privateCrews.*`, data comes through React Query, dates through
-`i18n/format.ts`, and the theme is the dashboard's, light or dark. The
-organization's branding is mapped onto the dashboard's white-label seam
-(`BrandingValueProvider`, [white-label](white-label.md)): `accent_color` becomes
-the dashboard's brand accent (`applyBrandAccent`, so an embedding host's tokens
-still win over it), `logo_url` the rail logo, `support_url` the account menu's
-help link, `mascot` the ghosts. The app routes among its addresses in the
+`i18n/format.ts`, and the theme is the dashboard's stock one, light or dark.
+The server has no organization branding: `BrandingValueProvider`
+([white-label](white-label.md)) carries only the product name and the stock
+`/logo.png` rail mark (`privateCrews/branding.ts`), so the white label stays
+stock and the ghosts are always drawn. The app routes among its addresses in the
 browser; a signed-in person lands on *Home* at `/` (`routes.HOME`). A link
 from before this page (`#/crews`, `#/tokens`, `#/admin/settings/<section>`,
 `#/open/<id>?path=`, `#/set-password?token=`) is moved onto today's path on
@@ -613,20 +607,6 @@ The flip side of generic names is that a host page that already defines
 `--text` or `--border` for itself themes the elements with it; a `--kc-*` value
 overrides that.
 
-The organization's `accent_color` from `GET /api/v1/info` (read once per API
-client by the first element connected, and again by the sign-in element) is
-derived into the accent family by the dashboard's own code: `brand-accent.js` is
-a byte-for-byte copy of `website/src/whiteLabel/brandAccentCore.js`
-([white-label](white-label.md), "Brand accent"), and `brand.js` paints its light
-and dark families into one sheet every element adopts after the theme. Its
-values sit between a host's tokens and the stock defaults, so the order is
-`--kc-*`, then the dashboard token, then the organization's colour, then the
-Kiro palette, as on the dashboard, where an embedding host's tokens beat the
-brand accent. `website/src/whiteLabel/brandAccentParity.test.ts` and
-`test_private_crews_portal.py` fail while the copy differs from its source.
-`brand_accent` does not gate it: the portal always shows its own
-organization's colour, on its React page and in the components alike.
-
 **The ghost mascot.** The portal page draws the dashboard's ghosts with the
 dashboard's own components: `GHOST_POSE_ICONS` in a `SwapCarousel` while a page
 loads, `LookingGhost` on the sign-in and setup screens with its eyes following
@@ -648,10 +628,7 @@ motion is re-implemented without a framework:
 | `emptyArt` | the dashboard's empty-state ghosts | empty lists and errors |
 
 Under `prefers-reduced-motion: reduce` nothing moves, as on the dashboard.
-Branding decides the rest: with `mascot` off there is no confetti, the loader
-is a spinner, `LookingGhost` draws the product's initial, and ghost faces are
-initials on a tile; with an `accent_color` the page takes the accent, so a
-white-labelled server keeps the ghosts in its own color or turns them off.
+The ghosts are always drawn: the server has no setting that turns them off.
 
 Sign-in: `GET /auth/login?provider=<id>&next=<path>` (OIDC authorization code with
 PKCE, `state` and `nonce`), `GET /auth/callback`, `POST /auth/logout`.
@@ -740,14 +717,12 @@ that is waiting on their identity provider.
 Response shapes the portal codes against (`private_crews.api`, one route table
 that both registers the routes and generates `openapi.json`):
 
-* `GET /api/v1/info` → `{api_version, product_name, accent_color, logo_url,
-  short_name, brand_accent, lock_theme, hidden_surfaces, support_url, show_powered_by,
-  mascot,
-  public_url, providers:[{id,name}], dev_login, local_login, setup_required,
-  hosted_ui}`, a text field `null` when unset. SAML providers are listed like
-  OIDC ones; the portal shows a button per provider, each starting at
-  `/auth/login`. It is public, so it carries cosmetic fields only and never an
-  access decision such as the embedding origins.
+* `GET /api/v1/info` → `{api_version, product_name, public_url,
+  providers:[{id,name}], dev_login, local_login, setup_required, hosted_ui}`.
+  `product_name` is always the stock name (`config.DEFAULT_PRODUCT_NAME`).
+  SAML providers are listed like OIDC ones; the portal shows a button per
+  provider, each starting at `/auth/login`. It is public, so it never carries
+  an access decision such as the embedding origins.
 * `GET /api/v1/me` → `{member:{id,email,name,role,status,provider,groups}, auth,
   csrf}`, `auth` being `session` or `api_token` (`csrf` null for a token).
 * `GET /api/v1/directory?q=` → `{members:[{id,name,email}], groups}`, each group
@@ -810,8 +785,7 @@ bootstrap key: which addresses may receive a code is decided before anyone
 signs in, and the portal shows it read-only.
 
 The pages are server-rendered and script-free, styled by one stylesheet at
-`/connect/style.css` with the dashboard's tokens and the Kiro ghost mark (or the
-organization's logo and accent), so they work with `hosted_ui` off and on a
+`/connect/style.css` with the dashboard's tokens and the Kiro ghost mark, so they work with `hosted_ui` off and on a
 phone. They are meant to move into the portal's own entry once it has one; the
 flow and its checks stay in `connect`.
 
@@ -823,7 +797,8 @@ Tailscale collaborator, a relay teammate) is refused every route with
 because the stored member token acts on the server as the owner. The connect
 dialog first reads the server's `info`
 (`POST /api/private-servers/probe`) and draws its logo beside its name, or its
-initial on a tile when it has none: an `https://` `logo_url` is the browser's to
+initial on a tile when it has none (a server of this version sends no logo; one
+from before custom branding was removed may): an `https://` `logo_url` is the browser's to
 load, and a path on the server is read by the gateway (no redirect, 256 KiB,
 typed by its bytes as PNG, JPEG, WebP, ICO or SVG) and handed over as a `data:`
 URL, since the dashboard's CSP admits no `http` image and a loopback trial
@@ -880,25 +855,13 @@ pick up the same lease and command. Each run is a SEL row
 (`private_servers.runner_run`: server, pool, the command's first 200
 characters). Archives each way are capped at 40 MiB compressed.
 
-### Organization branding and embedding (`server.json`)
+### Embedding (`server.json`)
 
-`branding` carries `product_name`, `accent_color` (`#rrggbb`), `logo_url`
-(`https://` on a plain DNS host with at most a numeric port, or a path on this
-server; never `//`, credentials, whitespace or any of `;,'"<>\`), and the
-dashboard's white-label fields `short_name`, `brand_accent`, `lock_theme`,
-`hidden_surfaces`, `support_url` (`https://`) and `show_powered_by`, each
-validated with the dashboard's own white-label rule (`check_white_label_field`),
-so a value the server accepts is one a Kiro Crew client accepts. Every key is
-optional. The portal uses them: the logo, a support link in the sidebar and on
-the sign-in page, and a "powered by" credit when `show_powered_by` is on and the
-product is renamed. A client reads them from the public `GET /api/v1/info` (the
-connect dialog draws the server's name and logo from it). The portal's and the
-server's Content-Security-Policy add the logo's `https://<host>[:port]`
-(`Branding.logo_origin`, rebuilt from the parsed host and port) to `img-src`, so
-no part of `logo_url` can add a directive of its own.
-
-`branding.mascot` (a boolean, default `true`) turns the portal's ghost mascot
-on or off (section 5, "The ghost mascot"). It is a portal look only.
+The server has no organization branding: the product name, colour, logo,
+mascot and white-label fields it once took under `branding` are gone. A
+`server.json` that still holds `branding` loads with a warning and the key is
+ignored (`config.REMOVED_KEYS`), and a `branding` section saved in the database
+before the upgrade stays there unread.
 
 `embedding.allowed_origins` (in `server.json` only; no settings section edits
 it) lists the consoles that may frame the portal and its components, validated
@@ -1021,10 +984,9 @@ database (`settings` table, one JSON document per section):
 |---|---|---|
 | `sign_in` | `auth.providers`, `auth.admins`, `auth.session_hours`, `auth.local_login` | `providers[*].client_secret` |
 | `users` | none: local accounts are records (below) | |
-| `branding` | `branding` | |
 
-A section saved for the retired `sandboxes`, `limits` or `run_as` stays in the
-database and is never merged (section 3).
+A section saved for the retired `sandboxes`, `limits` or `run_as`, or for the
+removed `branding`, stays in the database and is never merged (section 3).
 
 Precedence is per section and whole: until a section is first saved in the
 portal it reads from `server.json`, so an operator's file keeps working; once
@@ -1165,10 +1127,9 @@ from a newer server (more steps than this one knows) is refused.
 `/admin/settings/<section>` is the settings area: a section list from
 `GET /api/v1/admin/settings` and one page per section, each in
 `website/src/privateCrews/settings/` (`SignInSection`, `UsersSection`, and
-`SimpleSections` for branding and the read-only server values), or a JSON
+`SimpleSections` for the read-only server values), or a JSON
 editor for a section without its own page. The components keep an element per
-section (`kc-settings-sign-in`, `kc-settings-users`, `kc-settings-branding`,
-`kc-settings-json`) for an embedding console. Sign-in shows each provider with
+section (`kc-settings-sign-in`, `kc-settings-users`, `kc-settings-json`) for an embedding console. Sign-in shows each provider with
 the addresses to register at the identity provider (the OIDC redirect URI; a
 SAML provider's ACS and SP metadata URLs), a provider dialog for every field of
 either type with a *Test* button, the auto-admin emails, the local sign-in

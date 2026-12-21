@@ -1,6 +1,6 @@
 /**
  * One brand colour to the dashboard's accent tokens, with the formula the
- * dashboard and the Private Shared Crews portal paint their own accent with
+ * dashboard paints its own accent with
  * (website/src/whiteLabel/brandAccentCore.js), so a host that passes the same
  * colour to every surface gets the same accent on each.
  */

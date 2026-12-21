@@ -14,8 +14,7 @@ import type { Pool, Runner, ServerInfo } from './types'
 
 const NOW = 1_800_000_000
 const INFO: ServerInfo = {
-  api_version: 1, product_name: 'Acme Crews', accent_color: null, logo_url: null, short_name: null,
-  lock_theme: false, hidden_surfaces: [], support_url: null, show_powered_by: true, mascot: true,
+  api_version: 1, product_name: 'Acme Crews',
   public_url: 'https://crews.example.com', providers: [], dev_login: false, local_login: true,
   setup_required: false, hosted_ui: true,
 }

@@ -70,7 +70,7 @@ export class KcSettingsUsers extends KcElement {
   table() {
     const accounts = this._data.accounts || [];
     if (!accounts.length) {
-      return h('div', { class: 'panel empty', part: 'empty' }, emptyArt(icon('user', { size: 24 }), 'pose-7'), h('h3', { text: t('settings.users.empty_title') }), h('p', { text: t('settings.users.empty_body') }));
+      return h('div', { class: 'panel empty', part: 'empty' }, emptyArt('pose-7'), h('h3', { text: t('settings.users.empty_title') }), h('p', { text: t('settings.users.empty_body') }));
     }
     const cols = ['settings.users.col_user', 'settings.users.col_role', 'settings.users.col_password'];
     return h(

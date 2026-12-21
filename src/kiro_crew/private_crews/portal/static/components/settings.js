@@ -11,7 +11,7 @@ import { t } from '../strings.js';
 import { icon } from '../icons.js';
 import { settingsStyles } from './settings-common.js';
 
-const ICONS = { sign_in: 'shield', users: 'users', branding: 'image', server: 'server' };
+const ICONS = { sign_in: 'shield', users: 'users', server: 'server' };
 const SERVER = 'server';
 const BOOTSTRAP_KEYS = ['public_url', 'region', 'listen', 'tls', 'trusted_proxies', 'hosted_ui', 'dev_login'];
 

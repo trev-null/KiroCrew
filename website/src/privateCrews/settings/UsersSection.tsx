@@ -5,7 +5,7 @@
  */
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { KeyRound, Plus, UserRound } from 'lucide-react'
+import { KeyRound, Plus } from 'lucide-react'
 import { CopyCommand } from '../../components/agentHarness/CopyCommand'
 import ErrorNotice from '../../components/ErrorNotice'
 import StatusNotice from '../../components/StatusNotice'
@@ -149,7 +149,7 @@ export function UsersSection() {
         {accounts.isPending ? <CardSkeletons count={3} /> : accounts.isError ? (
           <ErrorNotice message={errorText(accounts.error, i18nT('privateCrews.users.load_failed'))} noHandoffReason="the portal runs no agent" />
         ) : rows.length === 0 ? (
-          <PortalEmpty art={ART.users} icon={<UserRound size={26} />} title={i18nT('privateCrews.users.empty_title')} body={i18nT('privateCrews.users.empty_body')} />
+          <PortalEmpty art={ART.users} title={i18nT('privateCrews.users.empty_title')} body={i18nT('privateCrews.users.empty_body')} />
         ) : (
           <SettingsCard>
             {rows.map(a => <AccountRow key={a.member_id} account={a} onReset={() => { void askReset(a) }} />)}
