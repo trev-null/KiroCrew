@@ -707,7 +707,7 @@ Crew of its own; your Crew is this one.
 
 **Connect.** Settings → Session Environments → Kiro Crew Server → *Connect to a private
 server*. Type the server's address (`https://crews.example.com`); Kiro Crew
-reads the server's name and logo from it. *Sign in* opens the server's own
+reads the server's name from it. *Sign in* opens the server's own
 sign-in page in a new tab (your organization's single sign-on, a password, or
 whatever the server offers), which then asks *Allow Kiro Crew on <this
 computer> to use your account?*. Allow, and:
@@ -726,9 +726,16 @@ tokens there; Kiro Crew keeps it in its secrets vault, never in `config.json`
 
 **What a connected server gives you.** The server's runner pools show in the
 place you pick where a chat runs, and a chat's agent can borrow a runner for a
-step. The sign-ins your chats on its runners use (an API key for each agent
-harness) are kept on the server, set from Settings → Remote Crew → Private
-servers on this computer.
+step. The sign-ins your chats on its runners use are the ones this computer
+already has: the server's card has a *Share my agent sign-ins* switch that
+sends what Settings → Agent Harness holds (Claude Code can be shared with your
+Claude account through its remote sign-in instead of an API key). When a shared
+sign-in expires, the chat asks you to sign in again and shares the new one. The
+card also has *Run my work on this computer* (on by default: work you or your
+agent send to your desktop on that server runs here, as you) and *Release a
+runner after work stops*. To share a folder or a chat with colleagues, use
+*Share* on its right-click menu; what others shared with you is under *Shared
+with you* in the sidebar.
 
 **Connect again, disconnect.** When the server no longer accepts the token
 (you revoked it there, an admin disabled your account) the server's row says

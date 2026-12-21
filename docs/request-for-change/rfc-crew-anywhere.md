@@ -184,8 +184,12 @@ its own name and help desk.
 ### 6.3 With a Private Shared Crews server
 
 *Superseded: the Private Shared Crews server no longer hosts Crews
-([rfc-private-shared-crews](rfc-private-shared-crews.md), "Hosting withdrawn"),
-so `join` and the server's relay are gone. Kept as history.*
+([rfc-private-shared-crews](rfc-private-shared-crews.md), section 11), so `join`
+and the server's relay are gone, and since 2026-12-21 the server has no
+organization branding at all: no product name, colour, logo or mascot, no
+Branding settings section and no `branding` key (a config that still holds one
+loads with a warning). Nothing writes `managed_fields` any more. Kept as
+history; a gateway's own Branding (6.1) and Embedding (6.2) are unchanged.*
 
 Both halves work on a hosted Crew through the server rather than the Crew's own
 routes ([rfc-private-shared-crews](rfc-private-shared-crews.md)):
@@ -236,7 +240,7 @@ leaves; `test_sandbox_governance_mask.py` places each in exactly one disposition
 | 2 | Brand accent and theme lock. | The accent meets the contrast floor in both modes for every `#rrggbb`; High Contrast is untouched; a locked theme refuses a mode change and accepts the same values re-sent. |
 | 3 | Embedding: config, catalogue, owner mint, scope, framing, cookies, revocation, `/embed/*`, protocol. | An owner-admin route is 403 `embed_scope` from an embed session in every middleware branch; removing the origin ends the session at the next request; no response outside an embed session gains a frame ancestor. |
 | 4 | Host keys, `kirocrew embed`, the SDK package. | A host key mints only for its own origins; deleting the host ends its sessions; the SDK's protocol copy equals the frame's (parity test). |
-| 5 | Organization-managed branding and relay-verified grants. Depends on [rfc-private-shared-crews](rfc-private-shared-crews.md) Phase 1. | A managed field refuses an owner write with 409; a forged `x-kiro-relay-embed` header from a client never reaches the policy. |
+| 5 | *Superseded with 6.3: no server writes managed branding or mints relay-verified grants.* Organization-managed branding and relay-verified grants. | A managed field refuses an owner write with 409; a forged `x-kiro-relay-embed` header from a client never reaches the policy. |
 
 Phases 1 and 3 are independent of each other.
 
