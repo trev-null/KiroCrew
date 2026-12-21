@@ -114,6 +114,11 @@ ROUTES: Final[dict[tuple[str, str], RouteAccess]] = {
         "private_servers.runner_targets", PREVIEW
     ),
     ("POST", "/api/private-servers/runner-run"): RouteAccess("private_servers.runner_run", PREVIEW),
+    # The ``server_secrets`` tool's gateway leg, on the same terms
+    # (handlers/private_server_secrets.py).
+    ("POST", "/api/private-servers/chat-secrets"): RouteAccess(
+        "private_servers.chat_secrets", PREVIEW
+    ),
     # Strict internal path: the ``permissions`` tool's gateway leg, called with the
     # internal secret for an attested session (handlers/permissions.py). It posts a
     # card and stores nothing; only the owner's press in Slack stores a role or a line.
@@ -891,6 +896,20 @@ ROUTES: Final[dict[tuple[str, str], RouteAccess]] = {
     ),
     ("DELETE", "/api/private-servers/{server_id}/harness-profile/{harness}"): RouteAccess(
         "private_servers.harness_profile.write", UNSTABLE
+    ),
+    # The secrets a server keeps for the person (handlers/private_server_secrets.py):
+    # never a value on the read.
+    ("GET", "/api/private-servers/{server_id}/secrets"): RouteAccess(
+        "private_servers.secrets.read", UNSTABLE
+    ),
+    ("POST", "/api/private-servers/{server_id}/secrets"): RouteAccess(
+        "private_servers.secrets.write", UNSTABLE
+    ),
+    ("PATCH", "/api/private-servers/{server_id}/secrets/{secret_id}"): RouteAccess(
+        "private_servers.secrets.write", UNSTABLE
+    ),
+    ("DELETE", "/api/private-servers/{server_id}/secrets/{secret_id}"): RouteAccess(
+        "private_servers.secrets.write", UNSTABLE
     ),
     ("GET", "/api/private-servers/{server_id}/pools"): RouteAccess(
         "private_servers.pools.read", UNSTABLE

@@ -26,6 +26,8 @@ talks to this server. What the server does:
   sandbox pools").
 * **Harness profiles.** Each member keeps the sign-ins their chats on runner
   pools use (section 4, "Harness sign-ins").
+* **Secrets.** Each member keeps GitHub tokens, AWS profiles, variables and
+  files that their chats on runners start with (section 4, "Secrets for chats").
 * **Shared folders.** A folder is a named workspace on a pool that its owner
   shares with people and groups; everyone it is shared with chats in it from
   their own client, and its turns run on the runner. A person may share a
@@ -406,8 +408,9 @@ and the runner-side routes) and `api` (the HTTP routes).
   `SessionChannel.admit` lets in: the lease's owner only, or for a shared
   folder's lease the rule under "Shared folders"; a held lease resumes; at most
   `MAX_CLIENTS_PER_LEASE`; audited `lease.session_attach`). The server strips
-  `client`, `member`, `to` and `env` from a client frame, stamps the first two,
-  and adds the sender's harness sign-in as `env` to `initialize`,
+  `client`, `member`, `to`, `env` and `secrets` from a client frame, stamps the
+  first two, and adds the sender's harness sign-in as `env` and their `secrets`
+  ("Secrets for chats") to `initialize`,
   `session/new`, `session/load` and `session/prompt` only. The host numbers
   harness notifications into `.kirocrew-host/history.jsonl` in the folder and
   replays them after a `hello`'s `since`; a harness permission ask goes to the
@@ -421,7 +424,12 @@ and the runner-side routes) and `api` (the HTTP routes).
   client reads an answer without `modes` as a failed load and starts a new
   conversation. A harness started since then gets the client's own
   `session/load`, tool servers included, and its answer, refusal or not, is
-  passed on. A load naming another conversation than the session's is refused.
+  passed on. A client that stayed connected while the runner restarted prompts
+  without loading, so the host keeps the tool servers each conversation was opened
+  with (`session-tools.json`, their names and ids, never their `env`) and loads it
+  back with them. A conversation held with no tool servers is opened again, on a
+  new harness and between turns, for a client whose `session/load` names some.
+  A load naming another conversation than the session's is refused.
   A request the host cannot serve (a harness
   not installed on the runner, one that exits as it starts, whose stderr tail
   the answer quotes) gets a JSON-RPC error answer, never silence. Stdout lines
@@ -478,6 +486,51 @@ and the runner-side routes) and `api` (the HTTP routes).
   runner is signed out (the shared token expired or was revoked) gets a sign-in
   row naming the server, and the chat's card signs in again here and shares it
   with that server again (`dashboard/chat_turn/sign_in_row.py`, `kas-auth.md`).
+- **Secrets for chats** (`private_crews.member_secrets`, `secret_kinds`,
+  `store_member_secrets`, schema step 17). A member keeps up to 50 secrets
+  (256,000 characters in all), each sealed under
+  `member-secret:<member>:<secret>`. A read answers the plain fields and a hint
+  of each secret one, never a value, to that member alone. Kinds:
+  - `github` (`token`; `host`, `git_name`, `git_email`): `GH_TOKEN`
+    (`GH_ENTERPRISE_TOKEN` and, alone, `GH_HOST` for another host), a git
+    credential helper for the host, its SSH addresses rewritten to HTTPS and
+    the commit identity, all through `GIT_CONFIG_*`.
+  - `aws` (`access_key_id`, `secret_access_key`; `session_token`, `region`,
+    `profile`): one profile in the files `AWS_SHARED_CREDENTIALS_FILE` and
+    `AWS_CONFIG_FILE` name; the only profile is also `AWS_PROFILE`.
+  - `env` (`variable`, `value`): one variable, under the harness sign-ins' name rules.
+  - `file` (`path`, `content` up to 12,000 characters): a file under the home
+    folder. `REFUSED_HOME` lists the places that run or configure something.
+
+  `mount: false` keeps a secret without giving it to chats. Two mounted secrets
+  that take one place (a variable, profile, host or path) are refused,
+  `409 secret_conflict`.
+  - **Who gets them.** `member_secrets.for_lease` answers the sender's mounted
+    secrets only on a lease the sender alone can run agents on: agents of one
+    lease share a container and a user, so a folder shared with anyone gets an
+    empty list, which also takes back what was placed. A turn already running
+    when the folder is shared keeps its environment until it ends.
+  - **On the runner** (`sandboxes.lease_secrets`). Files go owner-only into
+    `<lease>/secrets`, beside the workspace and never in it, mounted read-only at
+    `/run/kirocrew/secrets` in the lease container. A `file` secret is a link in
+    the home folder (a copy on Windows), which git is told to ignore; a path
+    that already holds something is left alone, and no link of the agent's is
+    followed. They go when the lease ends, and before a snapshot is packed.
+  - **Changes** apply from the chat's next message. A harness that runs on a
+    changed or removed variable is stopped once it has no turn, and the next
+    prompt starts it again with the conversation loaded. The harness's own
+    sign-in wins over a secret of the same name.
+  - **Not covered.** A borrowed step (`runner_run`), `lease_exec`,
+    `lease_stream` and chats on the person's own computer get none.
+  - **Managing them.** The portal's *Secrets* page (`/secrets`), the server's
+    card in Settings > Session Environments
+    (`dashboard/handlers/private_server_secrets.py`), and a chat's
+    `server_secrets` tool (`POST /api/private-servers/chat-secrets`; refused for
+    a chat on a messaging channel or one a shared Slack user drove). The tool
+    never answers a value.
+
+  Audits: `secret.create`, `.update`, `.delete`, and `.mount` when the set a
+  lease gets changes; names and ids only.
 - **The runner agent in a pool** (`sandboxes.runner_agent`,
   `sandboxes.runner_pool_agent`). `--enrollment-token` enrolls it; it sends its
   facts with every poll, rotates when a poll says `rotate`, keeps one owner-only
@@ -785,8 +838,8 @@ A member whose status is not `active` can do neither.
   host already runs that key's harness session it answers with that session's
   id instead of starting another, so later members continue the same
   conversation. A member's own chat shows their own turns live; another member's
-  turns reach it through the shared harness conversation and the folder's session
-  list, not as a live mirror.
+  turns reach it through the shared harness conversation, and show in it once each
+  has ended, not as a live mirror (`private_servers/incoming.py`, below).
 - **Its transcript** (`store_folder_entries`, `api_folder_entries`). Each session
   keeps the prompts and replies its participants' clients ran in it, wherever
   they ran them: `POST /api/v1/folders/{id}/sessions/{session_id}/entries`
@@ -795,6 +848,7 @@ A member whose status is not `active` can do neither.
   the schema marks the text `x-multiline`, the one string kind
   `api_common.validate` lets hold them) numbers them after the session's
   last (`seq`), counts each prompt as a turn of the poster in the session's index
+  (whose row also names the newest entry, `last_seq`)
   and audits `folder.turn` with how many and where they ran. `GET` of the same
   path returns them oldest first after `?after=`, 500 at a time, each with who
   posted it (`by`). A session keeps its newest `MAX_SESSION_ENTRIES`. Anyone who
@@ -832,9 +886,24 @@ A member whose status is not `active` can do neither.
   the runner starts with the turns run on a computer after the runner's last
   (`mirror.pending_for_runner`, `seed_text`), so the agent there continues the
   conversation. Its own turns are posted as `ran: runner`. The session
-  environment picker still lists each folder beside the pools. Not yet: a chat
-  running on its sharer's computer does not read the turns others ran on the
-  runner; the sharer sees them by opening the session from the server.
+  environment picker still lists each folder beside the pools.
+- **On the client: teammates' turns come back** (`private_servers/incoming.py`).
+  Every `POLL_SECONDS` (15) while sharing is on, the gateway lists the sessions of
+  each shared folder a chat open here is linked to. A session whose `last_seq` is
+  past the chat's `seen` mark has its newer entries read, and the ones other chats
+  posted, on the runner or on someone's computer, are added to the local chat like
+  a catch-up's (`meta.sharedEntry`, `sharedSession`, `sharedRan`, `sharedBy`), then
+  a `chat_rows_added` frame has the dashboard re-read it. A chat with a turn
+  running waits for a later pass, a prompt waits for its reply, and a folder that
+  will not answer is asked less often, up to `MAX_RETRY_SECONDS`. The rows show
+  under the sender's name (`sharedChatSender`), are never posted back, and never
+  run again here: Regenerate, Edit and resend and Rewind on one answer `409
+  shared_message_replay_refused`. The chat's own agent did not run those turns, so
+  its next turn starts with them as earlier conversation, once (the `told` mark), framed as other
+  people's words rather than instructions and free to speak of; a
+  chat on the folder's runner is told only of turns run on a computer. Files a
+  runner turn changed stay on the runner, and skills and files on a person's
+  computer never reach a runner chat.
 
 ### Network isolation
 
@@ -899,6 +968,7 @@ password sign-in the portal posts to; `/connect` the client approval page;
 | `GET/POST /api/v1/me/tokens`, `DELETE .../{token_id}` | member (create: session only) | their API tokens |
 | `POST /api/v1/connect/token` | anyone holding a connect code and its PKCE verifier | a member API token for a Kiro Crew client (below) |
 | `GET /api/v1/me/harness-profile`, `PUT`/`DELETE .../{harness}` | member | their harness sign-ins (section 4) |
+| `GET/POST /api/v1/me/secrets`, `PATCH`/`DELETE .../{secret_id}` | member | the secrets their chats on runners start with (section 4) |
 | `POST /api/v1/me/password` | local member, session | change their own password |
 | `GET /api/v1/compute`, `POST /api/v1/compute/preview` | member | `{choices}`: where they may run work; where a lease would go |
 | `GET/POST /api/v1/leases`, `GET/PATCH/DELETE .../{lease_id}` (`PATCH` sets `hold_minutes` and `label`), `POST .../release`, `.../resume`, `.../exec`, `GET .../exec/{exec_id}` | member (their own leases; `scope=all` for an admin) | runner leases (section 4) |
@@ -1408,6 +1478,8 @@ the lease transfers under `/runner/v1/leases/{id}/`; the session host's
 * The server stores no model credential of its own. A member's harness profile
   is sealed, bound to that member and harness, never answered back, and handed
   only to the session host of that member's own lease, inside a frame's `env`.
+* A member's secrets are sealed the same way and reach only leases that member
+  alone can run agents on. The agent can read them there: that is their purpose.
 * A cloud sandbox pool's provider key is sealed, write-only and never leaves
   the server; a sandbox gets only a one-use enrollment token, serves one lease
   and is killed when it ends (section 4, "Cloud sandbox pools").
@@ -1630,7 +1702,12 @@ pools and their members, step 9 (`LEASE_BALANCE_SCHEMA`) the runner lease's
 sandbox provider and its sealed key (section 4, "Cloud sandbox pools"). Step 13 is each folder session's transcript
 (`store_folder_entries.FOLDER_ENTRIES_SCHEMA`). Step 14
 (`store_member_groups.MEMBER_GROUPS_SCHEMA`) adds `member_groups` and the
-member's `local_groups_json` (section 2, "Groups kept on the server"). A new table or
+member's `local_groups_json` (section 2, "Groups kept on the server"). Step 15
+(`store_folders.FOLDER_KIND_SCHEMA`) records whether a shared record is a folder
+or one chat. Step 16 (`pools.store_pools.LEASE_SECRETS_SCHEMA`) is where lease
+secrets start being checked (section 4). Step 17
+(`store_member_secrets.MEMBER_SECRETS_SCHEMA`) adds `member_secrets` (section 4,
+"Secrets for chats"). A new table or
 column is a new step at the end, never an edit to a released one. A database
 from a newer server (more steps than this one knows) is refused.
 

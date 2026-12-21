@@ -64,6 +64,10 @@ from kiro_crew.dashboard.session_control_parts.crew_filing import (
     _crew_filing_answer,
     _in_turned_on_crew_tree,
 )
+from kiro_crew.dashboard.session_control_parts.session_create_environment import (
+    environment_for_child,
+    placed_at_birth,
+)
 from kiro_crew.dashboard.session_control_parts.session_create_folder import (
     folder_project_for_create,
     inherited_project_folder,
@@ -381,6 +385,7 @@ async def create_session(
             "incognito and temporary sessions cannot create sessions", code="ephemeral_caller"
         )
 
+    environment = await environment_for_child(caller_slot)
     # The child is created in the CALLER'S workspace, not the default one.
     # Workspace is the memory boundary and `authorize_target` refuses a
     # cross-workspace target, so a child left in "default" would be a boundary
@@ -1486,7 +1491,8 @@ async def create_session(
                 from kiro_crew.slack.code_channels.store import store as code_channel_store
 
                 code_channel_store().record_worker(slot.key, caller_key)
-            log.update_metadata(session_key, metadata)
+            with placed_at_birth(effective_session_key(slot), environment):
+                log.update_metadata(session_key, metadata)
             birth_persisted = True
 
         def _seed_live_pct() -> None:
@@ -1667,6 +1673,7 @@ async def create_session(
             "model": model_name,
             "reasoning_effort": effort_name,
             "backend": backend_stored,
+            "environment": environment.profile if environment else "",
             # Which of the two the crewmate's profile supplied rather than the
             # call, so a worker found on an unexpected model is traceable to
             # the record that chose it. "" when the call named both or the
@@ -1701,6 +1708,7 @@ async def create_session(
         **({"model": model_name} if model_name else {}),
         **({"reasoning_effort": effort_name} if effort_name else {}),
         **({"backend": backend_stored} if backend_stored else {}),
+        **({"environment": environment.label} if environment else {}),
         **({"autocompact_pct": pct_override} if pct_override is not None else {}),
         **({"skills": list(listed)} if listed else {}),
         **withheld_meta,

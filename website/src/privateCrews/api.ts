@@ -12,6 +12,7 @@
  * A list that can grow answers one page and a `next_cursor`; `all` walks them.
  */
 import { apiTransport } from '../api/apiTransport'
+import type { NewSecret, SecretChange, ServerSecret } from '../components/serverSecrets/model'
 import type {
   ApiToken, AuditEntry, ComputeGroup, ComputeGroupChange, DeployTemplates, Directory, LocalAccount, Me, Member, MemberGroup,
   MetricsSnapshot, MetricsToken, NewPoolToken, PasswordLink, Pool, PoolCloudAnswer, PoolCloudChange, PoolSettings, PoolToken, PoolTokenKind,
@@ -185,6 +186,11 @@ export class PrivateCrewsApi {
   listTokens = () => this.all<ApiToken>('/api/v1/me/tokens', 'tokens')
   createToken = (name: string) => this.request<{ token: ApiToken; secret: string }>('POST', '/api/v1/me/tokens', { body: { name } })
   revokeToken = (id: string) => this.request<void>('DELETE', `/api/v1/me/tokens/${enc(id)}`)
+  listSecrets = () => this.all<ServerSecret>('/api/v1/me/secrets', 'secrets')
+  createSecret = async (secret: NewSecret) => (await this.request<{ secret: ServerSecret }>('POST', '/api/v1/me/secrets', { body: secret })).secret
+  updateSecret = async (id: string, change: SecretChange) =>
+    (await this.request<{ secret: ServerSecret }>('PATCH', `/api/v1/me/secrets/${enc(id)}`, { body: change })).secret
+  deleteSecret = (id: string) => this.request<void>('DELETE', `/api/v1/me/secrets/${enc(id)}`)
 
   // -- administration -------------------------------------------------------
   listMembers = () => this.all<Member>('/api/v1/admin/members', 'members')

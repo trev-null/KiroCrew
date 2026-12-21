@@ -9,7 +9,9 @@ frame to the host stamped with the client's socket id and member id. A frame
 that starts harness work (``session/new``, ``session/load``, ``session/prompt``)
 also gets the sender's harness sign-in, ``env``, from their profile
 (:mod:`kiro_crew.private_crews.harness_profiles`); nothing else does, and a
-client's own ``env`` is dropped. ``mcp`` frames (the agent's tool servers,
+client's own ``env`` is dropped. The same frames carry the sender's ``secrets``
+(:mod:`kiro_crew.private_crews.member_secrets`), empty where someone else may
+run agents on the lease too. ``mcp`` frames (the agent's tool servers,
 which run on the client's computer) pass under the same admission as ``acp``
 ones, and the host is told when a client leg closes (``left``). ``crew`` frames
 (streams to a chat's own Kiro Crew on the runner) name no session and never keep a
@@ -79,7 +81,7 @@ _CLIENT_TYPES = (
     contract.TYPE_CREW,
 )
 _SESSION_KEY_RE = re.compile(r"[A-Za-z0-9._-]{1,%d}" % contract.MAX_SESSION_KEY_CHARS)
-_STAMPED = ("client", "member", "to", contract.FIELD_ENV)
+_STAMPED = ("client", "member", "to", contract.FIELD_ENV, contract.FIELD_SECRETS)
 
 #: ``admit(lease, member, frame)``: forward the frame (True) or drop it. ``frame`` is
 #: None when the member asks to attach at all.
@@ -109,6 +111,8 @@ class _Lease:
     runner_id: str = ""
     clients: dict[str, _Client] = field(default_factory=dict)
     touched: float = 0.0
+    #: The secrets last handed to the host, by id, so each change is audited once.
+    secret_ids: tuple[str, ...] = ()
 
 
 class SessionChannel:
@@ -144,6 +148,23 @@ class SessionChannel:
 
         store = self.ctx.store
         return await store.call(harness_profiles.env_for, self.ctx, member_id, harness)
+
+    async def _secrets(
+        self, lease: RunnerLease, slot: _Lease, member: Member
+    ) -> list[dict[str, Any]]:
+        """What ``member``'s agents on ``lease`` start with; audited when it changes."""
+        from kiro_crew.private_crews import member_secrets
+
+        store = self.ctx.store
+        found = await store.call(member_secrets.for_lease, self.ctx, lease, member.id)
+        given = tuple(str(s["id"]) for s in found)
+        if given != slot.secret_ids:
+            slot.secret_ids = given
+            if given:
+                await store.call(
+                    self.ctx.audit, member, "secret.mount", lease.id, secrets=list(given)
+                )
+        return found
 
     # -- the runner's host leg ------------------------------------------------------------
     async def host(self, request: web.Request) -> web.StreamResponse:
@@ -352,6 +373,7 @@ class SessionChannel:
                 harness = frame.get("harness")
                 env = await self.env_for(member.id, harness) if isinstance(harness, str) else None
                 frame[contract.FIELD_ENV] = env or {}
+                frame[contract.FIELD_SECRETS] = await self._secrets(lease, slot, member)
         elif frame["type"] == contract.TYPE_CREW and not await self.admit(lease, member, frame):
             return
         frame["client"], frame["member"] = client_id, member.id

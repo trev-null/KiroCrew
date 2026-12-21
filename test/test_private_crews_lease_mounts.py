@@ -42,7 +42,7 @@ class HostEngine:
                 return 125, f"bind source path does not exist: {source}"
             return 0, (self.root / args[-1].rsplit("/", 1)[1]).read_text(encoding="utf-8")
         if args[0] == "run":
-            self.binds = [args[args.index("-v") + 1]]
+            self.binds = [args[i + 1] for i, a in enumerate(args) if a == "-v"]
         if args[0] == "rm":
             self.binds = []
         return 0, ""
@@ -86,7 +86,11 @@ async def test_the_lease_container_mounts_the_folder_by_its_host_path(
     _install(monkeypatch, engine)
     shell = LeaseShell("l-abc", leases / "l-abc" / "work", engine="docker", image=IMAGE)
     await shell.ensure()
-    assert engine.binds == [f"{VOLUME}/leases/l-abc/work:/workspace"]
+    mounted = [
+        f"{VOLUME}/leases/l-abc/work:/workspace",
+        f"{VOLUME}/leases/l-abc/secrets:/run/kirocrew/secrets:ro",
+    ]
+    assert engine.binds == mounted
     assert list(leases.iterdir()) == [leases / "l-abc"], "the marker is removed"
 
     # The answer is kept, and the running container is kept with it.
@@ -98,7 +102,7 @@ async def test_the_lease_container_mounts_the_folder_by_its_host_path(
     # One an older runner started on a path the host does not have is replaced.
     engine.binds = [f"{leases / 'l-abc' / 'work'}:/workspace"]
     await shell.ensure()
-    assert engine.binds == [f"{VOLUME}/leases/l-abc/work:/workspace"]
+    assert engine.binds == mounted
 
 
 @pytest.mark.asyncio

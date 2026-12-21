@@ -50,6 +50,7 @@ SPA_PATHS = (
     "/setup",
     "/set-password",
     "/keys",
+    "/secrets",
     "/machines",
     "/admin",
     "/admin/{tail:.+}",

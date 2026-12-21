@@ -258,6 +258,32 @@ MEMBER_GROUP = _obj(
     },
     ("id", "name", "key", "members"),
 )
+MEMBER_SECRET = _obj(
+    {
+        "id": _STR,
+        "name": _STR,
+        "kind": {"type": "string", "enum": ["github", "aws", "env", "file"]},
+        "mount": {"type": "boolean", "description": "Whether your chats on runners get it."},
+        "fields": {
+            "type": "object",
+            "description": "The fields that are not secret, by name.",
+            "additionalProperties": _STR,
+        },
+        "hints": {
+            "type": "object",
+            "description": "Each secret field it holds: its last characters, or null.",
+            "additionalProperties": {"type": ["string", "null"]},
+        },
+        "available_as": {
+            "type": "array",
+            "items": _STR,
+            "description": "Where a chat finds it: a variable, a profile or a path.",
+        },
+        "created_at": _NUM,
+        "updated_at": _NUM,
+    },
+    ("id", "name", "kind", "mount", "fields", "hints", "available_as"),
+)
 POOL_TOKEN = _obj(
     {
         "id": _STR,
@@ -438,6 +464,7 @@ FOLDER_SESSION = _obj(
         "last_sender": {"oneOf": [PERSON_REF, {"type": "null"}]},
         "last_active_at": _NUM,
         "turns": _INT,
+        "last_seq": _INT,
     },
     ("id", "folder_id", "title"),
 )
@@ -518,6 +545,7 @@ COMPONENTS: dict[str, Any] = {
     "Pool": POOL,
     "ComputeGroup": COMPUTE_GROUP,
     "MemberGroup": MEMBER_GROUP,
+    "MemberSecret": MEMBER_SECRET,
     "PoolToken": POOL_TOKEN,
     "Lease": LEASE,
     "LeaseExec": LEASE_EXEC,

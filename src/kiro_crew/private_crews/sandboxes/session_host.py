@@ -39,6 +39,10 @@ What the host does to the ACP it carries:
 
 The sign-in lives only in this process's memory, the harness's environment and, for
 a chat with its own Kiro Crew, that gateway's.
+The sender's ``secrets`` are put in place before the harness starts
+(:mod:`.lease_secrets`). One that changed or went is taken back at once: a harness
+that still runs on it is stopped when it has no turn, else when its turn ends, and
+the next prompt starts it again with the conversation loaded.
 """
 
 from __future__ import annotations
@@ -65,7 +69,7 @@ from kiro_crew.private_crews.sandboxes.session_attach import (
     turn_ended_note,
 )
 from kiro_crew.private_crews.sandboxes.session_crew import LeaseCrew
-from kiro_crew.private_crews.sandboxes.session_mcp import McpTunnels
+from kiro_crew.private_crews.sandboxes.session_mcp import McpTunnels, placeholders
 from kiro_crew.private_servers import session_host_contract as contract
 
 logger = logging.getLogger(__name__)
@@ -73,6 +77,8 @@ logger = logging.getLogger(__name__)
 HOST_DIR = ".kirocrew-host"
 HISTORY_FILE = "history.jsonl"
 SESSIONS_FILE = "sessions.json"
+#: The tool servers each conversation was last opened with, as its client named them.
+TOOLS_FILE = "session-tools.json"
 #: The most history frames one hello replays.
 MAX_REPLAY = 5000
 REDIAL_MIN = 1.0
@@ -114,6 +120,8 @@ class _Session:
     harness: str
     proc: Optional[asyncio.subprocess.Process] = None
     env: dict[str, str] = field(default_factory=dict)
+    #: The secrets' environment its harness was started with.
+    secret_env: dict[str, str] = field(default_factory=dict)
     init_result: Any = None
     acp_session: str = ""
     #: What the running harness answered when it opened ``acp_session``, kept
@@ -136,6 +144,8 @@ class _Session:
     #: The bridged ``mcpServers`` the conversation was opened with, sent again when
     #: a restarted harness loads it back.
     mcp_servers: list[Any] = field(default_factory=list)
+    #: The placeholders it was last opened with, before the runner restarted.
+    saved_tools: list[Any] = field(default_factory=list)
     #: The client that last sent a frame for this session: tool calls outside a
     #: turn are carried by it.
     last_client: str = ""
@@ -180,6 +190,10 @@ class SessionHost:
         self.local = LocalClients(self)
         self.mcp = McpTunnels(shell, self._send, self._mcp_route, self.local.serve)
         self.crew = LeaseCrew(lease_id, shell, self.dir, self._send)
+        #: The secrets in place (as the server last sent them) and their environment.
+        self._secrets: Optional[list[Any]] = None
+        self._secret_env: dict[str, str] = {}
+        self._secrets_lock = asyncio.Lock()
 
     # -- lifecycle --------------------------------------------------------------------------
     def start(self, http: aiohttp.ClientSession) -> None:
@@ -223,7 +237,7 @@ class SessionHost:
                 async with http.ws_connect(
                     self.url,
                     headers={"Authorization": f"Bearer {self.token()}"},
-                    max_msg_size=contract.MAX_FRAME_BYTES + 4096,
+                    max_msg_size=contract.MAX_FRAME_BYTES + contract.MAX_ADDED_BYTES,
                     heartbeat=25.0,
                 ) as ws:
                     self.ws, delay = ws, REDIAL_MIN
@@ -310,12 +324,17 @@ class SessionHost:
                 return
             session = self.sessions[key] = _Session(key, harness)
             session.acp_session = self._saved_sessions().get(key, "")
+            # A client that stayed dialed while the runner restarted prompts without
+            # loading first, so the conversation comes back with the tools it had.
+            session.saved_tools = self._saved_tools(key)
         if client not in self.local.clients:
             session.last_client, session.member = client, member
         env = frame.get(contract.FIELD_ENV)
         env = env if isinstance(env, dict) else None
+        secrets = frame.get(contract.FIELD_SECRETS)
+        changed = isinstance(secrets, list) and await self._sync_secrets(secrets)
         if isinstance(frame.get(contract.FIELD_CREW), dict):
-            await self._note_crew(session, frame[contract.FIELD_CREW], env)
+            await self._note_crew(session, frame[contract.FIELD_CREW], env, changed)
         method, msg_id = msg.get("method"), msg.get("id")
         if method is None and msg_id is not None:
             # The client's answer to the harness's ask.
@@ -338,7 +357,11 @@ class SessionHost:
         if method == "session/cancel" and session.queue:
             await self._drop_queued(session, client)
         if method == "session/prompt":
-            if env is not None and env != session.env and session.proc is not None:
+            if (
+                env is not None
+                and session.proc is not None
+                and (env != session.env or session.secret_env != self._secret_env)
+            ):
                 await self._restart(session, env)
             await self._ensure(session, env)
             await self._restore(session)
@@ -360,6 +383,39 @@ class SessionHost:
             session.settings[host_id] = msg
         await self._to_harness(session, {**msg, "id": host_id})
 
+    # -- the sender's secrets ---------------------------------------------------------------
+    async def _sync_secrets(self, secrets: list[Any]) -> bool:
+        """Put ``secrets`` in place; whether they are other ones than before."""
+        async with self._secrets_lock:
+            if secrets == self._secrets:
+                return False
+            try:
+                self._secret_env = await asyncio.to_thread(self.shell.secrets.apply, secrets)
+            except OSError as exc:
+                # The chat still runs; only its secrets are missing. The next frame tries again.
+                logger.warning("lease %s: secrets not placed (%s)", self.lease_id, exc)
+                self._secret_env, self._secrets = {}, None
+            else:
+                self._secrets = secrets
+        for session in list(self.sessions.values()):
+            self._stop_outdated_soon(session)
+        return True
+
+    def _outdated(self, session: _Session) -> bool:
+        """Whether its harness runs on a secret that changed or was taken back."""
+        return session.proc is not None and any(
+            self._secret_env.get(name) != value for name, value in session.secret_env.items()
+        )
+
+    def _stop_outdated_soon(self, session: _Session) -> None:
+        if session.turn is None and self._outdated(session):
+            _keep(asyncio.ensure_future(self._stop_outdated(session)))
+
+    async def _stop_outdated(self, session: _Session) -> None:
+        async with self._locks.setdefault(session.key, asyncio.Lock()):
+            if session.turn is None and self._outdated(session):
+                await self._kill(session)
+
     async def _open(self, session: _Session, client: str, frame: dict[str, Any]) -> None:
         """Answer a client's ``session/new`` or ``session/load``."""
         key, msg = session.key, frame["msg"]
@@ -372,17 +428,23 @@ class SessionHost:
             if params.setdefault("sessionId", held) != held:
                 raise SandboxError("this chat's runner has moved on to another conversation")
             if session.opened is not None:
-                await self._reply(client, key, msg_id, session.opened)
-                return
+                toolless = params["mcpServers"] and not session.mcp_servers
+                if session.turn is not None or not toolless:
+                    await self._reply(client, key, msg_id, session.opened)
+                    return
+                # Loaded back with no tool servers, which a harness takes only as it
+                # opens a conversation: a new one opens it with this client's.
+                await self._restart(session, session.env)
+                await self._ensure(session, None)
         elif held and frame.get(contract.FIELD_JOIN) is True:
             # A second person opening a shared folder's session joins the
             # conversation it already has instead of starting one.
             if session.opened is None:
-                session.mcp_servers = params["mcpServers"]
+                self._take_tools(session, msg, params)
                 await self._restore(session)
             await self._reply(client, key, msg_id, {**(session.opened or {}), "sessionId": held})
             return
-        session.mcp_servers = params["mcpServers"]
+        self._take_tools(session, msg, params)
         answer = await self._call(session, method, params)
         result = answer.get("result")
         if isinstance(result, dict):
@@ -406,7 +468,11 @@ class SessionHost:
         session.opened = None
         session.settings.clear()
         try:
-            session.proc = await self.shell.start(argv, session.env, line_limit=_LINE_LIMIT)
+            session.secret_env = dict(self._secret_env)
+            # The harness's own sign-in wins over a secret of the same name.
+            session.proc = await self.shell.start(
+                argv, {**session.secret_env, **session.env}, line_limit=_LINE_LIMIT
+            )
         except FileNotFoundError as exc:
             raise SandboxError(
                 f"the {session.harness} harness is not installed on this runner "
@@ -447,6 +513,9 @@ class SessionHost:
         """Have a restarted harness take the conversation back before it is used."""
         if not session.acp_session or session.opened is not None:
             return
+        if session.saved_tools and not session.mcp_servers:
+            tools = await self._servers(session, {"mcpServers": session.saved_tools})
+            session.mcp_servers = tools["mcpServers"]
         answer = await self._call(
             session,
             "session/load",
@@ -592,6 +661,7 @@ class SessionHost:
                     "to": client,
                 }
             )
+            self._stop_outdated_soon(session)
             return
         if method is not None and msg_id is not None:
             await self._ask(session, msg)
@@ -661,7 +731,11 @@ class SessionHost:
 
     # -- the chat's own Kiro Crew -------------------------------------------------------------
     async def _note_crew(
-        self, session: _Session, about: dict[str, Any], env: Optional[dict[str, str]]
+        self,
+        session: _Session,
+        about: dict[str, Any],
+        env: Optional[dict[str, str]],
+        secrets_changed: bool,
     ) -> None:
         """Keep what the chat says about itself; tell its gateway when that changed."""
         before, had = session.about, session.env
@@ -677,7 +751,8 @@ class SessionHost:
         told = ("title", "mode")
         if before is None or session.opened is None:
             return
-        if any(before.get(k) != session.about.get(k) for k in told) or env not in (None, had):
+        news = any(before.get(k) != session.about.get(k) for k in told)
+        if news or secrets_changed or env not in (None, had):
             await self._adopt(session, env)
 
     async def _adopt(
@@ -688,7 +763,7 @@ class SessionHost:
         return await self.crew.adopt(
             session.key,
             session.harness,
-            env if env is not None else session.env,
+            {**self._secret_env, **(env if env is not None else session.env)},
             session.about,
             connect=self.mcp.address,
             key=self.mcp.token,
@@ -846,20 +921,35 @@ class SessionHost:
                             last = max(last, seq)
         return last
 
-    def _saved_sessions(self) -> dict[str, str]:
+    def _saved(self, name: str) -> dict[str, Any]:
         try:
-            saved = json.loads((self.dir / SESSIONS_FILE).read_text(encoding="utf-8"))
-        except (OSError, ValueError):
+            saved = json.loads((self.dir / name).read_text(encoding="utf-8"))
+        except (OSError, ValueError, RecursionError):
             return {}
-        return {str(k): str(v) for k, v in saved.items()} if isinstance(saved, dict) else {}
+        return saved if isinstance(saved, dict) else {}
 
-    def _save_session(self, key: str, acp_session: str) -> None:
-        saved = self._saved_sessions()
-        saved[key] = acp_session
-        tmp = self.dir / f"{SESSIONS_FILE}.{os.getpid()}.tmp"
+    def _save(self, name: str, saved: dict[str, Any]) -> None:
+        tmp = self.dir / f"{name}.{os.getpid()}.tmp"
         with open(tmp, "w", encoding="utf-8", opener=owner_only_opener) as f:
             json.dump(saved, f)
-        os.replace(tmp, self.dir / SESSIONS_FILE)
+        os.replace(tmp, self.dir / name)
+
+    def _saved_sessions(self) -> dict[str, str]:
+        return {str(k): str(v) for k, v in self._saved(SESSIONS_FILE).items()}
+
+    def _saved_tools(self, key: str) -> list[Any]:
+        tools = self._saved(TOOLS_FILE).get(key)
+        return tools if isinstance(tools, list) else []
+
+    def _take_tools(self, session: _Session, msg: dict[str, Any], params: dict[str, Any]) -> None:
+        """Keep the tool servers a client opened ``session`` with, for a later restart."""
+        session.mcp_servers = params["mcpServers"]
+        tools = placeholders((msg.get("params") or {}).get("mcpServers"))
+        if tools != self._saved_tools(session.key):
+            self._save(TOOLS_FILE, {**self._saved(TOOLS_FILE), session.key: tools})
+
+    def _save_session(self, key: str, acp_session: str) -> None:
+        self._save(SESSIONS_FILE, {**self._saved_sessions(), key: acp_session})
 
 
 def _trusting_answer(msg: dict[str, Any]) -> Optional[dict[str, Any]]:

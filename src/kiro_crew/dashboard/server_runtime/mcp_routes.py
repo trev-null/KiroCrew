@@ -245,6 +245,11 @@ def _register_mcp_routes(app: web.Application) -> None:
     app.router.add_post(
         "/api/private-servers/runner-run", _deferred("private_server_runners", "api_runner_run")
     )
+    # The ``server_secrets`` tool's gateway leg: the same callers and switch.
+    app.router.add_post(
+        "/api/private-servers/chat-secrets",
+        _deferred("private_server_secrets", "api_chat_secrets"),
+    )
     # The ``permissions`` tool's gateway leg: strict internal, the caller's attested
     # session only. It answers a card request only for a turn the owner's own Slack
     # message opened; the owner's press on the card is what stores anything.

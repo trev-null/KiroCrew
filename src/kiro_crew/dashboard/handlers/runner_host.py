@@ -42,6 +42,8 @@ _WAKE_SECONDS = 50.0
 #: Session key -> the token its tool servers were given; one per conversation, so a
 #: harness restarted with the servers it had still proves the same chat.
 _TOKENS: dict[str, str] = {}
+#: The environment the host gave last: the sign-in and secrets of the chat's person.
+_GIVEN: dict[str, str] = {}
 
 
 def _bad(message: str) -> web.Response:
@@ -69,9 +71,7 @@ async def api_runner_host_adopt(request: web.Request) -> web.Response:
     if mode not in MODES:
         return _bad("mode is normal, trust_reads or trust")
     state: DashboardState = request.app["state"]
-    # The sign-in of the person whose chat this is: the threads started here run
-    # their harness on it, as the chat's own does.
-    os.environ.update(env)
+    await _take_env(state, env)
     slot = await _slot_for(state, str(wire), body)
     from kiro_crew.dashboard.chat_utils import effective_session_key
 
@@ -90,6 +90,30 @@ async def api_runner_host_activity(request: web.Request) -> web.Response:
     if not request.get("internal_auth"):
         return web.json_response({"error": "internal only", "code": "internal_only"}, status=403)
     return web.json_response({"busy": _busy(request.app["state"])})
+
+
+async def _take_env(state: DashboardState, env: dict[str, str]) -> None:
+    """Run the threads started here on the sign-in and secrets the chat runs on now.
+
+    A name the host no longer gives is taken back. A thread already running on an
+    older value starts its harness again, with its conversation: at once, or when
+    its turn ends.
+    """
+    if env == _GIVEN:
+        return
+    first = not _GIVEN
+    for name in _GIVEN.keys() - env.keys():
+        os.environ.pop(name, None)
+    _GIVEN.clear()
+    _GIVEN.update(env)
+    os.environ.update(env)
+    if first:
+        return
+    hosted = hosted_sessions.HOSTED
+    await state.sessions.refresh_defaults()
+    await state.sessions.reset_after_turns(
+        [key for key in state.sessions.session_keys() if key not in hosted]
+    )
 
 
 def _busy(state: DashboardState) -> bool:

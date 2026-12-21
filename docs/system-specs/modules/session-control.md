@@ -1421,6 +1421,21 @@ the sid is written to the transcript, which an agent's file tools can edit, so a
 metadata edit cannot forge the gateway-authored lineage the fenced crew log
 records (see `crew-log-emitter.md`).
 
+**Where it runs** — the child runs on the same kind of machine as its caller
+(`session_create_environment`). A caller bound to a session environment (a server's
+runner type or shared folder, a runner profile, a saved environment, a connected
+computer) gives the child a choice row of its own, written before the birth line and
+dropped if that write fails: the same choice, without what the caller itself was given
+(`lease`, `session`, `pool`, `server`, `folder`), so the child takes its own lease,
+workspace or folder session at its first message. A caller placed by a runner profile
+gives that profile, so the child is placed afresh by load. This differs from a
+`spawn_run` subagent, which works inside its parent's workspace. A placement that
+cannot be read refuses the create (`environment_unavailable`, 409, a dry run too);
+it never falls back to the gateway machine. The reply names it as `environment`, and
+the SEL record carries its id. A fork follows its source the same way, a withdrawn one
+dropping its row, and a ready worker whose conductor was moved since is closed rather
+than taken.
+
 **Approval posture** — the caller's `_trust` and `_trust_reads` transfer, so a
 trusted operator's dispatched worker does not stall on a prompt nobody is
 watching. This is the posture `parent_trusted` already gives a `spawn_run`
@@ -3648,6 +3663,9 @@ goes to its owner, and the owners import each other lowest layer first, in this 
 - `src/kiro_crew/dashboard/session_control_parts/session_create_pins.py`: the model-pin
   checks `session_create` runs: the refusal of an explicit pin, and whether an inherited
   pin can follow the child onto its harness.
+- `src/kiro_crew/dashboard/session_control_parts/session_create_environment.py`: where a
+  created or forked child runs: its caller's or source's session environment, recorded
+  before the child's birth and dropped with a withdrawn one.
 - `src/kiro_crew/dashboard/session_control_parts/worker_skills.py`: the create route's
   check of a worker's trigger list (`skills`).
 - `src/kiro_crew/dashboard/session_control_parts/session_tree.py`: `session_fork`,

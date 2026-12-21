@@ -46,6 +46,13 @@ harness (``session/load``) before a prompt whose ``env`` differs from the one it
 runs on, so each turn runs on its sender's sign-in. The host keeps it in memory
 only. A client never sends ``env``; the server drops one it finds.
 
+The same frames carry ``"secrets"`` (:data:`FIELD_SECRETS`): the secrets the sender
+keeps on the server for their chats, each ``{"id", "kind", "fields"}``
+(``private_crews.secret_kinds``). The host puts them in place before it starts the
+harness and takes back what an earlier frame had that this one has not. The list
+is empty on a lease someone else can run agents on too, and a client's own
+``secrets`` is dropped as its ``env`` is.
+
 Host to client:
 
 * ``{"type": "acp", "session": <key>, "msg": ..., "seq": <n>}``: a harness
@@ -144,6 +151,8 @@ PIPE_MCP_METHOD: Final[str] = "_kirocrew/mcp"
 
 #: The field the server adds to an ``acp`` frame: the sender's harness environment.
 FIELD_ENV: Final[str] = "env"
+#: The field the server adds beside ``env``: the secrets the sender's chat starts with.
+FIELD_SECRETS: Final[str] = "secrets"
 #: A ``session/new`` field: join the session's conversation when it already has one.
 FIELD_JOIN: Final[str] = "join"
 #: What a chat that wants its own Kiro Crew on the runner says about itself.
@@ -169,6 +178,9 @@ MODES: Final[tuple[str, ...]] = (MODE_ASK, MODE_TRUST)
 
 #: The largest frame either leg carries.
 MAX_FRAME_BYTES: Final[int] = 4 << 20
+#: What the server may add to a client's frame (its stamps, ``env`` and ``secrets``)
+#: on its way to the host.
+MAX_ADDED_BYTES: Final[int] = 2 << 20
 #: How many clients one lease may have attached at once.
 MAX_CLIENTS_PER_LEASE: Final[int] = 16
 
@@ -199,6 +211,8 @@ __all__ = [
     "FIELD_CREW_RUNNING",
     "FIELD_ENV",
     "FIELD_JOIN",
+    "FIELD_SECRETS",
+    "MAX_ADDED_BYTES",
     "MAX_FRAME_BYTES",
     "MAX_SESSION_KEY_CHARS",
     "MODES",

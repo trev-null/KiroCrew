@@ -114,6 +114,7 @@ class RunnerCrewRows:
                 elif name and row.name != name:
                     row = await asyncio.to_thread(reg.update, row.id, name=name)
                     changed = True
+                assert row is not None
                 now = manager.status(row.id)
                 up = now is not None and now.state in (
                     TunnelState.CONNECTED,

@@ -12,7 +12,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { useLocation } from 'react-router-dom'
-import { Activity, House, KeyRound, Menu, ScrollText, Server, Settings, Users } from 'lucide-react'
+import { Activity, House, KeyRound, LockKeyhole, Menu, ScrollText, Server, Settings, Users } from 'lucide-react'
 import { NavItem, NavRowLayoutKey } from '../../shell/nav/navRow'
 import { RailBrandToggle } from '../../shell/nav/railChrome'
 import { MobileNavGlyph } from '../../shell/topbar/shellHeader'
@@ -37,6 +37,7 @@ function destinations(member: Member): { main: Destination[]; admin: Destination
   const main = [
     { path: ROUTES.home, label: i18nT('privateCrews.nav.home'), icon: <House />, navId: 'home' },
     { path: ROUTES.keys, label: i18nT('privateCrews.nav.keys'), icon: <KeyRound />, navId: 'keys' },
+    { path: ROUTES.secrets, label: i18nT('components.serverSecrets.title'), icon: <LockKeyhole />, navId: 'secrets' },
   ]
   if (member.role !== 'admin') return { main, admin: [] }
   return {

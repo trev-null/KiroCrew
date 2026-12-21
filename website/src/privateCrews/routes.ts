@@ -6,6 +6,7 @@
 export const ROUTES = {
   home: '/',
   keys: '/keys',
+  secrets: '/secrets',
   /** The landing page's address before it was Home; it redirects there. */
   machines: '/machines',
   members: '/admin/members',

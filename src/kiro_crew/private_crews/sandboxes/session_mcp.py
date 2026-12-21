@@ -447,6 +447,15 @@ def _local_entry(entry: dict[str, Any], local: dict[str, Any]) -> dict[str, Any]
     return out
 
 
+def placeholders(servers: Any) -> list[dict[str, Any]]:
+    """The placeholder entries of a client's ``mcpServers`` array, without their ``env``."""
+    return [
+        {k: v for k, v in entry.items() if k != "env"}
+        for entry in (servers if isinstance(servers, list) else ())
+        if _is_placeholder(entry)
+    ]
+
+
 def _is_placeholder(entry: Any) -> bool:
     return (
         isinstance(entry, dict)
