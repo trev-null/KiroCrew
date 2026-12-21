@@ -200,6 +200,16 @@ and the runner-side routes) and `api` (the HTTP routes).
   `idle_minutes`, fails leases whose runner is revoked or unseen for
   `RUNNER_LOST_SECONDS` (`runner_lost`), and places waiting leases, recording
   each wait for the typical-wait figure `GET /api/v1/pools` shows.
+- **First come, first served** (`LeaseService._place_in_turn`). Waiting leases
+  are placed oldest `requested_at` first (then id), the line `availability.position`
+  reports. A new request, or a parked lease resumed, that finds a runner free
+  first lets every older waiting lease that competes with it try, oldest first,
+  and is planned again on what is left, so a slot freed between two sweeps goes
+  to the lease that has waited longest, not to whoever asks next. Two leases
+  compete when they share a pool, directly or through a chain of waiting leases
+  that share pools (`_waiting_ahead`). The line never blocks on a lease that
+  cannot use what is free: one waiting for another OS, labels it lacks, or past
+  a per-person cap is passed over, and a younger lease that fits is placed.
 - **Cleanup when a lease ends** (`model.CleanupSettings`, `LeaseService._queue_end`,
   `_retire`, `_sweep_retiring`; the agent's `sandboxes.runner_lease_purge`).
   A pool's `settings.cleanup` says what happens on the runner once a lease

@@ -5,6 +5,14 @@ is placed at once when a runner is free (:mod:`.placement`), else it waits and
 every pass of :class:`LeaseService` tries again; a lease no runner of any pool
 could ever meet is refused as ``unsatisfiable`` instead of waiting forever.
 
+Waiting leases are served first come, first served: oldest ``requested_at``
+first. A new request (or a resumed parked lease) that finds a runner free first
+lets every older lease waiting on any of its pools try, oldest first, and takes
+what is left, so a slot freed between two sweeps goes to the lease that has
+waited longest, not to whoever asks next. A waiting lease no free runner can
+meet (another OS, labels, a per-person cap) holds nothing back: younger leases
+that do fit are placed past it.
+
 Placed, the server queues ``lease_start`` for the runner (the runner work
 queue) and the lease is ``starting`` until the runner reports it
 up, then ``active``. Released, a lease is ``held`` for its hold (the pool's
@@ -393,8 +401,9 @@ class LeaseService:
             balance=balance,
         )
         self.ctx.audit(member, "lease.request", lease.id, kind=kind, pools=list(pools))
-        placed = self._place(lease, member, result) if result.placed else None
-        return Requested(placed or lease, result, exec_secret)
+        if result.placed:
+            result = self._place_in_turn(lease, member, result)
+        return Requested(store.runner_lease(lease.id) or lease, result, exec_secret)
 
     def _place(self, lease: RunnerLease, member: Member, result: Plan) -> Optional[RunnerLease]:
         """Put ``lease`` on the runner ``result`` chose; ``None`` if another writer moved it."""
@@ -536,7 +545,7 @@ class LeaseService:
             return store.runner_lease(lease.id) or lease
         member = store.member(lease.owner_id)
         if member is not None:
-            self._try_place(waiting, member)
+            self._place_in_turn(waiting, member)
         self.wake()
         return store.runner_lease(lease.id) or waiting
 
@@ -549,6 +558,70 @@ class LeaseService:
         result = plan_balanced(views, need) if lease.balance else plan(views, need)
         if result.placed:
             self._place(lease, member, result)
+        return result
+
+    def _place_in_turn(
+        self, lease: RunnerLease, member: Member, result: Optional[Plan] = None
+    ) -> Plan:
+        """Place the waiting ``lease`` after every older lease that could take its runner.
+
+        ``result`` is a plan already made for it; it is taken as is when no older
+        lease waits on any pool the lease could reach. Otherwise those leases
+        try first, oldest first, and ``lease`` is planned again on what is left.
+        """
+        ahead = self._waiting_ahead(lease)
+        if result is not None and result.placed and not ahead:
+            self._place(lease, member, result)
+            return result
+        for other in ahead:
+            self._place_waiting(other)
+        return self._try_place(lease, member)
+
+    def _waiting_ahead(self, lease: RunnerLease) -> list[RunnerLease]:
+        """The waiting leases older than ``lease`` that compete for its runners, oldest first.
+
+        A runner serves one pool, so two leases compete when they share a pool,
+        and through a chain of shared pools: an older lease that shares a pool
+        with one that shares a pool with ``lease`` keeps its turn on both.
+        """
+        mine = (lease.requested_at, lease.id)
+        older = [
+            other
+            for other in self.ctx.store.runner_leases(states=(LEASE_WAITING,), limit=1000)
+            if other.id != lease.id and (other.requested_at, other.id) < mine
+        ]
+        reach = set(lease.pools)
+        kept: set[str] = set()
+        grew = True
+        while grew:
+            grew = False
+            for other in older:
+                if other.id not in kept and reach.intersection(other.pools):
+                    kept.add(other.id)
+                    reach.update(other.pools)
+                    grew = True
+        return [other for other in older if other.id in kept]
+
+    def _place_waiting(self, lease: RunnerLease) -> Optional[Plan]:
+        """One waiting lease's turn: placed, refused, ended, or told what it waits on.
+
+        ``None`` when the lease was ended without a plan (its owner or a pool is gone).
+        """
+        store = self.ctx.store
+        member = store.member(lease.owner_id)
+        if member is None or not member.is_active:
+            self._end(lease, END_CANCELLED, "leases")
+            return None
+        if any(store.pool(p) is None for p in lease.pools):
+            self._end(lease, END_POOL_REMOVED, "leases")
+            return None
+        result = self._try_place(lease, member)
+        if result.unsatisfiable:
+            self._end(lease, "unsatisfiable", "leases", failed=True)
+        elif not result.placed:
+            waiting_on = ", ".join(f"{s.pool}: {s.outcome}" for s in result.steps)
+            if waiting_on != lease.detail:
+                store.update_lease(lease.id, expect=(LEASE_WAITING,), detail=waiting_on)
         return result
 
     # -- commands ----------------------------------------------------------------------------
@@ -919,23 +992,11 @@ class LeaseService:
                 store.delete_runner(runner.id)
                 did["retired"] += 1
         did["retired"] += self._sweep_retiring(runners.values(), busy, now)
+        # Oldest first: the line a waiting lease's ``availability.position`` reports.
         for lease in store.runner_leases(states=(LEASE_WAITING,), limit=1000):
-            member = store.member(lease.owner_id)
-            if member is None or not member.is_active:
-                self._end(lease, END_CANCELLED, "leases")
-                continue
-            if any(store.pool(p) is None for p in lease.pools):
-                self._end(lease, END_POOL_REMOVED, "leases")
-                continue
-            result = self._try_place(lease, member)
-            if result.placed:
+            result = self._place_waiting(lease)
+            if result is not None and result.placed:
                 did["placed"] += 1
-            elif result.unsatisfiable:
-                self._end(lease, "unsatisfiable", "leases", failed=True)
-            else:
-                waiting_on = ", ".join(f"{s.pool}: {s.outcome}" for s in result.steps)
-                if waiting_on != lease.detail:
-                    store.update_lease(lease.id, expect=(LEASE_WAITING,), detail=waiting_on)
         return did
 
     def _sweep_retiring(self, runners: Iterable[Runner], busy: dict[str, int], now: float) -> int:
