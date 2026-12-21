@@ -43,7 +43,12 @@ CLOUD_BODY: dict[str, Any] = {
         "provider": {"type": "string", "enum": list(cloud.PROVIDERS)},
         "template": {"type": "string", "maxLength": 128},
         "api_url": {"type": "string", "maxLength": 256},
-        "sandbox_domain": {"type": "string", "maxLength": 253},
+        "sandbox_domain": {"type": "string", "maxLength": 259},
+        "connect_to": {
+            "type": "string",
+            "maxLength": 64,
+            "description": "A loopback address the provider's names connect to, skipping DNS.",
+        },
         "cpu_count": {"type": "integer"},
         "memory_mb": {"type": "integer"},
         "max_lifetime_minutes": {"type": "integer"},
@@ -61,7 +66,7 @@ _CLOUD = {
         "cloud": {
             "type": ["object", "null"],
             "description": (
-                "{provider, template, api_url, sandbox_domain, cpu_count, memory_mb,"
+                "{provider, template, api_url, sandbox_domain, connect_to, cpu_count, memory_mb,"
                 " max_lifetime_minutes, enabled, key_set, key_hint, updated_at, status}"
             ),
         },

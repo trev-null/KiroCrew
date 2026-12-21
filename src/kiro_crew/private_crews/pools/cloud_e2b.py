@@ -1,17 +1,20 @@
 """The E2B sandbox API, as cloud sandbox pools use it (:mod:`.cloud_runners`).
 
-Two surfaces, both over HTTPS with the pool's API key or the sandbox's own token:
+Two surfaces, both over HTTPS with the pool's API key or the sandbox's own token
+(or HTTP to a self-hosted service on this machine, through :func:`pinned_session`):
 
 * the platform API (``https://api.e2b.app`` or an E2B-compatible service's):
   ``POST /sandboxes`` starts one from a template with a timeout and metadata,
   ``GET /v2/sandboxes?metadata=...`` lists the pool's, ``POST
   /sandboxes/{id}/timeout`` extends one and ``DELETE /sandboxes/{id}`` kills it,
   each with ``X-API-Key``;
-* the sandbox's own daemon (envd, ``https://49983-<id>.<domain>``), whose
+* the sandbox's own daemon (envd, ``<scheme>://49983-<id>.<domain>``, the
+  domain carrying a port when the setting gives one), whose
   ``process.Process/Start`` runs a command: a Connect server stream, sent as one
   JSON envelope and read back until the command ends, with ``X-Access-Token``.
 
 Errors are :class:`ProviderError`, whose message never holds the key or a token.
+No call follows a redirect, so the key goes only to the address the setting names.
 """
 
 from __future__ import annotations
@@ -19,12 +22,14 @@ from __future__ import annotations
 import base64
 import json
 import logging
+import socket
 import struct
 from datetime import datetime
 from typing import Any, Mapping, Optional
-from urllib.parse import quote, urlencode
+from urllib.parse import quote, urlencode, urlsplit
 
 import aiohttp
+from aiohttp.abc import AbstractResolver, ResolveResult
 
 from kiro_crew.private_crews.pools.cloud_sandboxes import CloudSettings, Sandbox
 
@@ -80,6 +85,64 @@ async def _fail(resp: aiohttp.ClientResponse, doing: str) -> ProviderError:
     return ProviderError(f"{doing}: {_what(resp.status)}{detail}", resp.status)
 
 
+def _host(domain: str) -> str:
+    """A sandbox domain without its port."""
+    return urlsplit("//" + domain).hostname or domain
+
+
+class PinnedResolver(AbstractResolver):
+    """Answers the pool's own names with one loopback address and refuses every other.
+
+    DNS is never asked, so no answer that changes later can move a clear-text
+    connection, and a name the setting does not hold (a provider-supplied domain,
+    say) never connects at all.
+    """
+
+    def __init__(self, address: str, names: tuple[str, ...], domain: str) -> None:
+        self.address = address
+        self.family = socket.AF_INET6 if ":" in address else socket.AF_INET
+        self.names = frozenset(n.lower() for n in names if n)
+        self.suffix = "." + domain.lower() if domain else ""
+
+    def allows(self, host: str) -> bool:
+        host = host.lower().rstrip(".")
+        return host in self.names or bool(self.suffix and host.endswith(self.suffix))
+
+    async def resolve(
+        self, host: str, port: int = 0, family: socket.AddressFamily = socket.AF_INET
+    ) -> list[ResolveResult]:
+        if not self.allows(host):
+            raise OSError(f"{host} is not one of this pool's pinned names")
+        return [
+            ResolveResult(
+                hostname=host,
+                host=self.address,
+                port=port,
+                family=self.family,
+                proto=0,
+                flags=socket.AI_NUMERICHOST,
+            )
+        ]
+
+    async def close(self) -> None:
+        return None
+
+
+def pin_key(settings: CloudSettings) -> tuple[str, str, str]:
+    """What a pinned session is shared by; empty first item for an unpinned setting."""
+    if not settings.pin:
+        return ("", "", "")
+    return (settings.pin, urlsplit(settings.api_url).hostname or "", _host(settings.domain))
+
+
+def pinned_session(settings: CloudSettings) -> aiohttp.ClientSession:
+    """A client session whose names all connect to the setting's ``pin``."""
+    address, api_host, domain = pin_key(settings)
+    resolver = PinnedResolver(address, (api_host, domain), domain)
+    connector = aiohttp.TCPConnector(resolver=resolver, use_dns_cache=False)
+    return aiohttp.ClientSession(connector=connector, trust_env=False)
+
+
 def _envelope(message: Mapping[str, Any]) -> bytes:
     data = json.dumps(message).encode("utf-8")
     return struct.pack(">BI", 0, len(data)) + data
@@ -114,7 +177,7 @@ class E2BProvider:
 
     def envd_url(self, sandbox_id: str, domain: str) -> str:
         """Where the sandbox's own daemon answers."""
-        return f"https://{ENVD_PORT}-{sandbox_id}.{domain}"
+        return f"{self.settings.scheme}://{ENVD_PORT}-{sandbox_id}.{domain}"
 
     def _url(self, path: str) -> str:
         return self.settings.api_url.rstrip("/") + path
@@ -129,9 +192,13 @@ class E2BProvider:
         out: list[Sandbox] = []
         while len(out) < MAX_LISTED:
             async with self.http.get(
-                self._url("/v2/sandboxes"), params=query, headers=self._headers, timeout=_TIMEOUT
+                self._url("/v2/sandboxes"),
+                params=query,
+                headers=self._headers,
+                timeout=_TIMEOUT,
+                allow_redirects=False,
             ) as resp:
-                if resp.status >= 400:
+                if resp.status >= 300:
                     raise await _fail(resp, "listing sandboxes")
                 body = await resp.json(content_type=None)
                 next_token = resp.headers.get("x-next-token", "")
@@ -166,17 +233,25 @@ class E2BProvider:
         if self.settings.memory_mb:
             body["memoryMB"] = self.settings.memory_mb
         async with self.http.post(
-            self._url("/sandboxes"), json=body, headers=self._headers, timeout=_START_TIMEOUT
+            self._url("/sandboxes"),
+            json=body,
+            headers=self._headers,
+            timeout=_START_TIMEOUT,
+            allow_redirects=False,
         ) as resp:
-            if resp.status >= 400:
+            if resp.status >= 300:
                 raise await _fail(resp, "starting a sandbox")
             answer = await resp.json(content_type=None)
         if not isinstance(answer, dict) or not isinstance(answer.get("sandboxID"), str):
             raise ProviderError("starting a sandbox: the provider's answer is malformed")
         box = Sandbox(id=answer["sandboxID"], started_at=now, end_at=now + timeout_seconds)
+        # A domain the setting names wins: the provider's answer carries no port
+        # and, for a self-hosted service, may name what this machine cannot reach.
         domain = answer.get("domain") if isinstance(answer.get("domain"), str) else ""
         token = answer.get("envdAccessToken")
-        return box, domain or self.settings.domain, token if isinstance(token, str) else ""
+        if self.settings.sandbox_domain or not domain:
+            domain = self.settings.domain
+        return box, domain, token if isinstance(token, str) else ""
 
     async def extend(self, sandbox_id: str, seconds: int) -> None:
         async with self.http.post(
@@ -184,8 +259,9 @@ class E2BProvider:
             json={"timeout": int(seconds)},
             headers=self._headers,
             timeout=_TIMEOUT,
+            allow_redirects=False,
         ) as resp:
-            if resp.status >= 400:
+            if resp.status >= 300:
                 raise await _fail(resp, "extending a sandbox")
 
     async def kill(self, sandbox_id: str) -> None:
@@ -194,8 +270,9 @@ class E2BProvider:
             self._url(f"/sandboxes/{quote(sandbox_id, safe='')}"),
             headers=self._headers,
             timeout=_TIMEOUT,
+            allow_redirects=False,
         ) as resp:
-            if resp.status >= 400 and resp.status != 404:
+            if resp.status >= 300 and resp.status != 404:
                 raise await _fail(resp, "stopping a sandbox")
 
     async def run(
@@ -226,9 +303,13 @@ class E2BProvider:
         buffer = b""
         exit_code: Optional[int] = None
         async with self.http.post(
-            url, data=_envelope(request), headers=headers, timeout=_START_TIMEOUT
+            url,
+            data=_envelope(request),
+            headers=headers,
+            timeout=_START_TIMEOUT,
+            allow_redirects=False,
         ) as resp:
-            if resp.status >= 400:
+            if resp.status >= 300:
                 raise await _fail(resp, "starting the runner in the sandbox")
             async for chunk in resp.content.iter_any():
                 buffer += chunk

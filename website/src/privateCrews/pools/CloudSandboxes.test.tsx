@@ -21,7 +21,7 @@ const POOL = {
 } as unknown as Pool
 
 const SAVED: PoolCloud = {
-  provider: 'e2b', template: 'kirocrew-runner', api_url: 'https://api.e2b.app', sandbox_domain: '',
+  provider: 'e2b', template: 'kirocrew-runner', api_url: 'https://api.e2b.app', sandbox_domain: '', connect_to: '',
   cpu_count: 0, memory_mb: 0, max_lifetime_minutes: 60, enabled: true, key_set: true, key_hint: '…1234',
   updated_at: NOW,
   status: {
@@ -104,5 +104,28 @@ describe('a pool\'s cloud sandboxes', () => {
     fireEvent.click(screen.getByTestId('pool-cloud-remove-yes'))
     await waitFor(() => expect(removed).toBe(true))
     expect(await screen.findByTestId('pool-cloud-setup')).toBeInTheDocument()
+  })
+
+  it('sends a self-hosted service\'s domain and loopback pin', async () => {
+    let sent: Record<string, unknown> | null = null
+    server.use(
+      http.get('*/api/v1/admin/pools/p-1/cloud', () => HttpResponse.json(answer(SAVED))),
+      http.put('*/api/v1/admin/pools/p-1/cloud', async ({ request }) => {
+        sent = await request.json() as Record<string, unknown>
+        return HttpResponse.json(answer(SAVED))
+      }),
+    )
+    renderCloud()
+    fireEvent.click(await screen.findByTestId('pool-cloud-edit'))
+    fireEvent.change(screen.getByLabelText('API address'), { target: { value: 'http://api.local.e2b.test:28080' } })
+    fireEvent.change(screen.getByLabelText('Sandbox domain'), { target: { value: 'local.e2b.test:28090' } })
+    fireEvent.change(screen.getByLabelText('Connect to'), { target: { value: '127.0.0.1' } })
+    fireEvent.click(screen.getByTestId('pool-cloud-save'))
+    await waitFor(() => expect(sent).not.toBeNull())
+    expect(sent).toMatchObject({
+      api_url: 'http://api.local.e2b.test:28080',
+      sandbox_domain: 'local.e2b.test:28090',
+      connect_to: '127.0.0.1',
+    })
   })
 })

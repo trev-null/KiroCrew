@@ -516,7 +516,7 @@ async def test_a_container_lease_reaches_the_host_through_its_folder_however_dee
         assert len(str(real)) > 104 and real.stat().st_mode & 0o077 == 0
         # The bridge reaches a deep socket from its folder; the cwd comes back after.
         monkeypatch.chdir(tmp_path)
-        sock = session_mcp_bridge._connect(f"unix:{real}")
+        sock = session_mcp_bridge.connect(f"unix:{real}")
         sock.close()
     finally:
         await tunnels.stop()

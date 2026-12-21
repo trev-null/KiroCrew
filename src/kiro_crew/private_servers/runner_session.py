@@ -39,7 +39,7 @@ from typing import Any, Optional
 import aiohttp
 
 from kiro_crew.acp.structured_error_data import SESSION_HOST_REFUSAL_DATA
-from kiro_crew.private_servers import lease_secrets, pool_client
+from kiro_crew.private_servers import lease_secrets, pool_client, runner_crew
 from kiro_crew.private_servers import session_host_contract as contract
 from kiro_crew.private_servers.client import USER_AGENT, ServerRefused
 from kiro_crew.private_servers.lease_secret_contract import SECRET_REQUIRED_MESSAGE, secret_headers
@@ -299,6 +299,9 @@ class RunnerSessionRelay:
         self._tasks: set[asyncio.Future[Any]] = set()
         #: Requests sent up and not answered yet: ``json.dumps(id)`` -> (frame, sent at).
         self._pending: dict[str, tuple[dict[str, Any], float]] = {}
+        #: The chat's governance files, for its own Kiro Crew on the runner
+        #: (:func:`.runner_crew.policy_files`); ``None`` leaves its tools here.
+        self.policy: Optional[dict[str, Any]] = None
         #: Sent once, ahead of the first prompt's own content.
         self._seed = prepared.seed
 
@@ -388,16 +391,12 @@ class RunnerSessionRelay:
                 try:
                     token = await _token(self.prepared.server_id)
                     async with aiohttp.ClientSession(trust_env=False) as http:
-                        async with http.ws_connect(
-                            _ws_url(self.prepared.url, self.prepared.lease_id),
-                            headers={
-                                "Authorization": f"Bearer {token}",
-                                "User-Agent": USER_AGENT,
-                                **secret_headers(self.prepared.lease_secret),
-                            },
-                            max_msg_size=contract.MAX_FRAME_BYTES + 4096,
-                            heartbeat=25.0,
-                            proxy=_proxy(self.prepared.url),
+                        async with client_leg(
+                            http,
+                            self.prepared.url,
+                            token,
+                            self.prepared.lease_id,
+                            self.prepared.lease_secret,
                         ) as ws:
                             delay = REDIAL_MIN
                             await ws.send_str(
@@ -495,7 +494,19 @@ class RunnerSessionRelay:
                 self._seed = ""
         elif msg.get("method") == "session/new" and self.prepared.join:
             frame[contract.FIELD_JOIN] = True
+        about = self._about(str(msg.get("method") or ""))
+        if about is not None:
+            frame[contract.FIELD_CREW] = about
         return frame
+
+    def _about(self, method: str) -> Optional[dict[str, Any]]:
+        """What the chat says about itself, for its own Kiro Crew on the runner."""
+        if self.policy is None or method not in contract.ENV_METHODS:
+            return None
+        about = runner_crew.about(self.prepared.session_key)
+        if about is None:
+            return None
+        return {**about, "policy": self.policy} if method in _START_METHODS else about
 
     async def _deliver(
         self,
@@ -504,6 +515,17 @@ class RunnerSessionRelay:
         outbox: "Optional[asyncio.Queue[Optional[dict[str, Any]]]]" = None,
     ) -> None:
         kind = frame.get("type")
+        if kind == contract.TYPE_STATE:
+            # A server that passes ``crew`` frames says so on every state.
+            if (
+                self.policy is not None
+                and frame.get(contract.TYPE_CREW) is True
+                and frame.get(contract.FIELD_CREW_RUNNING) is True
+            ):
+                runner_crew.serving(
+                    self.prepared.session_key, self.prepared.server_id, self.prepared.lease_id
+                )
+            return
         if kind == contract.TYPE_ERROR:
             await self._on_error(frame, writer, outbox)
             return
@@ -623,6 +645,23 @@ def session_key_wire(session_key: str) -> str:
     return "s-" + hashlib.sha256(session_key.encode("utf-8")).hexdigest()[:40]
 
 
+def client_leg(
+    http: aiohttp.ClientSession, url: str, token: str, lease_id: str, secret: str
+) -> Any:
+    """Dial the session channel of ``lease_id`` as its owner: a WebSocket to ``async with``."""
+    return http.ws_connect(
+        _ws_url(url, lease_id),
+        headers={
+            "Authorization": f"Bearer {token}",
+            "User-Agent": USER_AGENT,
+            **secret_headers(secret),
+        },
+        max_msg_size=contract.MAX_FRAME_BYTES + 4096,
+        heartbeat=25.0,
+        proxy=_proxy(url),
+    )
+
+
 def _ws_url(url: str, lease_id: str) -> str:
     return "ws" + url[4:] + contract.CLIENT_PATH.format(lease_id=lease_id)
 
@@ -636,6 +675,7 @@ def _proxy(url: str) -> Optional[str]:
 __all__ = [
     "PreparedRunnerSession",
     "RunnerSessionRelay",
+    "client_leg",
     "prepare_runner_session",
     "session_key_wire",
 ]

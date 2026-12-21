@@ -2596,7 +2596,8 @@ round a loop that never terminates.
 
 ## 13. The SSM connection method (`connection_method`)
 
-Each instance record carries a `connection_method`: `"ssh"` (default), `"ssm"` or
+Each instance record carries a `connection_method`: `"ssh"` (default), `"ssm"`,
+`"runner"` ("The runner method" below) or
 `"fargate"` (§16).
 SSM tunnels over AWS Systems Manager Session Manager, so it needs no inbound
 port, no sshd and no distributed key — reachability is an IAM decision
@@ -2868,6 +2869,27 @@ uses (`register_instance` sets `connection_method="ssm"`, `ssm_target=<instance-
 The legacy `ssm_proxy_ssh_host` helper is kept for reference only.
 
 ---
+
+### The runner method
+
+`connection_method = "runner"` reaches the gateway a runner chat has in its lease
+([private-crews](private-crews.md), "A runner chat's own Kiro Crew"). There is no
+host to dial: `RunnerTunnel` (`runner_tunnel.py`) listens on the instance's
+loopback port and carries each connection over the chat's session channel
+(`private_servers.runner_crew.CrewChannel`), which also answers the sign-in.
+Probes, self-heal, token refresh and the peer reads above it are the shared ones.
+
+`dashboard/runner_crew_rows.py` adds, names and removes these rows. The record
+needs `runner_lease` (`<server id>/<lease id>`), so one typed by hand is refused.
+`GET /api/instances` returns them as `runner_chats`, apart from `instances`: the
+session list shows a runner chat's threads and no crew setting, switcher or
+picker lists it. The chat the gateway keeps for the conversation itself is left
+out of `chat-slots`, since that chat is already open here.
+
+A lease that is held answers `runner_asleep` and one that ended `runner_ended`.
+Neither is dialed, because attaching would wake it, and self-heal retries neither;
+the chat's next message connects the row again. Restart, update and stop over the
+row are refused with `runner`.
 
 ## 14. Session transfer (send a session to another instance)
 
@@ -3917,7 +3939,7 @@ the forward reaches on the task, the container's chat API port (`FRONT_PORT`,
 8080, in `src/kiro_crew/cloud/fargate/taskdef.py`); the registry's default is the
 stock dashboard port, so a `fargate` record sets it.
 
-`registry.CONNECTION_METHODS` is `("ssh", "ssm", "fargate")` and
+`registry.CONNECTION_METHODS` is `("ssh", "ssm", "fargate", "runner")` and
 `registry.SSM_TRANSPORT_METHODS` is `{"ssm", "fargate"}`: the two methods whose
 forwarder is `aws ssm start-session` and which share the `ssm_target` /
 `aws_profile` / `aws_region` coordinates.

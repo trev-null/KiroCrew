@@ -68,8 +68,9 @@ export interface InstanceView {
   remote_bin: string
   /** Transport used to reach the instance. Older records default to 'ssh'.
    *  'fargate' forwards SSM to an ECS task that serves a turn API and no
-   *  dashboard, so its status carries `turn_url` and never a token. */
-  connection_method: 'ssh' | 'ssm' | 'fargate'
+   *  dashboard, so its status carries `turn_url` and never a token.
+   *  'runner' is a runner chat's own Kiro Crew; it comes only in `runner_chats`. */
+  connection_method: 'ssh' | 'ssm' | 'fargate' | 'runner'
   /** SSM: EC2 instance id (i-...) or SSM managed-instance id (mi-...).
    *  Fargate: ECS task target (ecs:<cluster>_<task-id>_<runtime-id>). */
   ssm_target: string
@@ -306,7 +307,7 @@ export function createInstancesEndpoints({ get, post, put, del, patch, j, jfetch
     // gateway's own `instances_disabled` code, not to the status, so this
     // endpoint's other 403s (a non-owner caller, a Slack-origin request) still
     // journal — they are real authorization failures and a reader needs them.
-    listInstances: () => get('/api/instances').then(jInstancesDisabled) as Promise<{ active: boolean; instances: InstanceView[]; warm_set_cap: number; default_destination?: string; pane_relay?: boolean; sso: SsoStatus }>,
+    listInstances: () => get('/api/instances').then(jInstancesDisabled) as Promise<{ active: boolean; instances: InstanceView[]; runner_chats?: InstanceView[]; warm_set_cap: number; default_destination?: string; pane_relay?: boolean; sso: SsoStatus }>,
     // Remote Crews reachable through the Kiro relay. Its routine refusals (signed out,
     // remote access off, a build that keeps it off) throw but are not journaled.
     // `offDomain`: how many listed Crews the dev relay domain setting alone left out.
