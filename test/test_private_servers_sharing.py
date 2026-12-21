@@ -107,7 +107,7 @@ async def test_a_shared_folder_posts_its_chats_turns_for_the_people_it_is_shared
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(shares, "path", lambda: tmp_path / "home" / "shares.json")
-    monkeypatch.setattr(mirror, "_runner_target", lambda _key: None)
+    monkeypatch.setattr(mirror, "runner_target", lambda _key: None)
     async with world(tmp_path / "server") as w:
         pool = await pool_of(w, everyone=True)
         token = await enroll_token(w, pool["id"])
@@ -156,7 +156,7 @@ async def test_a_shared_folder_posts_its_chats_turns_for_the_people_it_is_shared
 
         # Bea continues on the folder's runner; her turn is posted as the runner's.
         monkeypatch.setattr(
-            mirror, "_runner_target", lambda _key: (SERVER, shared["folderId"], session["id"])
+            mirror, "runner_target", lambda _key: (SERVER, shared["folderId"], session["id"])
         )
         bea_window = [
             {**_row(r["role"], r["content"], f"2026-12-21T10:00:0{i}Z"), "meta": r["meta"]}
@@ -187,7 +187,7 @@ async def test_a_chat_shared_on_its_own_posts_what_it_already_said(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(shares, "path", lambda: tmp_path / "home" / "shares.json")
-    monkeypatch.setattr(mirror, "_runner_target", lambda _key: None)
+    monkeypatch.setattr(mirror, "runner_target", lambda _key: None)
     async with world(tmp_path / "server") as w:
         pool = await pool_of(w, everyone=True)
         token = await enroll_token(w, pool["id"])

@@ -425,6 +425,7 @@ FOLDER_SESSION = _obj(
         "last_sender": {"oneOf": [PERSON_REF, {"type": "null"}]},
         "last_active_at": _NUM,
         "turns": _INT,
+        "last_seq": _INT,
     },
     ("id", "folder_id", "title"),
 )

@@ -10,7 +10,9 @@ people it is shared with. One JSON file under the data home holds the links:
 * ``sessions``: a chat's slot key -> ``{server, folder, session, through}``: the
   folder session the chat posts to, and the ``ts`` of the newest row it posted.
   A chat shared on its own carries ``own: true``; one shared through its folder
-  is linked here on its first turn after the folder was shared.
+  is linked here on its first turn after the folder was shared. ``seen`` is the
+  newest entry of that session copied into the chat, and ``told`` the newest its
+  agent was handed (:mod:`.incoming`).
 
 Every function here is blocking and serialized by one lock; callers on the event
 loop run them in a thread.
@@ -132,6 +134,23 @@ def note_through(slot_key: str, session_id: str, ts: str) -> None:
         _write(doc)
 
 
+def note_mark(slot_key: str, session_id: str, mark: str, seq: int) -> None:
+    """Move the chat's ``seen`` or ``told`` mark on ``session_id`` forward to ``seq``."""
+    with _LOCK:
+        doc = _read()
+        row = doc["sessions"].get(slot_key)
+        if row is None or row.get("session") != session_id or mark_of(row, mark) >= seq:
+            return
+        row[mark] = seq
+        _write(doc)
+
+
+def mark_of(link: dict[str, Any], mark: str) -> int:
+    """The ``seen`` or ``told`` mark a session link carries, 0 when it has none."""
+    value = link.get(mark)
+    return value if isinstance(value, int) and value > 0 else 0
+
+
 def unlink_remote_folder(server_id: str, remote_folder_id: str) -> None:
     """Drop every link to one shared folder: the sidebar folder's and its chats'."""
     with _LOCK:
@@ -159,6 +178,8 @@ __all__ = [
     "link_folder",
     "link_session",
     "links",
+    "mark_of",
+    "note_mark",
     "note_through",
     "path",
     "session_link",

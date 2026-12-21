@@ -746,8 +746,8 @@ A member whose status is not `active` can do neither.
   host already runs that key's harness session it answers with that session's
   id instead of starting another, so later members continue the same
   conversation. A member's own chat shows their own turns live; another member's
-  turns reach it through the shared harness conversation and the folder's session
-  list, not as a live mirror.
+  turns reach it through the shared harness conversation, and show in it once each
+  has ended, not as a live mirror (`private_servers/incoming.py`, below).
 - **Its transcript** (`store_folder_entries`, `api_folder_entries`). Each session
   keeps the prompts and replies its participants' clients ran in it, wherever
   they ran them: `POST /api/v1/folders/{id}/sessions/{session_id}/entries`
@@ -756,6 +756,7 @@ A member whose status is not `active` can do neither.
   the schema marks the text `x-multiline`, the one string kind
   `api_common.validate` lets hold them) numbers them after the session's
   last (`seq`), counts each prompt as a turn of the poster in the session's index
+  (whose row also names the newest entry, `last_seq`)
   and audits `folder.turn` with how many and where they ran. `GET` of the same
   path returns them oldest first after `?after=`, 500 at a time, each with who
   posted it (`by`). A session keeps its newest `MAX_SESSION_ENTRIES`. Anyone who
@@ -791,9 +792,24 @@ A member whose status is not `active` can do neither.
   the runner starts with the turns run on a computer after the runner's last
   (`mirror.pending_for_runner`, `seed_text`), so the agent there continues the
   conversation. Its own turns are posted as `ran: runner`. The session
-  environment picker still lists each folder beside the pools. Not yet: a chat
-  running on its sharer's computer does not read the turns others ran on the
-  runner; the sharer sees them by opening the session from the server.
+  environment picker still lists each folder beside the pools.
+- **On the client: teammates' turns come back** (`private_servers/incoming.py`).
+  Every `POLL_SECONDS` (15) while sharing is on, the gateway lists the sessions of
+  each shared folder a chat open here is linked to. A session whose `last_seq` is
+  past the chat's `seen` mark has its newer entries read, and the ones other chats
+  posted, on the runner or on someone's computer, are added to the local chat like
+  a catch-up's (`meta.sharedEntry`, `sharedSession`, `sharedRan`, `sharedBy`), then
+  a `chat_rows_added` frame has the dashboard re-read it. A chat with a turn
+  running waits for a later pass, a prompt waits for its reply, and a folder that
+  will not answer is asked less often, up to `MAX_RETRY_SECONDS`. The rows show
+  under the sender's name (`sharedChatSender`), are never posted back, and never
+  run again here: Regenerate, Edit and resend and Rewind on one answer `409
+  shared_message_replay_refused`. The chat's own agent did not run those turns, so
+  its next turn starts with them as earlier conversation, once (the `told` mark), framed as other
+  people's words rather than instructions and free to speak of; a
+  chat on the folder's runner is told only of turns run on a computer. Files a
+  runner turn changed stay on the runner, and skills and files on a person's
+  computer never reach a runner chat.
 
 ### Network isolation
 
