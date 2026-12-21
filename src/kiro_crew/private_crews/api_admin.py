@@ -151,7 +151,7 @@ async def create_registration_token(request: web.Request) -> web.Response:
 
 
 def _label_of(store: Store, value: str, cache: dict[str, str]) -> Optional[str]:
-    """A person's, runner's, pool's or lease's name for an id the audit log holds, else None."""
+    """A person's, runner's, pool's, group's or lease's name for an id the audit log holds, else None."""
     if value in cache:
         return cache[value]
     label: Optional[str] = None
@@ -164,6 +164,9 @@ def _label_of(store: Store, value: str, cache: dict[str, str]) -> Optional[str]:
     elif ids.POOL_ID_RE.fullmatch(value):
         pool = store.pool(value)
         label = pool.name if pool is not None else None
+    elif ids.MEMBER_GROUP_ID_RE.fullmatch(value):
+        group = store.member_group(value)
+        label = group.name if group is not None else None
     elif ids.LEASE_ID_RE.fullmatch(value):
         lease = store.runner_lease(value)
         label = (lease.label or None) if lease is not None else None

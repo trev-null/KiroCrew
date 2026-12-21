@@ -49,7 +49,16 @@ MEMBER = _obj(
         "role": {"type": "string", "enum": list(ROLES)},
         "status": {"type": "string", "enum": list(MEMBER_STATUSES)},
         "provider": _STR,
-        "groups": {"type": "array", "items": _STR},
+        "groups": {
+            "type": "array",
+            "items": _STR,
+            "description": "The identity provider's groups, refreshed at each sign-in.",
+        },
+        "local_groups": {
+            "type": "array",
+            "items": _STR,
+            "description": "The groups an admin put the member in on this server, by name.",
+        },
         "created_at": _NUM,
         "last_seen_at": _NUM,
     },
@@ -235,6 +244,20 @@ COMPUTE_GROUP = _obj(
     },
     ("id", "name", "all_pools", "pools", "split", "everyone"),
 )
+MEMBER_GROUP = _obj(
+    {
+        "id": _STR,
+        "name": _STR,
+        "key": {
+            "type": "string",
+            "description": "How a share or compute group names it: local:<name>.",
+        },
+        "members": {"type": "array", "items": ref("Person")},
+        "created_at": _NUM,
+        "updated_at": _NUM,
+    },
+    ("id", "name", "key", "members"),
+)
 POOL_TOKEN = _obj(
     {
         "id": _STR,
@@ -347,6 +370,7 @@ COMPONENTS: dict[str, Any] = {
     "Runner": RUNNER,
     "Pool": POOL,
     "ComputeGroup": COMPUTE_GROUP,
+    "MemberGroup": MEMBER_GROUP,
     "PoolToken": POOL_TOKEN,
     "Lease": LEASE,
     "LeaseExec": LEASE_EXEC,

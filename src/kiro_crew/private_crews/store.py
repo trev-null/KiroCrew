@@ -74,6 +74,11 @@ from kiro_crew.private_crews.store_harness_profiles import (
     HARNESS_PROFILES_SCHEMA,
     HarnessProfileRecords,
 )
+from kiro_crew.private_crews.store_member_groups import (
+    MEMBER_GROUPS_SCHEMA,
+    MemberGroupRecords,
+    local_group_key,
+)
 from kiro_crew.private_crews.store_runners import (  # noqa: F401 (callers import them from here)
     DESKTOP_RUNNERS_SCHEMA,
     RUNNER_RETIRING_SCHEMA,
@@ -337,6 +342,9 @@ MIGRATIONS: tuple[str, ...] = (
     # The shared transcript of each folder session: the prompts and replies its
     # participants' clients post, wherever they ran them (``store_folder_entries``).
     FOLDER_ENTRIES_SCHEMA,
+    # Groups an admin keeps on the server, beside the identity provider's, and
+    # each member's place in them (``store_member_groups``).
+    MEMBER_GROUPS_SCHEMA,
 )
 SCHEMA_VERSION = len(MIGRATIONS)
 
@@ -377,6 +385,9 @@ class Member:
     #: a SAML assertion, or an admin-set local account. An unverified one is a label
     #: the person chose, so nothing matches, shares or attributes by it.
     email_verified: bool = False
+    #: The names of the groups an admin put the member in on this server
+    #: (``store_member_groups``), beside the provider's ``groups``.
+    local_groups: tuple[str, ...] = ()
 
     @property
     def verified_email(self) -> str:
@@ -397,8 +408,14 @@ class Member:
 
     @property
     def group_keys(self) -> tuple[str, ...]:
-        """The member's groups as :func:`group_key` names them, tied to their provider."""
-        return tuple(group_key(self.provider, g) for g in self.groups)
+        """The member's groups as :func:`group_key` names them.
+
+        The provider's groups are tied to that provider; the server's own groups
+        are ``local:<name>`` (:func:`.store_member_groups.local_group_key`).
+        """
+        return tuple(group_key(self.provider, g) for g in self.groups) + tuple(
+            local_group_key(g) for g in self.local_groups
+        )
 
     def to_public(self) -> dict[str, Any]:
         return {
@@ -410,6 +427,7 @@ class Member:
             "status": self.status,
             "provider": self.provider,
             "groups": list(self.groups),
+            "local_groups": list(self.local_groups),
             "created_at": self.created_at,
             "last_seen_at": self.last_seen_at,
         }
@@ -490,6 +508,7 @@ def _member(row: sqlite3.Row) -> Member:
         created_at=row["created_at"],
         last_seen_at=row["last_seen_at"],
         email_verified=bool(row["email_verified"]),
+        local_groups=tuple(str(g) for g in _loads(row["local_groups_json"], [])),
     )
 
 
@@ -503,6 +522,7 @@ class Store(
     PoolRecords,
     CloudRecords,
     ComputeGroupRecords,
+    MemberGroupRecords,
     SnapshotRecords,
     ExecRecords,
     MetricRecords,
@@ -758,8 +778,8 @@ class Store(
         return self.member(member_id)
 
     def groups(self, *, query: str = "", limit: int = 50) -> list[str]:
-        """Active members' groups as :func:`group_key` names them."""
-        seen: set[str] = set()
+        """Active members' provider groups and every group the server keeps, as keys."""
+        seen: set[str] = set(self.member_group_keys())
         rows = self._all("SELECT provider, groups_json FROM members WHERE status = 'active'")
         for row in rows:
             seen.update(group_key(row["provider"], str(g)) for g in _loads(row["groups_json"], []))

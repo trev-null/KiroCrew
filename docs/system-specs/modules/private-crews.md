@@ -61,6 +61,7 @@ do not change.
 | `role` | `member` or `admin`. Admins manage runners, pools, members, settings and the audit log. |
 | `status` | `active` or `disabled`. A disabled member's sessions and tokens stop working at once: every request reads the status. |
 | `groups` | The identity provider's groups claim (SAML: groups attribute), refreshed at each sign-in. A pool whose members name a group admits whoever holds it from the same provider now. |
+| `local_groups` | The groups an admin put the member in on this server (below, "Groups kept on the server"). A sign-in never changes them. |
 | `last_seen_at` | When the member last signed in, by any way (a provider, a local account's password, first-boot setup); `null` until then. |
 
 A member's email is **verified** (`members.email_verified`, refreshed at each
@@ -77,6 +78,40 @@ corporate SAML and a partner OIDC, say) can each send a group named `eng`, and
 admitting one must not admit the other's members. The directory's groups and a
 pool's group members are therefore `<provider>:<group>` (`config.group_key`; a
 provider id never holds `:`).
+
+### Groups kept on the server (`store_member_groups`, `api_member_groups`)
+
+An admin also keeps groups by hand, beside the provider's: for a server with no
+groups claim, a local account, or a team the identity provider does not model.
+Each (`mg-` id, schema step 14) has a name unique on the server whatever its case
+(1 to 64 characters, inner whitespace folded) and its members; a member's
+place in them is `members.local_groups_json`, beside the provider's
+`groups_json`, so every read of a member carries both and a sign-in, which
+rewrites only `groups_json`, leaves it alone. Its key is `local:<name>`
+(`store_member_groups.local_group_key`): `local` is the server's own provider
+id, which no configured provider may take, and a local account has no provider
+groups, so no provider's group shares the key. `Member.group_keys` holds both
+kinds, so a folder share, a pool's members and a compute group's members admit
+a member through one exactly as through a provider's group, and the directory
+lists every one (`store.groups`), so a share picker offers it.
+
+- **Rename.** Every grant naming the old key (`folder_shares`, `pool_members`,
+  `compute_group_members`) and every member's name for it follow, in the same
+  transaction.
+- **Delete.** Removes the group, each member's place in it and every grant
+  naming its key, in the same transaction: a group made later under the same
+  name is given nothing the deleted one had.
+- **Routes.** `GET/POST /api/v1/admin/groups`, `PATCH/DELETE .../{group_id}`
+  (admin; writes session only). A view is `{id, name, key, members: [person],
+  created_at, updated_at}`; `members` on a write is the member ids, replacing
+  who it holds (at most `MAX_GROUP_MEMBERS`). A name another group holds is
+  `name_taken`, a member id that names nobody `unknown_person`. Audits
+  `member_group.create`, `.update` (the keys changed; a rename's `name` and
+  `was`; who was `added` and `removed`) and `.delete`.
+- **The portal.** *Members* ends with *Groups*: a row per group (its name, how
+  many people and who), *New group*, and per row *Edit* (a dialog: the name,
+  and people ticked from a filtered list of members) and *Delete* (confirmed).
+  A member's row lists their provider groups, then these.
 
 The first sign-in creates the member when the provider's `allowed_domains` (the
 email's domain, from a verified email only) and `allowed_groups` admit them; an
@@ -785,6 +820,7 @@ repeats the nested one for clients written to the dashboard's error contract.
 | `GET /api/v1/leases/{id}/session`, `GET .../stream` | the lease's owner (session: also whoever may open the lease's shared folder) | a chat's session channel; one command's stdio |
 | `GET/POST /api/v1/folders`, `GET/PATCH/DELETE .../{folder_id}`, `POST .../open`, `PUT .../shares`, `GET/POST .../sessions`, `PATCH .../sessions/{session_id}`, `GET/POST .../sessions/{session_id}/entries` | member (open, sessions and entries: who it is shared with; rename, shares, delete: the owner or an admin) | shared folders (section 4) |
 | `GET/PATCH /api/v1/admin/members` | admin | list, change role or status |
+| `GET/POST /api/v1/admin/groups`, `PATCH/DELETE .../{group_id}` | admin (writes: session only) | groups kept on the server (section 2) |
 | `GET /api/v1/admin/runners`, `GET/PATCH/DELETE .../{runner_id}`, `POST .../{runner_id}/drain`, `POST /api/v1/admin/runners/registration-tokens` | admin | runners (a row's `load` counts its leases; `pool_name` names its pool) |
 | `GET/POST /api/v1/admin/pools`, `GET/PATCH/DELETE .../{pool_id}`, `GET/POST .../tokens`, `DELETE .../tokens/{token_id}` | admin | runner pools and their tokens |
 | `GET /api/v1/admin/deploy-templates?pool=` | admin | runner and pool deploy templates with this server's values filled in (section 7) |
@@ -1036,10 +1072,10 @@ that both registers the routes and generates `openapi.json`):
   SAML providers are listed like OIDC ones; the portal shows a button per
   provider, each starting at `/auth/login`. It is public, so it never carries
   an access decision such as the embedding origins.
-* `GET /api/v1/me` → `{member:{id,email,name,role,status,provider,groups}, auth,
+* `GET /api/v1/me` → `{member:{id,email,name,role,status,provider,groups,local_groups}, auth,
   csrf}`, `auth` being `session` or `api_token` (`csrf` null for a token).
 * `GET /api/v1/directory?q=` → `{members:[{id,name,email}], groups}`, each group
-  as `<provider>:<group>`.
+  as `<provider>:<group>`, the server's own as `local:<name>`.
 * Tokens: `{tokens}`; `POST {name}` → `{token, secret}`, the secret shown once.
 * `POST /api/v1/admin/runners/registration-tokens` `{labels?, expires_in_hours?}`
   → `{token, labels, expires_at, command, docker_command}`, `command` being
@@ -1496,7 +1532,9 @@ pools and their members, step 9 (`LEASE_BALANCE_SCHEMA`) the runner lease's
 "Cleanup when a lease ends"). Step 12
 (`pools.store_cloud.POOL_CLOUD_SCHEMA`) adds `pool_cloud`, a pool's cloud
 sandbox provider and its sealed key (section 4, "Cloud sandbox pools"). Step 13 is each folder session's transcript
-(`store_folder_entries.FOLDER_ENTRIES_SCHEMA`). A new table or
+(`store_folder_entries.FOLDER_ENTRIES_SCHEMA`). Step 14
+(`store_member_groups.MEMBER_GROUPS_SCHEMA`) adds `member_groups` and the
+member's `local_groups_json` (section 2, "Groups kept on the server"). A new table or
 column is a new step at the end, never an edit to a released one. A database
 from a newer server (more steps than this one knows) is refused.
 

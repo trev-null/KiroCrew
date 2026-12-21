@@ -29,9 +29,22 @@ export interface Member {
   role: MemberRole
   status: MemberStatus
   provider: string
+  /** The identity provider's groups, refreshed at each sign-in. */
   groups: string[]
+  /** The groups an admin put them in on this server, by name. */
+  local_groups?: string[]
   created_at?: number
   last_seen_at?: number | null
+}
+
+/** A group an admin keeps on the server; shares and compute groups name it by `key` (`local:<name>`). */
+export interface MemberGroup {
+  id: string
+  name: string
+  key: string
+  members: Person[]
+  created_at?: number
+  updated_at?: number
 }
 
 export interface Me { member: Member; csrf: string }

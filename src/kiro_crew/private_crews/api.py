@@ -7,6 +7,7 @@ cannot disagree (``test_private_crews_api`` asserts both directions).
 
 The handlers live by subject: :mod:`.api_account` (the caller, directory, API
 tokens), :mod:`.api_admin` (members, runner registration, audit),
+:mod:`.api_member_groups` (the groups admins keep by hand),
 :mod:`.api_runners` (the runner list, one runner and its settings),
 :mod:`.api_settings` (settings sections and local accounts, whose rows it keeps
 itself), :mod:`.harness_profiles` (the harness sign-ins a member keeps for chats on
@@ -26,6 +27,7 @@ from kiro_crew.private_crews import (
     api_admin,
     api_folder_entries,
     api_folders,
+    api_member_groups,
     api_runners,
     api_settings,
     connect,
@@ -306,6 +308,7 @@ ROUTES += api_settings.ROUTES
 ROUTES += connect.ROUTES
 ROUTES += pools_api.ROUTES
 ROUTES += harness_profiles.ROUTES
+ROUTES += api_member_groups.ROUTES
 ROUTES += api_folders.ROUTES
 ROUTES += api_folder_entries.ROUTES
 ROUTES += desktop_runners.ROUTES
