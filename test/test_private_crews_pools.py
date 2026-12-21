@@ -5,15 +5,12 @@ Spec: ``docs/system-specs/modules/private-crews.md`` section 4, Runner pools.
 
 from __future__ import annotations
 
-from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
 import pytest
-from private_crews_helpers import raw_config
 from private_crews_pool_helpers import ADMIN, LINUX, MAC, enroll_token, pool_of, world
 
-from kiro_crew.private_crews.config import ConfigError, parse_config
 from kiro_crew.private_crews.pools import model
 from kiro_crew.private_crews.pools.placement import (
     STEP_FULL,
@@ -24,7 +21,6 @@ from kiro_crew.private_crews.pools.placement import (
     PoolView,
     plan,
 )
-from kiro_crew.private_crews.sandboxes.runners import RunnerBackend, RunnerQueue
 
 # -- the model -----------------------------------------------------------------------------
 
@@ -387,34 +383,10 @@ async def test_pool_routes_are_for_admins_and_settings_are_checked(tmp_path: Pat
         assert status == 400 and body["error"]["code"] == "name_taken"
 
 
-def test_a_runner_profile_names_its_pool_by_id(tmp_path: Path) -> None:
-    raw = raw_config()
-    profile = raw["sandboxes"]["profiles"][0]
-    profile["runner"] = {"pool": "p-bxpwtxo5hrcm7wln"}
-    assert parse_config(raw, tmp_path).profiles[0].settings["pool"] == "p-bxpwtxo5hrcm7wln"
-    profile["runner"] = {"pool": "Build"}
-    with pytest.raises(ConfigError, match="pool must be a pool id"):
-        parse_config(raw, tmp_path)
-
-
 @pytest.mark.asyncio
-async def test_a_crew_places_only_on_its_profiles_pool_and_that_pool_stays(
-    tmp_path: Path,
-) -> None:
+async def test_an_empty_pool_deletes(tmp_path: Path) -> None:
     async with world(tmp_path) as w:
         pool = await pool_of(w, everyone=True)
-        await w.enroll((await enroll_token(w, pool["id"]))["secret"], "pooled-1", LINUX)
-        store = w.ctx.store
-        me = store.members_by_email("ada@corp.example")[0]
-        profile = w.ctx.config.profiles[0]
-        crew = store.create_crew(name="c", owner_id=me.id, profile_id=profile.id, max_per_owner=5)
-        backend = RunnerBackend(w.ctx, RunnerQueue())
-        assert backend._pick(profile, crew) is None  # unpooled profile, pooled runner
-        pooled = replace(profile, settings={**profile.settings, "pool": pool["id"]})
-        picked = backend._pick(pooled, crew)
-        assert picked is not None and picked.name == "pooled-1"
-
-        w.ctx.apply_config(replace(w.ctx.config, profiles=(pooled, *w.ctx.config.profiles[1:])))
-        await w.enroll((await enroll_token(w, pool["id"]))["secret"], "pooled-2", LINUX)
-        status, body, _ = await w.admin.request("DELETE", f"/api/v1/admin/pools/{pool['id']}")
-        assert status == 409 and "places Crews in this pool" in body["error"]["message"]
+        status, _body, _ = await w.admin.request("DELETE", f"/api/v1/admin/pools/{pool['id']}")
+        assert status == 204
+        assert w.ctx.store.pool(pool["id"]) is None

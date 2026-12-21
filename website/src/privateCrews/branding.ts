@@ -13,8 +13,8 @@
  *   (`pageBranding`), which the server writes as it serves the page;
  * - the accent colour: the dashboard's own brand accent
  *   (`whiteLabel/brandAccent.ts`), painted per mode by `applyBrandAccent`, so an
- *   organization colour derives the same accent family here, on a hosted Crew's
- *   dashboard and in the portal's web components (which run a copy of its core).
+ *   organization colour derives the same accent family here and in the portal's
+ *   web components (which run a copy of its core).
  */
 import type { Branding } from '../hooks/useBranding'
 import { readWhiteLabel } from '../whiteLabel/whiteLabel'

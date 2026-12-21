@@ -1,4 +1,4 @@
-"""Argparse definition for ``kirocrew private-crews``: the self-hosted Crews server.
+"""Argparse definition for ``kirocrew private-crews``: the self-hosted server.
 
 Parser construction only; :mod:`kiro_crew.cli_private_crews` runs the verbs, and
 ``kiro_crew.cli.main`` imports it only when this command is the one given, so the
@@ -28,13 +28,13 @@ def register_private_crews_parser(sub: _Commands) -> None:
         "private-crews",
         description=(
             "Run a Private Shared Crews server: your organization signs in with its own "
-            "identity provider, and Crews run in sandboxes you control."
+            "identity provider, and its desktop clients share runner pools you control."
         ),
     )
     verbs = parser.add_subparsers(dest="pc_command", metavar="<command>")
     verbs.required = True
 
-    init = verbs.add_parser("init", help="Write a server config and create its signing key")
+    init = verbs.add_parser("init", help="Write a server config")
     _home(init)
     init.add_argument(
         "--public-url",
@@ -42,12 +42,9 @@ def register_private_crews_parser(sub: _Commands) -> None:
         help="The server's https:// origin (default: http://localhost:<port>, a local trial)",
     )
     init.add_argument(
-        "--crew-domain", default="", help="DNS name whose subdomains are the Crews' hosts"
-    )
-    init.add_argument(
         "--dev",
         action="store_true",
-        help="A local trial: loopback, developer sign-in and a process runner profile",
+        help="A local trial: loopback and developer sign-in",
     )
     init.add_argument("--port", type=int, default=None, help="Port to listen on")
     init.add_argument(
@@ -104,14 +101,9 @@ def register_private_crews_parser(sub: _Commands) -> None:
     promote = admin_verbs.add_parser("promote", help="Make a member an admin by email")
     _home(promote)
     promote.add_argument("email", help="The member's email; they must have signed in once")
-    rotate = admin_verbs.add_parser(
-        "rotate-keys", help="Make a new signing key; the old one stays published"
-    )
-    _home(rotate)
 
     for name, text in (
-        ("runner", "Run a registered runner that starts Crews on this machine"),
-        ("join", "Run a hosted Crew inside its sandbox (the sandbox's start command)"),
+        ("runner", "Run a registered runner that serves leases on this machine"),
         ("scaler", "Set an ECS service's runner count from a runner pool's demand"),
     ):
         # Their own parsers read every argument after the verb; with `-` not a prefix

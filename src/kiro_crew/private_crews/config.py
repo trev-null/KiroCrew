@@ -1,10 +1,11 @@
 """The Private Shared Crews server's own config: ``<server home>/server.json``.
 
-The server is not a Crew and never reads a Crew's ``config.json``. Its file is
+The server hosts no Kiro and never reads a Kiro Crew ``config.json``. Its file is
 JSON, validated whole at start: :func:`load_config` raises
 :class:`ConfigError` naming the field, so a server never starts on a setting it
-would misread. Secrets are never inline. A value that is a credential (an OIDC
-client secret, a profile's secret ``env`` value) is a reference,
+would misread. A retired key (:data:`RETIRED_KEYS`, the hosted Crews' settings)
+is logged and ignored, so an upgraded server starts on the file it had. Secrets are never inline. A value that is a credential (an OIDC
+client secret) is a reference,
 ``env:NAME`` or ``file:/absolute/path``, resolved by :func:`resolve_secret` when it
 is used, so the file can be committed, templated or mounted from a ConfigMap.
 
@@ -22,6 +23,7 @@ import contextvars
 import copy
 import ipaddress
 import json
+import logging
 import os
 import re
 from dataclasses import dataclass, field
@@ -29,14 +31,14 @@ from pathlib import Path
 from typing import Any, Mapping, Optional, Protocol, Union
 from urllib.parse import urlsplit
 
-from kiro_crew.agent_sdk.host_auth_remote import server_credential_env_names
 from kiro_crew.config.sections_white_label import (
     WhiteLabelFieldError,
     validate_white_label_patch,
 )
 from kiro_crew.embedding.origins import OriginError, normalize_origin_list
-from kiro_crew.private_crews.ids import POOL_ID_RE
 from kiro_crew.relay_client.protocol import is_loopback_host
+
+logger = logging.getLogger(__name__)
 
 CONFIG_VERSION = 1
 CONFIG_FILE = "server.json"
@@ -44,51 +46,23 @@ DEFAULT_HOME = Path("~/.kiro/private-crews")
 HOME_ENV = "KIROCREW_PRIVATE_CREWS_HOME"
 
 DEFAULT_PORT = 8443
-DEFAULT_REGION = "private"
 DEFAULT_SESSION_HOURS = 12
 MAX_SESSION_HOURS = 24 * 7
-DEFAULT_CREWS_PER_MEMBER = 5
-MAX_CREWS_PER_MEMBER = 500
-DEFAULT_IDLE_STOP_MINUTES = 120
-#: How long a Crew asked to stop or restart may let its running turns and agent
-#: jobs finish first (``sandboxes.drain_seconds``; 0 stops at once).
-DEFAULT_DRAIN_SECONDS = 600
-MAX_DRAIN_SECONDS = 86400
-#: How long the relay holds a restarting Crew's viewer requests for the new
-#: sandbox to connect (``sandboxes.restart_hold_seconds``; 0 holds none).
-DEFAULT_RESTART_HOLD_SECONDS = 180
-MAX_RESTART_HOLD_SECONDS = 900
-MAX_PROFILES = 50
 MAX_PROVIDERS = 10
-BACKENDS = ("runner",)
-#: Backends this server does not run. A profile naming one still loads, as
-#: :attr:`SandboxProfile.retired`, so a server upgraded with one in its file
-#: starts and its Crews can be moved to a runner profile; nothing starts on it.
-RETIRED_BACKENDS = ("kubernetes", "e2b")
-RUNNER_ISOLATION = ("container", "process")
 DEFAULT_PRODUCT_NAME = "Kiro Crew"
-LOOPBACK_CREW_DOMAIN = "crews.localhost"
+#: Top-level keys of the hosted Crews' settings: read once, ignored now. A
+#: ``server.json`` or saved settings still holding one loads, with a warning.
+RETIRED_KEYS = ("crew_domain", "region", "sandboxes", "limits", "run_as")
 
 _ID_RE = re.compile(r"[a-z0-9][a-z0-9_-]{0,62}")
-_REGION_RE = re.compile(r"[a-z0-9][a-z0-9-]{0,63}")
 _HOST_RE = re.compile(r"(?=.{1,189}\Z)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}", re.ASCII)
-_ENV_NAME_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,127}")
 _COLOR_RE = re.compile(r"#[0-9a-fA-F]{6}")
 _SECRET_REF_RE = re.compile(
     r"(env:[A-Za-z_][A-Za-z0-9_]{0,127}|file:/.{1,1023}|vault:[A-Za-z0-9_.:-]{1,200})"
 )
 VAULT_PREFIX = "vault:"
-#: Environment names a profile may not set: the launch contract owns them.
-RESERVED_ENV_PREFIXES = ("KIROCREW_PRIVATE_CREWS_", "KIROCREW_RELAY_", "KIROCREW_HOME")
-#: The identity a Crew runs on: every model credential a harness declares a host
-#: may deliver (``AgentAuthDeclaration.server_credential_env``: ``KIRO_API_KEY``,
-#: ``ANTHROPIC_API_KEY``). It comes from the Crew's ``run_as`` choice (its owner's
-#: own Kiro key, or a service account's environment), never from a profile, which
-#: every Crew on it would share whoever it belongs to, an owner-run team Crew
-#: included.
-IDENTITY_ENV_NAMES: tuple[str, ...] = server_credential_env_names()
-#: Joins a provider id and a group name into the key a group share and a service
-#: account's ``groups`` name: two identity providers can each send a group with
+#: Joins a provider id and a group name into the key a pool's group member
+#: names: two identity providers can each send a group with
 #: the same name. :data:`_ID_RE` keeps it out of a provider id, so the first splits.
 GROUP_KEY_SEP = ":"
 
@@ -114,11 +88,6 @@ def provider_id_of(data: Mapping[str, Any], name: str) -> str:
 def group_key(provider: str, group: str) -> str:
     """The key of ``group`` as ``provider`` sends it."""
     return f"{provider}{GROUP_KEY_SEP}{group}"
-
-
-RUN_AS_OWNER = "owner"
-RUN_AS_PERSON = "person"
-RUN_AS_SERVICE_PREFIX = "service:"
 
 
 class ConfigError(ValueError):
@@ -259,75 +228,10 @@ class AuthConfig:
 
 
 @dataclass(frozen=True)
-class SandboxProfile:
-    id: str
-    name: str
-    backend: str
-    image: str = ""
-    cpu: str = ""
-    memory: str = ""
-    disk: str = ""
-    #: Extra environment for the Crew. A value is literal text or a secret reference.
-    env: Mapping[str, str] = field(default_factory=dict)
-    idle_stop_minutes: int = DEFAULT_IDLE_STOP_MINUTES
-    #: The backend's own settings (the ``runner`` section).
-    settings: Mapping[str, Any] = field(default_factory=dict)
-    #: The profile names a backend in :data:`RETIRED_BACKENDS`: listed so its
-    #: Crews can be moved, never chosen for a new Crew and never started.
-    retired: bool = False
-
-
-def retired_problem(profile: SandboxProfile) -> str:
-    """Why a Crew on a removed backend does not start, and what to do."""
-    return (
-        f"{profile.name} uses {profile.backend} hosting, which this server no longer runs."
-        " Move this Crew to a runner profile to start it again."
-    )
-
-
-@dataclass(frozen=True)
-class ServiceAccount:
-    """A Kiro identity the organization owns, that Crews may run on instead of their owner's.
-
-    ``env`` maps variable names to secret references only; ``groups``, when set,
-    limits the members who may choose it (admins always may).
-    """
-
-    id: str
-    name: str
-    description: str = ""
-    env: Mapping[str, str] = field(default_factory=dict, repr=False)
-    groups: tuple[str, ...] = ()
-
-
-@dataclass(frozen=True)
-class RunAsConfig:
-    """Whose Kiro identity a Crew runs on (read by :mod:`.config_run_as`).
-
-    A Crew's ``run_as`` is ``person`` (each person's turns on their own key),
-    ``owner`` (everyone's work on its owner's key or sign-in) or ``service:<id>``
-    (one of :attr:`service_accounts`). ``person_allowed`` and ``owner_allowed`` say
-    whether a Crew may run that way at all; ``default`` is the choice a new Crew
-    takes when its creator names none.
-    """
-
-    owner_allowed: bool = True
-    default: str = RUN_AS_PERSON
-    person_allowed: bool = True
-    service_accounts: tuple[ServiceAccount, ...] = ()
-
-    def service(self, service_id: str) -> Optional[ServiceAccount]:
-        return next((s for s in self.service_accounts if s.id == service_id), None)
-
-
-@dataclass(frozen=True)
 class Branding:
-    """The organization's look, for the portal and for every Crew it hosts.
+    """The organization's look, for the portal and the clients that connect to it.
 
-    Cosmetic only: every field is public through ``GET /api/v1/info``, and
-    ``kirocrew private-crews join`` seeds each hosted Crew's
-    ``dashboard.white_label`` from it (``accent_color`` becomes ``theme_color``;
-    ``brand_accent`` says whether a Crew also paints it as its dashboard accent).
+    Cosmetic only: every field is public through ``GET /api/v1/info``.
     ``hidden_surfaces`` hides navigation entries; it is not a security control.
     """
 
@@ -340,9 +244,8 @@ class Branding:
     hidden_surfaces: tuple[str, ...] = ()
     support_url: str = ""
     show_powered_by: bool = True
-    #: The portal's ghost mascot: the boot splash, the sign-in and setup panel,
-    #: the empty states and the Crew cards' ghost faces. Off, the portal draws
-    #: its plain marks instead. A portal look only; hosted Crews never read it.
+    #: The portal's ghost mascot: the boot splash, the sign-in and setup panel and
+    #: the empty states. Off, the portal draws its plain marks instead.
     mascot: bool = True
 
     @property
@@ -361,7 +264,7 @@ class Branding:
 
 @dataclass(frozen=True)
 class EmbeddingSettings:
-    """The consoles that may frame the portal and open a Crew component in an iframe.
+    """The consoles that may frame the portal in an iframe.
 
     Exact origins, the rule of ``kiro_crew.embedding.origins``. An access decision,
     not a look, so it is never part of the public ``/api/v1/info``.
@@ -382,8 +285,6 @@ class ConnectSettings:
 class ServerConfig:
     home: Path
     public_url: str
-    crew_domain: str
-    region: str = DEFAULT_REGION
     listen_host: str = "127.0.0.1"
     listen_port: int = DEFAULT_PORT
     tls_cert: str = ""
@@ -393,12 +294,6 @@ class ServerConfig:
     branding: Branding = Branding()
     embedding: EmbeddingSettings = EmbeddingSettings()
     auth: AuthConfig = AuthConfig()
-    profiles: tuple[SandboxProfile, ...] = ()
-    default_profile: str = ""
-    drain_seconds: int = DEFAULT_DRAIN_SECONDS
-    restart_hold_seconds: int = DEFAULT_RESTART_HOLD_SECONDS
-    crews_per_member: int = DEFAULT_CREWS_PER_MEMBER
-    run_as: RunAsConfig = RunAsConfig()
     connect: ConnectSettings = ConnectSettings()
     #: The decoded document this config was read from, for merging saved settings.
     source: Mapping[str, Any] = field(default_factory=dict, repr=False, compare=False)
@@ -408,25 +303,8 @@ class ServerConfig:
         return urlsplit(self.public_url).hostname or ""
 
     @property
-    def host_url(self) -> str:
-        """The host connection's URL a lease answer names (``wss`` for ``https``)."""
-        from kiro_crew.private_servers.crew_host_contract import CONNECT_PATH
-
-        parts = urlsplit(self.public_url)
-        scheme = "wss" if parts.scheme == "https" else "ws"
-        return f"{scheme}://{parts.netloc}{CONNECT_PATH}"
-
-    @property
     def is_loopback(self) -> bool:
         return is_loopback_host(self.public_host)
-
-    def crew_url(self, endpoint_id: str) -> str:
-        parts = urlsplit(self.public_url)
-        port = f":{parts.port}" if parts.port not in (None, 443, 80) else ""
-        return f"{parts.scheme}://{endpoint_id}.{self.crew_domain}{port}"
-
-    def profile(self, profile_id: str) -> Optional[SandboxProfile]:
-        return next((p for p in self.profiles if p.id == profile_id), None)
 
     def provider(self, provider_id: str) -> Optional[Provider]:
         return next((p for p in self.auth.providers if p.id == provider_id), None)
@@ -662,96 +540,7 @@ def _auth(raw: object, *, loopback: bool) -> AuthConfig:
     )
 
 
-def _env(raw: object, name: str) -> dict[str, str]:
-    data = _obj(raw, name)
-    out: dict[str, str] = {}
-    for key, value in data.items():
-        if not _ENV_NAME_RE.fullmatch(key):
-            raise ConfigError(f"{name} has an invalid variable name")
-        if key.startswith(RESERVED_ENV_PREFIXES):
-            raise ConfigError(f"{name}.{key} is set by the server and cannot be overridden")
-        if key in IDENTITY_ENV_NAMES:
-            raise ConfigError(
-                f"{name}.{key} is an agent harness credential, part of the identity a Crew"
-                " runs on: set it on a service account under run_as.service_accounts"
-            )
-        if not isinstance(value, str) or len(value) > 4096 or "\x00" in value:
-            raise ConfigError(f"{name}.{key} must be a string")
-        out[key] = _vault_ref(value, f"{name}.{key}") if _SECRET_REF_RE.fullmatch(value) else value
-    return out
-
-
-_BACKEND_KEYS: dict[str, tuple[str, ...]] = {"runner": ("labels", "isolation", "pool")}
-
-
-def _backend_settings(backend: str, raw: object, name: str) -> dict[str, Any]:
-    data = dict(_obj(raw, f"{name}.{backend}"))
-    _known(data, f"{name}.{backend}", _BACKEND_KEYS[backend])
-    section = f"{name}.{backend}"
-    data["labels"] = _strings(data, "labels", section, lower=True)
-    isolation = _text(data, "isolation", section, default="container")
-    if isolation not in RUNNER_ISOLATION:
-        raise ConfigError(f"{section}.isolation must be one of {', '.join(RUNNER_ISOLATION)}")
-    data["isolation"] = isolation
-    # The runner pool this profile's Crews place in; empty means the runners in no pool.
-    pool = _text(data, "pool", section, limit=40)
-    if pool and not POOL_ID_RE.fullmatch(pool):
-        raise ConfigError(f"{section}.pool must be a pool id such as p-bxpwtxo5hrcm7wln")
-    data["pool"] = pool
-    return data
-
-
-def _profile(raw: object, index: int) -> SandboxProfile:
-    name = f"sandboxes.profiles[{index}]"
-    data = _obj(raw, name)
-    _known(
-        data,
-        name,
-        ("id", "name", "backend", "image", "cpu", "memory", "disk", "env", "idle_stop_minutes")
-        + BACKENDS
-        + RETIRED_BACKENDS,
-    )
-    profile_id = _text(data, "id", name)
-    if not _ID_RE.fullmatch(profile_id):
-        raise ConfigError(f"{name}.id must be lower-case letters, digits, - or _")
-    backend = _text(data, "backend", name)
-    if backend in RETIRED_BACKENDS:
-        # Its own section is not read: nothing starts on it, so a setting there
-        # this parser does not know must not stop the server from starting.
-        return SandboxProfile(
-            id=profile_id,
-            name=_text(data, "name", name, default=profile_id, limit=64) or profile_id,
-            backend=backend,
-            retired=True,
-        )
-    if backend not in BACKENDS:
-        raise ConfigError(f"{name}.backend must be {' or '.join(BACKENDS)}")
-    for other in RETIRED_BACKENDS:
-        if other in data:
-            raise ConfigError(f"{name}.{other} does not apply to a {backend} profile")
-    image = _text(data, "image", name, limit=512)
-    settings = _backend_settings(backend, data.get(backend), name)
-    # A process-isolation runner runs `kirocrew private-crews join` itself, so it
-    # has no image to pull; a container runner starts one.
-    if settings.get("isolation") != "process" and not image:
-        raise ConfigError(f"{name}.image is required")
-    return SandboxProfile(
-        id=profile_id,
-        name=_text(data, "name", name, default=profile_id, limit=64) or profile_id,
-        backend=backend,
-        image=image,
-        cpu=_text(data, "cpu", name, limit=32),
-        memory=_text(data, "memory", name, limit=32),
-        disk=_text(data, "disk", name, limit=32),
-        env=_env(data.get("env"), f"{name}.env"),
-        idle_stop_minutes=_int(
-            data, "idle_stop_minutes", name, DEFAULT_IDLE_STOP_MINUTES, 0, 10080
-        ),
-        settings=settings,
-    )
-
-
-#: ``branding`` keys that follow the Crew's own ``dashboard.white_label`` rule.
+#: ``branding`` keys that follow a Kiro Crew's own ``dashboard.white_label`` rule.
 _WHITE_LABEL_BRANDING_KEYS = (
     "short_name",
     "brand_accent",
@@ -763,7 +552,7 @@ _WHITE_LABEL_BRANDING_KEYS = (
 
 
 def _white_label_fields(data: Mapping[str, Any]) -> dict[str, Any]:
-    """The white-label ``branding`` keys, checked by the rule a Crew applies to them."""
+    """The white-label ``branding`` keys, checked by the rule a Kiro Crew applies to them."""
     given = {key: data[key] for key in _WHITE_LABEL_BRANDING_KEYS if key in data}
     try:
         return validate_white_label_patch(given)
@@ -824,8 +613,6 @@ def _trusted_proxies(data: Mapping[str, Any]) -> tuple[str, ...]:
 _TOP_KEYS = (
     "version",
     "public_url",
-    "crew_domain",
-    "region",
     "listen",
     "tls",
     "trusted_proxies",
@@ -833,9 +620,6 @@ _TOP_KEYS = (
     "branding",
     "embedding",
     "auth",
-    "sandboxes",
-    "limits",
-    "run_as",
     "connect",
 )
 
@@ -855,23 +639,17 @@ def parse_config(raw: object, home: Path, *, vault: Optional[Vault] = None) -> S
 
 def _parse(raw: object, home: Path) -> ServerConfig:
     data = _obj(raw, "config")
-    _known(data, "config", _TOP_KEYS)
+    retired = sorted(k for k in RETIRED_KEYS if k in data)
+    if retired:
+        logger.warning(
+            "private crews: ignoring %s: this server does not host Crews", ", ".join(retired)
+        )
+    _known(data, "config", _TOP_KEYS + RETIRED_KEYS)
     if data.get("version", CONFIG_VERSION) != CONFIG_VERSION:
         raise ConfigError(f"version must be {CONFIG_VERSION}")
     public_url = _https_url(
         _text(data, "public_url", "config"), "public_url", allow_loopback_http=True
     )
-    crew_domain = _text(data, "crew_domain", "config", limit=189).lower().rstrip(".")
-    if not crew_domain:
-        public_host = urlsplit(public_url).hostname or ""
-        # A loopback server has no DNS name of its own; *.localhost resolves to
-        # loopback in every browser.
-        crew_domain = LOOPBACK_CREW_DOMAIN if is_loopback_host(public_host) else public_host
-    if not _HOST_RE.fullmatch(crew_domain):
-        raise ConfigError("crew_domain must be a DNS name such as crews.example.com")
-    region = _text(data, "region", "config", default=DEFAULT_REGION, limit=64)
-    if not _REGION_RE.fullmatch(region):
-        raise ConfigError("region must be lower-case letters, digits or -")
     listen = _obj(data.get("listen"), "listen")
     _known(listen, "listen", ("host", "port"))
     tls = _obj(data.get("tls"), "tls")
@@ -879,41 +657,14 @@ def _parse(raw: object, home: Path) -> ServerConfig:
     tls_cert, tls_key = _text(tls, "cert", "tls"), _text(tls, "key", "tls")
     if bool(tls_cert) != bool(tls_key):
         raise ConfigError("tls.cert and tls.key are set together")
-    sandboxes = _obj(data.get("sandboxes"), "sandboxes")
-    _known(
-        sandboxes,
-        "sandboxes",
-        ("profiles", "default_profile", "drain_seconds", "restart_hold_seconds"),
-    )
-    profiles_raw = sandboxes.get("profiles", [])
-    if not isinstance(profiles_raw, list) or len(profiles_raw) > MAX_PROFILES:
-        raise ConfigError(f"sandboxes.profiles must be a list of at most {MAX_PROFILES}")
-    profiles = tuple(_profile(p, i) for i, p in enumerate(profiles_raw))
-    if len({p.id for p in profiles}) != len(profiles):
-        raise ConfigError("sandboxes.profiles ids must be unique")
-    default_profile = _text(sandboxes, "default_profile", "sandboxes")
-    if default_profile and default_profile not in {p.id for p in profiles}:
-        raise ConfigError("sandboxes.default_profile names no profile")
-    usable = [p.id for p in profiles if not p.retired]
-    # A retired default falls to the first usable profile, so an upgraded server
-    # whose default was Kubernetes or E2B still creates Crews on a runner.
-    if default_profile not in usable:
-        default_profile = usable[0] if usable else ""
-    limits = _obj(data.get("limits"), "limits")
-    _known(limits, "limits", ("crews_per_member",))
     host = urlsplit(public_url).hostname or ""
-    from kiro_crew.private_crews.config_run_as import run_as_config
-
     auth = _auth(data.get("auth"), loopback=is_loopback_host(host))
-    run_as = run_as_config(data.get("run_as"), tuple(p.id for p in auth.providers))
     from kiro_crew.private_crews.config_connect import connect_settings
 
     connect = connect_settings(data.get("connect"))
     return ServerConfig(
         home=home,
         public_url=public_url,
-        crew_domain=crew_domain,
-        region=region,
         listen_host=_text(listen, "host", "listen", default="127.0.0.1", limit=255),
         listen_port=_int(listen, "port", "listen", DEFAULT_PORT, 1, 65535),
         tls_cert=tls_cert,
@@ -923,23 +674,6 @@ def _parse(raw: object, home: Path) -> ServerConfig:
         branding=_branding(data.get("branding")),
         embedding=_embedding(data.get("embedding")),
         auth=auth,
-        profiles=profiles,
-        default_profile=default_profile,
-        drain_seconds=_int(
-            sandboxes, "drain_seconds", "sandboxes", DEFAULT_DRAIN_SECONDS, 0, MAX_DRAIN_SECONDS
-        ),
-        restart_hold_seconds=_int(
-            sandboxes,
-            "restart_hold_seconds",
-            "sandboxes",
-            DEFAULT_RESTART_HOLD_SECONDS,
-            0,
-            MAX_RESTART_HOLD_SECONDS,
-        ),
-        crews_per_member=_int(
-            limits, "crews_per_member", "limits", DEFAULT_CREWS_PER_MEMBER, 1, MAX_CREWS_PER_MEMBER
-        ),
-        run_as=run_as,
         connect=connect,
         source=copy.deepcopy(data),
     )

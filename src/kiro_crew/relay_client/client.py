@@ -27,7 +27,7 @@ import aiohttp
 
 from kiro_crew.log_gate import info_past_default_gate
 from kiro_crew.relay_client.backoff import Backoff, CloseAction, ConnectionEnd, classify
-from kiro_crew.relay_client.connection import DrainHandler, HostConnection, RelayTimings
+from kiro_crew.relay_client.connection import HostConnection, RelayTimings
 from kiro_crew.relay_client.ingress import CrewIngress
 from kiro_crew.relay_client.protocol import (
     BACKOFF_HISTORY_MAX_ENTRIES,
@@ -100,11 +100,9 @@ class RelayClient:
         sleep: Sleep = asyncio.sleep,
         monotonic: Callable[[], float] = time.monotonic,
         backoff_reset_after: float = BACKOFF_RESET_AFTER_SECONDS,
-        drain: Optional[DrainHandler] = None,
         services: Tuple[str, ...] = (),
     ) -> None:
         self._host_url = host_url
-        self._drain_handler = drain
         #: Service sources every connection offers (``relay_client.services``).
         self._services = services
         self._crew_url_for = crew_url_for
@@ -267,7 +265,6 @@ class RelayClient:
             client_version=self._client_version,
             timings=self._timings,
             monotonic=self._monotonic,
-            drain=self._drain_handler,
             services=self._services,
         )
         self._live.add(conn)

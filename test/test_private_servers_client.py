@@ -18,7 +18,7 @@ import pytest
 import pytest_asyncio
 from aiohttp import web
 from aiohttp.test_utils import TestClient, TestServer
-from private_crews_helpers import Browser, Clock, FakeHub, FakeOrchestrator, make_ctx, running
+from private_crews_helpers import Browser, Clock, make_ctx, running
 
 from kiro_crew.config.sections_private_servers import (
     MAX_PRIVATE_SERVERS,
@@ -95,9 +95,7 @@ class Env:
 @pytest_asyncio.fixture
 async def env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[Env]:
     ctx = make_ctx(tmp_path / "server", Clock())
-    ctx.orchestrator = FakeOrchestrator(ctx)
     async with running(ctx) as server:
-        ctx.hub = FakeHub()
         ctx.config = dataclasses.replace(
             ctx.config, public_url=f"http://127.0.0.1:{server.server.port}"
         )
@@ -113,9 +111,7 @@ async def env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[
             "/api/private-servers/connect/status", ps.api_private_servers_connect_status
         )
         app.router.add_get("/api/private-servers/callback", ps.api_private_servers_callback)
-        app.router.add_get("/api/private-servers/crews", ps.api_private_servers_crews)
         app.router.add_delete("/api/private-servers/{server_id}", ps.api_private_server_delete)
-        app.router.add_post("/api/private-servers/{server_id}/open", ps.api_private_server_open)
         harness_profile_routes.install(app)
         gateway = TestClient(TestServer(app))
         await gateway.start_server()
@@ -132,17 +128,6 @@ async def env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[
         finally:
             await gateway.close()
     ctx.store.close()
-
-
-def _crew(env: Env, owner_email: str, name: str, share_with: str = "") -> Any:
-    owner = env.ctx.store.members_by_email(owner_email)[0]
-    crew = env.ctx.store.create_crew(
-        name=name, owner_id=owner.id, profile_id="std", max_per_owner=10
-    )
-    if share_with:
-        member = env.ctx.store.members_by_email(share_with)[0]
-        env.ctx.store.add_share(crew.id, "member", member.id, owner.id)
-    return crew
 
 
 @pytest.mark.asyncio
@@ -388,82 +373,6 @@ async def test_without_a_loopback_page_the_person_pastes_a_code(env: Env) -> Non
 
 
 @pytest.mark.asyncio
-async def test_crews_lists_owned_and_shared_crews_with_the_server_name(env: Env) -> None:
-    ada = await env.person()
-    await env.person("bob@corp.example")
-    mine = _crew(env, "ada@corp.example", "Ada's crew")
-    shared = _crew(env, "bob@corp.example", "Bob's team", share_with="ada@corp.example")
-    _crew(env, "bob@corp.example", "Not shared")
-    env.ctx.hub.connected.add(mine.endpoint_id)
-    server = await env.connect(ada)
-    status, answer = await env.call("GET", "/api/private-servers/crews")
-    assert status == 200
-    [listed] = answer["servers"]
-    assert (listed["id"], listed["name"], listed["status"]) == (
-        server["id"],
-        env.ctx.config.branding.product_name,
-        "OK",
-    )
-    crews = {c["name"]: c for c in listed["crews"]}
-    assert set(crews) == {"Ada's crew", "Bob's team"}
-    assert crews["Ada's crew"]["access"] == "owner" and crews["Ada's crew"]["connected"] is True
-    assert crews["Bob's team"]["access"] == "teammate"
-    # Shared or not is all a row says about a Crew: there is no kind.
-    assert "kind" not in crews["Ada's crew"]
-    assert crews["Ada's crew"]["shared"] is False and crews["Bob's team"]["shared"] is True
-    assert crews["Bob's team"]["ownerName"] == "Bob"
-    assert crews["Bob's team"]["endpointId"] == shared.endpoint_id
-
-
-@pytest.mark.asyncio
-async def test_open_answers_the_servers_one_time_link(env: Env) -> None:
-    await env.person()
-    crew = _crew(env, "ada@corp.example", "Ada's crew")
-    server = await env.connect()
-    status, answer = await env.call(
-        "POST", f"/api/private-servers/{server['id']}/open", {"crewId": crew.id}
-    )
-    assert status == 200, answer
-    assert answer["via"] == "link"
-    assert answer["url"].startswith(f"http://{crew.endpoint_id}.{env.ctx.config.crew_domain}:")
-    assert "/_kiro/relay/redeem?ticket=" in answer["url"]
-
-
-@pytest.mark.asyncio
-async def test_open_refuses_a_crew_the_person_cannot_open(env: Env) -> None:
-    await env.person()
-    await env.person("bob@corp.example")
-    other = _crew(env, "bob@corp.example", "Bob's private team")
-    server = await env.connect()
-    status, answer = await env.call(
-        "POST", f"/api/private-servers/{server['id']}/open", {"crewId": other.id}
-    )
-    assert status == 404 and answer["code"] == "CREW_NOT_FOUND"
-
-
-@pytest.mark.asyncio
-async def test_a_revoked_token_asks_to_connect_again(env: Env) -> None:
-    server = await env.connect()
-    member = env.ctx.store.members_by_email("ada@corp.example")[0]
-    [token] = env.ctx.store.api_tokens(member.id)
-    env.ctx.store.delete_api_token(member.id, token.id)
-    status, answer = await env.call("GET", "/api/private-servers/crews")
-    assert status == 200 and answer["servers"][0]["status"] == "SIGNED_OUT"
-    status, answer = await env.call(
-        "POST", f"/api/private-servers/{server['id']}/open", {"crewId": "c-" + "a" * 20}
-    )
-    assert status == 409 and answer["code"] == "SIGNED_OUT"
-
-
-@pytest.mark.asyncio
-async def test_a_server_that_went_away_reads_unreachable(env: Env) -> None:
-    await env.connect()
-    await env.server.server.close()
-    status, answer = await env.call("GET", "/api/private-servers/crews")
-    assert status == 200 and answer["servers"][0]["status"] == "UNREACHABLE"
-
-
-@pytest.mark.asyncio
 async def test_disconnect_revokes_on_the_server_and_forgets_here(env: Env) -> None:
     server = await env.connect()
     member = env.ctx.store.members_by_email("ada@corp.example")[0]
@@ -487,7 +396,6 @@ async def test_only_the_owner_and_only_where_the_build_allows(env: Env) -> None:
     env.owner = False
     for method, path in (
         ("GET", "/api/private-servers"),
-        ("GET", "/api/private-servers/crews"),
         ("POST", "/api/private-servers/connect"),
     ):
         assert (await env.call(method, path, {} if method == "POST" else None))[0] == 403
@@ -508,15 +416,13 @@ async def test_each_route_audits_under_its_route_access_label(env: Env) -> None:
         ("POST", "/api/private-servers/connect"),
         ("POST", "/api/private-servers/connect/finish"),
         ("GET", "/api/private-servers/connect/status"),
-        ("GET", "/api/private-servers/crews"),
         ("DELETE", f"/api/private-servers/{sid}"),
-        ("POST", f"/api/private-servers/{sid}/open"),
         ("GET", f"/api/private-servers/{sid}/harness-profile"),
         ("PUT", f"/api/private-servers/{sid}/harness-profile/claude"),
         ("DELETE", f"/api/private-servers/{sid}/harness-profile/claude"),
     ]:
         assert (await env.call(method, path, {}))[0] == 403
-    assert len(env.operations) == 11
+    assert len(env.operations) == 9
     for method, route, operation in env.operations:
         canonical = route.resource.canonical
         assert ROUTES[(method, canonical)].action == operation, canonical
@@ -589,47 +495,6 @@ def test_a_spent_flow_reads_pending_until_it_settles() -> None:
     assert flows.outcome(flow.state) == {"status": "pending"}
     flows.settle(flow.state, {"status": "connected"})
     assert flows.outcome(flow.state) == {"status": "connected"}
-
-
-@pytest.mark.asyncio
-async def test_a_local_browser_opens_an_https_crew_through_the_relay_viewer(
-    env: Env, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    from kiro_crew.private_servers import client
-    from kiro_crew.relay_viewer import browser_origin, cps
-
-    await env.person()
-    crew = _crew(env, "ada@corp.example", "Ada's crew")
-    server = await env.connect()
-    crew_url = f"https://{crew.endpoint_id}.crews.example.com"
-    minted: list[tuple[str, str]] = []
-
-    async def listed(url: str, token: str) -> list[dict[str, Any]]:
-        return [
-            {"id": crew.id, "url": crew_url, "connected": True, "endpoint_id": crew.endpoint_id}
-        ]
-
-    async def mint(url: str, bearer: str, crew_id: str) -> client.AccessGrant:
-        minted.append((url, crew_id))
-        assert bearer.startswith("pcs_pat_")
-        return client.AccessGrant("access-token", expires_in=300.0, renew_in=240.0)
-
-    monkeypatch.setattr(ps, "_relay_port", lambda request: ":7999")
-    monkeypatch.setattr(client, "list_crews", listed)
-    monkeypatch.setattr(client, "create_access_token", mint)
-
-    async def no_cps(*_: Any, **__: Any) -> None:
-        raise AssertionError("a private server is never called as the Kiro control plane")
-
-    monkeypatch.setattr(cps, "create_crew_access_token", no_cps)
-    status, answer = await env.call(
-        "POST", f"/api/private-servers/{server['id']}/open", {"crewId": crew.id}
-    )
-    assert status == 200 and answer["via"] == "relay"
-    host = urlsplit(answer["url"]).hostname or ""
-    assert host.startswith(browser_origin.RELAY_ORIGIN_PREFIX) and answer["url"].endswith(":7999/")
-    assert minted == [(env.url, crew.id)]
-    browser_origin.close_all()
 
 
 @pytest.mark.asyncio

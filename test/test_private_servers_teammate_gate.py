@@ -102,9 +102,7 @@ def test_the_walk_finds_every_route() -> None:
         ("POST", "/api/private-servers/connect"),
         ("POST", "/api/private-servers/connect/finish"),
         ("GET", "/api/private-servers/connect/status"),
-        ("GET", "/api/private-servers/crews"),
         ("DELETE", "/api/private-servers/ps-0123456789ab"),
-        ("POST", "/api/private-servers/ps-0123456789ab/open"),
     }
 
 

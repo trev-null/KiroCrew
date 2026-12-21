@@ -129,9 +129,13 @@ def _csp(with_script: bool) -> str:
 
 def _product_name() -> str:
     """This gateway's branded product name, else the stock one. Blocking."""
-    from kiro_crew.hosted_sign_in import product_name
+    try:
+        from kiro_crew.config.loader import KiroCrewConfig
 
-    return product_name() or _DEFAULT_PRODUCT
+        name = str(KiroCrewConfig.load().dashboard.white_label.product_name or "")
+    except Exception:  # noqa: BLE001 - the stock name stands in
+        name = ""
+    return name or _DEFAULT_PRODUCT
 
 
 def render(kind: str, server: str = "", product: str = _DEFAULT_PRODUCT) -> str:

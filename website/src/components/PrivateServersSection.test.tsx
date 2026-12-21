@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { server } from '../../integration/mocks/server'
 import { renderWithProviders } from '../test/helpers'
 import PrivateServersSection from './PrivateServersSection'
-import type { PrivateServer, PrivateServerCrews } from '../api/client'
+import type { PrivateServer } from '../api/client'
 
 const URL_A = 'https://crews.example.com'
 
@@ -21,11 +21,8 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-function listServers(servers: PrivateServer[], crews: PrivateServerCrews[] = []) {
-  server.use(
-    http.get('*/api/private-servers', () => HttpResponse.json({ servers })),
-    http.get('*/api/private-servers/crews', () => HttpResponse.json({ servers: crews })),
-  )
+function listServers(servers: PrivateServer[]) {
+  server.use(http.get('*/api/private-servers', () => HttpResponse.json({ servers })))
 }
 
 function probeAnswer() {
@@ -49,7 +46,6 @@ describe('PrivateServersSection: connect', () => {
     let connected = false
     server.use(
       http.get('*/api/private-servers', () => HttpResponse.json({ servers: connected ? [serverA] : [] })),
-      http.get('*/api/private-servers/crews', () => HttpResponse.json({ servers: [] })),
       probeAnswer(),
       http.post('*/api/private-servers/connect', async ({ request }) => {
         // Only this page's origin is sent; the gateway picks its own callback path.
@@ -151,92 +147,30 @@ describe('PrivateServersSection: the connect dialog', () => {
   })
 })
 
-describe('PrivateServersSection: remote Crews', () => {
-  const signedOut: PrivateServer = { id: 'ps-bbbbbbbbbbbb', url: 'https://b.example.com', name: 'B Crews', signedIn: true, member: null }
-  const gone: PrivateServer = { id: 'ps-cccccccccccc', url: 'https://c.example.com', name: 'C Crews', signedIn: true, member: null }
-  const crews: PrivateServerCrews[] = [
-    {
-      id: serverA.id, name: serverA.name, url: URL_A, status: 'OK', crews: [
-        { id: 'c-aaaaaaaaaaaaaaaaaaaa', endpointId: 'ep-1', name: 'Platform team', shared: true, access: 'teammate', ownerName: 'Grace', state: 'running', connected: true, lastActivityAt: null },
-        { id: 'c-bbbbbbbbbbbbbbbbbbbb', endpointId: 'ep-2', name: 'My sandbox', shared: false, access: 'owner', ownerName: 'Ada', state: 'stopped', connected: false, lastActivityAt: null },
-      ],
-    },
-    { id: signedOut.id, name: signedOut.name, url: signedOut.url, status: 'SIGNED_OUT', crews: [] },
-    { id: gone.id, name: gone.name, url: gone.url, status: 'UNREACHABLE', crews: [] },
-  ]
+describe('PrivateServersSection: a connected server', () => {
+  const signedOut: PrivateServer = { id: 'ps-bbbbbbbbbbbb', url: 'https://b.example.com', name: 'B Crews', signedIn: false, member: null }
 
-  it('says a server lists no Crews yet and links to the server to create one', async () => {
-    listServers([serverA], [{ id: serverA.id, name: serverA.name, url: URL_A, status: 'OK', crews: [] }])
-    renderWithProviders(<PrivateServersSection />)
-    expect(await screen.findByTestId('private-server-empty')).toHaveTextContent('You have no Crews on Example Crews yet.')
-    expect(screen.getByTestId('private-server-create')).toHaveAttribute('href', URL_A)
-  })
-
-  it("lists each server's Crews under its name and says why a server has none", async () => {
-    listServers([serverA, signedOut, gone], crews)
-    renderWithProviders(<PrivateServersSection />)
-    const list = await screen.findByRole('list', { name: 'Crews on Example Crews' })
-    const rows = within(list).getAllByTestId('private-crew-row')
-    expect(rows.map(r => r.getAttribute('aria-label'))).toEqual(['Open Platform team', 'Open My sandbox'])
-    // The server portal's own state words, as badges.
-    expect(within(rows[0]).getByTestId('private-crew-state')).toHaveTextContent('Running')
-    expect(rows[0]).toHaveTextContent('Shared by Grace')
-    expect(within(rows[1]).getByTestId('private-crew-state')).toHaveTextContent('Stopped')
-    expect(rows[1]).toHaveTextContent('Starts when you open it')
-    const cards = screen.getAllByTestId('private-server-card')
-    expect(within(cards[1]).getByTestId('private-server-signed-out')).toHaveTextContent('B Crews no longer accepts this sign-in')
-    expect(within(cards[1]).getByTestId('private-server-reconnect')).toBeVisible()
-    expect(within(cards[2]).getByTestId('private-server-unreachable')).toHaveTextContent("Can't reach C Crews right now")
-    expect(within(cards[2]).queryByTestId('private-server-reconnect')).toBeNull()
-  })
-
-  it('opens a Crew in a new tab at the address the gateway answers', async () => {
-    listServers([serverA], crews.slice(0, 1))
-    server.use(http.post('*/api/private-servers/:id/open', async ({ params, request }) => {
-      expect(params.id).toBe(serverA.id)
-      expect(await request.json()).toEqual({ crewId: 'c-aaaaaaaaaaaaaaaaaaaa' })
-      return HttpResponse.json({ url: 'https://ep-1.crews.example.com/_kiro/relay/redeem?ticket=t', via: 'link' })
+  it('shows the server and the account it signed in as, and lists no Crews', async () => {
+    let crewsRead = false
+    server.use(http.get('*/api/private-servers/crews', () => {
+      crewsRead = true
+      return HttpResponse.json({ servers: [] })
     }))
-    const tab = fakeTab()
-    vi.spyOn(window, 'open').mockReturnValue(tab as unknown as Window)
+    listServers([serverA, signedOut])
     renderWithProviders(<PrivateServersSection />)
-    fireEvent.click(await screen.findByRole('button', { name: 'Open Platform team' }))
-    await waitFor(() => expect(tab.location.replace).toHaveBeenCalledWith('https://ep-1.crews.example.com/_kiro/relay/redeem?ticket=t'))
-  })
-
-  it("opens a Crew inside the desktop app through its bridge, never the system browser", async () => {
-    listServers([serverA], crews.slice(0, 1))
-    server.use(http.post('*/api/private-servers/:id/open', () =>
-      HttpResponse.json({ url: 'https://ep-1.crews.example.com/_kiro/relay/redeem?ticket=t', via: 'link' })))
-    const bridgeOpen = vi.fn().mockResolvedValue({ ok: true })
-    ;(window as { privateCrewAPI?: unknown }).privateCrewAPI = { open: bridgeOpen }
-    // The desktop shell hands every window.open to the system browser.
-    const open = vi.spyOn(window, 'open')
-    try {
-      renderWithProviders(<PrivateServersSection />)
-      fireEvent.click(await screen.findByRole('button', { name: 'Open Platform team' }))
-      await waitFor(() => expect(bridgeOpen).toHaveBeenCalledWith('https://ep-1.crews.example.com/_kiro/relay/redeem?ticket=t'))
-      expect(open).not.toHaveBeenCalled()
-      expect(screen.queryByTestId('private-crew-refusal')).toBeNull()
-    } finally {
-      delete (window as { privateCrewAPI?: unknown }).privateCrewAPI
-    }
-  })
-
-  it('closes the tab and says why when an open is refused', async () => {
-    listServers([serverA], crews.slice(0, 1))
-    server.use(http.post('*/api/private-servers/:id/open', () =>
-      HttpResponse.json({ error: 'gone', code: 'SIGNED_OUT' }, { status: 409 })))
-    const tab = fakeTab()
-    vi.spyOn(window, 'open').mockReturnValue(tab as unknown as Window)
-    renderWithProviders(<PrivateServersSection />)
-    fireEvent.click(await screen.findByRole('button', { name: 'Open Platform team' }))
-    expect(await screen.findByTestId('private-crew-refusal')).toHaveTextContent('no longer accepts this sign-in')
-    expect(tab.close).toHaveBeenCalled()
+    const cards = await screen.findAllByTestId('private-server-card')
+    expect(cards[0]).toHaveTextContent('Ada on crews.example.com')
+    // A server hosts no Kiro: nothing to open, and nothing reads a Crew list.
+    expect(within(cards[0]).queryByRole('list')).toBeNull()
+    expect(within(cards[0]).queryByTestId('private-server-signed-out')).toBeNull()
+    expect(within(cards[1]).getByTestId('private-server-signed-out')).toHaveTextContent('B Crews no longer accepts this sign-in. Connect again to use its runners.')
+    expect(within(cards[1]).getByTestId('private-server-reconnect')).toBeVisible()
+    expect(within(cards[0]).queryByTestId('private-server-reconnect')).toBeNull()
+    expect(crewsRead).toBe(false)
   })
 
   it('opens Connect again on the server step for a signed-out server', async () => {
-    listServers([signedOut], crews.slice(1, 2))
+    listServers([signedOut])
     server.use(http.post('*/api/private-servers/probe', async ({ request }) => {
       expect(await request.json()).toEqual({ url: signedOut.url })
       return HttpResponse.json({ id: signedOut.id, server: { url: signedOut.url, productName: 'B Crews', accentColor: null, logoUrl: null, providers: [] } })
@@ -254,7 +188,7 @@ describe('PrivateServersSection: remote Crews', () => {
   })
 
   it('keeps the server name whole and the account line readable beside the buttons', async () => {
-    listServers([signedOut], crews.slice(1, 2))
+    listServers([signedOut])
     renderWithProviders(<PrivateServersSection />)
     await screen.findByTestId('private-server-reconnect')
     const who = screen.getByTestId('private-server-who')
@@ -267,23 +201,10 @@ describe('PrivateServersSection: remote Crews', () => {
     expect(account).toHaveAttribute('title', account.textContent ?? '')
   })
 
-  it('lines the Crew rows up with the server above and lets a narrow row wrap', async () => {
-    listServers([serverA], crews.slice(0, 1))
-    renderWithProviders(<PrivateServersSection />)
-    const row = await screen.findByRole('button', { name: 'Open Platform team' })
-    // One number written twice: the list's pull-back cancels the row's own inset.
-    expect(row).toHaveClass('px-2')
-    expect(row.closest('ul')).toHaveClass('-mx-2')
-    // A phone leaves the text a narrow column beside Open: it wraps, never runs under it.
-    expect(within(row).getByTestId('crew-open-row-name').className).not.toMatch(/\btruncate\b/)
-    expect(within(row).getByTestId('crew-open-row-status')).toHaveClass('flex-wrap')
-  })
-
   it('disconnects after a confirm and reads the list again', async () => {
     let servers = [serverA]
     server.use(
       http.get('*/api/private-servers', () => HttpResponse.json({ servers })),
-      http.get('*/api/private-servers/crews', () => HttpResponse.json({ servers: [] })),
       http.delete('*/api/private-servers/:id', ({ params }) => {
         expect(params.id).toBe(serverA.id)
         servers = []

@@ -12,7 +12,7 @@ import ErrorNotice from '../../components/ErrorNotice'
 import { i18nT } from '../../i18n/t'
 import { portalApi } from '../api'
 import { QK, errorText } from '../queries'
-import { ROUTES } from '../routes'
+import { HOME, ROUTES } from '../routes'
 import { GateField, GateHeading, GateShell } from './GateShell'
 
 export function SetPasswordPage({ minLength = 12 }: { minLength?: number }) {
@@ -40,7 +40,7 @@ export function SetPasswordPage({ minLength = 12 }: { minLength?: number }) {
     try {
       const me = await portalApi.setPassword(token, password)
       client.setQueryData(QK.me, me)
-      navigate(ROUTES.crews, { replace: true })
+      navigate(HOME, { replace: true })
     } catch (err) {
       setError(errorText(err, i18nT('privateCrews.setPassword.failed')))
     } finally {

@@ -819,7 +819,6 @@ async def _on_error(turn: _ChatTurn, exc) -> None:
     except Exception:
         logger.debug("Keeping the partial reply failed for slot %s", slot.key, exc_info=True)
     _err_text = redact(str(exc))
-    from kiro_crew.hosted_person import PersonKeyUnavailable
     from kiro_crew.memory_startup import MemoryStartupUnavailable
     from kiro_crew.memory_stores import UnknownMemoryStore  # noqa: F811
 
@@ -829,9 +828,6 @@ async def _on_error(turn: _ChatTurn, exc) -> None:
     if isinstance(exc, (_MemoryUnavailable, UnknownMemoryStore)):
         _err_meta = {"code": "memory_unavailable"}
         _unsent = _unsent_resend(turn)
-    elif isinstance(exc, PersonKeyUnavailable):
-        # Refused before any process ran; the sender fixes it in the Crews portal.
-        _err_meta = {"code": "person_key_unavailable"}
     elif _host_refusal is not None:
         # The host cannot build an OS sandbox, so no agent can start. Checked before
         # the capability arms, which a wrapped refusal would otherwise reach untyped.

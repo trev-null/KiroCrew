@@ -237,12 +237,6 @@ def _is_pre_spawn_refusal(exc: BaseException) -> bool:
         # Refused before the factory spawned anything, and a retry repeats it
         # until someone changes the crewmate's harness.
         return True
-    from kiro_crew.hosted_person import PersonKeyUnavailable
-
-    if isinstance(exc, PersonKeyUnavailable):
-        # A hosted Crew on each person, whose sender stored no key: refused before
-        # any process, until they store one.
-        return True
     return isinstance(exc, CapabilityStartupError) and str(exc) in _PRE_SPAWN_CAPABILITY_CODES
 
 

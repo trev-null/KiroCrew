@@ -322,12 +322,8 @@ def register(app: web.Application) -> None:
         private_servers.api_private_servers_callback,
         allow_head=False,
     )
-    app.router.add_get("/api/private-servers/crews", private_servers.api_private_servers_crews)
     app.router.add_delete(
         "/api/private-servers/{server_id}", private_servers.api_private_server_delete
-    )
-    app.router.add_post(
-        "/api/private-servers/{server_id}/open", private_servers.api_private_server_open
     )
     # The harness sign-ins a server keeps for this member, set from this computer.
     private_server_harness_profile.install(app)

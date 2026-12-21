@@ -1171,19 +1171,6 @@ function registerShell(deps) {
       }
       return (0, deps.relayCrewOpener)().open(endpointId);
     });
-    // `private-crew:open`: a Crew on a Private Shared Crews server, in a window of
-    // the app scoped to its Crew domain (private-crew-window.js).
-    require("../../private-crew-window").registerPrivateCrewOpen({
-      ipcMain: deps.ipcMain,
-      assertLocalDashboard: deps.assertLocalDashboard,
-      deps: {
-        BrowserWindow: deps.electron.BrowserWindow,
-        session: deps.electron.session,
-        shell: deps.shell,
-        log: deps.log,
-      },
-    });
-
     // Close every relay Crew window now: the dashboard calls this once its own
     // Sign out or Switch account has landed. Takes nothing from the renderer and
     // can only close. Gated like `relay-crew:open`. Reads the opener without

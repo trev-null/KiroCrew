@@ -14,7 +14,7 @@ import { i18nT } from '../../i18n/t'
 import { safeSetItem } from '../../utils/safeStorage'
 import { portalApi } from '../api'
 import { QK, errorText } from '../queries'
-import { ROUTES } from '../routes'
+import { HOME } from '../routes'
 import { GateField, GateHeading, GateShell } from './GateShell'
 
 /** Set when this browser created the first administrator; the Crews page celebrates once. */
@@ -47,7 +47,7 @@ export function SetupPage() {
       safeSetItem(FIRST_RUN_KEY, '1')
       client.setQueryData(QK.me, me)
       await client.invalidateQueries({ queryKey: QK.info })
-      navigate(ROUTES.crews, { replace: true })
+      navigate(HOME, { replace: true })
     } catch (err) {
       setError(errorText(err, i18nT('privateCrews.setup.failed')))
     } finally {

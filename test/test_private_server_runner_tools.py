@@ -28,7 +28,7 @@ from private_crews_pool_helpers import LINUX, World, enroll_token, pool_of, worl
 from kiro_crew.dashboard.handlers import private_server_runners as routes
 from kiro_crew.mcp_tools import runner_pools as tools
 from kiro_crew.private_crews.sandboxes.runner_agent import RunnerAgent
-from kiro_crew.private_crews.sandboxes.runner_pool_agent import LeasesOnlyEngine
+from kiro_crew.private_crews.sandboxes.runner_pool_agent import LEASES_ONLY_ENGINE
 from kiro_crew.private_servers import runner_run, store
 from kiro_crew.private_servers.store import Connection
 
@@ -72,8 +72,7 @@ async def _runner(w: World, tmp_path: Path, secret: str) -> AsyncIterator[Runner
         labels=[],
         capacity=2,
         state_dir=tmp_path / "state",
-        isolation="container",
-        engine=LeasesOnlyEngine(),
+        engine=LEASES_ONLY_ENGINE,
         facts=LINUX,
     )
     async with aiohttp.ClientSession() as http:

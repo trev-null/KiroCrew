@@ -18,7 +18,7 @@ import math
 import time
 import urllib.request
 from dataclasses import dataclass
-from typing import Any, Awaitable, Callable, Dict, Optional, Set, Tuple, Union
+from typing import Any, Callable, Dict, Optional, Set, Tuple, Union
 from urllib.parse import urlsplit
 
 import aiohttp
@@ -36,7 +36,6 @@ from kiro_crew.relay_client.protocol import (
     ERR_INVALID_MESSAGE,
     ERR_MESSAGE_TOO_LARGE,
     ERR_UNSUPPORTED_FRAME,
-    FEATURE_CREW_DRAIN,
     FEATURE_FLOW_CREDIT,
     FEATURE_MOVE_DONE,
     FEATURE_REQUEST_CREDIT,
@@ -51,10 +50,8 @@ from kiro_crew.relay_client.protocol import (
     SILENCE_REPLACE_SECONDS,
     WS_PAUSE_WATCHDOG_SECONDS,
     FrameError,
-    build_crew_drained,
     build_error,
     build_hello,
-    crew_drain_reason,
     encode,
     frame_stream_id,
     is_loopback_host,
@@ -124,12 +121,6 @@ class RelayTimings:
 
 Stream = Union[HttpStream, WsStream]
 
-#: Drains the Crew for at most the given seconds, for the given reason (``restart``
-#: or ``stop``), and says how it ended (``drained`` or ``timeout``). The gateway owns the drain; a connection only
-#: asks for it and reports the answer, so a connection that ends mid-drain ends
-#: nothing but its own wait.
-DrainHandler = Callable[[int, str], Awaitable[str]]
-
 
 class HostConnection:
     """One dial of the relay, from upgrade to close."""
@@ -145,20 +136,14 @@ class HostConnection:
         client_version: str,
         timings: RelayTimings,
         monotonic: Callable[[], float] = time.monotonic,
-        drain: Optional[DrainHandler] = None,
         services: Tuple[str, ...] = (),
     ) -> None:
         self._session = session
-        self._drain = drain
         #: Service sources this connection offers in ``hello`` (``relay_client.services``).
         self._services = services
-        #: The extension features this connection offers beyond the contract's: the
-        #: hosted drain, then one word per service source.
-        self._extra_features: Tuple[str, ...] = ((FEATURE_CREW_DRAIN,) if drain else ()) + tuple(
-            service_feature(s) for s in services
-        )
-        #: The drain this connection is waiting on, to report when it ends.
-        self._drain_task: Optional[asyncio.Task[None]] = None
+        #: The extension features this connection offers beyond the contract's: one
+        #: word per service source.
+        self._extra_features: Tuple[str, ...] = tuple(service_feature(s) for s in services)
         self._binding = binding
         self._url = url
         self._credential = credential
@@ -310,8 +295,6 @@ class HostConnection:
         finally:
             self._ended.set()
             keepalive.cancel()
-            if self._drain_task is not None:
-                self._drain_task.cancel()
             self.handoff.cancel()
             self.cut_http_requests = sum(
                 1 for s in self._streams.values() if isinstance(s, HttpStream)
@@ -582,13 +565,10 @@ class HostConnection:
         try:
             # Bound before ready is marked, so no request this connection carries
             # can reach the ingress ahead of its binding.
-            claims = token_claims(self._credential.token)
-            issuer = claims.get("iss")
             self._ingress.bind_host(
                 crew_kind=crew_kind,
                 owner_user_id=owner_user_id,
-                access_scope=access_scope(claims),
-                issuer=issuer if isinstance(issuer, str) else "",
+                access_scope=access_scope(token_claims(self._credential.token)),
             )
         except IngressUnavailable as exc:
             logger.error("the dashboard's relay ingress refused the host binding: %s", exc)
@@ -643,29 +623,6 @@ class HostConnection:
             last_id if isinstance(last_id, int) and not isinstance(last_id, bool) else "not given",
         )
         self.move_done.set()
-
-    async def _on_crew_drain(self, frame: Dict[str, Any]) -> None:
-        """The relay asks the Crew to finish its work and say when it has.
-
-        The answer goes back on this connection once the gateway's drain ends.
-        A second ask while one is awaited is answered by the same drain.
-        """
-        if self._drain is None or FEATURE_CREW_DRAIN not in self.features:
-            raise FrameError(ERR_UNSUPPORTED_FRAME, "frame type 'crew-drain' is not agreed")
-        if self._drain_task is not None and not self._drain_task.done():
-            return
-        drain, seconds = self._drain, frame["deadlineSeconds"]
-        reason = crew_drain_reason(frame)
-        logger.info("relay asked this Crew to drain within %s s (%s)", seconds, reason)
-
-        async def report() -> None:
-            outcome = await drain(seconds, reason)
-            try:
-                await self.send(build_crew_drained(outcome))
-            except ConnectionError:
-                logger.info("the drain ended (%s) after its relay connection closed", outcome)
-
-        self._drain_task = asyncio.create_task(report(), name="relay-crew-drain")
 
     async def _on_error(self, frame: Dict[str, Any]) -> None:
         sid = frame.get("id")

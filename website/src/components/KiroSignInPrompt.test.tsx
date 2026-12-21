@@ -33,14 +33,10 @@ const CHAIN_TIMEOUT_MS = 5_000
 
 const SIGNED_OUT = { authenticated: false, provider: null, identity: null, transport: 'device' }
 
-type Hosted = { service_account: boolean; may_sign_in: boolean }
-
 function setup(
-  { backend = 'kas', needs = true, moves = false, signedIn = false, keyIgnored = false, hosted = undefined as Hosted | undefined } = {},
+  { backend = 'kas', needs = true, moves = false, signedIn = false, keyIgnored = false } = {},
 ) {
-  acpBackends.mockResolvedValue(
-    (hosted ? { hosted: { server_name: 'Acme Crews', ...hosted } } : {}) as never,
-  )
+  acpBackends.mockResolvedValue({} as never)
   kirocrewConfig.mockResolvedValue({ agent: { acp_backend: backend } } as never)
   kasBundleStatus.mockResolvedValue(
     { chat_needs_sign_in: needs, sign_in_moves_to_engine: moves, api_key_ignored: keyIgnored } as never,
@@ -131,27 +127,5 @@ describe('KiroSignInPrompt', () => {
     // Config -> engine status -> sign-in status, which answers signed in.
     await waitFor(() => expect(kasLoginStatus).toHaveBeenCalled(), { timeout: CHAIN_TIMEOUT_MS })
     await waitFor(() => expect(screen.queryByTestId('kiro-sign-in-prompt')).toBeNull(), { timeout: CHAIN_TIMEOUT_MS })
-  })
-
-  it.each([
-    ['a teammate of a hosted Crew', { service_account: false, may_sign_in: false }],
-    ['a hosted Crew on an account its server manages', { service_account: true, may_sign_in: true }],
-  ])('shows nothing to %s, who cannot sign in', async (_label, hosted) => {
-    setup({ hosted })
-    renderWithProviders(
-      <>
-        <KiroSignInPrompt />
-        <EngineStatusRead />
-      </>,
-    )
-    await waitFor(() => expect(acpBackends).toHaveBeenCalled(), { timeout: CHAIN_TIMEOUT_MS })
-    await screen.findByTestId('engine-status-read', {}, { timeout: CHAIN_TIMEOUT_MS })
-    await waitFor(() => expect(screen.queryByTestId('kiro-sign-in-prompt')).toBeNull(), { timeout: CHAIN_TIMEOUT_MS })
-  })
-
-  it("still offers the sign-in to a hosted Crew's owner", async () => {
-    setup({ hosted: { service_account: false, may_sign_in: true } })
-    renderWithProviders(<KiroSignInPrompt />)
-    expect(await screen.findByTestId('kiro-sign-in-prompt', {}, { timeout: CHAIN_TIMEOUT_MS })).toBeInTheDocument()
   })
 })

@@ -6,7 +6,7 @@ ends instead of throwing the disk away:
 1. :func:`begin` mints a fresh 256-bit key, seals it with the server's secret box
    (the seal's context names the snapshot), records a pending snapshot and
    returns the ``lease_save`` payload. The key itself travels only in the
-   claimed work item's ``secrets`` (:func:`secrets_for`), like a crew key.
+   claimed work item's ``secrets`` (:func:`secrets_for`).
 2. The runner packs and encrypts the folder
    (:mod:`~kiro_crew.private_crews.sandboxes.runner_snapshots`) and uploads it
    with ``PUT /runner/v1/snapshots/{id}``: only the runner the lease is saving

@@ -4,7 +4,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Trans } from 'react-i18next'
 import { Check, CircleHelp, TriangleAlert, X } from 'lucide-react'
 
-import { ACP_BACKEND_KAS, ACP_BACKEND_KIRO, agentChoiceSaved, configuredAcpBackend, DEFAULT_ACP_BACKEND, hostedUnavailable, hostedUnavailableLine, mcpWholeServerDeny, offersLimitedLogin, setupMarkerErrorBody, setupMarkerErrorMessage, spliceAcpBackendRow } from '../../api/acpBackend'
+import { ACP_BACKEND_KAS, ACP_BACKEND_KIRO, agentChoiceSaved, configuredAcpBackend, DEFAULT_ACP_BACKEND, mcpWholeServerDeny, setupMarkerErrorBody, setupMarkerErrorMessage, spliceAcpBackendRow } from '../../api/acpBackend'
 import { api } from '../../api/client'
 import type { AcpBackendProbe } from '../../api/client'
 import ErrorBoundary from '../../components/ErrorBoundary'
@@ -25,8 +25,6 @@ import { KasBundleCard, KasEngineDeepLink } from './KasBundleCard'
 import { OrchestratorMemoryDeepLink, OrchestratorMemoryToggle } from './OrchestratorMemoryToggle'
 import { STRANDS_PYTHON_ENV_QUERY_KEY, StrandsPythonEnvCard } from './StrandsPythonEnvCard'
 import { StrandsSetupCard, StrandsSetupDeepLink } from './StrandsSetupCard'
-import { LimitedLoginCard } from './LimitedLoginCard'
-import HostedSharedSignInNote from '../../components/HostedSharedSignInNote'
 import { DeepSeekKeyCard } from './DeepSeekKeyCard'
 import { MCP_SERVERS_HREF } from '../connections/connectionsLinks'
 import { AGENT_SANDBOX_PATH } from '../overview/agentSandboxLink'
@@ -1013,12 +1011,6 @@ export function AgentBackendTab() {
           {i18nT('pages.developer.agentBackendTab.not_offered_by_this_build')}
         </p>
       )
-    if (hostedUnavailable(row))
-      return (
-        <p data-testid="agent-harness-hosted-unavailable" className="text-[13px] leading-relaxed text-text">
-          {hostedUnavailableLine(row)}
-        </p>
-      )
     if (row?.sandbox_refusal)
       return (
         <p className="text-[13px] leading-relaxed text-text">
@@ -1502,7 +1494,7 @@ export function AgentBackendTab() {
                       }
                       useDisabled={cannotUse(value)}
                       useDescribedBy={STRIP_ID}
-                      useHint={!row?.sandbox_refusal && !hostedUnavailable(row)
+                      useHint={!row?.sandbox_refusal
                         ? i18nT('pages.developer.agentBackendTab.use_switches_new_sessions', {
                           current: nameOf(current),
                           name: nameOf(value),
@@ -1572,14 +1564,6 @@ export function AgentBackendTab() {
                         <DeepSeekKeyCard />
                       </ErrorBoundary>
                     )}
-                    {/* A hosted Crew owner's limited sign-in, on the harness rows whose
-                        probe offers it here (Claude Code's `claude setup-token`). */}
-                    {offersLimitedLogin(row) && (
-                      <ErrorBoundary scope="developer-limited-login" fallback={null}>
-                        <LimitedLoginCard backend={value} name={nameOf(value)} />
-                      </ErrorBoundary>
-                    )}
-                    {row?.remote_sign_in?.supported && <HostedSharedSignInNote />}
                     {facts(value)}
                   </>
                 ),

@@ -234,10 +234,9 @@ def _pool_view(ctx: ServerContext, pool: Pool, *, admin: bool) -> dict[str, Any]
     now = ctx.clock()
     runners = [r for r in store.runners() if r.pool_id == pool.id and r.status == "active"]
     load = store.runner_lease_load()
-    crews = store.runner_load()
     online = [r for r in runners if now - r.last_seen_at <= ONLINE_SECONDS]
     capacity = sum(r.capacity for r in online if not r.draining)
-    used = sum(load.get(r.id, 0) + crews.get(r.id, 0) for r in online)
+    used = sum(load.get(r.id, 0) for r in online)
     counts = store.lease_counts().get(pool.id, {})
     targets: dict[str, dict[str, Any]] = {}
     for runner in online:
@@ -247,9 +246,7 @@ def _pool_view(ctx: ServerContext, pool: Pool, *, admin: bool) -> dict[str, Any]
         )
         slot["runners"] += 1
         if not runner.draining:
-            slot["free"] += max(
-                0, runner.capacity - load.get(runner.id, 0) - crews.get(runner.id, 0)
-            )
+            slot["free"] += max(0, runner.capacity - load.get(runner.id, 0))
     waits = [w for p, _c, _k, w in store.waits_since(now - TYPICAL_WAIT_SECONDS) if p == pool.id]
     view: dict[str, Any] = {
         "id": pool.id,
@@ -282,7 +279,7 @@ def _pool_view(ctx: ServerContext, pool: Pool, *, admin: bool) -> dict[str, Any]
             {
                 **r.to_public(),
                 "online": r in online,
-                "load": load.get(r.id, 0) + crews.get(r.id, 0),
+                "load": load.get(r.id, 0),
             }
             for r in runners
         ]
@@ -365,14 +362,6 @@ async def delete_pool(request: web.Request) -> web.Response:
     ctx = ctx_of(request)
     actor = member_of(request)
     pool = await _pool(request)
-    users = [p.name for p in ctx.config.profiles if p.settings.get("pool") == pool.id]
-    if users:
-        raise ApiError(
-            409,
-            "pool_in_use",
-            f"The sandbox profile {', '.join(users)} places Crews in this pool."
-            " Point it at another pool first.",
-        )
     await call(ctx, ctx.store.delete_pool, pool.id)
     await call(ctx, ctx.audit, actor, "pool.delete", pool.id, name=pool.name)
     return web.Response(status=204)

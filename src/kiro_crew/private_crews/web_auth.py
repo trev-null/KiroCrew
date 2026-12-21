@@ -20,16 +20,15 @@ Routes (all on the public host):
 The sign-in clients follow the live config: a settings save that adds, changes
 or removes a provider rebuilds its client (:meth:`WebAuth.reconfigure`), keeping
 the cached discovery of every provider it did not change.
-* ``POST /auth/logout`` ends the session and every Crew viewer session of its
-  member.
+* ``POST /auth/logout`` ends the session.
 * ``POST /auth/dev-login`` (form fields ``email``, ``name``, optional ``next``)
   signs in any typed email as provider ``dev``. It exists only when
   ``auth.dev_login`` is on, which the config allows only for a loopback
   ``public_url``, and it also refuses a caller that is not on loopback.
 
 The session cookie is ``__Host-pcs_session``: ``Secure``, ``HttpOnly``,
-``SameSite=Lax``, ``Path=/`` and no ``Domain``, so no Crew host under
-``crew_domain`` can read or plant it. A server whose ``public_url`` is plain
+``SameSite=Lax``, ``Path=/`` and no ``Domain``, so no other host can read or
+plant it. A server whose ``public_url`` is plain
 ``http://`` on loopback uses ``pcs_session`` without ``Secure`` instead: browsers
 refuse a ``__Host-`` cookie that is not ``Secure``, and not every browser keeps a
 ``Secure`` cookie set over ``http://``, so the prefixed name would sign nobody in
@@ -419,12 +418,6 @@ async def _sign_in(
         groups=identity.groups,
         make_admin=make_admin,
     )
-    if identity.email_verified and member.is_active:
-        # Shares made to this address before its first sign-in become theirs now;
-        # an address the provider did not verify claims nothing.
-        claimed = await call(ctx, ctx.store.claim_email_shares, member.id, identity.email)
-        for crew_id in claimed:
-            await call(ctx, ctx.audit, member, "share.claim", crew_id, email=identity.email)
     return await complete_sign_in(request, member, provider=provider, next_path=next_path)
 
 

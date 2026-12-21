@@ -13,7 +13,6 @@ from private_crews_helpers import (
     IDP_ISSUER,
     Browser,
     Clock,
-    FakeOrchestrator,
     idp_running,
     make_ctx,
     raw_config,
@@ -57,11 +56,12 @@ async def test_the_section_list_names_every_section_and_the_bootstrap_values(
         status, body, _ = await (await admin(client)).get(SETTINGS)
     assert status == 200
     ids = [s["id"] for s in body["sections"]]
-    assert ids == ["sign_in", "users", "branding", "sandboxes", "limits", "run_as"]
+    assert ids == ["sign_in", "users", "branding"]
     sign_in = body["sections"][0]
     assert sign_in["source"] == "file" and sign_in["component"] == "kc-settings-sign-in"
     assert body["bootstrap"]["public_url"] == ctx.config.public_url
     assert body["bootstrap"]["dev_login"] is True
+    assert not {"crew_domain", "region"} & set(body["bootstrap"])
 
 
 @pytest.mark.asyncio
@@ -140,7 +140,7 @@ async def test_a_bad_save_names_the_field_and_changes_nothing(tmp_path: Path) ->
 
 
 @pytest.mark.asyncio
-async def test_branding_and_limits_apply_live_and_revert(tmp_path: Path) -> None:
+async def test_branding_applies_live_and_reverts(tmp_path: Path) -> None:
     ctx = make_ctx(tmp_path, Clock())
     async with running(ctx) as client:
         browser = await admin(client)
@@ -150,48 +150,25 @@ async def test_branding_and_limits_apply_live_and_revert(tmp_path: Path) -> None
         assert status == 200, body
         _s, info, _ = await Browser(client).get("/api/v1/info")
         assert info["product_name"] == "Acme Crews" and info["accent_color"] == "#336699"
-        assert (await put(browser, "limits", {"crews_per_member": 1}))[0] == 200
-        assert ctx.config.crews_per_member == 1
-        status, view, _ = await browser.request("DELETE", f"{SETTINGS}/limits")
+        status, view, _ = await browser.request("DELETE", f"{SETTINGS}/branding")
         assert status == 200 and view["source"] == "default"
-        assert ctx.config.crews_per_member == 5
-        status, body, _ = await browser.request("DELETE", f"{SETTINGS}/limits")
+        assert ctx.config.branding.product_name != "Acme Crews"
+        status, body, _ = await browser.request("DELETE", f"{SETTINGS}/branding")
         assert status == 409 and body["error"]["code"] == "not_saved"
     actions = [e.action for e in ctx.store.audit_entries()]
     assert "settings.revert" in actions
 
 
+@pytest.mark.parametrize("section", ["sandboxes", "limits", "run_as"])
 @pytest.mark.asyncio
-async def test_a_sandbox_profile_added_in_the_portal_gets_its_backend(tmp_path: Path) -> None:
-    # Only removed hosting is configured, so the server starts with no backend.
-    ctx = make_ctx(
-        tmp_path,
-        Clock(),
-        sandboxes={"profiles": [{"id": "old", "backend": "e2b"}]},
-    )
+async def test_a_retired_hosting_section_is_not_found(tmp_path: Path, section: str) -> None:
+    ctx = make_ctx(tmp_path, Clock())
     async with running(ctx) as client:
         browser = await admin(client)
-        assert set(ctx.extras["kiro_crew.private_crews.sandboxes"]["backends"]) == set()
-        profiles = [
-            {"id": "old", "backend": "e2b"},
-            {
-                "id": "cloud",
-                "name": "Cloud",
-                "backend": "runner",
-                "image": "crew:2",
-                "env": {"TOKEN": {"set": "token-abcdefghijkl"}, "MODE": "fast"},
-            },
-        ]
-        status, body = await put(
-            browser, "sandboxes", {"profiles": profiles, "default_profile": "cloud"}
-        )
-        assert status == 200, body
-        assert set(body["secrets"]) == {"sandboxes.profiles.cloud.env.TOKEN"}
-        _s, listed, _ = await browser.get("/api/v1/profiles")
-        assert listed["default_profile"] == "cloud"
-        assert {p["id"] for p in listed["profiles"]} == {"cloud"}
-        assert "runner" in ctx.extras["kiro_crew.private_crews.sandboxes"]["backends"]
-        assert "runner" in ctx.orchestrator.backends  # type: ignore[union-attr]
+        status, _body, _ = await browser.get(f"{SETTINGS}/{section}")
+        assert status == 404
+        status, _body = await put(browser, section, {})
+        assert status == 404
 
 
 @pytest.mark.asyncio
@@ -204,7 +181,7 @@ async def test_settings_are_for_admins_with_a_csrf_checked_session(tmp_path: Pat
         assert status == 403 and body["error"]["code"] == "forbidden"
         browser = await admin(client)
         browser.csrf = ""
-        status, body = await put(browser, "limits", {"crews_per_member": 2})
+        status, body = await put(browser, "branding", {"product_name": "X"})
         assert status == 403 and body["error"]["code"] == "csrf_failed"
         assert (await Browser(client).get(SETTINGS))[0] == 401
 
@@ -263,7 +240,6 @@ async def test_a_provider_can_be_tried_before_it_is_saved(tmp_path: Path) -> Non
 @pytest.mark.asyncio
 async def test_the_users_section_lists_local_accounts_with_their_members(tmp_path: Path) -> None:
     ctx = make_ctx(tmp_path, Clock())
-    ctx.orchestrator = FakeOrchestrator(ctx)
     async with running(ctx) as client:
         browser = await admin(client)
         status, made, _ = await browser.post(

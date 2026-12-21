@@ -1,15 +1,13 @@
 """``/api/v1/admin``: members, runners and the audit log. Admins only.
 
 An admin changes a member's role or status here; the store keeps the server from
-losing its last active admin, and disabling a member ends their sessions, Crew
-viewer sessions and open tickets at once (their API tokens stop working because
-every request reads the status). A runner registration token is shown once,
+losing its last active admin, and disabling a member ends their sessions at
+once (their API tokens stop working because every request reads the status). A runner registration token is shown once,
 with the command that registers a runner with it.
 """
 
 from __future__ import annotations
 
-import shlex
 from typing import Any, Optional
 
 from aiohttp import web
@@ -26,9 +24,7 @@ from kiro_crew.private_crews.api_common import (
     query_text,
     read_body,
 )
-from kiro_crew.private_crews.context import end_viewer_access
 from kiro_crew.private_crews.pools.commands import cli_command, docker_command
-from kiro_crew.private_crews.pools.runner_settings import ISOLATIONS
 from kiro_crew.private_crews.store import (
     AUDIT_PAGE_MAX,
     MEMBER_STATUSES,
@@ -60,12 +56,6 @@ REGISTRATION_TOKEN_BODY: dict[str, Any] = {
             "items": {"type": "string", "pattern": _LABEL_PATTERN},
             "description": "Labels every runner registered with this token carries.",
         },
-        "isolation": {
-            "type": "string",
-            "enum": list(ISOLATIONS),
-            "description": "The isolation the runner is started for; an admin can offer it"
-            " for more of what it supports on its page.",
-        },
         "expires_in_hours": {
             "type": "integer",
             "minimum": 1,
@@ -75,19 +65,13 @@ REGISTRATION_TOKEN_BODY: dict[str, Any] = {
 }
 
 
-def runner_command(
-    public_url: str, token: str, *, labels: tuple[str, ...] = (), isolation: str = ""
-) -> str:
+def runner_command(public_url: str, token: str, *, labels: tuple[str, ...] = ()) -> str:
     """The ready-to-paste command that registers a runner with ``token``.
 
     It runs lease commands in the runner image (``pools.commands``), so the
     runner it registers can serve the static runners' pool's leases.
-    ``isolation`` names how it runs Crews when that is not a container.
     """
-    command = cli_command(public_url, "--token", token, labels=labels)
-    if isolation and isolation != "container":
-        command += f" --isolation {shlex.quote(isolation)}"
-    return command
+    return cli_command(public_url, "--token", token, labels=labels)
 
 
 # -- members ---------------------------------------------------------------------------
@@ -122,8 +106,6 @@ async def update_member(request: web.Request) -> web.Response:
     if "status" in body and body["status"] != target.status:
         updated = await call(ctx, ctx.store.set_member_status, target.id, body["status"])
         await call(ctx, ctx.audit, actor, "member.status", target.id, status=body["status"])
-        if not updated.is_active:
-            await end_viewer_access(ctx, target.id)
     return json_ok({"member": updated.to_public()})
 
 
@@ -140,8 +122,6 @@ async def delete_runner(request: web.Request) -> web.Response:
     if not deleted:
         raise not_found("runner")
     await call(ctx, ctx.audit, actor, "runner.delete", runner_id)
-    if ctx.orchestrator is not None:
-        ctx.orchestrator.wake()
     return web.Response(status=204)
 
 
@@ -151,7 +131,6 @@ async def create_registration_token(request: web.Request) -> web.Response:
     body = await read_body(request, REGISTRATION_TOKEN_BODY)
     labels = tuple(sorted(set(body.get("labels", []))))
     hours = body.get("expires_in_hours", DEFAULT_REGISTRATION_HOURS)
-    isolation = body.get("isolation", "container")
     token = await call(ctx, ctx.store.create_registration_token, actor.id, labels, hours * 3600)
     await call(ctx, ctx.audit, actor, "runner.registration_token", "", labels=list(labels))
     return json_ok(
@@ -159,10 +138,7 @@ async def create_registration_token(request: web.Request) -> web.Response:
             "token": token,
             "labels": list(labels),
             "expires_at": ctx.clock() + hours * 3600,
-            "isolation": isolation,
-            "command": runner_command(
-                ctx.config.public_url, token, labels=labels, isolation=isolation
-            ),
+            "command": runner_command(ctx.config.public_url, token, labels=labels),
             "docker_command": docker_command(
                 ctx.config.public_url, "--token", token, labels=labels
             ),
@@ -175,16 +151,13 @@ async def create_registration_token(request: web.Request) -> web.Response:
 
 
 def _label_of(store: Store, value: str, cache: dict[str, str]) -> Optional[str]:
-    """A person's or a Crew's name for an id the audit log holds, else None."""
+    """A person's, runner's, pool's or lease's name for an id the audit log holds, else None."""
     if value in cache:
         return cache[value]
     label: Optional[str] = None
     if ids.MEMBER_ID_RE.fullmatch(value):
         member = store.member(value)
         label = member.label if member is not None else None
-    elif ids.CREW_ID_RE.fullmatch(value):
-        crew = store.crew(value)
-        label = crew.name if crew is not None else None
     elif ids.RUNNER_ID_RE.fullmatch(value.removeprefix("runner:")):
         runner = store.runner(value.removeprefix("runner:"))
         label = runner.name if runner is not None else None

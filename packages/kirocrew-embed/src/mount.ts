@@ -6,9 +6,7 @@
  * origin (`new URL(baseUrl).origin`), never `'*'`, and it accepts a message only
  * when `event.source` is its own iframe's window AND `event.origin` is that
  * origin AND the envelope parses. Everything else is ignored.
- *
- * `mount()` and `mountPrivateCrew()` (./privateCrew) share `mountFrame()`; they
- * differ only in how the frame's address and trusted origin are found.
+
  */
 import {
   EMBED_PROTOCOL, componentPath, isEmbedComponent, parseChildEnvelope,
