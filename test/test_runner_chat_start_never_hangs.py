@@ -221,3 +221,54 @@ def test_a_coder_profile_keeps_its_own_name():
     from kiro_crew.dashboard.handlers import session_environments as handlers
 
     assert handlers._profile_name("dev", [{"id": "dev", "name": "Dev box"}], {}) == "Dev box"
+
+
+@pytest.mark.parametrize(
+    "found,expected",
+    [
+        (
+            r"C:\Users\a\AppData\Roaming\npm\claude-agent-acp.CMD",
+            ["cmd.exe", "/d", "/c", r"C:\Users\a\AppData\Roaming\npm\claude-agent-acp.CMD"],
+        ),
+        (r"C:\bin\kiro-cli.exe", [r"C:\bin\kiro-cli.exe", "acp"]),
+        (None, ["kiro-cli", "acp"]),
+    ],
+)
+def test_a_windows_process_lease_starts_an_npm_harness_shim(monkeypatch, found, expected):
+    """npm installs a harness on Windows as a ``.cmd`` shim, which a bare-name launch
+    does not find; the lease looks it up on its own PATH and starts it through cmd."""
+    from kiro_crew.private_crews.sandboxes import runner_lease_shell
+
+    monkeypatch.setattr(runner_lease_shell.sys, "platform", "win32")
+    monkeypatch.delenv("COMSPEC", raising=False)
+    seen: list[Any] = []
+
+    def which(name: str, path: Any = None) -> Any:
+        seen.append((name, path))
+        return found
+
+    monkeypatch.setattr(runner_lease_shell.shutil, "which", which)
+    name = "claude-agent-acp" if found and found.endswith(".CMD") else "kiro-cli"
+    argv = [name] if name == "claude-agent-acp" else [name, "acp"]
+    assert runner_lease_shell.windows_launchable(argv, r"C:\npm;C:\bin") == expected
+    assert seen == [(name, r"C:\npm;C:\bin")]
+
+
+def test_a_posix_lease_starts_the_argv_as_given(monkeypatch):
+    from kiro_crew.private_crews.sandboxes import runner_lease_shell
+
+    monkeypatch.setattr(runner_lease_shell.sys, "platform", "linux")
+    assert runner_lease_shell.windows_launchable(["claude-agent-acp"], "/x") == ["claude-agent-acp"]
+
+
+def test_a_folder_lease_resolves_the_harness_on_its_own_path(monkeypatch, tmp_path):
+    from kiro_crew.private_crews.sandboxes import runner_lease_shell
+    from kiro_crew.private_crews.sandboxes.runner_lease_shell import LeaseShell
+
+    paths: list[Any] = []
+    monkeypatch.setattr(
+        runner_lease_shell, "windows_launchable", lambda argv, path: paths.append(path) or argv
+    )
+    monkeypatch.setenv("PATH", "/runner/bin")
+    LeaseShell("l-abc", tmp_path).argv(["claude-agent-acp"])
+    assert paths == ["/runner/bin"]
