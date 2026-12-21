@@ -66,7 +66,7 @@ function readPanel(file: string): string {
  * an unlisted file fails, so the choice is always conscious.
  */
 const UNMAPPED_PANELS: Record<string, string> = {
-  'RemoteServerEnvironments.tsx': "the Session Environments page's Remote profiles: servers you signed in to, their harness sign-ins and runners, saved through the private-server routes, not config settings",
+  'RemoteServerEnvironments.tsx': "the Session Environments page's Kiro Crew Server choice: servers you signed in to, their harness sign-ins and runners, saved through the private-server routes, not config settings",
   'SecurityPanelApprovalFlow.tsx': "the Security tab's How approvals work explainer: eight fixed example cases stepped through a drawing; it reads none of the user's rules and holds no setting",
   'MemoryPanel.tsx': 'Settings > Memory, the memory page for Global memory and each bot: records, profile docs and backups, no config setting',
   'remoteCrewTunnelError.tsx': "a Remote Crew row's connect-failure text (one sentence, the raw error folded under it); zero controls, no setting",

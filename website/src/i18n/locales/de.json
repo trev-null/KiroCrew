@@ -8611,9 +8611,7 @@
       "dismiss_failed": "Dass du diesen Hinweis geschlossen hast, konnte nicht gespeichert werden. Er kann wieder erscheinen."
     },
     "privateServers": {
-      "section_title": "Private Server",
       "connect_button": "Server verbinden",
-      "empty": "Verbinde dich mit dem Server deiner Organisation, um dich anzumelden und Arbeit auf seinen gemeinsamen Runnern auszuführen.",
       "connect_title": "Mit einem privaten Server verbinden",
       "connect_desc": "Gib die Adresse des Crew-Servers deiner Organisation ein. Dein Administrator kann sie dir nennen.",
       "address_label": "Serveradresse",
@@ -8628,7 +8626,6 @@
       "connected": "Mit {{name}} verbunden. Deine Chats können jetzt seine Runner nutzen.",
       "done": "Fertig",
       "cancel": "Abbrechen",
-      "signed_in_as": "{{who}} auf {{host}}",
       "connect_again": "Erneut verbinden",
       "disconnect": "Trennen",
       "disconnect_title": "Verbindung zu „{{name}}“ trennen?",
@@ -22688,6 +22685,7 @@
     "checkBoxdOk": "{{name}}: auf diesem Rechner bei boxd angemeldet",
     "checkSpritesTokenOk": "{{name}}: Sprites-API-Token akzeptiert",
     "coder": "Coder",
+    "kiroCrewServer": "{{productName}}-Server",
     "profilesBoxdHint": "Ein boxd-Profil legt einen optionalen Start-Snapshot, eine Maschinengröße und den Arbeitsordner fest. Wähle es im Menü „Diesen Chat ausführen auf“ neben dem Nachrichtenfeld.",
     "profilesSpritesHint": "Ein Sprites-Profil nennt das Secret mit deinem Sprites-API-Token und den Arbeitsordner. Wähle es im Menü „Diesen Chat ausführen auf“ neben dem Nachrichtenfeld.",
     "provider": "Anbieter",

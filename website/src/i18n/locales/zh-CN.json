@@ -8450,9 +8450,7 @@
       "dismiss_failed": "无法保存你关闭此通知这一操作，它可能会再次显示。"
     },
     "privateServers": {
-      "section_title": "私有服务器",
       "connect_button": "连接服务器",
-      "empty": "连接到你所在组织的服务器，即可登录并在其共享运行器上运行工作。",
       "connect_title": "连接到私有服务器",
       "connect_desc": "输入你所在组织的 Crew 服务器地址。可以向管理员索取。",
       "address_label": "服务器地址",
@@ -8467,7 +8465,6 @@
       "connected": "已连接到 {{name}}。你的聊天现在可以使用它的运行器。",
       "done": "完成",
       "cancel": "取消",
-      "signed_in_as": "{{who}}（{{host}}）",
       "connect_again": "重新连接",
       "disconnect": "断开连接",
       "disconnect_title": "要断开与“{{name}}”的连接吗？",
@@ -8510,11 +8507,11 @@
       "share_sign_ins": "共享我的智能体登录",
       "harness_sync": "同步",
       "harness_not_shared": "未共享",
-      "share_notice": "仅连接不会共享任何内容。开启共享后，你在 Agent Harness 中的智能体登录（API 密钥和账户令牌）会发送到 {{name}}，其运行器上的聊天将以你的身份登录。"
+      "share_notice": "仅连接不会共享任何内容。开启共享后，你在 Agent Harness 里设置的智能体登录凭据（API 密钥和账户令牌）会发送到 {{name}}；其运行器上的聊天将以你的身份登录。"
     },
     "privateServerDesktopRunner": {
       "label": "在这台电脑上运行我的工作",
-      "hint": "当你或你的代理在此服务器上把聊天或步骤发送到你的桌面时，它会以你的身份在这里运行。只有你自己的工作会来到这里。",
+      "hint": "当你或你的代理在此服务器上把聊天或步骤发送到你的桌面时，它会以你本人身份在这里运行。只有你自己的工作会来到这里。",
       "ready": "已就绪：{{name}}",
       "feature_off": "需要 Session Environments：设置 > 开发者 > Feature Previews。",
       "signed_out": "重新连接以在此运行工作。",
@@ -22168,6 +22165,7 @@
     "checkBoxdOk": "{{name}}：已在本机登录 boxd",
     "checkSpritesTokenOk": "{{name}}：Sprites API 令牌已接受",
     "coder": "Coder",
+    "kiroCrewServer": "{{productName}} 服务器",
     "profilesBoxdHint": "boxd 配置方案设置可选的起始快照、机器规格和工作文件夹。在消息框旁的“在何处运行此聊天”菜单中选择。",
     "profilesSpritesHint": "Sprites 配置方案指定保存你 Sprites API 令牌的密钥，以及工作文件夹。在消息框旁的“在何处运行此聊天”菜单中选择。",
     "provider": "提供方",

@@ -5,7 +5,7 @@
  * desktop" runs on the person's own connected desktop, as them, and only for
  * them. On for every server until switched off here; off also removes this
  * desktop on the server, ending what it ran there. One row on each server's card
- * in Settings → Private servers, inline: the switch, and under it what is
+ * in Settings → Session Environments → Kiro Crew Server, inline: the switch, and under it what is
  * happening when that is something to act on.
  *
  * Route: `handlers/private_server_desktop_runner.py`.

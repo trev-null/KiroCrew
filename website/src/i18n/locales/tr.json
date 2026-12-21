@@ -8591,9 +8591,7 @@
       "dismiss_failed": "Bu bildirimi kapattığınız kaydedilemedi, bu yüzden yeniden görünebilir."
     },
     "privateServers": {
-      "section_title": "Özel sunucular",
       "connect_button": "Sunucu bağla",
-      "empty": "Oturum açmak ve paylaşılan çalıştırıcılarında iş yürütmek için kuruluşunuzun sunucusuna bağlanın.",
       "connect_title": "Özel sunucuya bağlan",
       "connect_desc": "Kuruluşunuzun Crew sunucusunun adresini girin. Yöneticiniz size verebilir.",
       "address_label": "Sunucu adresi",
@@ -8608,7 +8606,6 @@
       "connected": "{{name}} sunucusuna bağlanıldı. Sohbetleriniz artık çalıştırıcılarını kullanabilir.",
       "done": "Bitti",
       "cancel": "İptal",
-      "signed_in_as": "{{host}} üzerinde {{who}}",
       "connect_again": "Yeniden bağlan",
       "disconnect": "Bağlantıyı kes",
       "disconnect_title": "“{{name}}” bağlantısı kesilsin mi?",
@@ -22418,6 +22415,7 @@
     "checkTemplateNotChecked": "{{name}}: Coder oturumu açılana kadar denetlenmez",
     "checkTemplateOk": "{{name}}: {{template}} şablonu kullanılabilir",
     "coder": "Coder",
+    "kiroCrewServer": "{{productName}} Sunucusu",
     "coderSetup1": "{{productName}} uygulamasını çalıştıran makineye Coder CLI'yi kurun ve Coder dağıtımınızda oturum açın.",
     "coderSetup2": "Kiro çalışma zamanını ve geliştirme araçlarını içeren bir Linux şablonu hazırlayın. Çalışma alanı oluşturmayı ve CLI erişimini Crew dışında doğrulayın.",
     "coderSetup3": "Dağıtım URL'sini, şablonu ve çalışma klasörünü aşağıya kaydedin. Kimlik bilgisi girmeyin. Dosyaların kalıcılığı şablona bağlıdır.",

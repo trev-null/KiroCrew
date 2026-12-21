@@ -3786,9 +3786,7 @@
       "reason_other": "Paused"
     },
     "privateServers": {
-      "section_title": "Private servers",
       "connect_button": "Connect a server",
-      "empty": "Connect to your organization's server to sign in and run work on its shared runners.",
       "connect_title": "Connect to a private server",
       "connect_desc": "Enter the address of your organization's Crew server. Your administrator can give it to you.",
       "address_label": "Server address",
@@ -3803,7 +3801,6 @@
       "connected": "Connected to {{name}}. Your chats can use its runners now.",
       "done": "Done",
       "cancel": "Cancel",
-      "signed_in_as": "{{who}} on {{host}}",
       "connect_again": "Connect again",
       "disconnect": "Disconnect",
       "disconnect_title": "Disconnect from “{{name}}”?",

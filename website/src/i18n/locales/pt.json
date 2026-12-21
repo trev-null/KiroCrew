@@ -8772,9 +8772,7 @@
       "dismiss_failed": "Não foi possível salvar que você fechou este aviso, então ele pode aparecer de novo."
     },
     "privateServers": {
-      "section_title": "Servidores privados",
       "connect_button": "Conectar um servidor",
-      "empty": "Conecte-se ao servidor da sua organização para entrar e executar trabalho nos runners compartilhados dele.",
       "connect_title": "Conectar a um servidor privado",
       "connect_desc": "Digite o endereço do servidor de Crews da sua organização. O administrador pode informá-lo.",
       "address_label": "Endereço do servidor",
@@ -8789,7 +8787,6 @@
       "connected": "Conectado a {{name}}. Seus chats já podem usar os runners dele.",
       "done": "Concluído",
       "cancel": "Cancelar",
-      "signed_in_as": "{{who}} em {{host}}",
       "connect_again": "Conectar novamente",
       "disconnect": "Desconectar",
       "disconnect_title": "Desconectar de “{{name}}”?",
@@ -23208,6 +23205,7 @@
     "checkBoxdOk": "{{name}}: conectado ao boxd nesta máquina",
     "checkSpritesTokenOk": "{{name}}: token da API do Sprites aceito",
     "coder": "Coder",
+    "kiroCrewServer": "Servidor do {{productName}}",
     "profilesBoxdHint": "Um perfil do boxd define um snapshot inicial opcional, um tamanho de máquina e a pasta de trabalho. Escolha-o no menu “Executar este chat em” ao lado da caixa de mensagem.",
     "profilesSpritesHint": "Um perfil do Sprites indica o segredo que guarda seu token de API do Sprites, e a pasta de trabalho. Escolha-o no menu “Executar este chat em” ao lado da caixa de mensagem.",
     "provider": "Provedor",

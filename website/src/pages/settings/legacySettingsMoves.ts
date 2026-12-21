@@ -63,6 +63,9 @@ export function legacySettingsMove(
   // bare `/settings`.
   if (tab === undefined && usageView) return { path: '/settings/usage', view }
   if (tab === 'imports') return { path: GENERAL }
+  // Private servers was a tab of its own; it is now the Kiro Crew Server
+  // choice of Session Environments.
+  if (tab === 'private-servers') return { path: '/settings/session-environments' }
   if (tab !== undefined && tab !== 'display') return null
   const fallback = tab === 'display' && sub ? DISPLAY_MOVES.get(sub) : undefined
   return movedRow(highlight, fallback !== undefined) ?? (fallback ? { path: fallback } : null)

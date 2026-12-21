@@ -1226,7 +1226,7 @@ The dev settings of the list of remote Crews you can open through the Kiro relay
 
 ### Private servers
 
-The self-hosted Private Shared Crews servers you connected this Kiro Crew to. Connect and disconnect them in Settings → Remote Crew → Private servers; see [Private Shared Crews servers](remote-crew.md#private-shared-crews-servers). The gateway reads the list on every request, so a change needs no restart.
+The self-hosted Private Shared Crews servers you connected this Kiro Crew to. Connect and disconnect them in Settings → Session Environments → Kiro Crew Server; see [Private Shared Crews servers](remote-crew.md#private-shared-crews-servers). The gateway reads the list on every request, so a change needs no restart.
 
 | Key | Description | Default |
 |-----|-------------|---------|

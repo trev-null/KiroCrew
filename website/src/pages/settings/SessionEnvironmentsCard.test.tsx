@@ -20,6 +20,8 @@ vi.mock('../../components/SidePanelLayout', async (importOriginal) => {
   }
 })
 vi.mock('./DecisionsCard', () => ({ DecisionsCard: () => null }))
+// The Kiro Crew Server choice has its own file; here this build shows no private servers.
+vi.mock('../../hooks/usePrivateServers', () => ({ usePrivateServers: () => ({ hidden: true, loading: false, servers: [], error: null }) }))
 
 import { SessionEnvironmentsCard } from './SessionEnvironmentsCard'
 

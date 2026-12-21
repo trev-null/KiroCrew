@@ -6,8 +6,8 @@
 was connected. The member API token each connection uses is never here: it is
 in the gateway's secrets vault under ``private-server.<id>``
 (:mod:`kiro_crew.private_servers.store`). The list is written by Settings >
-Remote Crew > Private servers (connect, disconnect) and read on every request,
-so a change needs no restart.
+Session Environments > Kiro Crew Server (connect, disconnect) and read on every
+request, so a change needs no restart.
 
 ``private_servers.desktop_runner_off`` lists the ids of connected servers this
 computer does **not** run work for. A connected server may send a chat or a
@@ -53,7 +53,7 @@ class PrivateServersConfig:
             "each {id, url, name}: the server's base URL (https://, or http:// on this "
             "machine's loopback) and the name it showed when you connected. Their "
             "Crews show under Remote Crews, labelled with that name. Connect and "
-            "disconnect in Settings > Remote Crew > Private servers, which keeps each "
+            "disconnect in Settings > Session Environments > Kiro Crew Server, which keeps each "
             "connection's sign-in in the secrets vault, never here; an entry without "
             "one asks you to connect again. Read on every request; no restart.",
         ),
@@ -66,7 +66,8 @@ class PrivateServersConfig:
             "A connected server may send your own chats and your threads' steps to "
             "run on this computer when you or your agent ask for your desktop; that "
             "is on for each server until its id is listed here. Set from the "
-            "server's card in Settings > Private servers. Read within a minute; no "
+            "server's card in Settings > Session Environments > Kiro Crew Server. "
+            "Read within a minute; no "
             "restart.",
         ),
     )

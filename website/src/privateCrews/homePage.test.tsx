@@ -88,7 +88,7 @@ describe('the portal home page', () => {
     const view = renderPortal()
     const panel = await screen.findByTestId('home-connect')
     expect(panel).toHaveTextContent('Connect your desktop')
-    expect(panel).toHaveTextContent('In Settings › Private servers, choose Connect a server')
+    expect(panel).toHaveTextContent('In Settings › Session Environments › Kiro Crew Server, choose Connect a server')
     expect(within(panel).getByTestId('connect-preview')).toHaveTextContent('https://crews.example.com')
     expect(screen.getByTestId('address-chip')).toHaveTextContent('crews.example.com')
     // A token made by hand is not a desktop.
