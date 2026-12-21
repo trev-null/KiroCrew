@@ -62,6 +62,8 @@ TOKEN = _obj(
         "created_at": _NUM,
         "expires_at": _NULL_NUM,
         "last_used_at": _NULL_NUM,
+        "source": {"type": "string", "enum": ["key", "connect"]},
+        "platform": {"type": ["string", "null"], "enum": ["windows", "macos", "linux", None]},
     },
     ("id", "name", "created_at"),
 )

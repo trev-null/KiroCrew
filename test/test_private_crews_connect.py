@@ -256,3 +256,37 @@ def test_the_code_shrinks_to_one_line_on_a_phone_instead_of_breaking_anywhere() 
     assert "clamp(18px,6.4vw,26px)" in rule
     assert "break-all" not in rule
     assert "overflow-wrap:anywhere" in rule
+
+
+@pytest.mark.asyncio
+async def test_a_connected_token_is_marked_with_its_platform(env: Env) -> None:
+    code = await env.code(platform="windows")
+    status, answer = await env.exchange(code)
+    assert status == 200, answer
+    assert answer["token"]["source"] == "connect"
+    assert answer["token"]["platform"] == "windows"
+    program = Browser(env.client, origin="")
+    program.token = answer["secret"]
+    _, tokens, _ = await program.get(API_PREFIX + "/tokens")
+    assert [(t["source"], t["platform"]) for t in tokens["tokens"]] == [("connect", "windows")]
+
+
+@pytest.mark.asyncio
+async def test_a_platform_the_server_does_not_know_is_dropped(env: Env) -> None:
+    browser = await env.person()
+    status, page, _ = await browser.get("/connect", params=env.params(platform="beos"))
+    assert status == 200 and "beos" not in page
+    code = await env.code(platform="beos")
+    status, answer = await env.exchange(code)
+    assert status == 200, answer
+    assert answer["token"]["source"] == "connect"
+    assert answer["token"]["platform"] is None
+
+
+@pytest.mark.asyncio
+async def test_a_token_made_on_the_keys_page_is_a_key(env: Env) -> None:
+    browser = await env.person()
+    status, answer, _ = await browser.post(API_PREFIX + "/tokens", {"name": "ci"})
+    assert status in (200, 201), answer
+    assert answer["token"]["source"] == "key"
+    assert answer["token"]["platform"] is None

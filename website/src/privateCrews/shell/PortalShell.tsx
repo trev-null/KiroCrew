@@ -12,7 +12,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { useLocation } from 'react-router-dom'
-import { Activity, Cpu, KeyRound, Menu, ScrollText, Server, Settings, Users } from 'lucide-react'
+import { Activity, House, KeyRound, Menu, ScrollText, Server, Settings, Users } from 'lucide-react'
 import { NavItem, NavRowLayoutKey } from '../../shell/nav/navRow'
 import { RailBrandToggle } from '../../shell/nav/railChrome'
 import { MobileNavGlyph } from '../../shell/topbar/shellHeader'
@@ -35,7 +35,7 @@ interface Destination { path: string; label: string; icon: ReactNode; navId: str
 
 function destinations(member: Member): { main: Destination[]; admin: Destination[] } {
   const main = [
-    { path: ROUTES.machines, label: i18nT('privateCrews.nav.machines'), icon: <Cpu />, navId: 'machines' },
+    { path: ROUTES.home, label: i18nT('privateCrews.nav.home'), icon: <House />, navId: 'home' },
     { path: ROUTES.keys, label: i18nT('privateCrews.nav.keys'), icon: <KeyRound />, navId: 'keys' },
   ]
   if (member.role !== 'admin') return { main, admin: [] }
@@ -52,6 +52,7 @@ function destinations(member: Member): { main: Destination[]; admin: Destination
 }
 
 function isActive(pathname: string, path: string): boolean {
+  if (path === '/') return pathname === '/'
   return pathname === path || pathname.startsWith(`${path}/`)
 }
 

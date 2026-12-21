@@ -93,15 +93,15 @@ describe('runner pools in the portal', () => {
         return HttpResponse.json({ lease: lease({ state: 'active' }) })
       }),
     )
-    const view = renderPortal('/machines')
-    expect(await screen.findByTestId('pool-card')).toHaveTextContent('Mac builders')
+    const view = renderPortal('/')
+    expect(await screen.findByTestId('pool-cell')).toHaveTextContent('Mac builders')
     expect(screen.getByTestId('pool-target')).toHaveTextContent('arm64 · macOS 15')
     const row = await screen.findByTestId('lease-row')
     expect(row).toHaveTextContent('Borrowed by a chat 1a2b')
     expect(within(row).getByTestId('lease-state')).toHaveTextContent('Kept')
-    expect(row).toHaveTextContent('mini-1 · arm64 · macOS 15 · Mac builders')
-    // Members see Machines in the rail, never the admin pages.
-    expect(document.querySelector('[data-onboarding-nav="machines"]')).not.toBeNull()
+    expect(row).toHaveTextContent('Mac builders · arm64 · macOS 15 · mini-1')
+    // Members see Home in the rail, never the admin pages.
+    expect(document.querySelector('[data-onboarding-nav="home"]')).not.toBeNull()
     expect(document.querySelector('[data-onboarding-nav="pools"]')).toBeNull()
     fireEvent.click(within(row).getByTestId('lease-resume'))
     await waitFor(() => expect(resumed).toBe('l-1'))
@@ -114,7 +114,7 @@ describe('runner pools in the portal', () => {
       http.get('*/api/v1/pools', () => HttpResponse.json({ pools: [pool({ targets: [], free: 0, runners_online: 0 })] })),
       http.get('*/api/v1/leases', () => HttpResponse.json({ leases: [] })),
     )
-    const view = renderPortal('/machines')
+    const view = renderPortal('/')
     expect(await screen.findByTestId('no-leases')).toBeVisible()
     expect(await screen.findByText('No runners online.')).toBeVisible()
     view.unmount()

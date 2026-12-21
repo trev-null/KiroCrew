@@ -88,14 +88,17 @@ describe('the portal', () => {
     view.unmount()
   })
 
-  it('lands a member on Machines, inside the shell', async () => {
+  it.each(['/crews', '/machines'])('lands a member on Home from %s, inside the shell', async route => {
     server.use(
       http.get('*/api/v1/me', () => HttpResponse.json({ member: { ...ADA, role: 'member' }, csrf: 'c' })),
       http.get('*/api/v1/pools', () => HttpResponse.json({ pools: [] })),
       http.get('*/api/v1/leases', () => HttpResponse.json({ leases: [] })),
+      http.get('*/api/v1/tokens', () => HttpResponse.json({ tokens: [] })),
+      http.get('*/api/v1/me/harness-profile', () => HttpResponse.json({ harnesses: [], suggested: {} })),
+      http.get('*/api/v1/folders', () => HttpResponse.json({ error: { code: 'not_found', message: '' } }, { status: 404 })),
     )
-    const view = renderPortal('/crews')
-    expect(await screen.findByTestId('machines-page')).toBeVisible()
+    const view = renderPortal(route)
+    expect(await screen.findByTestId('home-page')).toBeVisible()
     expect(screen.queryByRole('link', { name: 'Crews' })).toBeNull()
     expect(screen.queryByTestId('setup-checklist')).toBeNull()
     view.unmount()
