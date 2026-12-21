@@ -262,6 +262,9 @@ _STRICT_INTERNAL_API_PATHS = frozenset(
         # and the handler's own internal_auth re-assert then refuses it -- the
         # tool is unreachable in production while handler-level tests still pass.
         "/api/session-control/create",
+        # A runner's session host handing its chat to the chat's own gateway in the
+        # same lease (``handlers.runner_host``). No browser calls it.
+        "/api/runner-host/adopt",
         "/api/session-control/fork",
         "/api/session-control/stop",
         "/api/session-control/end-wait",

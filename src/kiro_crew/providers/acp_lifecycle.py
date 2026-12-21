@@ -49,9 +49,12 @@ logger = logging.getLogger("kiro_crew.providers.acp")
 def _runs_on_server_runner(session_key: str | None) -> bool:
     """Whether the chat's harness runs on a server runner, which only the runtime
     arm can pipe to; any harness may, so it takes that arm whatever its backend."""
+    from kiro_crew.private_servers.hosted_sessions import hosted_session
     from kiro_crew.providers.acp_runtime_start import _choices_file_may_exist
     from kiro_crew.session_environment import session_runs_on_server_runner
 
+    if hosted_session(session_key) is not None:
+        return True
     return (
         bool(session_key)
         and _choices_file_may_exist(session_key)

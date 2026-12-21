@@ -28,7 +28,14 @@ What the host does to the ACP it carries:
 * A harness notification is numbered, appended to ``.kirocrew-host/history.jsonl``
   in the lease's folder (so a snapshot keeps it) and sent to every client.
 
-The sign-in lives only in this process's memory and the harness's environment.
+* A chat that asks for its own Kiro Crew on the runner (``crew``) gets one
+  (:mod:`.session_crew`), and its tools come from it. That gateway attaches to the
+  conversation as one more client (:mod:`.session_attach`), so a turn it starts, such
+  as a thread's report, runs on the same harness. One prompt runs at a time: another
+  client's waits for the running turn to end.
+
+The sign-in lives only in this process's memory, the harness's environment and, for
+a chat with its own Kiro Crew, that gateway's.
 """
 
 from __future__ import annotations
@@ -48,6 +55,12 @@ from kiro_crew.acp.structured_error_data import SESSION_HOST_REFUSAL_DATA
 from kiro_crew.owner_only_files import mkdirs_owner_only, owner_only_opener
 from kiro_crew.private_crews.sandboxes.base import SandboxError
 from kiro_crew.private_crews.sandboxes.runner_lease_shell import LeaseShell
+from kiro_crew.private_crews.sandboxes.session_attach import (
+    LocalClients,
+    reads_unprompted_turns,
+    turn_ended_note,
+)
+from kiro_crew.private_crews.sandboxes.session_crew import LeaseCrew
 from kiro_crew.private_crews.sandboxes.session_mcp import McpTunnels
 from kiro_crew.private_servers import session_host_contract as contract
 
@@ -115,6 +128,19 @@ class _Session:
     #: The client that last sent a frame for this session: tool calls outside a
     #: turn are carried by it.
     last_client: str = ""
+    #: The harness's answer to the ``session/new`` or ``session/load`` that opened the
+    #: conversation, for a client that attaches to it later.
+    opened: dict[str, Any] = field(default_factory=dict)
+    #: The running harness holds the conversation (a restarted one loads it first).
+    loaded: bool = False
+    #: Prompts that came while another client's turn ran: ``(client, member, frame)``.
+    queue: list[tuple[str, str, dict[str, Any]]] = field(default_factory=list)
+    #: The person whose client last spoke for it: whose turns its own Kiro Crew runs.
+    member: str = ""
+    #: The harness's last ``usage_update``, repeated when a turn's end is told.
+    usage: dict[str, Any] = field(default_factory=dict)
+    #: What the chat says about itself for its own Kiro Crew (``contract.FIELD_CREW``).
+    about: Optional[dict[str, Any]] = None
 
 
 class SessionHost:
@@ -143,7 +169,9 @@ class SessionHost:
         self._stopping = asyncio.Event()
         self._write = asyncio.Lock()
         self._locks: dict[str, asyncio.Lock] = {}
-        self.mcp = McpTunnels(shell, self._send, self._mcp_route)
+        self.local = LocalClients(self)
+        self.mcp = McpTunnels(shell, self._send, self._mcp_route, self.local.serve)
+        self.crew = LeaseCrew(lease_id, shell, self.dir, self._send)
 
     # -- lifecycle --------------------------------------------------------------------------
     def start(self, http: aiohttp.ClientSession) -> None:
@@ -166,6 +194,7 @@ class SessionHost:
             await asyncio.gather(self._task, return_exceptions=True)
         for session in list(self.sessions.values()):
             await self._kill(session)
+        await self.crew.stop()
         await self.mcp.stop()
 
     async def _dial_forever(self, http: aiohttp.ClientSession) -> None:
@@ -194,6 +223,8 @@ class SessionHost:
                 self.ws = None
                 self.clients.clear()
                 await self.mcp.host_leg_lost()
+                await self.crew.host_leg_lost()
+                await self._pass_on_asks()
             if self._stopping.is_set():
                 return
             await asyncio.sleep(delay)
@@ -212,12 +243,18 @@ class SessionHost:
             if isinstance(left, str):
                 self.clients.pop(left, None)
                 await self.mcp.client_left(left)
+                await self.crew.client_left(left)
+                await self._pass_on_asks()
             return
         client, member = frame.get("client"), frame.get("member")
         if not isinstance(client, str) or not isinstance(member, str):
             return
         new_client = client not in self.clients
         self.clients[client] = member
+        if frame.get("type") == contract.TYPE_CREW:
+            # Before anything waits: a stream's frames keep their order.
+            await self.crew.on_frame(client, frame)
+            return
         if frame.get("type") == contract.TYPE_HELLO:
             await self._replay(client, frame.get("since"))
             await self._send_state()
@@ -253,9 +290,12 @@ class SessionHost:
                 return
             session = self.sessions[key] = _Session(key, harness)
             session.acp_session = self._saved_sessions().get(key, "")
-        session.last_client = client
+        if client not in self.local.clients:
+            session.last_client, session.member = client, member
         env = frame.get(contract.FIELD_ENV)
         env = env if isinstance(env, dict) else None
+        if isinstance(frame.get(contract.FIELD_CREW), dict):
+            await self._note_crew(session, frame[contract.FIELD_CREW], env)
         method, msg_id = msg.get("method"), msg.get("id")
         if method is None and msg_id is not None:
             # The client's answer to the harness's ask.
@@ -264,10 +304,18 @@ class SessionHost:
                 await self._to_harness(session, msg)
             return
         if method == "initialize":
-            await self._ensure(session, env)
+            # The conversation is taken back by the ``session/load`` that follows,
+            # which names its tool servers.
+            await self._ensure(session, env, load=False)
             await self._reply(client, key, msg_id, session.init_result)
             return
         if method in ("session/new", "session/load"):
+            if session.acp_session and not session.loaded and not session.mcp_servers:
+                # This host never opened it (its runner restarted): the servers the
+                # client names are the ones the conversation goes on with.
+                await self._ensure(session, env, load=False)
+                given = await self._servers(session, dict(msg.get("params") or {}))
+                session.mcp_servers = given["mcpServers"]
             await self._ensure(session, env)
             if session.acp_session and method == "session/load":
                 await self._reply(client, key, msg_id, {})
@@ -277,7 +325,7 @@ class SessionHost:
                 # conversation the harness already holds instead of starting one.
                 await self._reply(client, key, msg_id, {"sessionId": session.acp_session})
                 return
-            params = self.mcp.rewrite(key, dict(msg.get("params") or {}))
+            params = await self._servers(session, dict(msg.get("params") or {}))
             params["cwd"] = self.shell.home
             session.mcp_servers = params["mcpServers"]
             if method == "session/load" and session.acp_session:
@@ -286,10 +334,18 @@ class SessionHost:
             if method == "session/new" and isinstance(answer.get("result"), dict):
                 session.acp_session = str(answer["result"].get("sessionId") or "")
                 self._save_session(key, session.acp_session)
+            if isinstance(answer.get("result"), dict):
+                session.opened, session.loaded = answer["result"], True
             await self._send(
                 {"type": "acp", "session": key, "msg": {**answer, "id": msg_id}, "to": client}
             )
             return
+        if method == "session/prompt" and session.turn is not None:
+            if session.turn.client != client and session.proc is not None:
+                session.queue.append((client, member, frame))
+                return
+        if method == "session/cancel" and session.queue:
+            await self._drop_queued(session, client)
         if method == "session/prompt":
             if env is not None and env != session.env and session.proc is not None:
                 await self._restart(session, env)
@@ -310,9 +366,30 @@ class SessionHost:
         await self._to_harness(session, {**msg, "id": host_id})
 
     # -- the harness ------------------------------------------------------------------------
-    async def _ensure(self, session: _Session, env: Optional[dict[str, str]]) -> None:
-        if session.proc is not None and session.proc.returncode is None:
-            return
+    async def _ensure(
+        self, session: _Session, env: Optional[dict[str, str]], *, load: bool = True
+    ) -> None:
+        """The session's harness, started if it is not running; with ``load``, holding
+        the conversation."""
+        if session.proc is None or session.proc.returncode is not None:
+            await self._start_harness(session, env)
+        if load and session.acp_session and not session.loaded:
+            # A restarted harness takes the conversation back before anything else.
+            answer = await self._call(
+                session,
+                "session/load",
+                {
+                    "sessionId": session.acp_session,
+                    "cwd": self.shell.home,
+                    "mcpServers": session.mcp_servers,
+                },
+            )
+            session.loaded = True
+            if isinstance(answer.get("result"), dict):
+                session.opened = answer["result"]
+
+    async def _start_harness(self, session: _Session, env: Optional[dict[str, str]]) -> None:
+        session.loaded = False
         if env is not None:
             session.env = {str(k): str(v) for k, v in env.items()}
         argv = self.argv_for(session.harness)
@@ -354,17 +431,6 @@ class SessionHost:
                 f"the {session.harness} harness did not start on this runner: {detail or error}"
             )
         session.init_result = answer.get("result")
-        if session.acp_session:
-            # A restarted harness takes the conversation back before anything else.
-            await self._call(
-                session,
-                "session/load",
-                {
-                    "sessionId": session.acp_session,
-                    "cwd": self.shell.home,
-                    "mcpServers": session.mcp_servers,
-                },
-            )
 
     async def _restart(self, session: _Session, env: dict[str, str]) -> None:
         await self._kill(session)
@@ -458,6 +524,7 @@ class SessionHost:
             session.turn = None
             with contextlib.suppress(Exception):
                 await self._send_state()
+            self._run_queued(session)
             if abandoned and await _exit_code(proc) is None:
                 # Nobody reads it any more, and the next turn starts another.
                 await asyncio.to_thread(platform_compat.kill_process_tree, proc.pid)
@@ -480,6 +547,8 @@ class SessionHost:
             ):
                 session.turn = None
                 await self._send_state()
+                await self._tell_turn_ended(session, client)
+                self._run_queued(session)
             await self._send(
                 {
                     "type": "acp",
@@ -493,6 +562,9 @@ class SessionHost:
             await self._ask(session, msg)
             return
         if method is not None:
+            update = (msg.get("params") or {}).get("update")
+            if isinstance(update, dict) and update.get("sessionUpdate") == "usage_update":
+                session.usage = update
             await self._publish(session.key, msg)
 
     async def _ask(self, session: _Session, msg: dict[str, Any]) -> None:
@@ -503,7 +575,11 @@ class SessionHost:
         if turn is not None and turn.client in self.clients:
             targets = [turn.client]
         elif turn is not None:
+            # A turn the chat's own Kiro Crew started is asked about where the person
+            # is, on the chat itself, before that Kiro Crew decides it.
             targets = [c for c, m in self.clients.items() if m == turn.member]
+            if not targets and turn.client in self.local.clients:
+                targets = [turn.client]
         if targets:
             for client in targets:
                 await self._send({"type": "acp", "session": session.key, "msg": msg, "to": client})
@@ -513,7 +589,10 @@ class SessionHost:
             if answer is not None:
                 session.asks.pop(msg["id"], None)
                 await self._to_harness(session, answer)
-        # ``ask`` with nobody here: held until one of the sender's clients says hello.
+                return
+        # ``ask`` with nobody here: held until one of the sender's clients says hello,
+        # or answered by the chat's own Kiro Crew, whose own rules decide it.
+        await self.local.offer_ask(session, msg)
 
     async def _publish(self, key: str, msg: dict[str, Any]) -> None:
         async with self._write:
@@ -543,8 +622,96 @@ class SessionHost:
             return next((c for c, m in self.clients.items() if m == turn.member), None)
         return session.last_client if session.last_client in self.clients else None
 
+    # -- the chat's own Kiro Crew -------------------------------------------------------------
+    async def _note_crew(
+        self, session: _Session, about: dict[str, Any], env: Optional[dict[str, str]]
+    ) -> None:
+        """Keep what the chat says about itself; tell its gateway when that changed."""
+        before, had = session.about, session.env
+        session.about = {**(before or {}), **about}
+        if not self.crew.running:
+            if session.loaded:
+                # It stopped under a running chat: its tools find it on the same port,
+                # and it is told about the chat again.
+                self.keep(self._adopt(session, env))
+            else:
+                self.crew.begin(session.harness, session.about)
+            return
+        told = ("title", "mode")
+        if before is None or not session.loaded:
+            return
+        if any(before.get(k) != session.about.get(k) for k in told) or env not in (None, had):
+            await self._adopt(session, env)
+
+    async def _adopt(
+        self, session: _Session, env: Optional[dict[str, str]] = None, *, wake: bool = False
+    ) -> dict[str, dict[str, Any]]:
+        if session.about is None or not self.mcp.address:
+            return {}
+        return await self.crew.adopt(
+            session.key,
+            session.harness,
+            env if env is not None else session.env,
+            session.about,
+            connect=self.mcp.address,
+            key=self.mcp.token,
+            wake=wake,
+        )
+
+    async def _servers(self, session: _Session, params: dict[str, Any]) -> dict[str, Any]:
+        """``params`` with the conversation's tool servers as the harness starts them."""
+        return self.mcp.rewrite(session.key, params, await self._adopt(session))
+
+    async def _pass_on_asks(self) -> None:
+        """Offer the asks the person's last client left unanswered to the chat's own Kiro Crew."""
+        for session in list(self.sessions.values()):
+            turn = session.turn
+            if turn is None or any(m == turn.member for m in self.clients.values()):
+                continue
+            for ask in list(session.asks.values()):
+                await self.local.offer_ask(session, ask)
+
+    @staticmethod
+    def keep(work: Any) -> None:
+        """Run ``work`` in the background, held until it ends."""
+        _keep(asyncio.ensure_future(work))
+
+    async def _tell_turn_ended(self, session: _Session, prompted_by: str) -> None:
+        """Tell the clients that only read a turn that it ended."""
+        if session.about is None or not reads_unprompted_turns(session.harness):
+            return
+        readers = [c for c in (*self.clients, *self.local.of(session.key)) if c != prompted_by]
+        note = turn_ended_note(session.acp_session, session.usage)
+        for client in readers:
+            await self._send({"type": "acp", "session": session.key, "msg": note, "to": client})
+
+    def _run_queued(self, session: _Session) -> None:
+        """Start the next prompt that waited for a turn to end."""
+        if session.queue:
+            client, member, frame = session.queue.pop(0)
+
+            async def run() -> None:
+                async with self._locks.setdefault(session.key, asyncio.Lock()):
+                    try:
+                        await self._on_acp(client, member, frame)
+                    except (SandboxError, OSError) as exc:
+                        await self._refuse(client, frame, str(exc))
+
+            _keep(asyncio.ensure_future(run()))
+
+    async def _drop_queued(self, session: _Session, client: str) -> None:
+        """Answer ``client``'s own waiting prompts as cancelled."""
+        mine = [q for q in session.queue if q[0] == client]
+        session.queue = [q for q in session.queue if q[0] != client]
+        for _client, _member, frame in mine:
+            await self._reply(
+                client, session.key, frame["msg"].get("id"), {"stopReason": "cancelled"}
+            )
+
     # -- to the server ----------------------------------------------------------------------
     async def _send(self, frame: dict[str, Any]) -> None:
+        if await self.local.took(frame):
+            return
         ws = self.ws
         if ws is None or ws.closed:
             return

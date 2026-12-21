@@ -628,6 +628,9 @@ def _register_mcp_routes(app: web.Application) -> None:
     # _STRICT_INTERNAL_API_PATHS, which test_session_control_routes_are_strict_internal
     # pins by deriving the route set from the router rather than a hand-copied list.
     app.router.add_post(
+        "/api/runner-host/adopt", _deferred("runner_host", "api_runner_host_adopt")
+    )
+    app.router.add_post(
         "/api/session-control/create", _deferred("session_control", "api_session_control_create")
     )
     app.router.add_post(
