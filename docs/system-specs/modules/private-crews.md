@@ -267,7 +267,9 @@ and the runner-side routes) and `api` (the HTTP routes).
   the runner starts one it runs a **session host** for it: one harness process
   per session key over ACP (stdio, newline JSON), started in the lease's
   container (`runner_lease_shell.LeaseShell`, names only on `docker exec`, values
-  from the client's environment) or folder, with `cwd` the folder, no MCP
+  from the client's environment) or folder (on Windows the harness name is looked
+  up on the lease's PATH, and an npm `.cmd` shim runs through `cmd /d /c`,
+  `windows_launchable`), with `cwd` the folder, no MCP
   servers and no file or terminal client capabilities. The host dials
   `GET /runner/v1/leases/{id}/host` (runner token, that lease's runner only, a
   new leg replaces the old with close 4409) and redials with backoff; each

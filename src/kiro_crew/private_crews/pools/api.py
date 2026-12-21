@@ -56,6 +56,7 @@ from kiro_crew.private_crews.pools.runner_routes import demand_of
 from kiro_crew.private_crews.pools.store_pools import (
     LEASE_LIVE,
     LEASE_STATES,
+    LEASE_WAITING,
     TOKEN_ENROLL,
     TOKEN_KINDS,
     Pool,
