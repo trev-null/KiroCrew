@@ -592,7 +592,13 @@ async def api_chat_slot_environment_get(request: web.Request) -> web.Response:
         profiles = profiles + await asyncio.to_thread(_runner_profiles, _person_for(request, slot))
         # A connected Private Shared Crews server's pools, read live; none while
         # runner pools are off (private_servers.pool_choices).
-        profiles = profiles + await _server_pool_rows()
+        # A shared session is one chat to open, not a place to start another: it is
+        # listed only for a chat already in it.
+        profiles = profiles + [
+            row
+            for row in await _server_pool_rows()
+            if row.get("kind") != "session" or row["id"] == profile
+        ]
     placement = await asyncio.to_thread(_choices().placement, key) if choice is not None else {}
     return web.json_response(
         {
@@ -930,7 +936,7 @@ async def api_chat_slot_environment_put(request: web.Request) -> web.Response:
                         },
                         status=400,
                     )
-                placement = {"session": str(joined)}
+                placement = {**(placement or {}), "session": str(joined)}
         if profile not in known:
             return web.json_response(
                 {"error": "profile is not configured", "code": "unknown_profile"}, status=400

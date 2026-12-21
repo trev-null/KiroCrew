@@ -494,6 +494,7 @@ session_ledger_record skill_discover skill_fetch skill_search spawn_continue spa
 spawn_release spawn_run spawn_status spawn_steer spawn_stop spawn_sub_agents suggest_followup
 update_message wait workflow_author workflow_cancel workflow_library_list workflow_list
 workflow_result workflow_status request_server propose_hook runner_targets
+server_secrets
 """.split())
 
 

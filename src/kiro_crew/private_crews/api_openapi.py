@@ -258,6 +258,32 @@ MEMBER_GROUP = _obj(
     },
     ("id", "name", "key", "members"),
 )
+MEMBER_SECRET = _obj(
+    {
+        "id": _STR,
+        "name": _STR,
+        "kind": {"type": "string", "enum": ["github", "aws", "env", "file"]},
+        "mount": {"type": "boolean", "description": "Whether your chats on runners get it."},
+        "fields": {
+            "type": "object",
+            "description": "The fields that are not secret, by name.",
+            "additionalProperties": _STR,
+        },
+        "hints": {
+            "type": "object",
+            "description": "Each secret field it holds: its last characters, or null.",
+            "additionalProperties": {"type": ["string", "null"]},
+        },
+        "available_as": {
+            "type": "array",
+            "items": _STR,
+            "description": "Where a chat finds it: a variable, a profile or a path.",
+        },
+        "created_at": _NUM,
+        "updated_at": _NUM,
+    },
+    ("id", "name", "kind", "mount", "fields", "hints", "available_as"),
+)
 POOL_TOKEN = _obj(
     {
         "id": _STR,
@@ -278,6 +304,10 @@ LEASE = _obj(
     {
         "id": _STR,
         "kind": {"type": "string", "enum": ["workspace", "aux"]},
+        "needs_secret": {
+            "type": "boolean",
+            "description": "Working in it takes the exec_secret its request answered.",
+        },
         "label": _STR,
         "owner_id": _STR,
         "pool_id": _NULL_STR,
@@ -388,6 +418,11 @@ SETUP_STATE = _obj(
 FOLDER = _obj(
     {
         "id": _STR,
+        "kind": {
+            "type": "string",
+            "enum": ["folder", "session"],
+            "description": "A folder of chats, or one chat shared on its own.",
+        },
         "name": _STR,
         "owner": PERSON_REF,
         "mine": _BOOL,
@@ -398,6 +433,10 @@ FOLDER = _obj(
         "lease_id": _NULL_STR,
         "lease_state": _NULL_STR,
         "runner_name": _NULL_STR,
+        "session": {
+            "oneOf": [ref("FolderSession"), {"type": "null"}],
+            "description": "A shared session's one session; null on a folder.",
+        },
         "shares": {
             "type": "array",
             "items": _obj(
@@ -413,7 +452,7 @@ FOLDER = _obj(
         "created_at": _NUM,
         "updated_at": _NUM,
     },
-    ("id", "name", "owner", "pool_id"),
+    ("id", "kind", "name", "owner", "pool_id"),
 )
 FOLDER_SESSION = _obj(
     {
@@ -425,6 +464,7 @@ FOLDER_SESSION = _obj(
         "last_sender": {"oneOf": [PERSON_REF, {"type": "null"}]},
         "last_active_at": _NUM,
         "turns": _INT,
+        "last_seq": _INT,
     },
     ("id", "folder_id", "title"),
 )
@@ -505,6 +545,7 @@ COMPONENTS: dict[str, Any] = {
     "Pool": POOL,
     "ComputeGroup": COMPUTE_GROUP,
     "MemberGroup": MEMBER_GROUP,
+    "MemberSecret": MEMBER_SECRET,
     "PoolToken": POOL_TOKEN,
     "Lease": LEASE,
     "LeaseExec": LEASE_EXEC,
@@ -584,6 +625,7 @@ def _operation(route: Route) -> dict[str, Any]:
         }
         for name, kind, text in route.query
     ]
+    params += [dict(p) for p in route.parameters]
     if params:
         op["parameters"] = params
     if route.body is not None:

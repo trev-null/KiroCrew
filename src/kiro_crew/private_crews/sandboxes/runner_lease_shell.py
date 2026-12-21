@@ -5,7 +5,8 @@ A one-shot command (``lease_exec``) runs in a fresh container of the runner's
 A ``workspace`` lease also runs processes that outlive one command: the agent's
 harness, which its session host keeps across turns, and a stream's command.
 Those share one container per lease, ``kcw-<lease>``, started at the first need
-with the same confinement (only the folder mounted at ``/workspace``, every
+with the same confinement (only the folder mounted at ``/workspace``, beside it the
+chat's secrets read-only (:mod:`.lease_secrets`), every
 capability dropped, no new privileges, the runner's own uid) and removed when
 the lease ends. On a runner with no lease image they run as the runner's user,
 in the folder, with the scrubbed environment a lease command gets.
@@ -22,6 +23,7 @@ from typing import Optional
 
 from kiro_crew.private_crews.sandboxes.base import SandboxError
 from kiro_crew.private_crews.sandboxes.lease_mounts import engine_call, mount_source
+from kiro_crew.private_crews.sandboxes.lease_secrets import CONTAINER_SECRETS, LeaseSecrets
 from kiro_crew.private_crews.sandboxes.runner_pool_agent import (
     CONTAINER_WORKDIR,
     lease_command_env,
@@ -42,6 +44,7 @@ class LeaseShell:
         self.engine = engine if image else None
         self.image = image
         self._ready = asyncio.Lock()
+        self.secrets = LeaseSecrets(folder, seen_as=CONTAINER_SECRETS if self.engine else None)
 
     @property
     def container(self) -> str:
@@ -67,10 +70,14 @@ class LeaseShell:
             source = await mount_source(
                 self.engine, self.image, self.folder, self.folder.parent.parent
             )
+            secrets_dir = await asyncio.to_thread(self.secrets.ensure_dir)
+            secrets = await mount_source(
+                self.engine, self.image, secrets_dir, self.folder.parent.parent
+            )
             code, out = await self._engine(
                 "inspect", "--format", "{{.State.Running}}", self.container
             )
-            if code == 0 and out == "true" and await self._mounts(source):
+            if code == 0 and out == "true" and await self._mounts(source, secrets):
                 return
             if code == 0:
                 await self._engine("rm", "-f", self.container)
@@ -93,6 +100,8 @@ class LeaseShell:
                 f"KIROCREW_LEASE_ID={self.lease_id}",
                 "-v",
                 f"{source}:{CONTAINER_WORKDIR}",
+                "-v",
+                f"{secrets}:{CONTAINER_SECRETS}:ro",
                 "-w",
                 CONTAINER_WORKDIR,
                 "--entrypoint",
@@ -104,14 +113,16 @@ class LeaseShell:
             if code != 0:
                 raise SandboxError(f"could not start the lease's container: {out[-200:]}")
 
-    async def _mounts(self, source: str) -> bool:
-        """Whether the running container has ``source``: one an older runner started may not."""
-        if source == str(self.folder):
-            return True
+    async def _mounts(self, source: str, secrets: str) -> bool:
+        """Whether the running container has both folders: one an older runner started may not."""
         code, out = await self._engine(
             "inspect", "--format", "{{json .HostConfig.Binds}}", self.container
         )
-        return code == 0 and f'"{source}:{CONTAINER_WORKDIR}' in out
+        return (
+            code == 0
+            and f'"{source}:{CONTAINER_WORKDIR}' in out
+            and f'"{secrets}:{CONTAINER_SECRETS}:ro' in out
+        )
 
     def argv(self, argv: list[str], env: Optional[dict[str, str]] = None) -> list[str]:
         """``argv`` as it starts inside the lease, with ``env`` added to its environment."""

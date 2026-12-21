@@ -773,6 +773,9 @@ class RunnerAgent:
             raise SandboxError("the save work carries no snapshot key")
         url = self._snapshot_url(snapshot_id)
         sealed = self._scratch() / f"{snapshot_id}.snap"
+        # The links to its secrets go first: they point out of the folder, which a
+        # restore refuses, and the next runner places its own.
+        await asyncio.to_thread(self.shell_for(lease_id).secrets.clear)
         try:
             size = await asyncio.to_thread(
                 runner_snapshots.pack,

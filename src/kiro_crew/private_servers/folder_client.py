@@ -23,6 +23,9 @@ from kiro_crew.private_servers.pool_client import _field, _refused_with_message
 
 #: The most entries one read returns (``api_folder_entries.MAX_READ``).
 _ENTRY_PAGE = 500
+#: What a shared record is on the server: a folder of chats, or one shared chat.
+KIND_FOLDER = "folder"
+KIND_SESSION = "session"
 
 
 def _path(folder_id: str = "", tail: str = "") -> str:
@@ -70,9 +73,15 @@ async def get_folder(url: str, token: str, folder_id: str) -> dict[str, Any]:
 
 
 async def create_folder(
-    url: str, token: str, name: str, pool_id: str, shares: Optional[list[dict[str, str]]] = None
+    url: str,
+    token: str,
+    name: str,
+    pool_id: str,
+    shares: Optional[list[dict[str, str]]] = None,
+    kind: str = KIND_FOLDER,
 ) -> dict[str, Any]:
-    body: dict[str, Any] = {"name": name, "pool_id": pool_id}
+    """``POST /folders``; of :data:`KIND_SESSION`, the answer's ``session`` is its one chat."""
+    body: dict[str, Any] = {"name": name, "pool_id": pool_id, "kind": kind}
     if shares:
         body["shares"] = shares
     status, payload = await _request("POST", url + _path(), token=token, body=body)
@@ -178,6 +187,8 @@ async def append_entries(
 
 
 __all__ = [
+    "KIND_FOLDER",
+    "KIND_SESSION",
     "append_entries",
     "create_folder",
     "create_session",

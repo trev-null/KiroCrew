@@ -234,20 +234,14 @@ async def api_session_catch_up(request: web.Request) -> web.Response:
     except Exception as exc:  # noqa: BLE001 - mapped, or raised again
         return _answer(exc)
     if rows:
-        from kiro_crew.dashboard.chat_persistence_parts.save_transaction import (
-            save_slot_off_loop,
-        )
+        from kiro_crew.private_servers import incoming
 
-        # Copies, not the person's own turns: never broadcast as a live send (which
-        # would stamp this gateway's owner as their author), saved like a fork's rows.
-        for row in rows:
-            slot.append(row["role"], row["content"], meta=row["meta"], broadcast=False)
-        await save_slot_off_loop(request.app["state"], slot)
+        await incoming.add_rows(request.app["state"], slot, rows)
     return _ok({"added": len(rows)})
 
 
 def install(app: web.Application) -> None:
-    from kiro_crew.private_servers import mirror
+    from kiro_crew.private_servers import incoming, mirror
 
     app.router.add_get("/api/private-servers/shares", api_shares_get)
     app.router.add_get("/api/private-servers/shares/one", api_share_get)
@@ -259,12 +253,22 @@ def install(app: web.Application) -> None:
         api_session_catch_up,
     )
 
+    readers: list[incoming.IncomingTurns] = []
+
     async def on_startup(running: web.Application) -> None:
         state = running.get("state") if hasattr(running, "get") else None
         if state is not None:
             mirror.install(state)
+            reader = incoming.IncomingTurns(state)
+            reader.start()
+            readers.append(reader)
+
+    async def on_cleanup(_stopping: web.Application) -> None:
+        while readers:
+            await readers.pop().stop()
 
     app.on_startup.append(on_startup)
+    app.on_cleanup.append(on_cleanup)
 
 
 __all__ = [

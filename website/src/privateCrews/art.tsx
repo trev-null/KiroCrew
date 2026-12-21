@@ -19,6 +19,7 @@ export interface Art { pose: string; bg: string }
 export const ART = {
   crews: { pose: 'pose-1', bg: BRAND_PURPLE },
   keys: { pose: 'pose-6', bg: TILES[11] },
+  secrets: { pose: 'pose-7', bg: TILES[5] },
   members: { pose: 'pose-3', bg: TILES[2] },
   runners: { pose: 'pose-8', bg: TILES[6] },
   machines: { pose: 'pose-5', bg: TILES[8] },

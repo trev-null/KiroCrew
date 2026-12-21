@@ -9,13 +9,16 @@ frame to the host stamped with the client's socket id and member id. A frame
 that starts harness work (``session/new``, ``session/load``, ``session/prompt``)
 also gets the sender's harness sign-in, ``env``, from their profile
 (:mod:`kiro_crew.private_crews.harness_profiles`); nothing else does, and a
-client's own ``env`` is dropped. ``mcp`` frames (the agent's tool servers,
+client's own ``env`` is dropped. The same frames carry the sender's ``secrets``
+(:mod:`kiro_crew.private_crews.member_secrets`), empty where someone else may
+run agents on the lease too. ``mcp`` frames (the agent's tool servers,
 which run on the client's computer) pass under the same admission as ``acp``
 ones, and the host is told when a client leg closes (``left``).
 
 Who may attach and which frames go through is :attr:`SessionChannel.admit`: by
 default only the lease's owner, every frame. A caller that lets more people in
-passes its own rule.
+passes its own rule. A lease handed out with a secret also takes it here
+(:mod:`.lease_access`).
 
 The host leg counts as activity: while the host reports a session running, the
 lease's last activity is refreshed, so a turn that runs while every client is
@@ -46,6 +49,7 @@ from kiro_crew.private_crews.api_common import (
     not_found,
 )
 from kiro_crew.private_crews.context import ServerContext
+from kiro_crew.private_crews.pools.lease_access import opens
 from kiro_crew.private_crews.pools.store_pools import (
     LEASE_ACTIVE,
     LEASE_HELD,
@@ -55,6 +59,10 @@ from kiro_crew.private_crews.pools.store_pools import (
 )
 from kiro_crew.private_crews.store import Member, Runner
 from kiro_crew.private_servers import session_host_contract as contract
+from kiro_crew.private_servers.lease_secret_contract import (
+    CODE_SECRET_REQUIRED,
+    SECRET_REQUIRED_MESSAGE,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -66,7 +74,7 @@ _WS_LIMIT = contract.MAX_FRAME_BYTES + 4096
 #: The frames a client may send.
 _CLIENT_TYPES = (contract.TYPE_HELLO, contract.TYPE_ACP, contract.TYPE_MCP)
 _SESSION_KEY_RE = re.compile(r"[A-Za-z0-9._-]{1,%d}" % contract.MAX_SESSION_KEY_CHARS)
-_STAMPED = ("client", "member", "to", contract.FIELD_ENV)
+_STAMPED = ("client", "member", "to", contract.FIELD_ENV, contract.FIELD_SECRETS)
 
 #: ``admit(lease, member, frame)``: forward the frame (True) or drop it. ``frame`` is
 #: None when the member asks to attach at all.
@@ -93,6 +101,8 @@ class _Lease:
     runner_id: str = ""
     clients: dict[str, _Client] = field(default_factory=dict)
     touched: float = 0.0
+    #: The secrets last handed to the host, by id, so each change is audited once.
+    secret_ids: tuple[str, ...] = ()
 
 
 class SessionChannel:
@@ -128,6 +138,23 @@ class SessionChannel:
 
         store = self.ctx.store
         return await store.call(harness_profiles.env_for, self.ctx, member_id, harness)
+
+    async def _secrets(
+        self, lease: RunnerLease, slot: _Lease, member: Member
+    ) -> list[dict[str, Any]]:
+        """What ``member``'s agents on ``lease`` start with; audited when it changes."""
+        from kiro_crew.private_crews import member_secrets
+
+        store = self.ctx.store
+        found = await store.call(member_secrets.for_lease, self.ctx, lease, member.id)
+        given = tuple(str(s["id"]) for s in found)
+        if given != slot.secret_ids:
+            slot.secret_ids = given
+            if given:
+                await store.call(
+                    self.ctx.audit, member, "secret.mount", lease.id, secrets=list(given)
+                )
+        return found
 
     # -- the runner's host leg ------------------------------------------------------------
     async def host(self, request: web.Request) -> web.StreamResponse:
@@ -245,7 +272,8 @@ class SessionChannel:
         lease: RunnerLease = found
         if not await self.admit(lease, member, None):
             raise not_found("lease")
-        if lease.state == LEASE_HELD:
+        allowed = opens(lease, request)
+        if allowed and lease.state == LEASE_HELD:
             try:
                 lease = await self.leases.resume(lease, member)
             except Exception:  # noqa: BLE001 -- answered below as not running
@@ -254,6 +282,10 @@ class SessionChannel:
         if not ws.can_prepare(request).ok:
             raise ApiError(426, "upgrade_required", "Open this path as a WebSocket.")
         await ws.prepare(request)
+        if not allowed:
+            # A frame, not a 403: a chat shows a frame's message, and only redials on a 403.
+            await _close_with(ws, CODE_SECRET_REQUIRED, SECRET_REQUIRED_MESSAGE)
+            return ws
         if lease.state != LEASE_ACTIVE:
             await _close_with(
                 ws,
@@ -325,6 +357,7 @@ class SessionChannel:
                 harness = frame.get("harness")
                 env = await self.env_for(member.id, harness) if isinstance(harness, str) else None
                 frame[contract.FIELD_ENV] = env or {}
+                frame[contract.FIELD_SECRETS] = await self._secrets(lease, slot, member)
         frame["client"], frame["member"] = client_id, member.id
         if slot.host is None:
             await _send(

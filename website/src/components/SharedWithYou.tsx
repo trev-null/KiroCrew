@@ -1,6 +1,7 @@
 /**
- * The sidebar's "Shared with you": the folders people shared with you on the
- * Private Shared Crews servers signed in here, and each folder's chats.
+ * The sidebar's "Shared with you": the sessions and folders people shared with
+ * you on the Private Shared Crews servers signed in here. A session is one chat
+ * shared on its own, and opens with a click; a folder unfolds to its chats.
  *
  * A folder someone shared from their own sidebar keeps running on their
  * computer; its chats' turns are posted to the server (`private_servers/mirror.py`),
@@ -9,15 +10,15 @@
  * so far (`.../catch-up`), and the agent there is handed the turns it did not
  * run, so you continue where they left off. New chat starts a fresh session.
  *
- * Shows nothing when no folder is shared with you. Your own shared folders are
- * not listed: they are the folders in your sidebar.
+ * Shows nothing when nothing is shared with you. What you share yourself is not
+ * listed: it is already in your sidebar.
  */
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useMutation, useQueries, useQuery } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
-import { MessageSquarePlus, Users } from 'lucide-react'
-import { api, type PrivateServer, type PrivateServerFolder } from '../api/client'
+import { Folder, MessageSquare, MessageSquarePlus } from 'lucide-react'
+import { api, type PrivateServer, type PrivateServerFolder, type PrivateServerFolderSession } from '../api/client'
 import { useAppDispatch, useAppStore } from '../store'
 import { refreshSlot } from '../store/chat/slotRefresh'
 import { createChatForView, showCreatedChat } from '../lib/createdChatView'
@@ -52,6 +53,18 @@ function useOpenInChat(serverId: string) {
   })
 }
 
+/** Who last spoke in the chat and when, or who started it. */
+function SessionLine({ session: s }: { session: PrivateServerFolderSession }) {
+  const { t } = useTranslation()
+  return (
+    <span className="text-[12px] text-muted truncate">
+      {s.last_sender
+        ? t('components.privateServers.folders_session_last', { name: s.last_sender.name || s.last_sender.email, when: fmtRelative(s.last_active_at * 1000) })
+        : t('components.privateServers.folders_session_started', { name: s.created_by.name || s.created_by.email })}
+    </span>
+  )
+}
+
 function Sessions({ serverId, folder }: { serverId: string; folder: PrivateServerFolder }) {
   const { t } = useTranslation()
   const sessions = useQuery({
@@ -79,11 +92,7 @@ function Sessions({ serverId, folder }: { serverId: string; folder: PrivateServe
                 data-testid="folder-session-open"
               >
                 <span className="text-[13px] text-text-strong truncate">{s.title || s.created_by.name || s.id}</span>
-                <span className="text-[12px] text-muted truncate">
-                  {s.last_sender
-                    ? t('components.privateServers.folders_session_last', { name: s.last_sender.name || s.last_sender.email, when: fmtRelative(s.last_active_at * 1000) })
-                    : t('components.privateServers.folders_session_started', { name: s.created_by.name || s.created_by.email })}
-                </span>
+                <SessionLine session={s} />
               </Clickable>
             </li>
           ))}
@@ -91,6 +100,28 @@ function Sessions({ serverId, folder }: { serverId: string; folder: PrivateServe
       )}
       {open.error && <ErrorNotice variant="inline" message={privateServerRefusalText(privateServerErrorCode(open.error))} testId="folder-open-error" askAgent />}
     </div>
+  )
+}
+
+/** One chat shared on its own: a click continues it. */
+function SessionRow({ serverId, shared, session }: { serverId: string; shared: PrivateServerFolder; session: PrivateServerFolderSession }) {
+  const open = useOpenInChat(serverId)
+  return (
+    <li data-testid="shared-session-row">
+      <Clickable
+        className="flex min-w-0 items-start gap-1.5 rounded px-1.5 py-1 hover:bg-bg-hover cursor-pointer"
+        onClick={() => { if (!open.isPending) open.mutate({ folderId: shared.id, session: session.id, title: shared.name }) }}
+        aria-busy={open.isPending}
+        data-testid="shared-session-open"
+      >
+        <MessageSquare size={13} className="mt-[3px] shrink-0 text-muted" aria-hidden />
+        <span className="flex min-w-0 flex-col">
+          <span className="text-[13px] font-medium text-text-strong truncate">{shared.name}</span>
+          <SessionLine session={session} />
+        </span>
+      </Clickable>
+      {open.error && <ErrorNotice variant="inline" message={privateServerRefusalText(privateServerErrorCode(open.error))} testId="shared-session-error" askAgent />}
+    </li>
   )
 }
 
@@ -107,7 +138,7 @@ function FolderRow({ serverId, folder }: { serverId: string; folder: PrivateServ
           aria-expanded={expanded}
           data-testid="folder-name"
         >
-          <Users size={13} className="shrink-0 text-muted" aria-hidden />
+          <Folder size={13} className="shrink-0 text-muted" aria-hidden />
           <span className="text-[13px] font-medium text-text-strong truncate">{folder.name}</span>
           <span className="text-[12px] text-muted truncate">{folder.owner.name || folder.owner.email}</span>
         </Clickable>
@@ -144,6 +175,7 @@ export default function SharedWithYou() {
   const rows = signedIn.flatMap((server, i) => (lists[i]?.data?.folders ?? [])
     .filter(f => !f.mine)
     .map(folder => ({ server, folder })))
+    .sort((a, b) => Number(b.folder.kind === 'session') - Number(a.folder.kind === 'session'))
   if (rows.length === 0) return null
   const heading = t('components.share.shared_with_you')
   return (
@@ -153,7 +185,9 @@ export default function SharedWithYou() {
       </Clickable>
       {open && (
         <ul className="max-h-[40vh] overflow-y-auto">
-          {rows.map(({ server, folder }) => <FolderRow key={`${server.id}:${folder.id}`} serverId={server.id} folder={folder} />)}
+          {rows.map(({ server, folder }) => folder.session
+            ? <SessionRow key={`${server.id}:${folder.id}`} serverId={server.id} shared={folder} session={folder.session} />
+            : <FolderRow key={`${server.id}:${folder.id}`} serverId={server.id} folder={folder} />)}
         </ul>
       )}
     </section>

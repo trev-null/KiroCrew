@@ -9,7 +9,8 @@
  * this computer (`PrivateServerDesktopRunner`). There is no profile to build: the card shows whether
  * your own setup (the agent sign-ins in Settings → Agent Harness) is shared with
  * that server, one switch, and which harnesses that covers
- * (`PrivateServerHarnessSignIns`). With no server yet the section opens on the
+ * (`PrivateServerHarnessSignIns`), then the secrets its chats start with
+ * (`PrivateServerSecrets`). With no server yet the section opens on the
  * sign-in steps, in place, so there is nothing to add first. Sign-in, Connect
  * again and Connect a server all open in the page (`ConnectPrivateServerDialog`
  * inline), never over it. Sharing is not here: a folder or a chat is shared from
@@ -29,6 +30,7 @@ import ConnectPrivateServerDialog, { ServerMark } from '../../components/Connect
 import PrivateServerHarnessSignIns from '../../components/PrivateServerHarnessSignIns'
 import PrivateServerDesktopRunner from '../../components/PrivateServerDesktopRunner'
 import PrivateServerIdle from '../../components/PrivateServerIdle'
+import PrivateServerSecrets from '../../components/PrivateServerSecrets'
 import { useConfirm } from '../../components/ConfirmDialog'
 import ErrorNotice from '../../components/ErrorNotice'
 import { Btn, PanelSectionHeader } from '../../components/ui'
@@ -122,6 +124,7 @@ function ServerCard({ server }: { server: PrivateServer }) {
           <PrivateServerDesktopRunner serverId={server.id} />
           <PrivateServerIdle serverId={server.id} />
           <PrivateServerHarnessSignIns serverId={server.id} serverName={host} />
+          <PrivateServerSecrets serverId={server.id} serverName={host} />
           <ServerRunners server={server} />
         </>
       )}

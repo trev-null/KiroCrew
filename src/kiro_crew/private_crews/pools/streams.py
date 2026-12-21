@@ -36,6 +36,7 @@ from kiro_crew.private_crews.api_common import (
     not_found,
 )
 from kiro_crew.private_crews.context import ServerContext
+from kiro_crew.private_crews.pools.lease_access import opens
 from kiro_crew.private_crews.pools.store_pools import (
     LEASE_ACTIVE,
     LEASE_HELD,
@@ -44,6 +45,10 @@ from kiro_crew.private_crews.pools.store_pools import (
 )
 from kiro_crew.private_crews.store import Runner
 from kiro_crew.private_servers import lease_stream_contract as contract
+from kiro_crew.private_servers.lease_secret_contract import (
+    CODE_SECRET_REQUIRED,
+    SECRET_REQUIRED_MESSAGE,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -88,6 +93,7 @@ class LeaseStreams:
         # Only the owner: an administrator sees a lease but never types into it.
         if lease is None or lease.owner_id != member.id:
             raise not_found("lease")
+        allowed = opens(lease, request)
         if lease.kind != LEASE_WORKSPACE:
             raise ApiError(
                 409, contract.CODE_NOT_WORKSPACE, "Only a workspace lease takes a stream."
@@ -97,6 +103,9 @@ class LeaseStreams:
             raise ApiError(426, "upgrade_required", "Open this path as a WebSocket.")
         await ws.prepare(request)
         try:
+            if not allowed:
+                await _refuse(ws, CODE_SECRET_REQUIRED, SECRET_REQUIRED_MESSAGE)
+                return ws
             command = await self._command(ws)
             if command is None:
                 return ws

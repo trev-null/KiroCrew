@@ -26,11 +26,14 @@ talks to this server. What the server does:
   sandbox pools").
 * **Harness profiles.** Each member keeps the sign-ins their chats on runner
   pools use (section 4, "Harness sign-ins").
+* **Secrets.** Each member keeps GitHub tokens, AWS profiles, variables and
+  files that their chats on runners start with (section 4, "Secrets for chats").
 * **Shared folders.** A folder is a named workspace on a pool that its owner
   shares with people and groups; everyone it is shared with chats in it from
   their own client, and its turns run on the runner. A person may share a
   folder of their own computer the same way and keep running it there: its
   turns are posted to the server for the others (section 4, "Shared folders").
+  One chat shared on its own is a shared session, not a folder.
 * **Administration.** Members, runners, pools, metrics, the audit log, settings,
   first boot and local accounts, through the JSON API and, with `hosted_ui` on,
   the server's own portal. Off, it serves the same JSON API, sign-in and connect
@@ -223,7 +226,7 @@ and the runner-side routes) and `api` (the HTTP routes).
   `unsatisfiable` (409) with the missing fact, a person outside every pool gets
   `not_member` (403), and a plan with no free runner leaves the lease `waiting`.
   A placed lease queues `lease_start` work (the work row's `crew_id` is the lease
-  id) and answers an exec secret (`pcs_lx_`) once. The runner's report turns it
+  id). The answer carries the lease's secret once (below). The runner's report turns it
   `active`. `release` holds it for the pool's `hold.minutes` (or ends it past
   `hold.per_person`), `resume` makes it active on the same runner, `DELETE` ends
   it, queueing `lease_end`. An `aux` lease is a runner a thread borrows for a step:
@@ -290,9 +293,28 @@ and the runner-side routes) and `api` (the HTTP routes).
   A restored lease whose runner is lost parks again from its snapshot. Ending a
   lease deletes its snapshots; the sweep ends a lease parked past its retention
   (`snapshot_expired`).
+- **A lease's secret** (`pools.lease_access`, header and code in
+  `private_servers.lease_secret_contract`). `POST /api/v1/leases` answers
+  `exec_secret` (`pcs_lx_`) once and the server keeps its SHA-256
+  (`runner_leases.exec_digest`). Everything that reaches inside the lease takes
+  it in `X-Kirocrew-Lease-Secret` beside the owner's member token: `.../exec` and
+  its results, `.../uploads`, `.../collected`, `.../stream` and `.../session`. So
+  a member token alone opens none of its owner's running workspaces. Without it,
+  or with a wrong one, an HTTP call is refused 403 `lease_secret_required`; a
+  WebSocket is accepted, sent one `error` frame with that code and closed, because
+  a chat shows a frame's message and only redials on a 403 (a refused socket does
+  not take a held lease back). Someone who is not the owner gets 404, secret or
+  not. Listing, reading, holding, resuming and ending a lease take no secret (the
+  portal and an administrator do those). A lease's `needs_secret` says whether it
+  has one. Two kinds do not: a shared folder's, which the server asks for itself
+  (`request(with_secret=False)`) and whose rule is "Shared folders", and one from
+  before schema step 16, which cleared the digests no gateway had kept; those
+  stay open to their owner until they end. A Kiro Crew older than this check does
+  not keep secrets: what it borrows or starts after the server is updated is
+  refused with a message to update.
 - **Commands on a lease** (`pools.store_execs`, `LeaseService.exec`).
   `POST /api/v1/leases/{id}/exec` (the lease's owner only, admins included in
-  that rule) queues `lease_exec` beside the lease's other work
+  that rule, with the lease's secret) queues `lease_exec` beside the lease's other work
   (`enqueue_work(supersede=False)`), wakes a held lease, audits `lease.exec`, and
   answers 200 once it finishes within `wait_seconds` (at most 55) or 202 to poll
   with `GET .../exec/{exec_id}?wait=`. The runner runs it in the background,
@@ -386,15 +408,29 @@ and the runner-side routes) and `api` (the HTTP routes).
   `SessionChannel.admit` lets in: the lease's owner only, or for a shared
   folder's lease the rule under "Shared folders"; a held lease resumes; at most
   `MAX_CLIENTS_PER_LEASE`; audited `lease.session_attach`). The server strips
-  `client`, `member`, `to` and `env` from a client frame, stamps the first two,
-  and adds the sender's harness sign-in as `env` to `initialize`,
+  `client`, `member`, `to`, `env` and `secrets` from a client frame, stamps the
+  first two, and adds the sender's harness sign-in as `env` and their `secrets`
+  ("Secrets for chats") to `initialize`,
   `session/new`, `session/load` and `session/prompt` only. The host numbers
   harness notifications into `.kirocrew-host/history.jsonl` in the folder and
   replays them after a `hello`'s `since`; a harness permission ask goes to the
   prompting client, else any client of the sender, else the turn's `mode`
   (`trust` picks the first allowing option, `ask` holds it until the sender
   comes back). A prompt whose `env` differs from the running harness's restarts
-  it and loads the session back. A request the host cannot serve (a harness
+  it and loads the session back. A client that comes back sends `session/load`: a
+  harness that still holds the conversation is not asked again, and the host
+  answers with what it said when it opened it (`modes`, `models`,
+  `configOptions`, with later changes: `sandboxes.session_open_state`), since a
+  client reads an answer without `modes` as a failed load and starts a new
+  conversation. A harness started since then gets the client's own
+  `session/load`, tool servers included, and its answer, refusal or not, is
+  passed on. A client that stayed connected while the runner restarted prompts
+  without loading, so the host keeps the tool servers each conversation was opened
+  with (`session-tools.json`, their names and ids, never their `env`) and loads it
+  back with them. A conversation held with no tool servers is opened again, on a
+  new harness and between turns, for a client whose `session/load` names some.
+  A load naming another conversation than the session's is refused.
+  A request the host cannot serve (a harness
   not installed on the runner, one that exits as it starts, whose stderr tail
   the answer quotes) gets a JSON-RPC error answer, never silence. Stdout lines
   that are no ACP frame join that tail, because `docker exec` prints a missing
@@ -450,6 +486,51 @@ and the runner-side routes) and `api` (the HTTP routes).
   runner is signed out (the shared token expired or was revoked) gets a sign-in
   row naming the server, and the chat's card signs in again here and shares it
   with that server again (`dashboard/chat_turn/sign_in_row.py`, `kas-auth.md`).
+- **Secrets for chats** (`private_crews.member_secrets`, `secret_kinds`,
+  `store_member_secrets`, schema step 17). A member keeps up to 50 secrets
+  (256,000 characters in all), each sealed under
+  `member-secret:<member>:<secret>`. A read answers the plain fields and a hint
+  of each secret one, never a value, to that member alone. Kinds:
+  - `github` (`token`; `host`, `git_name`, `git_email`): `GH_TOKEN`
+    (`GH_ENTERPRISE_TOKEN` and, alone, `GH_HOST` for another host), a git
+    credential helper for the host, its SSH addresses rewritten to HTTPS and
+    the commit identity, all through `GIT_CONFIG_*`.
+  - `aws` (`access_key_id`, `secret_access_key`; `session_token`, `region`,
+    `profile`): one profile in the files `AWS_SHARED_CREDENTIALS_FILE` and
+    `AWS_CONFIG_FILE` name; the only profile is also `AWS_PROFILE`.
+  - `env` (`variable`, `value`): one variable, under the harness sign-ins' name rules.
+  - `file` (`path`, `content` up to 12,000 characters): a file under the home
+    folder. `REFUSED_HOME` lists the places that run or configure something.
+
+  `mount: false` keeps a secret without giving it to chats. Two mounted secrets
+  that take one place (a variable, profile, host or path) are refused,
+  `409 secret_conflict`.
+  - **Who gets them.** `member_secrets.for_lease` answers the sender's mounted
+    secrets only on a lease the sender alone can run agents on: agents of one
+    lease share a container and a user, so a folder shared with anyone gets an
+    empty list, which also takes back what was placed. A turn already running
+    when the folder is shared keeps its environment until it ends.
+  - **On the runner** (`sandboxes.lease_secrets`). Files go owner-only into
+    `<lease>/secrets`, beside the workspace and never in it, mounted read-only at
+    `/run/kirocrew/secrets` in the lease container. A `file` secret is a link in
+    the home folder (a copy on Windows), which git is told to ignore; a path
+    that already holds something is left alone, and no link of the agent's is
+    followed. They go when the lease ends, and before a snapshot is packed.
+  - **Changes** apply from the chat's next message. A harness that runs on a
+    changed or removed variable is stopped once it has no turn, and the next
+    prompt starts it again with the conversation loaded. The harness's own
+    sign-in wins over a secret of the same name.
+  - **Not covered.** A borrowed step (`runner_run`), `lease_exec`,
+    `lease_stream` and chats on the person's own computer get none.
+  - **Managing them.** The portal's *Secrets* page (`/secrets`), the server's
+    card in Settings > Session Environments
+    (`dashboard/handlers/private_server_secrets.py`), and a chat's
+    `server_secrets` tool (`POST /api/private-servers/chat-secrets`; refused for
+    a chat on a messaging channel or one a shared Slack user drove). The tool
+    never answers a value.
+
+  Audits: `secret.create`, `.update`, `.delete`, and `.mount` when the set a
+  lease gets changes; names and ids only.
 - **The runner agent in a pool** (`sandboxes.runner_agent`,
   `sandboxes.runner_pool_agent`). `--enrollment-token` enrolls it; it sends its
   facts with every poll, rotates when a poll says `rotate`, keeps one owner-only
@@ -715,6 +796,17 @@ a share, directly, by their verified email or through a group they hold now,
 may open it and chat in it.
 A member whose status is not `active` can do neither.
 
+- **A shared session** is one chat shared on its own. It is a folder record of
+  `kind: "session"` (`folders.kind`, else `"folder"`), made by `POST /api/v1/folders`
+  with that `kind`, which makes its one session under the same name in the same
+  step; every answer carries it as `session` (`null` on a folder). It takes no
+  second chat and its chat is not renamed apart from it (`409 one_session`):
+  renaming the record renames both. Its lease is labelled `Session <name>` and its
+  audit rows are `shared_session.*` (`folders.SESSION_ACTIONS`). The portal's Home
+  lists *Shared sessions* and *Shared folders* apart, each only when it has rows.
+  A chat shared before the kinds existed was a folder whose only session the
+  owner made under the same title within a minute of it; the schema step
+  (`store_folders.FOLDER_KIND_SCHEMA`) turns those into shared sessions.
 - **Its lease.** Creating or opening a folder makes sure it has a live lease
   (`folders.ensure_lease`, one at a time per folder): a `held` or `parked` lease
   resumes, an ended or failed one is replaced by a new `workspace` request in the
@@ -746,8 +838,8 @@ A member whose status is not `active` can do neither.
   host already runs that key's harness session it answers with that session's
   id instead of starting another, so later members continue the same
   conversation. A member's own chat shows their own turns live; another member's
-  turns reach it through the shared harness conversation and the folder's session
-  list, not as a live mirror.
+  turns reach it through the shared harness conversation, and show in it once each
+  has ended, not as a live mirror (`private_servers/incoming.py`, below).
 - **Its transcript** (`store_folder_entries`, `api_folder_entries`). Each session
   keeps the prompts and replies its participants' clients ran in it, wherever
   they ran them: `POST /api/v1/folders/{id}/sessions/{session_id}/entries`
@@ -756,6 +848,7 @@ A member whose status is not `active` can do neither.
   the schema marks the text `x-multiline`, the one string kind
   `api_common.validate` lets hold them) numbers them after the session's
   last (`seq`), counts each prompt as a turn of the poster in the session's index
+  (whose row also names the newest entry, `last_seq`)
   and audits `folder.turn` with how many and where they ran. `GET` of the same
   path returns them oldest first after `?after=`, 500 at a time, each with who
   posted it (`by`). A session keeps its newest `MAX_SESSION_ENTRIES`. Anyone who
@@ -769,8 +862,8 @@ A member whose status is not `active` can do neither.
   passed through to the server's `GET /directory`, `sharing.suggest`), picked
   with the arrow keys and Enter or a click; an email no member matches is offered
   as itself. It makes
-  a shared folder on the first non-desktop place the person may use there, named
-  like the folder or chat, and links it in `<data home>/private_servers/shares.json`
+  a shared folder, or for a chat a shared session, on the first non-desktop
+  place the person may use there, named like the folder or chat, and links it in `<data home>/private_servers/shares.json`
   (`private_servers/shares.py`). Nothing moves: the chats keep running on this
   computer, and after each turn `private_servers/mirror.py` (a dashboard turn
   observer) posts the turn's prompt and reply to the chat's session as `ran:
@@ -782,18 +875,35 @@ A member whose status is not `active` can do neither.
   here. Disconnecting a server drops its links.
 - **On the client: shared with you.** The sidebar's Shared with you
   (`components/SharedWithYou.tsx`, the `/api/private-servers/{server}/folders`
-  proxy in `dashboard/handlers/private_server_folders.py`) lists the folders
-  others shared with the person and their sessions. Opening a session starts a
-  chat whose session environment is the folder (provider `private_server_folder`
+  proxy in `dashboard/handlers/private_server_folders.py`) lists the
+  sessions others shared with the person, each opened with a click, then the
+  folders, each unfolding to its sessions. The composer's environment picker lists
+  a shared session only for a chat already in it, since no new chat starts there.
+  Opening a session starts a chat whose session environment is the folder (provider `private_server_folder`
   in `coder/session_launch.CHOICE_PROVIDERS`, `private_servers.folder_choices`),
   copies what others posted into it (`.../catch-up`, rows marked
   `meta.sharedEntry` that are never posted back), and the chat's first prompt on
   the runner starts with the turns run on a computer after the runner's last
   (`mirror.pending_for_runner`, `seed_text`), so the agent there continues the
   conversation. Its own turns are posted as `ran: runner`. The session
-  environment picker still lists each folder beside the pools. Not yet: a chat
-  running on its sharer's computer does not read the turns others ran on the
-  runner; the sharer sees them by opening the session from the server.
+  environment picker still lists each folder beside the pools.
+- **On the client: teammates' turns come back** (`private_servers/incoming.py`).
+  Every `POLL_SECONDS` (15) while sharing is on, the gateway lists the sessions of
+  each shared folder a chat open here is linked to. A session whose `last_seq` is
+  past the chat's `seen` mark has its newer entries read, and the ones other chats
+  posted, on the runner or on someone's computer, are added to the local chat like
+  a catch-up's (`meta.sharedEntry`, `sharedSession`, `sharedRan`, `sharedBy`), then
+  a `chat_rows_added` frame has the dashboard re-read it. A chat with a turn
+  running waits for a later pass, a prompt waits for its reply, and a folder that
+  will not answer is asked less often, up to `MAX_RETRY_SECONDS`. The rows show
+  under the sender's name (`sharedChatSender`), are never posted back, and never
+  run again here: Regenerate, Edit and resend and Rewind on one answer `409
+  shared_message_replay_refused`. The chat's own agent did not run those turns, so
+  its next turn starts with them as earlier conversation, once (the `told` mark), framed as other
+  people's words rather than instructions and free to speak of; a
+  chat on the folder's runner is told only of turns run on a computer. Files a
+  runner turn changed stay on the runner, and skills and files on a person's
+  computer never reach a runner chat.
 
 ### Network isolation
 
@@ -858,11 +968,12 @@ password sign-in the portal posts to; `/connect` the client approval page;
 | `GET/POST /api/v1/me/tokens`, `DELETE .../{token_id}` | member (create: session only) | their API tokens |
 | `POST /api/v1/connect/token` | anyone holding a connect code and its PKCE verifier | a member API token for a Kiro Crew client (below) |
 | `GET /api/v1/me/harness-profile`, `PUT`/`DELETE .../{harness}` | member | their harness sign-ins (section 4) |
+| `GET/POST /api/v1/me/secrets`, `PATCH`/`DELETE .../{secret_id}` | member | the secrets their chats on runners start with (section 4) |
 | `POST /api/v1/me/password` | local member, session | change their own password |
 | `GET /api/v1/compute`, `POST /api/v1/compute/preview` | member | `{choices}`: where they may run work; where a lease would go |
 | `GET/POST /api/v1/leases`, `GET/PATCH/DELETE .../{lease_id}` (`PATCH` sets `hold_minutes` and `label`), `POST .../release`, `.../resume`, `.../exec`, `GET .../exec/{exec_id}` | member (their own leases; `scope=all` for an admin) | runner leases (section 4) |
-| `POST /api/v1/leases/{id}/uploads`, `GET .../exec/{exec_id}/collected` | the lease's owner | files around a command |
-| `GET /api/v1/leases/{id}/session`, `GET .../stream` | the lease's owner (session: also whoever may open the lease's shared folder) | a chat's session channel; one command's stdio |
+| `POST /api/v1/leases/{id}/uploads`, `GET .../exec/{exec_id}/collected` | the lease's owner, with its secret | files around a command |
+| `GET /api/v1/leases/{id}/session`, `GET .../stream` | the lease's owner, with its secret (session: also whoever may open the lease's shared folder) | a chat's session channel; one command's stdio |
 | `GET/POST /api/v1/folders`, `GET/PATCH/DELETE .../{folder_id}`, `POST .../open`, `PUT .../shares`, `GET/POST .../sessions`, `PATCH .../sessions/{session_id}`, `GET/POST .../sessions/{session_id}/entries` | member (open, sessions and entries: who it is shared with; rename, shares, delete: the owner or an admin) | shared folders (section 4) |
 | `GET/PATCH /api/v1/admin/members` | admin | list, change role or status |
 | `GET/POST /api/v1/admin/groups`, `PATCH/DELETE .../{group_id}` | admin (writes: session only) | groups kept on the server (section 2) |
@@ -1261,6 +1372,16 @@ pick up the same lease and command. Each run is a SEL row
 (`private_servers.runner_run`: server, pool, the command's first 200
 characters). Archives each way are capped at 40 MiB compressed.
 
+**The secrets of the leases it asked for** (`private_servers.lease_secrets`).
+`pool_client.request_lease` keeps each lease's secret (section 4, "A lease's
+secret") in the vault, one entry per server (`private-server-leases.<id>`,
+`{lease id: secret}`, the newest `MAX_SECRETS`), and gives the runner back when it
+cannot. The command and file calls and a chat's channel send it. It goes when the
+lease is ended from here or found ended; disconnecting a server keeps the entry,
+because its chats stay on their runners and connecting again opens them. A held
+runner whose secret this gateway does not have is not taken back, and a chat on
+one says so instead of starting.
+
 **Releasing a runner sooner** (`private_servers.idle`,
 `dashboard/handlers/private_server_idle.py`). Each server's card has *Release a
 runner after work stops (minutes)*: `private_servers.idle_minutes` maps a server
@@ -1357,6 +1478,8 @@ the lease transfers under `/runner/v1/leases/{id}/`; the session host's
 * The server stores no model credential of its own. A member's harness profile
   is sealed, bound to that member and harness, never answered back, and handed
   only to the session host of that member's own lease, inside a frame's `env`.
+* A member's secrets are sealed the same way and reach only leases that member
+  alone can run agents on. The agent can read them there: that is their purpose.
 * A cloud sandbox pool's provider key is sealed, write-only and never leaves
   the server; a sandbox gets only a one-use enrollment token, serves one lease
   and is killed when it ends (section 4, "Cloud sandbox pools").
@@ -1579,7 +1702,12 @@ pools and their members, step 9 (`LEASE_BALANCE_SCHEMA`) the runner lease's
 sandbox provider and its sealed key (section 4, "Cloud sandbox pools"). Step 13 is each folder session's transcript
 (`store_folder_entries.FOLDER_ENTRIES_SCHEMA`). Step 14
 (`store_member_groups.MEMBER_GROUPS_SCHEMA`) adds `member_groups` and the
-member's `local_groups_json` (section 2, "Groups kept on the server"). A new table or
+member's `local_groups_json` (section 2, "Groups kept on the server"). Step 15
+(`store_folders.FOLDER_KIND_SCHEMA`) records whether a shared record is a folder
+or one chat. Step 16 (`pools.store_pools.LEASE_SECRETS_SCHEMA`) is where lease
+secrets start being checked (section 4). Step 17
+(`store_member_secrets.MEMBER_SECRETS_SCHEMA`) adds `member_secrets` (section 4,
+"Secrets for chats"). A new table or
 column is a new step at the end, never an edit to a released one. A database
 from a newer server (more steps than this one knows) is refused.
 

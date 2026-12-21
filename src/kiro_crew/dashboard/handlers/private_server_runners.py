@@ -201,7 +201,7 @@ async def api_runner_run(request: web.Request) -> web.Response:
     session_key, refused = await _caller(request)
     if refused is not None:
         return refused
-    body, error = await read_bounded_json(request, MAX_BODY_BYTES)
+    body, error = await read_bounded_json(request, max_bytes=MAX_BODY_BYTES)
     if error is not None:
         return error
     body = body or {}

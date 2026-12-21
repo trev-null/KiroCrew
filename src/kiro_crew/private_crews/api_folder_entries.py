@@ -28,7 +28,7 @@ from kiro_crew.private_crews.api_common import (
 )
 from kiro_crew.private_crews.api_openapi import list_of
 from kiro_crew.private_crews.store_folder_entries import RAN, ROLES
-from kiro_crew.private_crews.store_folders import FolderSession
+from kiro_crew.private_crews.store_folders import Folder, FolderSession
 
 #: The most entries one post carries, and the longest text of one.
 MAX_POST_ENTRIES = 50
@@ -68,8 +68,8 @@ APPEND_BODY: dict[str, Any] = {
 _ENTRIES_ANSWER = list_of("entries", "FolderEntry")
 
 
-async def _session(request: web.Request) -> FolderSession:
-    """The named session of a folder the caller may open, or a refusal."""
+async def _session(request: web.Request) -> tuple[Folder, FolderSession]:
+    """The named session of a folder the caller may open, with that folder, or a refusal."""
     ctx = ctx_of(request)
     member = member_of(request)
     folder = await call(ctx, folders.visible, ctx.store, request.match_info["folder_id"], member)
@@ -85,7 +85,7 @@ async def _session(request: web.Request) -> FolderSession:
     )
     if found is None or found.folder_id != folder.id:
         raise not_found("session")
-    return found  # type: ignore[no-any-return]
+    return folder, found
 
 
 def _shown(store: Any, entries: list[Any]) -> list[dict[str, Any]]:
@@ -102,7 +102,7 @@ def _shown(store: Any, entries: list[Any]) -> list[dict[str, Any]]:
 
 async def list_entries(request: web.Request) -> web.Response:
     ctx = ctx_of(request)
-    session = await _session(request)
+    _folder, session = await _session(request)
     after = query_int(request, "after", 0, 0, 2**62)
     limit = query_int(request, "limit", MAX_READ, 1, MAX_READ)
     found = await call(ctx, ctx.store.folder_entries, session.id, after, limit)
@@ -112,7 +112,7 @@ async def list_entries(request: web.Request) -> web.Response:
 async def append_entries(request: web.Request) -> web.Response:
     ctx = ctx_of(request)
     member = member_of(request)
-    session = await _session(request)
+    folder, session = await _session(request)
     body = await read_body(request, APPEND_BODY)
     rows = [(e["role"], e["text"]) for e in body["entries"]]
     made = await call(
@@ -128,10 +128,11 @@ async def append_entries(request: web.Request) -> web.Response:
     if turns:
         await call(
             ctx,
-            ctx.audit,
+            folders.audit,
+            ctx,
             member,
             "folder.turn",
-            session.folder_id,
+            folder,
             session=session.id,
             ran=str(body.get("ran") or "local"),
             turns=turns,
