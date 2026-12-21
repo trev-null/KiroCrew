@@ -12,6 +12,7 @@ import json
 import sys
 from pathlib import Path
 from typing import Any
+from unittest.mock import AsyncMock
 
 import pytest
 
@@ -67,6 +68,75 @@ async def test_a_refusal_answers_the_waiting_start_request():
     assert answer["id"] == 0
     assert answer["error"]["message"] == "Team server refused it: not running"
     assert relay._pending == {}
+
+
+@pytest.mark.asyncio
+async def test_a_chat_no_longer_shared_ends_the_waiting_turn_in_plain_words():
+    relay, writer = _relay(), _Writer()
+    _sent(relay, {"jsonrpc": "2.0", "id": 5, "method": "session/prompt", "params": {}}, 0.0)
+    frame = {
+        "type": contract.TYPE_ERROR,
+        "code": contract.CODE_NOT_SHARED,
+        "message": contract.NOT_SHARED_MESSAGE,
+    }
+    await relay._deliver(frame, writer)  # type: ignore[arg-type]
+    [answer] = writer.lines
+    assert answer["id"] == 5
+    assert answer["error"]["message"] == contract.NOT_SHARED_MESSAGE
+    assert answer["error"]["data"] == SESSION_HOST_REFUSAL_DATA
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "status,wire_key,says",
+    [
+        (404, "fs-1", "no longer shared with you"),
+        (404, "", "Team server no longer has the runner"),
+        (401, "fs-1", "no longer accepts this computer's sign-in"),
+    ],
+)
+async def test_a_message_on_a_channel_the_server_will_not_open_is_answered(
+    monkeypatch, status, wire_key, says
+):
+    """The dial itself is refused: no channel ever opens to carry an error frame."""
+    from aiohttp import web
+    from aiohttp.test_utils import TestServer
+
+    dials = 0
+
+    async def refuse(_request: web.Request) -> web.Response:
+        nonlocal dials
+        dials += 1
+        return web.Response(status=status)
+
+    app = web.Application()
+    app.router.add_get(contract.CLIENT_PATH, refuse)
+    # Longer than the test: only the person's message can cause the second dial.
+    monkeypatch.setattr(runner_session, "REDIAL_MIN", 600.0)
+    monkeypatch.setattr(runner_session, "_token", AsyncMock(return_value="t"))
+    monkeypatch.setattr(runner_session, "_proxy", lambda _url: None)
+    async with TestServer(app) as server:
+        relay = _relay()
+        relay.prepared.url = str(server.make_url("")).rstrip("/")
+        relay.prepared.wire_key = wire_key
+        reader, writer = asyncio.StreamReader(), _Writer()
+        carried = asyncio.ensure_future(relay._carry(reader, writer))  # type: ignore[arg-type]
+        try:
+            for request_id in (1, 2):
+                prompt = {"jsonrpc": "2.0", "id": request_id, "method": "session/prompt"}
+                reader.feed_data(json.dumps(prompt).encode() + b"\n")
+                for _ in range(500):
+                    if len(writer.lines) == request_id:
+                        break
+                    await asyncio.sleep(0.01)
+                assert writer.lines[-1]["id"] == request_id
+                assert says in writer.lines[-1]["error"]["message"]
+            assert relay._pending == {} and dials >= 2
+            # The chat closes: the relay ends instead of dialing on.
+            reader.feed_eof()
+            await asyncio.wait_for(carried, 5)
+        finally:
+            carried.cancel()
 
 
 @pytest.mark.asyncio

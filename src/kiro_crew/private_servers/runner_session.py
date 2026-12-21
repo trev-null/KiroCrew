@@ -66,6 +66,9 @@ START_ANSWER_SECONDS = 75.0
 #: How soon a start request the server dropped (its runner's session host was not
 #: connected yet) is sent again.
 HOST_ABSENT_RETRY_SECONDS = 2.0
+#: What the server answers the dial itself with when it will not take this chat: a
+#: sign-in it does not know, or a lease this person may not open.
+_DIAL_REFUSED = (401, 403, 404)
 _START_METHODS = ("initialize", "session/new", "session/load")
 #: What an ``mcp`` frame carries down to the pipe client.
 _MCP_FIELDS = ("channel", "op", "server", "name", "line")
@@ -369,7 +372,8 @@ class RunnerSessionRelay:
     async def _carry(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
         """Pipe lines up and frames down, redialling the channel until the pipe ends."""
         outbox: asyncio.Queue[Optional[dict[str, Any]]] = asyncio.Queue()
-        greeted = asyncio.Event()
+        #: Set by each pipe line, so a refused channel is dialed again at once for it.
+        said = asyncio.Event()
 
         async def read_pipe() -> None:
             while line := await reader.readline():
@@ -380,7 +384,9 @@ class RunnerSessionRelay:
                         if msg.get("method") and msg.get("id") is not None:
                             self._pending[json.dumps(msg["id"])] = (frame, time.monotonic())
                         outbox.put_nowait(frame)
+                        said.set()
             outbox.put_nowait(None)
+            said.set()
 
         pipe = asyncio.ensure_future(read_pipe())
         watchdog = asyncio.ensure_future(self._watch_start(writer))
@@ -388,6 +394,8 @@ class RunnerSessionRelay:
         held: Optional[dict[str, Any]] = None
         try:
             while True:
+                refused = False
+                said.clear()
                 try:
                     token = await _token(self.prepared.server_id)
                     async with aiohttp.ClientSession(trust_env=False) as http:
@@ -402,7 +410,6 @@ class RunnerSessionRelay:
                             await ws.send_str(
                                 json.dumps({"type": contract.TYPE_HELLO, "since": self.seq})
                             )
-                            greeted.set()
                             # A new leg is a new client to the host: the servers the
                             # last one ran answer nobody now.
                             await _reset_tool_servers(writer)
@@ -418,9 +425,19 @@ class RunnerSessionRelay:
                     logger.info(
                         "runner session %s: channel lost (%s)", self.name, type(exc).__name__
                     )
+                    reason = self._dial_refusal(exc)
+                    refused = bool(reason)
+                    if refused:
+                        held = None
+                        if await self._refuse_waiting(writer, outbox, reason):
+                            return
                 if pipe.done() and outbox.empty() and held is None:
                     return
-                await asyncio.sleep(delay)
+                if refused:
+                    with contextlib.suppress(asyncio.TimeoutError):
+                        await asyncio.wait_for(said.wait(), delay)
+                else:
+                    await asyncio.sleep(delay)
                 delay = min(delay * 2, REDIAL_MAX)
         finally:
             pipe.cancel()
@@ -580,7 +597,43 @@ class RunnerSessionRelay:
                 for pending in starts:
                     outbox.put_nowait(pending)
             return
-        await self._fail_pending(writer, f"{self.prepared.server_name} refused it: {message}")
+        if code != contract.CODE_NOT_SHARED:
+            message = f"{self.prepared.server_name} refused it: {message}"
+        await self._fail_pending(writer, message)
+
+    def _dial_refusal(self, exc: BaseException) -> str:
+        """Why the server will not open the channel at all, or ``""`` when it may yet."""
+        if isinstance(exc, SessionEnvironmentUnavailable):
+            return str(exc)
+        if not isinstance(exc, aiohttp.WSServerHandshakeError) or exc.status not in _DIAL_REFUSED:
+            return ""
+        name = self.prepared.server_name
+        if exc.status == 401:
+            return (
+                f"{name} no longer accepts this computer's sign-in; "
+                "connect it again in Settings > Remote Crew"
+            )
+        if self.prepared.wire_key:
+            # The server answers both the same, so neither is claimed alone.
+            return "This chat is no longer shared with you, or its runner has ended."
+        return f"{name} no longer has the runner this chat runs on."
+
+    async def _refuse_waiting(
+        self,
+        writer: asyncio.StreamWriter,
+        outbox: "asyncio.Queue[Optional[dict[str, Any]]]",
+        reason: str,
+    ) -> bool:
+        """Answer what waits on a channel the server will not open; whether the pipe ended.
+
+        The unsent frames go too: a message the person was told failed must not run
+        once the channel opens again.
+        """
+        ended = False
+        while not outbox.empty():
+            ended = outbox.get_nowait() is None or ended
+        await self._fail_pending(writer, reason)
+        return ended
 
     async def _fail_pending(
         self, writer: asyncio.StreamWriter, reason: str, *, starts_only: bool = False

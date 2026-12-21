@@ -232,6 +232,7 @@ async def delete_folder(request: web.Request) -> web.Response:
             raise _from(exc) from None
     await call(ctx, ctx.store.delete_folder, folder.id)
     await call(ctx, folders.audit, ctx, member, "folder.delete", folder, name=folder.name)
+    await folders.recheck_attached(ctx, leases_of(ctx), folder)
     return no_content()
 
 
@@ -273,6 +274,7 @@ async def set_shares(request: web.Request) -> web.Response:
         await call(
             ctx, folders.audit, ctx, member, "folder.unshare", folder, type=kind, grantee=grantee
         )
+    await folders.recheck_attached(ctx, leases_of(ctx), folder)
     return json_ok({"folder": await _shown(request, folder)})
 
 

@@ -110,6 +110,12 @@ it held.
 
 Server to client, before any host frame: ``{"type": "error", "code":
 `` :data:`CODE_HOST_ABSENT` ``}`` when the runner's host leg is not connected.
+
+Server to client, when the member may not open the lease (a shared folder
+or chat they were removed from): ``{"type": "error", "code":
+`` :data:`CODE_NOT_SHARED` ``}``, sent when the share ends and again for each
+frame they send after. The leg stays open and carries no host frame until they
+may open the lease again.
 """
 
 from __future__ import annotations
@@ -189,6 +195,9 @@ CODE_BAD_FRAME: Final[str] = "invalid_frame"
 CODE_HARNESS: Final[str] = "harness_unavailable"
 CODE_TOO_MANY: Final[str] = "too_many_clients"
 CODE_NOT_RUNNING: Final[str] = "lease_not_running"
+CODE_NOT_SHARED: Final[str] = "not_shared"
+#: What the person reads for :data:`CODE_NOT_SHARED`.
+NOT_SHARED_MESSAGE: Final[str] = "This chat is no longer shared with you."
 
 __all__ = [
     "ATTACH_SERVER",
@@ -202,6 +211,7 @@ __all__ = [
     "CODE_HARNESS",
     "CODE_HOST_ABSENT",
     "CODE_NOT_RUNNING",
+    "CODE_NOT_SHARED",
     "CODE_TOO_MANY",
     "HOST_PATH",
     "MAX_CLIENTS_PER_LEASE",
@@ -221,6 +231,7 @@ __all__ = [
     "MCP_CLOSE",
     "MCP_DATA",
     "MCP_OPEN",
+    "NOT_SHARED_MESSAGE",
     "PIPE_MCP_METHOD",
     "TUNNEL_COMMAND",
     "TYPE_ACP",

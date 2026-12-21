@@ -16,8 +16,10 @@ snapshot kept them.
 Who may open a folder is its owner and everyone it is shared with, a member, a
 group, or an email nobody had signed in with when it was shared (whoever later
 signs in with it verified), read at every call: removing a share or disabling a member refuses their
-next attach and their next frame. Admins manage a folder's shares and may delete
-it, but do not open it unless it is shared with them.
+next attach and their next frame, and a change of shares shuts out whoever is
+attached and may not open it any more (:func:`recheck_attached`). Admins manage a
+folder's shares and may delete it, but do not open it unless it is shared with
+them.
 
 The session channel (``pools.session_channel``) asks :func:`admit_for` who may
 attach to a lease and which frames go through. For a folder's lease: anyone who
@@ -284,6 +286,14 @@ async def ensure_lease(
 
 
 # -- the session channel's rule ------------------------------------------------------------
+
+
+async def recheck_attached(ctx: ServerContext, leases: Any, folder: Folder) -> None:
+    """Tell the clients attached to ``folder``'s lease that may not open it."""
+    store = ctx.store
+    lease = await store.call(store.runner_lease, folder.lease_id) if folder.lease_id else None
+    if lease is not None:
+        await leases.sessions.recheck(lease)
 
 
 def admit_for(ctx: ServerContext, fallback: Any) -> Any:

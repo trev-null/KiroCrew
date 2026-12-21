@@ -248,10 +248,11 @@ async def test_everyone_shared_attaches_but_only_to_the_folders_sessions(tmp_pat
             contract.CLIENT_PATH.format(lease_id=lease_id),
             headers={"Authorization": f"Bearer {bea_token}"},
         )
-        # A session the folder does not list is dropped before the host.
+        # A session the folder does not list is refused before the host.
         await client.send_str(
             _acp("s-private", {"jsonrpc": "2.0", "id": 1, "method": "session/new"})
         )
+        assert (await _next(client))["code"] == contract.CODE_BAD_FRAME
         prompt = {"jsonrpc": "2.0", "id": 2, "method": "session/prompt", "params": {}}
         await client.send_str(_acp(session["id"], prompt, mode="ask"))
         got = await _next(host)
@@ -276,6 +277,120 @@ async def test_everyone_shared_attaches_but_only_to_the_folders_sessions(tmp_pat
         assert status == 404
         await host.close()
     assert "folder.turn" in [e.action for e in w.ctx.store.audit_entries()]
+
+
+async def _attached(w: World) -> tuple[dict[str, Any], str, Any, Any, Browser]:
+    """A chat Ada shared with Bea: its folder, session key, host leg, Bea's leg, and Bea."""
+    pool, runner = await _runner(w)
+    bea = await _bea(w)
+    _s, body, _ = await w.ada.post(
+        "/api/v1/folders",
+        {
+            "name": "Plan",
+            "pool_id": pool["id"],
+            "kind": "session",
+            "shares": [{"type": "email", "id": "bea@corp.example"}],
+        },
+    )
+    folder = body["folder"]
+    await _start(w, runner)
+    host = await w.client.ws_connect(
+        contract.HOST_PATH.format(lease_id=folder["lease_id"]),
+        headers={"Authorization": f"Bearer {runner['runner_token']}"},
+    )
+    client = await w.client.ws_connect(
+        contract.CLIENT_PATH.format(lease_id=folder["lease_id"]),
+        headers={"Authorization": f"Bearer {await _token(bea)}"},
+    )
+    await client.send_str(json.dumps({"type": "hello", "since": 0}))
+    assert (await _next(host))["type"] == "hello"
+    return folder, folder["session"]["id"], host, client, bea
+
+
+_PROMPT = {"jsonrpc": "2.0", "id": 2, "method": "session/prompt", "params": {}}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("how", ["removed", "stopped"])
+async def test_whoever_loses_the_share_is_told_at_once_and_sees_no_more(
+    tmp_path: Path, how: str
+) -> None:
+    async with world(tmp_path) as w:
+        folder, key, host, client, _bea_browser = await _attached(w)
+        path = f"/api/v1/folders/{folder['id']}"
+        if how == "removed":
+            await w.ada.request("PUT", path + "/shares", json_body={"shares": []})
+        else:
+            await w.ada.request("DELETE", path)
+        # Told when the share ends, so a turn already waiting stops waiting.
+        told = await _next(client)
+        assert (told["code"], told["message"]) == (
+            contract.CODE_NOT_SHARED,
+            contract.NOT_SHARED_MESSAGE,
+        )
+        assert (await _next(host))["type"] == contract.TYPE_LEFT
+        # What the agent says from now on is not theirs to read: the next frame they
+        # get is the answer to their own message, not this one.
+        update = {"type": "acp", "session": key, "seq": 1, "msg": {"method": "session/update"}}
+        await host.send_str(json.dumps(update))
+        await host.send_str(json.dumps({**update, "seq": 2}))
+        await client.send_str(_acp(key, _PROMPT))
+        assert (await _next(client))["code"] == contract.CODE_NOT_SHARED
+        await client.send_str(json.dumps({"type": "hello", "since": 0}))
+        assert (await _next(client))["code"] == contract.CODE_NOT_SHARED
+        # Nothing they sent reached the runner or was counted as a turn.
+        await client.close()
+        assert (await _next(host))["type"] == contract.TYPE_LEFT
+        assert "shared_session.turn" not in [e.action for e in w.ctx.store.audit_entries()]
+        await host.close()
+
+
+@pytest.mark.asyncio
+async def test_a_member_disabled_while_attached_is_refused_on_their_next_message(
+    tmp_path: Path,
+) -> None:
+    async with world(tmp_path) as w:
+        _folder, key, host, client, _bea_browser = await _attached(w)
+        bea_id = w.ctx.store.members_by_email("bea@corp.example")[0].id
+        status, body, _ = await w.admin.request(
+            "PATCH", f"/api/v1/admin/members/{bea_id}", json_body={"status": "disabled"}
+        )
+        assert status == 200, body
+        await client.send_str(_acp(key, _PROMPT))
+        assert (await _next(client))["code"] == contract.CODE_NOT_SHARED
+        await client.close()
+        await host.close()
+
+
+@pytest.mark.asyncio
+async def test_sharing_again_reconnects_a_leg_that_was_shut_out(tmp_path: Path) -> None:
+    async with world(tmp_path) as w:
+        folder, _key, host, client, _bea_browser = await _attached(w)
+        path = f"/api/v1/folders/{folder['id']}/shares"
+        await w.ada.request("PUT", path, json_body={"shares": []})
+        assert (await _next(client))["code"] == contract.CODE_NOT_SHARED
+        again = {"shares": [{"type": "email", "id": "bea@corp.example"}]}
+        await w.ada.request("PUT", path, json_body=again)
+        # Closed, so the client dials back in and is replayed what it missed.
+        assert (await asyncio.wait_for(client.receive(), 5)).type.name in ("CLOSE", "CLOSED")
+        await host.close()
+
+
+@pytest.mark.asyncio
+async def test_a_message_to_an_ended_runner_says_so_and_not_that_sharing_ended(
+    tmp_path: Path,
+) -> None:
+    async with world(tmp_path) as w:
+        folder, key, host, client, _bea_browser = await _attached(w)
+        await w.ada.request("DELETE", f"/api/v1/leases/{folder['lease_id']}")
+        await client.send_str(_acp(key, _PROMPT))
+        assert (await _next(client))["code"] == contract.CODE_NOT_RUNNING
+        # Opened on a new lease, the folder is still shared with them.
+        await w.ada.post(f"/api/v1/folders/{folder['id']}/open", {})
+        await client.send_str(_acp(key, _PROMPT))
+        assert (await _next(client))["code"] == contract.CODE_NOT_RUNNING
+        await client.close()
+        await host.close()
 
 
 @pytest.mark.asyncio
