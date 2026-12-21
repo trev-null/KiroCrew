@@ -245,6 +245,9 @@ export interface PrivateServerFolderSession {
   turns: number
 }
 
+/** The chats other people started in one sidebar folder shared from here (`GET /api/private-servers/shares/chats`). */
+export interface TeammateChats { serverId: string; folderId: string; sessions: PrivateServerFolderSession[] }
+
 /** Who a folder is shared with, as it is sent: a member id, a provider:group key, or a verified email. */
 export interface PrivateServerFolderShare { type: 'member' | 'group' | 'email'; id: string }
 
@@ -358,6 +361,8 @@ export function createInstancesEndpoints({ get, post, put, del, patch, j, jfetch
     // Share a sidebar folder or a chat on a server: which are shared, who with, change, stop.
     privateServerShares: () =>
       get('/api/private-servers/shares').then(j) as Promise<{ enabled: boolean; folders: string[]; sessions: string[] }>,
+    privateServerTeammateChats: () =>
+      get('/api/private-servers/shares/chats').then(j) as Promise<{ folders: Record<string, TeammateChats> }>,
     privateServerShare: (kind: ShareKind, id: string) =>
       get('/api/private-servers/shares/one?kind=' + kind + '&id=' + encodeURIComponent(id)).then(j) as Promise<{ share: SharedOnServer | null }>,
     privateServerSharePeople: (serverId: string, q: string, signal?: AbortSignal) =>

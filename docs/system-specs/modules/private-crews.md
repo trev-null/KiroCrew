@@ -967,6 +967,16 @@ A member whose status is not `active` can do neither.
   Whether a chat runs on the folder's runner is read by the session its turns run on (`mirror.runner_target`,
   `effective_session_key`), as the environment choices are kept; its link and
   `origin` go by the slot key.
+- **On the client: teammates' chats in a folder you share.** The sidebar folder
+  itself lists the sessions other people started in it, after its own chats, each
+  with who started it (`components/TeammateChats.tsx`, `GET
+  /api/private-servers/shares/chats`, `sharing.teammate_chats`, asked every 15
+  seconds while a folder is shared). A click opens one as Shared with you does,
+  but files the chat in that folder. A session the owner started, and one a chat
+  open here is already in, is not listed: that chat is in the sidebar itself, and
+  closing it lists a teammate's session again. The rows count toward the folder's
+  number and keep it from hiding as empty; a search or a filter leaves them out,
+  and so do the flat list and the board, which draw only this gateway's chats.
 - **On the client: teammates' turns come back** (`private_servers/incoming.py`).
   Every `POLL_SECONDS` (15) while sharing is on, the gateway lists the sessions of
   each shared folder a chat open here is linked to. A session whose `last_seq` is

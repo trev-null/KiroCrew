@@ -265,3 +265,63 @@ async def test_people_on_the_server_are_suggested_and_an_email_not_there_yet_is_
             ("email", "cy@corp.example"),
             ("member", "Bea"),
         ]
+
+
+@pytest.mark.asyncio
+async def test_the_owner_sees_the_chats_others_start_in_a_folder_they_share(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(shares, "path", lambda: tmp_path / "home" / "shares.json")
+    monkeypatch.setattr(mirror, "runner_target", lambda _key: None)
+    async with world(tmp_path / "server") as w:
+        pool = await pool_of(w, everyone=True)
+        token = await enroll_token(w, pool["id"])
+        await w.enroll(token["secret"], "linux-1", LINUX)
+        bea = Browser(w.client)
+        await bea.dev_login("bea@corp.example", "Bea")
+        signed = _As(w, {"ada": await _token(w.ada), "bea": await _token(bea)})
+        monkeypatch.setattr(server_store, "server", signed.server)
+        monkeypatch.setattr(server_store, "connection", signed.connection)
+        assert await sharing.teammate_chats([]) == {}
+
+        bea_share = [{"type": "email", "id": "bea@corp.example"}]
+        shared = await sharing.share("folder", "local-1", "Site", SERVER, bea_share)
+        remote = shared["folderId"]
+        # Ada's own chat there is in her sidebar already, open or closed.
+        window = [
+            _row("user", "Make the header sticky", "2026-12-21T09:00:01Z"),
+            _row("assistant", "Done.", "2026-12-21T09:00:02Z"),
+        ]
+        assert (
+            await mirror.post_turns("dashboard:a", "dashboard:a", "Header", ["local-1"], window)
+            == 2
+        )
+        assert await sharing.teammate_chats(["dashboard:a"]) == {}
+        assert await sharing.teammate_chats([]) == {}
+
+        made = await folder_client.create_session(
+            signed.url, signed.tokens["bea"], remote, "Chat 070bdb"
+        )
+        found = await sharing.teammate_chats(["dashboard:a"])
+        assert list(found) == ["local-1"]
+        assert (found["local-1"]["serverId"], found["local-1"]["folderId"]) == (SERVER, remote)
+        (listed,) = found["local-1"]["sessions"]
+        assert (listed["id"], listed["title"]) == (made["id"], "Chat 070bdb")
+        assert listed["created_by"]["name"] == "Bea"
+
+        # Opened here, its own chat stands for it.
+        shares.join_session("dashboard:b", SERVER, remote, made["id"])
+        assert await sharing.teammate_chats(["dashboard:b"]) == {}
+        # Closed again, it is back in the folder.
+        assert list(await sharing.teammate_chats([])) == ["local-1"]
+
+        # Signed in as someone the folder is only shared with, it is not theirs to fill.
+        signed.who = "bea"
+        assert await sharing.teammate_chats([]) == {}
+
+        # A server that will not answer hides its chats instead of failing the read.
+        async def refuse(*_args: Any) -> list[dict[str, Any]]:
+            raise folder_client.ServerRefused("UNREACHABLE", "no answer")
+
+        monkeypatch.setattr(folder_client, "list_folders", refuse)
+        assert await sharing.teammate_chats([]) == {}
