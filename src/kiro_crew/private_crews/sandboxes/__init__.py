@@ -1,8 +1,8 @@
 """Private Shared Crews: the runners part.
 
 Registered runners hold runner pool leases (:mod:`.runners`, agent
-:mod:`.runner_agent`): the server provisions no compute of its own and runs no
-Kiro. This installs the runner API and the pools' services (leases, snapshots,
+:mod:`.runner_agent`): the server runs no Kiro, and provisions compute only
+for a pool an admin pointed at a cloud sandbox provider (:mod:`..pools.cloud_runners`). This installs the runner API and the pools' services (leases, snapshots,
 transfers, metrics). Contract: ``docs/system-specs/modules/private-crews.md``
 section 4.
 """
@@ -14,6 +14,8 @@ from aiohttp import web
 from kiro_crew.private_crews import folders
 from kiro_crew.private_crews.context import ServerContext
 from kiro_crew.private_crews.pools import api as pools_api
+from kiro_crew.private_crews.pools.cloud_runners import EXTRA_KEY as CLOUD_KEY
+from kiro_crew.private_crews.pools.cloud_runners import CloudRunners
 from kiro_crew.private_crews.pools.leases import LeaseService
 from kiro_crew.private_crews.pools.metrics import MetricsExport
 from kiro_crew.private_crews.pools.runner_routes import PoolRunnerApi
@@ -44,11 +46,16 @@ def install(app: web.Application, ctx: ServerContext) -> None:
     SnapshotRunnerApi(ctx).install(app)
     TransferRunnerApi(ctx).install(app)
     MetricsExport(ctx).install(app)
+    # Pools an admin pointed at a cloud sandbox provider get their runners from it.
+    cloud_runners = CloudRunners(ctx)
+    ctx.extras[CLOUD_KEY] = cloud_runners
 
     async def on_startup(_app: web.Application) -> None:
         leases.begin()
+        cloud_runners.begin()
 
     async def on_cleanup(_app: web.Application) -> None:
+        await cloud_runners.close()
         await leases.close()
 
     app.on_startup.append(on_startup)

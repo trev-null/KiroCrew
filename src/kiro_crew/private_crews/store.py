@@ -55,6 +55,7 @@ from typing import Any, Callable, Optional, TypeVar
 from kiro_crew.owner_only_files import mkdirs_owner_only, restrict_file_to_owner_soft
 from kiro_crew.private_crews import ids
 from kiro_crew.private_crews.config import group_key
+from kiro_crew.private_crews.pools.store_cloud import POOL_CLOUD_SCHEMA, CloudRecords
 from kiro_crew.private_crews.pools.store_compute_groups import (
     COMPUTE_GROUPS_SCHEMA,
     GROUP_IDLE_SCHEMA,
@@ -329,6 +330,9 @@ MIGRATIONS: tuple[str, ...] = (
     # A runner retired after a lease, so the next lease gets a fresh machine
     # (``store_runners``, ``pools.leases``).
     RUNNER_RETIRING_SCHEMA,
+    # Cloud sandbox pools: the provider that starts a pool's runners and its
+    # sealed API key (``pools.store_cloud``).
+    POOL_CLOUD_SCHEMA,
 )
 SCHEMA_VERSION = len(MIGRATIONS)
 
@@ -492,6 +496,7 @@ class Store(
     FolderRecords,
     RunnerRecords,
     PoolRecords,
+    CloudRecords,
     ComputeGroupRecords,
     SnapshotRecords,
     ExecRecords,

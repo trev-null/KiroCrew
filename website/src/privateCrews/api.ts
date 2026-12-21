@@ -13,7 +13,7 @@
 import { apiTransport } from '../api/apiTransport'
 import type {
   ApiToken, AuditEntry, ComputeGroup, ComputeGroupChange, DeployTemplates, Directory, LocalAccount, Me, Member,
-  MetricsSnapshot, MetricsToken, NewPoolToken, PasswordLink, Pool, PoolSettings, PoolToken, PoolTokenKind,
+  MetricsSnapshot, MetricsToken, NewPoolToken, PasswordLink, Pool, PoolCloudAnswer, PoolCloudChange, PoolSettings, PoolToken, PoolTokenKind,
   RegistrationToken, Runner, RunnerChange, RunnerLease, ServerInfo, SettingsDoc, SettingsList, SettingsView,
   SetupState, SharedFolder,
 } from './types'
@@ -209,6 +209,11 @@ export class PrivateCrewsApi {
   /** With `runners`, every runner the token enrolled is cut off too. */
   revokePoolToken = (poolId: string, tokenId: string, runners = false) =>
     this.request<{ revoked: boolean; runners_revoked?: number }>('DELETE', `/api/v1/admin/pools/${enc(poolId)}/tokens/${enc(tokenId)}`, { query: { runners: runners ? 'true' : undefined } })
+  getPoolCloud = (poolId: string) =>
+    this.request<PoolCloudAnswer>('GET', `/api/v1/admin/pools/${enc(poolId)}/cloud`)
+  setPoolCloud = (poolId: string, body: PoolCloudChange) =>
+    this.request<PoolCloudAnswer>('PUT', `/api/v1/admin/pools/${enc(poolId)}/cloud`, { body })
+  deletePoolCloud = (poolId: string) => this.request<void>('DELETE', `/api/v1/admin/pools/${enc(poolId)}/cloud`)
   drainRunner = (runnerId: string, draining: boolean) =>
     this.request<{ draining: boolean }>('POST', `/api/v1/admin/runners/${enc(runnerId)}/drain`, { body: { draining } })
   /** The pools the person may use, with what is free on each. */
