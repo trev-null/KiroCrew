@@ -51,19 +51,6 @@ export interface ApiToken {
   platform?: 'windows' | 'macos' | 'linux' | null
 }
 
-/** One harness's sign-in the server keeps for the person: names and hints, never values. */
-export interface HarnessSignIn {
-  harness: string
-  variables: { name: string; hint: string | null }[]
-  updated_at: number
-}
-
-/** `GET /api/v1/me/harness-profile`; `suggested` names the variables each harness signs in with. */
-export interface HarnessProfile {
-  harnesses: HarnessSignIn[]
-  suggested: Record<string, string[]>
-}
-
 /** A shared folder as `GET /api/v1/folders` lists it. */
 export interface SharedFolder {
   id: string

@@ -10,7 +10,6 @@ import { createTestStore } from '../test/helpers'
 import { portalApi } from './api'
 import { PortalApp } from './PortalApp'
 import { seedGatewayReads } from './queryClient'
-import { signInRows } from './home/SignInsSection'
 import type { ApiToken, Pool, RunnerLease, ServerInfo, SharedFolder } from './types'
 
 const NOW = 1_800_000_000
@@ -64,10 +63,6 @@ function serve({ member = BOB, tokens = [] as ApiToken[], leases = [] as RunnerL
     http.get('*/api/v1/pools', () => HttpResponse.json({ pools: [POOL] })),
     http.get('*/api/v1/leases', () => HttpResponse.json({ leases })),
     http.get('*/api/v1/tokens', () => HttpResponse.json({ tokens })),
-    http.get('*/api/v1/me/harness-profile', () => HttpResponse.json({
-      harnesses: [{ harness: 'kiro', variables: [{ name: 'KIRO_API_KEY', hint: '••••a91f' }], updated_at: NOW - 100 }],
-      suggested: { kiro: ['KIRO_API_KEY'], claude: ['ANTHROPIC_API_KEY', 'CLAUDE_CODE_OAUTH_TOKEN'] },
-    })),
     http.get('*/api/v1/folders', () => (folders === null
       ? HttpResponse.json({ error: { code: 'not_found', message: '' } }, { status: 404 })
       : HttpResponse.json({ folders }))),
@@ -118,29 +113,6 @@ describe('the portal home page', () => {
     view.unmount()
   })
 
-  it('shows each harness sign-in by name and hint, and saves a typed one', async () => {
-    let saved: unknown = null
-    serve({ tokens: [DESKTOP] })
-    server.use(http.put('*/api/v1/me/harness-profile/:harness', async ({ params, request }) => {
-      saved = { harness: params.harness, body: await request.json() }
-      return HttpResponse.json({ harness: { harness: params.harness, variables: [], updated_at: NOW } })
-    }))
-    const view = renderPortal()
-    const rows = await screen.findAllByTestId('sign-in-row')
-    const kiro = rows.find(r => r.dataset.harness === 'kiro')!
-    const claude = rows.find(r => r.dataset.harness === 'claude')!
-    expect(within(kiro).getByTestId('sign-in-set')).toBeVisible()
-    expect(kiro).toHaveTextContent('KIRO_API_KEY ••••a91f')
-    expect(within(claude).getByTestId('sign-in-missing')).toBeVisible()
-    expect(claude).toHaveTextContent('ANTHROPIC_API_KEY or CLAUDE_CODE_OAUTH_TOKEN')
-    fireEvent.click(within(claude).getByTestId('sign-in-enter'))
-    const [anthropic] = within(claude).getAllByTestId('sign-in-value')
-    fireEvent.change(anthropic, { target: { value: 'sk-test' } })
-    fireEvent.click(within(claude).getByTestId('sign-in-save'))
-    await waitFor(() => expect(saved).toEqual({ harness: 'claude', body: { env: { ANTHROPIC_API_KEY: 'sk-test' } } }))
-    view.unmount()
-  })
-
   it('leaves shared folders out on a server without them, and names a folder\'s runner by the folder', async () => {
     serve({ tokens: [DESKTOP], leases: [FOLDER_LEASE] })
     const view = renderPortal()
@@ -186,12 +158,5 @@ describe('the portal home page', () => {
     await screen.findByTestId('home-page')
     expect(screen.queryByTestId('home-server-line')).toBeNull()
     member.unmount()
-  })
-
-  it('lists every suggested harness, then any other the server keeps', () => {
-    expect(signInRows({
-      harnesses: [{ harness: 'codex', variables: [{ name: 'OPENAI_API_KEY', hint: null }], updated_at: NOW }],
-      suggested: { kiro: ['KIRO_API_KEY'] },
-    })).toEqual([{ harness: 'kiro', names: ['KIRO_API_KEY'] }, { harness: 'codex', names: ['OPENAI_API_KEY'] }])
   })
 })

@@ -12,7 +12,7 @@
  */
 import { apiTransport } from '../api/apiTransport'
 import type {
-  ApiToken, AuditEntry, ComputeGroup, ComputeGroupChange, DeployTemplates, Directory, HarnessProfile, HarnessSignIn, LocalAccount, Me, Member,
+  ApiToken, AuditEntry, ComputeGroup, ComputeGroupChange, DeployTemplates, Directory, LocalAccount, Me, Member,
   MetricsSnapshot, MetricsToken, NewPoolToken, PasswordLink, Pool, PoolSettings, PoolToken, PoolTokenKind,
   RegistrationToken, Runner, RunnerChange, RunnerLease, ServerInfo, SettingsDoc, SettingsList, SettingsView,
   SetupState, SharedFolder,
@@ -218,11 +218,7 @@ export class PrivateCrewsApi {
     (await this.request<{ lease: RunnerLease }>('POST', `/api/v1/leases/${enc(id)}/release`, { body: { hold } })).lease
   resumeLease = async (id: string) => (await this.request<{ lease: RunnerLease }>('POST', `/api/v1/leases/${enc(id)}/resume`)).lease
   endLease = async (id: string) => (await this.request<{ lease: RunnerLease }>('DELETE', `/api/v1/leases/${enc(id)}`)).lease
-  // -- the person's harness sign-ins and shared folders ------------------------
-  harnessProfile = () => this.request<HarnessProfile>('GET', '/api/v1/me/harness-profile')
-  setHarnessSignIn = (harness: string, env: Record<string, string>) =>
-    this.request<{ harness: HarnessSignIn }>('PUT', `/api/v1/me/harness-profile/${enc(harness)}`, { body: { env } })
-  removeHarnessSignIn = (harness: string) => this.request<{ removed: boolean }>('DELETE', `/api/v1/me/harness-profile/${enc(harness)}`)
+  // -- the person's shared folders ---------------------------------------------
   /** The shared folders the person owns or is shared, or null on a server without them. */
   listFolders = async (): Promise<SharedFolder[] | null> => {
     try {

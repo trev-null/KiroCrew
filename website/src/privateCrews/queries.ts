@@ -20,7 +20,6 @@ export const QK = {
   deployTemplates: (poolId = '') => ['pcs', 'deploy-templates', poolId] as const,
   poolTokens: (poolId: string) => ['pcs', 'pool-tokens', poolId] as const,
   leases: ['pcs', 'leases'] as const,
-  harnessProfile: ['pcs', 'harness-profile'] as const,
   folders: ['pcs', 'folders'] as const,
   metrics: ['pcs', 'metrics'] as const,
   metricsTokens: ['pcs', 'metrics-tokens'] as const,

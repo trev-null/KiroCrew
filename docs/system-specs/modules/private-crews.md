@@ -964,7 +964,9 @@ server's list merged with this build's, and `onThisComputer` names, per harness,
 the variables this computer would send. The UI is one *Share my agent sign-ins*
 switch per server (`PrivateServerHarnessSignIns`): on sends `fromThisComputer`
 for every harness set up here, off deletes every one the server keeps, and
-*Sync* sends them again. `/api/harness-remote-login` (status, start, read, code,
+*Sync* sends them again. That switch is the only place a person sets them: the
+server's own web page shows no sign-ins and has no form to type one.
+`/api/harness-remote-login` (status, start, read, code,
 cancel, forget; owner-only behind the same gate) runs a harness's account
 sign-in for remote servers on this computer and keeps the token in the vault.
 
@@ -1349,10 +1351,7 @@ label a thread gave it; its state, pool, facts and runner, and how long a kept
 one stays) with *Release* on an active lease that has a hold, *Resume* on a kept
 or saved one and *End* (confirmed) on any live one (each a worded button), and a
 waiting lease says why in words, by pool name (its `detail`, `<pool id>:
-<outcome>` per pool tried, read by `waitingReason`); *Agent sign-ins*, a row per
-harness `GET /api/v1/me/harness-profile` suggests or keeps (names and hints,
-never a value) with *Add* or *Replace* to type the variables and *Remove*;
-*Shared folders* from `GET /api/v1/folders` (owner, pool, running or not), not
+<outcome>` per pool tried, read by `waitingReason`); *Shared folders* from `GET /api/v1/folders` (owner, pool, running or not), not
 drawn when the server answers 404; *Your desktops*, the person's tokens whose
 `source` is `connect`, each with its platform and when it was last used, and
 *Disconnect* (confirmed), which revokes the token; and *Machines you can use*,
