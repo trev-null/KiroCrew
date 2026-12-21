@@ -132,9 +132,9 @@ async def test_a_shared_folder_posts_its_chats_turns_for_the_people_it_is_shared
         folders = [{"id": "local-2", "parent_id": "local-1"}, {"id": "local-1"}]
         chain = mirror.folder_chain(folders, "local-2")
         assert chain == ["local-2", "local-1"]
-        assert await mirror.post_turns("dashboard:a", "Header", chain, window) == 2
+        assert await mirror.post_turns("dashboard:a", "dashboard:a", "Header", chain, window) == 2
         # The next turn posts only its own rows.
-        assert await mirror.post_turns("dashboard:a", "Header", chain, window) == 0
+        assert await mirror.post_turns("dashboard:a", "dashboard:a", "Header", chain, window) == 0
 
         # Bea sees the session and what was said in it.
         signed.who = "bea"
@@ -165,7 +165,7 @@ async def test_a_shared_folder_posts_its_chats_turns_for_the_people_it_is_shared
             _row("user", "And make it blue", "2026-12-21T10:01:00Z"),
             _row("assistant", "Blue now.", "2026-12-21T10:01:01Z"),
         ]
-        assert await mirror.post_turns("dashboard:b", "", [], bea_window) == 2
+        assert await mirror.post_turns("dashboard:b", "dashboard:b", "", [], bea_window) == 2
         entries = await folder_client.list_all_entries(
             signed.url, signed.tokens["bea"], shared["folderId"], session["id"]
         )
@@ -271,9 +271,8 @@ async def test_people_on_the_server_are_suggested_and_an_email_not_there_yet_is_
 async def test_the_owner_sees_the_chats_others_start_in_a_folder_they_share(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    in_session: dict[str, tuple[str, str, str]] = {}
     monkeypatch.setattr(shares, "path", lambda: tmp_path / "home" / "shares.json")
-    monkeypatch.setattr(mirror, "runner_target", in_session.get)
+    monkeypatch.setattr(mirror, "runner_target", lambda _key: None)
     async with world(tmp_path / "server") as w:
         pool = await pool_of(w, everyone=True)
         token = await enroll_token(w, pool["id"])
@@ -307,11 +306,8 @@ async def test_the_owner_sees_the_chats_others_start_in_a_folder_they_share(
         assert (listed["id"], listed["title"]) == (made["id"], "Chat 070bdb")
         assert listed["created_by"]["name"] == "Bea"
 
-        # Opened here, its own chat stands for it, before its first turn and after.
-        in_session["dashboard:b"] = (SERVER, remote, made["id"])
-        assert await sharing.teammate_chats(["dashboard:a", "dashboard:b"]) == {}
-        in_session.clear()
-        shares.link_session("dashboard:b", SERVER, remote, made["id"])
+        # Opened here, its own chat stands for it.
+        shares.join_session("dashboard:b", SERVER, remote, made["id"])
         assert await sharing.teammate_chats(["dashboard:b"]) == {}
         # Closed again, it is back in the folder.
         assert list(await sharing.teammate_chats([])) == ["local-1"]

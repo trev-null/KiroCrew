@@ -320,6 +320,8 @@ export interface PoolCloud {
   template: string
   api_url: string
   sandbox_domain: string
+  /** A loopback address the provider's names connect to, skipping DNS. */
+  connect_to: string
   cpu_count: number
   memory_mb: number
   max_lifetime_minutes: number
@@ -341,6 +343,8 @@ export interface PoolCloudChange {
   provider?: 'e2b'
   template: string
   api_url?: string
+  sandbox_domain?: string
+  connect_to?: string
   cpu_count?: number
   memory_mb?: number
   max_lifetime_minutes?: number

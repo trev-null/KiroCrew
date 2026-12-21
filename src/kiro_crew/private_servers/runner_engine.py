@@ -21,6 +21,7 @@ import contextlib
 import logging
 from typing import Any
 
+from kiro_crew.private_servers import runner_crew
 from kiro_crew.private_servers import session_host_contract as contract
 from kiro_crew.private_servers.runner_session import PreparedRunnerSession, RunnerSessionRelay
 
@@ -29,16 +30,23 @@ logger = logging.getLogger(__name__)
 _END_POLL_SECONDS = 2.0
 _SPAWN_WAIT_SECONDS = 900.0
 _WATCHERS: set["asyncio.Future[Any]"] = set()
-#: Session key -> ``id`` of the runtime piping it to a runner, while that runtime lives.
+#: Session key -> ``id`` of the runtime piping it to a runner, while that runtime lives,
+#: and the runner session it pipes to.
 #: A runner chat has no remote workspace on this computer, so this is how the chat's
 #: environment read (``attached``) tells a chat already talking to its runner from one
 #: still setting up.
-_ATTACHED: dict[str, int] = {}
+_ATTACHED: dict[str, tuple[int, PreparedRunnerSession]] = {}
 
 
 def attached(session_key: str) -> bool:
     """Whether ``session_key``'s runtime is piped to the agent its runner hosts."""
     return session_key in _ATTACHED
+
+
+def attached_session(session_key: str) -> PreparedRunnerSession | None:
+    """The runner session ``session_key``'s live runtime is piped to, if any."""
+    found = _ATTACHED.get(session_key)
+    return found[1] if found is not None else None
 
 
 async def attach_runner_engine(
@@ -51,9 +59,13 @@ async def attach_runner_engine(
     report_start_stage(session_key, "connecting")
     harness = backend_to_stored(str(getattr(runtime, "acp_backend", "") or ""))
     relay = RunnerSessionRelay(prepared, harness, contract.MODE_ASK)
+    if not prepared.wire_key:
+        # A shared folder's sessions keep their tools on this computer: one Kiro Crew
+        # per lease would hold several people's work and sign-ins.
+        relay.policy = await asyncio.to_thread(runner_crew.policy_files)
     await relay.start()
     set_remote_engine(runtime, relay)
-    _ATTACHED[session_key] = id(runtime)
+    _ATTACHED[session_key] = (id(runtime), prepared)
     report_start_stage(session_key, "starting_agent")
 
     async def close_when_ended() -> None:
@@ -65,7 +77,7 @@ async def attach_runner_engine(
             waited += _END_POLL_SECONDS
         while runtime.is_alive():
             await asyncio.sleep(_END_POLL_SECONDS)
-        if _ATTACHED.get(session_key) == id(runtime):
+        if _ATTACHED.get(session_key, (None,))[0] == id(runtime):
             del _ATTACHED[session_key]
         with contextlib.suppress(Exception):
             await relay.close()
@@ -75,4 +87,4 @@ async def attach_runner_engine(
     watcher.add_done_callback(_WATCHERS.discard)
 
 
-__all__ = ["attach_runner_engine", "attached"]
+__all__ = ["attach_runner_engine", "attached", "attached_session"]

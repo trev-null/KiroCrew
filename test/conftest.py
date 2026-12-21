@@ -624,6 +624,7 @@ from conftest_resets_restart_resume import (  # noqa: E402,F401 -- bound for pyt
     _reset_restart_pending_holds,
 )
 from conftest_resets_run_scope import _fresh_run_cleanups_in_flight  # noqa: E402,F401
+from conftest_resets_runner_crew import _reset_runner_crew_state  # noqa: E402,F401
 from conftest_resets_sandbox import (  # noqa: E402,F401 -- bound for pytest and importers
     _forget_hook_link_warnings,
     _forget_sandbox_exec_failure,

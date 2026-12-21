@@ -119,10 +119,12 @@ async def share(
     server_id: str,
     people: list[dict[str, str]],
     messages: Optional[list[dict[str, Any]]] = None,
+    session_key: str = "",
 ) -> dict[str, Any]:
     """Share the folder or chat with ``people``, or change who an existing share names.
 
-    ``messages`` is a shared chat's window, posted as its session's first entries.
+    ``messages`` is a shared chat's window, posted as its session's first entries, and
+    ``session_key`` the session its turns run on (``effective_session_key``).
     """
     link = await _link(kind, local_id)
     if link is not None:
@@ -130,7 +132,7 @@ async def share(
         folder = await folder_client.set_shares(server["url"], token, link["folder"], people)
         if kind != KIND_FOLDER and messages:
             # Whatever an earlier post did not deliver; posted turns are not sent again.
-            await mirror.post_turns(local_id, name, [], messages)
+            await mirror.post_turns(local_id, session_key, name, [], messages)
         return _view(server, folder)
     server, token = await _reach(server_id)
     place = await _place(server["url"], token)
@@ -146,7 +148,7 @@ async def share(
             shares.link_session, local_id, server_id, remote, str(made.get("id") or ""), own=True
         )
         if messages:
-            await mirror.post_turns(local_id, name, [], messages)
+            await mirror.post_turns(local_id, session_key, name, [], messages)
     return _view(server, folder)
 
 
@@ -172,17 +174,6 @@ async def catch_up(
     server, token = await _reach(server_id)
     entries = await folder_client.list_all_entries(server["url"], token, folder_id, session_id)
     return mirror.catch_up_rows(entries, mirror.origin_of(slot_key), session_id)
-
-
-def _open_sessions(slot_keys: list[str]) -> set[str]:
-    """The folder sessions the chats open here are in, posted to yet or not."""
-    links = shares.links()["sessions"]
-    found = {str(links[key]["session"]) for key in slot_keys if key in links}
-    for key in slot_keys:
-        target = mirror.runner_target(key)
-        if target is not None:
-            found.add(target[2])
-    return found
 
 
 async def _folder_chats(
@@ -231,10 +222,12 @@ async def teammate_chats(slot_keys: list[str]) -> dict[str, dict[str, Any]]:
     left out, since that chat is in the sidebar itself. A server that will not
     answer is logged and left out.
     """
-    folders = (await asyncio.to_thread(shares.links))["folders"]
+    links = await asyncio.to_thread(shares.links)
+    folders, sessions = links["folders"], links["sessions"]
     if not folders:
         return {}
-    opened = await asyncio.to_thread(_open_sessions, slot_keys)
+    # A chat is linked to its session when it opens it (``incoming.join``).
+    opened = {str(sessions[key]["session"]) for key in slot_keys if key in sessions}
     servers: dict[str, dict[str, str]] = {}
     for local, link in folders.items():
         servers.setdefault(link["server"], {})[local] = link["folder"]

@@ -10,7 +10,8 @@ people it is shared with. One JSON file under the data home holds the links:
 * ``sessions``: a chat's slot key -> ``{server, folder, session, through}``: the
   folder session the chat posts to, and the ``ts`` of the newest row it posted.
   A chat shared on its own carries ``own: true``; one shared through its folder
-  is linked here on its first turn after the folder was shared. ``seen`` is the
+  is linked here on its first turn after the folder was shared, and one opened from
+  *Shared with you* when it is opened. ``seen`` is the
   newest entry of that session copied into the chat, and ``told`` the newest its
   agent was handed (:mod:`.incoming`).
 
@@ -123,6 +124,17 @@ def link_session(
         _write(doc)
 
 
+def join_session(
+    slot_key: str, server_id: str, remote_folder_id: str, session_id: str
+) -> Optional[dict[str, Any]]:
+    """Link a chat to the session it talks in, keeping the link it already has to it."""
+    link = session_link(slot_key)
+    if link is None or link.get("session") != session_id:
+        link_session(slot_key, server_id, remote_folder_id, session_id)
+        link = session_link(slot_key)
+    return link
+
+
 def note_through(slot_key: str, session_id: str, ts: str) -> None:
     """Record that the chat posted every row up to ``ts`` to ``session_id``."""
     with _LOCK:
@@ -135,7 +147,7 @@ def note_through(slot_key: str, session_id: str, ts: str) -> None:
 
 
 def note_mark(slot_key: str, session_id: str, mark: str, seq: int) -> None:
-    """Move the chat's ``seen`` or ``told`` mark on ``session_id`` forward to ``seq``."""
+    """Move the chat's ``seen``, ``told`` or ``joined`` mark on ``session_id`` forward to ``seq``."""
     with _LOCK:
         doc = _read()
         row = doc["sessions"].get(slot_key)
@@ -146,7 +158,7 @@ def note_mark(slot_key: str, session_id: str, mark: str, seq: int) -> None:
 
 
 def mark_of(link: dict[str, Any], mark: str) -> int:
-    """The ``seen`` or ``told`` mark a session link carries, 0 when it has none."""
+    """The ``seen``, ``told`` or ``joined`` mark a session link carries, 0 when it has none."""
     value = link.get(mark)
     return value if isinstance(value, int) and value > 0 else 0
 
@@ -175,6 +187,7 @@ def unlink_server(server_id: str) -> None:
 
 __all__ = [
     "folder_link",
+    "join_session",
     "link_folder",
     "link_session",
     "links",

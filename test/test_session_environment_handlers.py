@@ -333,7 +333,8 @@ async def test_a_chat_piped_to_its_server_runner_reads_as_attached(tmp_path, mon
 
     async with _client(tmp_path, monkeypatch) as client:
         assert (await _env_of(client))["attached"] is False
-        monkeypatch.setitem(runner_engine._ATTACHED, "dashboard:main", 1)
+        prepared = SimpleNamespace(profile_id="dev", pool_name="", runner_name="", server_name="")
+        monkeypatch.setitem(runner_engine._ATTACHED, "dashboard:main", (1, prepared))
         assert (await _env_of(client))["attached"] is True
 
 
@@ -1317,3 +1318,38 @@ async def test_a_chat_that_joined_a_shared_one_keeps_its_name(tmp_path, monkeypa
         # The server lists nothing now: the chip still says what the chat is in.
         monkeypatch.setattr(folder_client, "list_folders", AsyncMock(return_value=[]))
         assert (await _env_of(client))["profile_name"] == "Test Board Thread Creation on Corp"
+
+
+@sync
+async def test_a_chat_in_a_shared_folder_names_the_runner_it_uses(tmp_path, monkeypatch):
+    from kiro_crew.private_servers import folder_client, runner_engine
+
+    _server_with_a_shared_chat_and_folder(monkeypatch)
+    record = {
+        "id": "f-bbbbbbbbbbbbbbbb",
+        "name": "Site",
+        "pool_name": "Linux",
+        "runner_name": "linux-1",
+        "lease_state": "active",
+    }
+    monkeypatch.setattr(folder_client, "list_folders", AsyncMock(return_value=[record]))
+    async with _client(tmp_path, monkeypatch) as client:
+        assert (await _env_of(client))["runs_on"] is None
+        assert (await _choose(client, _SHARED_FOLDER)).status == 200
+        env = await _env_of(client)
+        assert env["runs_on"] == {"pool": "Linux", "runner": "linux-1", "server": "Corp"}
+        assert env["profile_name"] == "Linux on Corp"
+        # The lease ended: its last runner is not one in use.
+        record["lease_state"] = "ended"
+        assert (await _env_of(client))["runs_on"]["runner"] == ""
+        # The server lists nothing: the live runtime still says where it runs, and
+        # the saved name is the pool's, not the folder's.
+        monkeypatch.setattr(folder_client, "list_folders", AsyncMock(return_value=[]))
+        env = await _env_of(client)
+        assert (env["runs_on"], env["profile_name"]) == (None, "Linux on Corp")
+        prepared = SimpleNamespace(
+            profile_id=_SHARED_FOLDER, pool_name="Linux", runner_name="linux-2", server_name="Corp"
+        )
+        monkeypatch.setitem(runner_engine._ATTACHED, "dashboard:main", (1, prepared))
+        env = await _env_of(client)
+        assert env["runs_on"] == {"pool": "Linux", "runner": "linux-2", "server": "Corp"}

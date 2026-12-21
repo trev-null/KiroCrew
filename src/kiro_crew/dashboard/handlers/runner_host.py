@@ -1,0 +1,235 @@
+"""``/api/runner-host/*``: what a runner's session host asks of a chat's own gateway.
+
+``POST /api/runner-host/adopt`` hands this gateway a conversation.
+
+Only a runner chat's own gateway is ever asked (``private_servers.lease_gateway``),
+by the session host that runs the chat's harness in the same lease. The answer is
+the chat this gateway keeps for the conversation and the signed identity its tool
+servers prove to it, so the tools the host gives the harness act as that chat.
+
+Internal only: the caller presents this gateway's own secret. Asked again for the
+same conversation it answers the same chat, with the title, approval mode and
+sign-in it names now.
+
+``GET /api/runner-host/activity`` answers whether this gateway has work going, so
+the server does not take the runner back while a thread or a check-in loop started
+here is still at it.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import contextlib
+import logging
+import os
+from typing import TYPE_CHECKING, Any
+
+from aiohttp import web
+
+from kiro_crew.dashboard.handlers._shared import read_bounded_json, string_field_error
+from kiro_crew.private_servers import hosted_sessions
+
+if TYPE_CHECKING:
+    from kiro_crew.dashboard.state import DashboardState
+
+logger = logging.getLogger(__name__)
+
+SLOT_PREFIX = hosted_sessions.SLOT_PREFIX
+MODES = ("normal", "trust_reads", "trust")
+_AUDIT_CALLER = "runner-host"
+#: Under the host's own wait for this answer (``session_crew.WAKE_SECONDS``).
+_WAKE_SECONDS = 50.0
+#: Session key -> the token its tool servers were given; one per conversation, so a
+#: harness restarted with the servers it had still proves the same chat.
+_TOKENS: dict[str, str] = {}
+#: The environment the host gave last: the sign-in and secrets of the chat's person.
+_GIVEN: dict[str, str] = {}
+
+
+def _bad(message: str) -> web.Response:
+    return web.json_response({"error": message, "code": "invalid_request"}, status=400)
+
+
+async def api_runner_host_adopt(request: web.Request) -> web.Response:
+    if not request.get("internal_auth"):
+        return web.json_response({"error": "internal only", "code": "internal_only"}, status=403)
+    body, refused = await read_bounded_json(request)
+    if refused is not None:
+        return refused
+    assert body is not None
+    for name in ("session", "connect", "key", "title", "agent", "workdir", "mode"):
+        error = string_field_error(name, body.get(name) or "")
+        if error is not None:
+            return error
+    wire, connect, key = body.get("session"), body.get("connect"), body.get("key")
+    if not wire or not connect or not key:
+        return _bad("session, connect and key are needed")
+    env = body.get("env") or {}
+    if not isinstance(env, dict) or not all(isinstance(v, str) for v in env.values()):
+        return _bad("env is an object of text values")
+    mode = body.get("mode") or "normal"
+    if mode not in MODES:
+        return _bad("mode is normal, trust_reads or trust")
+    state: DashboardState = request.app["state"]
+    await _take_env(state, env)
+    slot = await _slot_for(state, str(wire), body)
+    from kiro_crew.dashboard.chat_utils import effective_session_key
+
+    session_key = effective_session_key(slot)
+    hosted_sessions.remember(
+        hosted_sessions.HostedSession(session_key, str(wire), str(connect), str(key))
+    )
+    await _set_mode(state, slot, mode)
+    token = await _identity(session_key)
+    if body.get("wake") is True:
+        await _wake(state, slot)
+    return web.json_response({"slot": slot.key, "session_key": session_key, "token": token})
+
+
+async def api_runner_host_activity(request: web.Request) -> web.Response:
+    if not request.get("internal_auth"):
+        return web.json_response({"error": "internal only", "code": "internal_only"}, status=403)
+    return web.json_response({"busy": _busy(request.app["state"])})
+
+
+async def _take_env(state: DashboardState, env: dict[str, str]) -> None:
+    """Run the threads started here on the sign-in and secrets the chat runs on now.
+
+    A name the host stopped giving is taken back. A thread already running on an
+    older value starts its harness again, with its conversation: at once, or when
+    its turn ends.
+    """
+    if env == _GIVEN:
+        return
+    first = not _GIVEN
+    for name in _GIVEN.keys() - env.keys():
+        os.environ.pop(name, None)
+    _GIVEN.clear()
+    _GIVEN.update(env)
+    os.environ.update(env)
+    if first:
+        return
+    hosted = hosted_sessions.HOSTED
+    await state.sessions.refresh_defaults()
+    await state.sessions.reset_after_turns(
+        [key for key in state.sessions.session_keys() if key not in hosted]
+    )
+
+
+def _busy(state: DashboardState) -> bool:
+    """A turn, a background task, a queued message or an armed loop."""
+    from kiro_crew.autonudge import get_instance
+    from kiro_crew.dashboard.handlers.updates_apply import _busy_census
+
+    if _busy_census(state) is not None:
+        return True
+    loops = get_instance()
+    return loops is not None and any(loop.active for loop in loops.list_all())
+
+
+async def _slot_for(state: DashboardState, wire: str, body: dict[str, Any]) -> Any:
+    """The chat this gateway keeps for the conversation ``wire``, made on the first ask."""
+    from kiro_crew.dashboard.chat_title_explicit import apply_manual_title
+
+    slot_key = SLOT_PREFIX + wire[-16:]
+    slot = state.get_slot(slot_key)
+    title = str(body.get("title") or "").strip()[:200]
+    if slot is None:
+        agent = await _agent_for(str(body.get("agent") or ""))
+        workdir = str(body.get("workdir") or "")
+        with state.suspend_slots_push():
+            slot = state.get_or_create_slot(slot_key, agent=agent)
+            slot.agent_kind = "template"
+            if workdir and os.path.isdir(workdir):
+                slot.project = workdir
+    if title and slot.title != title:
+        await apply_manual_title(
+            state, slot, title, route="POST /api/runner-host/adopt", caller=_AUDIT_CALLER
+        )
+    return slot
+
+
+async def _agent_for(asked: str) -> str:
+    """The template the chat runs, when this gateway has it, else its default one."""
+    from kiro_crew.config.loader import KiroCrewConfig
+    from kiro_crew.dashboard.chat_api.slot_create import (
+        _default_template_stamp,
+        _resolved_birth_bindings,
+    )
+
+    cfg = await asyncio.to_thread(KiroCrewConfig.load)
+    if asked:
+        bindings = await _resolved_birth_bindings(
+            cfg, asked, project_dir=None, agent_kind="template"
+        )
+        if bindings.requested_resolved:
+            return asked
+    return await asyncio.to_thread(_default_template_stamp, cfg)
+
+
+async def _set_mode(state: DashboardState, slot: Any, mode: str) -> None:
+    """Give ``slot`` the approval mode the person set on the chat, and its threads after it."""
+    from kiro_crew.dashboard.approval_inheritance import held_posture
+    from kiro_crew.dashboard.chat_api.slot_approval import apply_approval_mode
+
+    if held_posture(slot) == mode:
+        return
+    answer = await apply_approval_mode(
+        state,
+        mode=mode,
+        slot=slot,
+        slot_key=slot.key,
+        request_app="",
+        cron_creator="",
+        audit_caller=lambda _label: _AUDIT_CALLER,
+        # The person's own pick, made on the chat this one stands for.
+        owner_set=True,
+    )
+    if answer.status != 200:
+        # A policy that forbids the mode wins here as it does on their computer.
+        logger.info("chat %s keeps its approval mode: %s refused", slot.key, mode)
+
+
+async def _identity(session_key: str) -> str:
+    from kiro_crew.mcp_gateway.claim import mint_stub_session_token
+    from kiro_crew.session_token_sig import publish_session_token
+
+    token = _TOKENS.get(session_key)
+    if token is None:
+        token = _TOKENS[session_key] = mint_stub_session_token()
+    await asyncio.to_thread(publish_session_token, token, session_key)
+    return token
+
+
+async def _wake(state: DashboardState, slot: Any) -> None:
+    """Attach this gateway to the conversation now, to answer what the agent asks.
+
+    The host asks for it when a permission ask has nobody else to go to: the ask
+    then runs through the chat's own approval path here. It sends the ask once this
+    returns, since a runtime still starting would turn it down.
+    """
+    from kiro_crew.config import live
+    from kiro_crew.dashboard.chat_turn.agent_started import _watch_agent_turns
+    from kiro_crew.dashboard.chat_turn.eager_spawn import schedule_eager_spawn
+    from kiro_crew.dashboard.chat_utils import effective_session_key
+    from kiro_crew.start_priority import StartPriority
+
+    attached = asyncio.Event()
+
+    def watch(_failure: Exception | None = None) -> None:
+        attached.set()
+        provider = state.sessions.get_provider(effective_session_key(slot))
+        if provider is not None:
+            _watch_agent_turns(state, slot, provider, live.snapshot())
+
+    if state.sessions.get_provider(effective_session_key(slot)) is not None:
+        watch()
+        return
+    schedule_eager_spawn(
+        state, slot, start_priority=StartPriority.FOREGROUND, on_ended=watch, debounce=0.0
+    )
+    with contextlib.suppress(asyncio.TimeoutError):
+        await asyncio.wait_for(attached.wait(), _WAKE_SECONDS)
+
+
+__all__ = ["api_runner_host_activity", "api_runner_host_adopt"]
