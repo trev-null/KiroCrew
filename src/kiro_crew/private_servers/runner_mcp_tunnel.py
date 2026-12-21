@@ -20,6 +20,10 @@ What the pipe client does with the lines it carries:
   here and a loopback address still answers. A server that acts on this machine itself (computer use, cron:
   ``session_environment.LOCAL_ONLY_SERVERS``) is left out, as for every remote
   session; ``kirocrew-core`` refuses its own local-only tools on its side.
+  The chat's identity (its session token and key), which a shared claude runtime
+  names in the request's harness environment for its servers to inherit, is taken
+  out and given to the stdio servers run here: they are the ones that prove it to
+  this gateway, and the runner has no use for it.
 * down: a ``contract.PIPE_MCP_METHOD`` notice from the relay carries one ``mcp``
   frame. ``open`` starts the server it names (by id, else by name: a gateway that
   restarted, or another member of a shared folder, holds an equal server under
@@ -67,6 +71,33 @@ def _local_only_servers() -> frozenset[str]:
 #: A remote server's address and headers, for the relay this module runs for it.
 _HTTP_ENV = "KIROCREW_TUNNEL_HTTP_SERVER"
 _REMOTE_TYPES = ("http", "sse")
+
+
+def _take_identity(params: dict[str, Any]) -> dict[str, str]:
+    """The chat's identity, removed from the harness environment ``params`` carries.
+
+    A per-chat runtime puts it on this process's own environment instead, which
+    every server run here inherits.
+    """
+    from kiro_crew.mcp_gateway.claim import STUB_SESSION_TOKEN_ENV
+
+    node: Any = params
+    for key in ("_meta", "claudeCode", "options", "env"):
+        node = node.get(key) if isinstance(node, dict) else None
+    if not isinstance(node, dict):
+        return {}
+    names = (STUB_SESSION_TOKEN_ENV, "KIROCREW_SESSION_KEY")
+    return {name: str(node.pop(name)) for name in names if name in node}
+
+
+def _with_identity(entry: dict[str, Any], identity: dict[str, str]) -> dict[str, Any]:
+    """``entry`` with ``identity`` in its environment; what the entry names itself wins.
+
+    Part of the entry, so two chats' equal servers never share an id.
+    """
+    if not identity or _is_remote(entry):
+        return entry
+    return {**entry, "env": {**identity, **_env_of(entry)}}
 
 
 def _is_remote(entry: dict[str, Any]) -> bool:
@@ -132,10 +163,10 @@ class PipeMcpTunnel:
         params = msg.get("params")
         if not isinstance(params, dict):
             return line
-        self._walk(params, 0)
+        self._walk(params, 0, _take_identity(params))
         return json.dumps(msg).encode("utf-8") + b"\n"
 
-    def _walk(self, node: Any, depth: int) -> None:
+    def _walk(self, node: Any, depth: int, identity: dict[str, str]) -> None:
         if depth > _SCAN_DEPTH:
             return
         if isinstance(node, dict):
@@ -143,26 +174,27 @@ class PipeMcpTunnel:
                 if key == "mcpServers" and isinstance(value, list):
                     node[key] = [
                         out
-                        for out in (self._placeholder(e, e.get("name")) for e in value)
+                        for out in (self._placeholder(e, e.get("name"), identity) for e in value)
                         if out is not None
                     ]
                 elif key == "mcpServers" and isinstance(value, dict):
-                    kept = {name: self._placeholder(e, name) for name, e in value.items()}
+                    kept = {name: self._placeholder(e, name, identity) for name, e in value.items()}
                     node[key] = {name: e for name, e in kept.items() if e is not None}
                 else:
-                    self._walk(value, depth + 1)
+                    self._walk(value, depth + 1, identity)
         elif isinstance(node, list):
             for value in node:
-                self._walk(value, depth + 1)
+                self._walk(value, depth + 1, identity)
 
-    def _placeholder(self, entry: Any, name: Any) -> Optional[Any]:
+    def _placeholder(self, entry: Any, name: Any, identity: dict[str, str]) -> Optional[Any]:
         label = name if isinstance(name, str) else ""
         if label in _local_only_servers():
             return None
         if not _tunnelable(entry):
             return entry
-        ident = server_id(entry)
-        self._entries[ident] = (label, entry)
+        run_here = _with_identity(entry, identity)
+        ident = server_id(run_here)
+        self._entries[ident] = (label, run_here)
         if label:
             self._by_name[label] = ident
         dropped = ("command", "args", "env", "cwd", "type", "url", "headers")

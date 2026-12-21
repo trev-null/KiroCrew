@@ -121,6 +121,55 @@ async def test_a_remote_server_is_reached_from_this_computer_with_its_headers() 
             await tunnel.close()
 
 
+@pytest.mark.asyncio
+async def test_the_chats_identity_goes_to_the_servers_run_here_and_not_to_the_runner(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A shared claude runtime names it in the request, for its MCP servers to inherit."""
+    names = ("KIROCREW_STUB_SESSION_TOKEN", "KIROCREW_SESSION_KEY")
+    for name in names:
+        monkeypatch.delenv(name, raising=False)
+    server = tmp_path / "server.py"
+    server.write_text(
+        "import json, os, sys\n"
+        "msg = json.loads(sys.stdin.readline())\n"
+        f"seen = [os.environ.get(n) for n in {names!r}]\n"
+        'print(json.dumps({"id": msg["id"], "result": seen}), flush=True)\n',
+        encoding="utf-8",
+    )
+    entry = {"name": "kirocrew-work", "command": sys.executable, "args": [str(server)], "env": []}
+    emitted: "asyncio.Queue[dict[str, Any]]" = asyncio.Queue()
+    tunnel = PipeMcpTunnel(emitted.put)
+    ids = []
+    try:
+        for chat in ("chat-1", "chat-2"):
+            env = {names[0]: f"token-{chat}", names[1]: f"dashboard:{chat}", "OTHER": "kept"}
+            line = {
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "session/new",
+                "params": {
+                    "mcpServers": [entry],
+                    "_meta": {"claudeCode": {"options": {"env": env}}},
+                },
+            }
+            sent = tunnel.rewrite_line(json.dumps(line).encode())
+            assert b"token-" not in sent and b"dashboard:" not in sent
+            params = json.loads(sent)["params"]
+            assert params["_meta"]["claudeCode"]["options"]["env"] == {"OTHER": "kept"}
+            ids.append(params["mcpServers"][0]["args"][0])
+        assert ids[0] != ids[1]
+        for ident, chat in zip(ids, ("chat-1", "chat-2")):
+            await tunnel.on_frame({"channel": chat, "op": "open", "server": ident, "name": "x"})
+            await tunnel.on_frame({"channel": chat, "op": "data", "line": json.dumps({"id": 1})})
+            up = await asyncio.wait_for(emitted.get(), 30)
+            while up["op"] != "data":
+                up = await asyncio.wait_for(emitted.get(), 30)
+            assert json.loads(up["line"])["result"] == [f"token-{chat}", f"dashboard:{chat}"]
+    finally:
+        await tunnel.close()
+
+
 def test_the_host_swaps_placeholders_for_its_bridge_and_drops_any_other_entry() -> None:
     tunnels = McpTunnels(LeaseShell("l-abc", Path("/tmp")), _no_send, lambda _k: None)
     tunnels.address = "tcp:127.0.0.1:4000"
