@@ -297,7 +297,11 @@ and the runner-side routes) and `api` (the HTTP routes).
   heading names the choice in words (`profile_name` on the slot environment
   read: the listed row, else the `label` saved on its choice row when it was
   picked, else the server's name), never its `ps-…` id. A host frame with `running` sessions keeps
-  the lease from going idle. `GET /api/v1/leases/{id}/stream` is the plain
+  the lease from going idle, and so does a client's harness work
+  (`ENV_METHODS`): it refreshes an active lease and takes a held one back
+  (`SessionChannel._keep_placed`), since a chat's leg stays attached across an
+  idle hold and its next message must not run held until the hold ends the
+  lease and a new one is asked for. `GET /api/v1/leases/{id}/stream` is the plain
   command form: one command's stdio spliced to the owner over the runner's
   `/runner/v1/streams/{channel}` (`lease_stream` work, tag-byte frames,
   `private_servers.lease_stream_contract`).
@@ -968,7 +972,10 @@ a held `aux` lease whose `label` names this chat and requirement
 (`POST /api/v1/leases`, every pool that lends runners or the one named); wait
 for it to be placed; upload the archive the tool packed; run the command with
 `collect`; read the collected archive back; and release the lease with its hold
-(`keep: false` ends it). A call waits at most 280 s and otherwise answers
+(`keep: false` ends it). When a thread (subagent) finishes, every lease it
+still borrows on each signed-in server, held or not, is ended in the background
+(`runner_run.release_chat_borrows_soon`, matched by the label's chat hash), so
+its runners go back to the pool at once. A call waits at most 280 s and otherwise answers
 `waiting` or `running` with a `continue` value, which the next call passes to
 pick up the same lease and command. Each run is a SEL row
 (`private_servers.runner_run`: server, pool, the command's first 200

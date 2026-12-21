@@ -17,7 +17,8 @@ passes its own rule.
 
 The host leg counts as activity: while the host reports a session running, the
 lease's last activity is refreshed, so a turn that runs while every client is
-offline is not held or saved under it. Pairing is in memory, so one server
+offline is not held or saved under it. A client's harness work counts too: it
+refreshes an active lease and takes a held one back (:meth:`SessionChannel._keep_placed`). Pairing is in memory, so one server
 process holds every pair (private-crews.md, "One node per database").
 """
 
@@ -195,6 +196,25 @@ class SessionChannel:
         with contextlib.suppress(Exception):
             await self.leases.touch(lease)
 
+    async def _keep_placed(self, lease: RunnerLease, slot: _Lease, member: Member) -> None:
+        """Harness work a client sends is activity on the lease.
+
+        A client leg outlives an idle hold, so a chat used again on the same leg
+        takes its held lease back here (as attaching does); otherwise it would
+        run held until the hold ran out and ended the lease and its folder.
+        """
+        store = self.ctx.store
+        try:
+            current = await store.call(store.runner_lease, lease.id)
+            if current is not None and current.state == LEASE_HELD:
+                await self.leases.resume(current, member)
+                slot.touched = time.monotonic()
+                return
+        except Exception:  # noqa: BLE001 -- the frame still goes; the sweep decides
+            logger.info("lease %s: resume for a prompt failed", lease.id, exc_info=True)
+            return
+        await self._touch(lease, slot)
+
     async def _broadcast(self, slot: _Lease, text: str) -> None:
         for client in list(slot.clients.values()):
             await _send(client.ws, text)
@@ -282,6 +302,7 @@ class SessionChannel:
             msg = frame.get("msg")
             method = msg.get("method") if isinstance(msg, dict) else None
             if method in contract.ENV_METHODS:
+                await self._keep_placed(lease, slot, member)
                 harness = frame.get("harness")
                 env = await self.env_for(member.id, harness) if isinstance(harness, str) else None
                 frame[contract.FIELD_ENV] = env or {}
