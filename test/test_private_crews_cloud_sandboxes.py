@@ -19,7 +19,13 @@ from aiohttp.test_utils import TestServer
 from private_crews_pool_helpers import LINUX, World, pool_of, world
 
 from kiro_crew.private_crews.pools import cloud_sandboxes as cloud
-from kiro_crew.private_crews.pools.cloud_e2b import E2BProvider, ProviderError
+from kiro_crew.private_crews.pools.cloud_e2b import (
+    E2BProvider,
+    PinnedResolver,
+    ProviderError,
+    pin_key,
+    pinned_session,
+)
 from kiro_crew.private_crews.pools.cloud_runners import (
     ENROLLMENT_TOKEN_ENV,
     EXTRA_KEY,
@@ -73,6 +79,24 @@ def test_a_sandbox_that_never_enrolls_is_killed_after_the_grace() -> None:
     late = _plan([_box("a", age=BOOT_GRACE_SECONDS + 1)], {}, 1)
     assert late.kill == (("a", cloud.KILL_NEVER_ENROLLED),)
     assert late.start == 1
+
+
+def test_a_sandbox_orphaned_mid_start_goes_at_once_and_is_never_extended() -> None:
+    low = KEEPALIVE_SECONDS / 4
+    boxes = [_box("orphan", left=low), _box("handed", left=low)]
+    planned = cloud.plan(
+        sandboxes=boxes,
+        runners={},
+        desired=2,
+        others_online=0,
+        now=NOW,
+        lifetime_seconds=HOUR,
+        handed={"handed"},
+    )
+    assert planned.kill == (("orphan", cloud.KILL_NEVER_ENROLLED),)
+    assert (planned.booting, planned.start) == (1, 1)
+    # Booting with no runner: left to its provider timeout, never kept alive.
+    assert planned.extend == ()
 
 
 def test_a_sandbox_goes_the_moment_its_one_lease_ends() -> None:
@@ -137,6 +161,64 @@ def test_settings_take_an_https_api_and_derive_the_sandbox_domain() -> None:
     ):
         with pytest.raises(cloud.CloudError):
             cloud.parse_settings(bad)
+
+
+def test_http_is_only_for_this_machine_and_always_pinned() -> None:
+    hosted = cloud.parse_settings({"template": "t"})
+    assert hosted.scheme == "https" and hosted.pin == ""
+    space = cloud.parse_settings(
+        {
+            "template": "t",
+            "api_url": "http://api.local.e2b.test:28080",
+            "sandbox_domain": "Local.E2B.test:28090",
+            "connect_to": "127.0.0.1",
+        }
+    )
+    assert (space.scheme, space.pin, space.domain) == ("http", "127.0.0.1", "local.e2b.test:28090")
+    assert space.to_public()["connect_to"] == "127.0.0.1"
+    loopback = cloud.parse_settings({"template": "t", "api_url": "http://127.0.0.1:3000"})
+    assert loopback.pin == "127.0.0.1"
+    assert cloud.parse_settings({"template": "t", "api_url": "http://[::1]:3000"}).pin == "::1"
+    assert cloud.parse_settings({"template": "t", "api_url": "http://localhost:3000"}).pin == (
+        "127.0.0.1"
+    )
+    for bad in (
+        # A name DNS answers could move off this machine: https only, unless pinned.
+        {"template": "t", "api_url": "http://api.local.e2b.test:28080"},
+        {"template": "t", "api_url": "http://10.0.0.5:3000"},
+        {"template": "t", "api_url": "http://10.0.0.5", "connect_to": "127.0.0.1"},
+        {"template": "t", "api_url": "http://api.x.test", "connect_to": "10.0.0.5"},
+        {"template": "t", "api_url": "http://api.x.test", "connect_to": "localhost"},
+        {"template": "t", "api_url": "http://api.x.test:99999", "connect_to": "127.0.0.1"},
+        {"template": "t", "api_url": "ftp://127.0.0.1"},
+        {"template": "t", "sandbox_domain": "e2b.app:0"},
+        {"template": "t", "sandbox_domain": "e2b.app:http"},
+        {"template": "t", "sandbox_domain": "e2b.app:70000"},
+    ):
+        with pytest.raises(cloud.CloudError):
+            cloud.parse_settings(bad)
+
+
+@pytest.mark.asyncio
+async def test_a_pinned_resolver_answers_only_the_pools_names() -> None:
+    settings = cloud.parse_settings(
+        {
+            "template": "t",
+            "api_url": "http://api.local.e2b.test:28080",
+            "sandbox_domain": "local.e2b.test:28090",
+            "connect_to": "127.0.0.1",
+        }
+    )
+    address, api_host, domain = pin_key(settings)
+    assert (address, api_host, domain) == ("127.0.0.1", "api.local.e2b.test", "local.e2b.test")
+    resolver = PinnedResolver(address, (api_host, domain), domain)
+    answer = await resolver.resolve("49983-sbxA.local.e2b.test", 28090)
+    assert [(a["host"], a["port"]) for a in answer] == [("127.0.0.1", 28090)]
+    assert (await resolver.resolve("API.local.e2b.test", 28080))[0]["host"] == "127.0.0.1"
+    for other in ("e2b.app", "evil-local.e2b.test", "local.e2b.test.evil.example"):
+        with pytest.raises(OSError):
+            await resolver.resolve(other, 80)
+    assert pin_key(cloud.parse_settings({"template": "t"})) == ("", "", "")
 
 
 def test_the_runner_command_carries_no_token_and_names_the_sandbox() -> None:
@@ -299,6 +381,24 @@ async def test_a_sandbox_serves_one_lease_then_is_stopped(tmp_path: Path) -> Non
 
 
 @pytest.mark.asyncio
+async def test_a_sandbox_a_restart_left_unhanded_is_stopped_and_replaced(tmp_path: Path) -> None:
+    async with world(tmp_path) as w:
+        fake = FakeProvider()
+        service = await _service(w, fake)
+        pool = await pool_of(w, autoscale={"min": 1, "max": 3})
+        status, _body = await _put(w, pool["id"], template="t", api_key="e2b_secretkey1234")
+        assert status == 200
+        # The last server created it, then stopped before handing it the runner.
+        await fake.create(service._tags(pool["id"]), KEEPALIVE_SECONDS, w.clock())
+        await service.pass_once()
+        assert fake.killed == ["sbx1"]
+        assert [r[0] for r in fake.runs] == ["sbx2"]
+        stop = _audit(w, "pool.cloud_sandbox_stop")[0]
+        assert stop.detail["reason"] == cloud.KILL_NEVER_ENROLLED
+        assert service.status[pool["id"]].booting == 1
+
+
+@pytest.mark.asyncio
 async def test_a_runner_enrolled_under_another_name_is_revoked(tmp_path: Path) -> None:
     async with world(tmp_path) as w:
         fake = FakeProvider()
@@ -373,13 +473,22 @@ class StandInE2B:
         self.timeouts: list[tuple[str, int]] = []
         self.started: list[dict[str, Any]] = []
         self.headers: list[dict[str, str]] = []
-        app = web.Application()
+        self.hosts: list[str] = []
+        self.redirect = False
+        app = web.Application(middlewares=[self._seen])
         app.router.add_post("/sandboxes", self.create)
         app.router.add_get("/v2/sandboxes", self.list)
         app.router.add_post("/sandboxes/{id}/timeout", self.timeout)
         app.router.add_delete("/sandboxes/{id}", self.kill)
         app.router.add_post("/process.Process/Start", self.start)
         self.server = TestServer(app)
+
+    @web.middleware
+    async def _seen(self, request: web.Request, handler: Any) -> web.StreamResponse:
+        self.hosts.append(request.headers.get("Host", ""))
+        if self.redirect:
+            raise web.HTTPTemporaryRedirect("http://127.0.0.1:9/elsewhere")
+        return await handler(request)
 
     async def create(self, request: web.Request) -> web.Response:
         if request.headers.get("X-API-Key") != "e2b_key_1234":
@@ -425,7 +534,11 @@ class StandInE2B:
         raw = await request.read()
         _flags, size = struct.unpack(">BI", raw[:5])
         self.started.append(
-            {"body": json.loads(raw[5 : 5 + size]), "token": request.headers.get("X-Access-Token")}
+            {
+                "body": json.loads(raw[5 : 5 + size]),
+                "token": request.headers.get("X-Access-Token"),
+                "host": request.headers.get("Host"),
+            }
         )
         response = web.StreamResponse(headers={"Content-Type": "application/connect+json"})
         await response.prepare(request)
@@ -438,23 +551,30 @@ class StandInE2B:
         return response
 
 
-class LoopbackE2B(E2BProvider):
-    def envd_url(self, sandbox_id: str, domain: str) -> str:
-        return self.settings.api_url
-
-
 @pytest.mark.asyncio
-async def test_the_e2b_client_speaks_the_platform_api_and_the_daemon() -> None:
+async def test_the_e2b_client_speaks_to_a_self_hosted_service_by_its_names() -> None:
+    """A SPACE-like service on loopback, reached by its own names with no hosts file."""
     stand_in = StandInE2B()
     await stand_in.server.start_server()
     try:
-        url = str(stand_in.server.make_url("")).rstrip("/")
-        settings = CloudSettings(template="kirocrew-runner", api_url=url, cpu_count=2)
-        async with aiohttp.ClientSession() as http:
-            provider = LoopbackE2B(http, settings, "e2b_key_1234")
+        port = stand_in.server.port
+        settings = cloud.parse_settings(
+            {
+                "template": "kirocrew-runner",
+                "api_url": f"http://api.local.e2b.test:{port}",
+                "sandbox_domain": f"local.e2b.test:{port}",
+                "connect_to": "127.0.0.1",
+                "cpu_count": 2,
+            }
+        )
+        async with pinned_session(settings) as http:
+            provider = E2BProvider(http, settings, "e2b_key_1234")
+            assert provider.envd_url("sbxA", settings.domain) == (
+                f"http://49983-sbxA.local.e2b.test:{port}"
+            )
             box, domain, access = await provider.create({"kirocrew_pool": "p-1"}, 600, NOW)
             assert (box.id, access, box.end_at) == ("sbxA", "acc", NOW + 600)
-            assert domain == settings.domain
+            assert domain == f"local.e2b.test:{port}"
             sent = stand_in.created[0]
             assert sent["templateID"] == "kirocrew-runner" and sent["timeout"] == 600
             assert sent["cpuCount"] == 2 and sent["metadata"] == {"kirocrew_pool": "p-1"}
@@ -469,6 +589,7 @@ async def test_the_e2b_client_speaks_the_platform_api_and_the_daemon() -> None:
             assert code == 0
             started = stand_in.started[0]
             assert started["token"] == "acc"
+            assert started["host"].lower() == f"49983-sbxa.local.e2b.test:{port}"
             assert started["body"]["process"]["args"] == ["-l", "-c", "echo hi"]
             assert started["body"]["process"]["envs"] == {"T": "secret"}
 
@@ -477,12 +598,41 @@ async def test_the_e2b_client_speaks_the_platform_api_and_the_daemon() -> None:
             await provider.kill("gone")
             assert stand_in.timeouts == [("sbxA", 300)]
             assert stand_in.killed == ["sbxA", "gone"]
+            api = {h for h in stand_in.hosts if not h.startswith("49983-")}
+            assert api == {f"api.local.e2b.test:{port}"}
 
-            refused = LoopbackE2B(http, settings, "wrong-key")
+            refused = E2BProvider(http, settings, "wrong-key")
             with pytest.raises(ProviderError) as caught:
                 await refused.create({}, 600, NOW)
             assert caught.value.status == 401
             assert "wrong-key" not in str(caught.value)
             assert "refused the API key" in str(caught.value)
+
+            # A name outside the setting never connects, whatever DNS says.
+            with pytest.raises(aiohttp.ClientError):
+                await provider.run("sbxA", f"e2b.app:{port}", access, "echo hi", {})
+            # And the key never follows a redirect.
+            stand_in.redirect = True
+            with pytest.raises(ProviderError) as moved:
+                await provider.extend("sbxA", 300)
+            assert moved.value.status == 307 and stand_in.timeouts == [("sbxA", 300)]
     finally:
         await stand_in.server.close()
+
+
+@pytest.mark.asyncio
+async def test_the_loop_keeps_one_pinned_session_per_pin() -> None:
+    runners = CloudRunners(ctx=None)  # type: ignore[arg-type]  # only its sessions are used
+    hosted = cloud.parse_settings({"template": "t"})
+    space = cloud.parse_settings(
+        {"template": "t", "api_url": "http://api.local.e2b.test:28080", "connect_to": "127.0.0.1"}
+    )
+    shared, pinned = runners._client(hosted), runners._client(space)
+    try:
+        assert runners._client(hosted) is shared and runners._client(space) is pinned
+        assert pinned is not shared
+        assert isinstance(pinned.connector._resolver, PinnedResolver)  # type: ignore[union-attr]
+        assert not isinstance(shared.connector._resolver, PinnedResolver)  # type: ignore[union-attr]
+    finally:
+        await shared.close()
+        await pinned.close()

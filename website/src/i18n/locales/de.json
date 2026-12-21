@@ -24028,6 +24028,8 @@
         "api_key": "API-Schlüssel",
         "api_key_keep": "Gespeicherter Schlüssel endet auf {{hint}}. Leer lassen, um ihn zu behalten.",
         "api_url": "API-Adresse",
+        "sandbox_domain": "Sandbox-Domain",
+        "connect_to": "Verbinden mit",
         "lifetime": "Längste Laufzeit (Minuten)",
         "lifetime_short": "Spätestens nach {{n}} Min. gestoppt",
         "cpu": "CPUs",

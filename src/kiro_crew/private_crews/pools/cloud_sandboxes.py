@@ -32,6 +32,7 @@ sandbox pools".
 
 from __future__ import annotations
 
+import ipaddress
 import re
 import shlex
 from dataclasses import dataclass
@@ -73,6 +74,9 @@ KILL_OFF = "turned_off"
 _TEMPLATE_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}")
 _HOST_RE = re.compile(r"[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+")
 _KEY_RE = re.compile(r"[\x21-\x7e]{8,512}")
+#: The one name that may stand alone and that this server pins without asking DNS.
+LOCALHOST = "localhost"
+LOCALHOST_PIN = "127.0.0.1"
 
 
 class CloudError(ValueError):
@@ -89,8 +93,13 @@ class CloudSettings:
     template: str = ""
     #: The provider's API, for an E2B-compatible service or a self-hosted E2B.
     api_url: str = DEFAULT_E2B_API_URL
-    #: Where its sandboxes answer (``<port>-<id>.<domain>``); empty derives it from ``api_url``.
+    #: Where its sandboxes answer (``<port>-<id>.<domain>``, ``host`` or ``host:port``);
+    #: empty derives it from ``api_url``.
     sandbox_domain: str = ""
+    #: A loopback address the API and sandbox names connect to without asking DNS,
+    #: like curl's ``--resolve``; empty asks DNS. Only it, a loopback ``api_url`` or
+    #: ``localhost`` allow ``http://``, so the key never crosses a network in clear.
+    connect_to: str = ""
     #: 0 is the template's own size.
     cpu_count: int = 0
     memory_mb: int = 0
@@ -103,31 +112,103 @@ class CloudSettings:
         host = urlsplit(self.api_url).hostname or ""
         return host[4:] if host.startswith("api.") else host
 
+    @property
+    def scheme(self) -> str:
+        """The API's scheme, which the sandboxes' daemons share."""
+        return urlsplit(self.api_url).scheme
+
+    @property
+    def pin(self) -> str:
+        """The loopback address every name of this pool connects to, or empty for DNS.
+
+        Always set when the scheme is ``http``, so a clear-text connection never
+        follows a DNS answer that could change.
+        """
+        if self.connect_to:
+            return self.connect_to
+        host = urlsplit(self.api_url).hostname or ""
+        if host == LOCALHOST:
+            return LOCALHOST_PIN
+        address = _address(host)
+        return str(address) if address is not None and address.is_loopback else ""
+
     def to_public(self) -> dict[str, Any]:
         return {
             "provider": self.provider,
             "template": self.template,
             "api_url": self.api_url,
             "sandbox_domain": self.sandbox_domain,
+            "connect_to": self.connect_to,
             "cpu_count": self.cpu_count,
             "memory_mb": self.memory_mb,
             "max_lifetime_minutes": self.max_lifetime_minutes,
         }
 
 
-def _https_url(value: object, where: str) -> str:
+def _address(host: str) -> Optional[ipaddress.IPv4Address | ipaddress.IPv6Address]:
+    try:
+        return ipaddress.ip_address(host)
+    except ValueError:
+        return None
+
+
+def _name_ok(host: str) -> bool:
+    return host == LOCALHOST or bool(_HOST_RE.fullmatch(host))
+
+
+def _api_url(value: object, connect_to: str) -> str:
+    """The provider's API address: https, or http only to this machine (see ``pin``)."""
     text = value.strip().rstrip("/") if isinstance(value, str) else ""
     parts = urlsplit(text)
+    try:
+        parts.port
+    except ValueError:
+        raise CloudError("api_url", "has a port that is not a number from 1 to 65535") from None
+    host = parts.hostname or ""
+    address = _address(host)
     if (
-        parts.scheme != "https"
-        or not parts.hostname
+        parts.scheme not in ("https", "http")
+        or not host
         or parts.username
         or parts.password
         or parts.query
         or parts.fragment
-        or not _HOST_RE.fullmatch(parts.hostname)
+        or (address is None and not _name_ok(host))
     ):
-        raise CloudError(where, "must be an https:// address with no user, query or fragment")
+        raise CloudError("api_url", "must be an https:// address with no user, query or fragment")
+    if connect_to and address is not None:
+        raise CloudError("connect_to", "applies to a named api_url; this one is an address")
+    local = host == LOCALHOST or bool(connect_to) or (address is not None and address.is_loopback)
+    if parts.scheme == "http" and not local:
+        raise CloudError(
+            "api_url",
+            "must be https://; http:// is only for this machine: a loopback address, "
+            "localhost, or a name with connect_to set",
+        )
+    return text
+
+
+def _connect_to(value: object) -> str:
+    if not value:
+        return ""
+    text = value.strip() if isinstance(value, str) else ""
+    address = _address(text)
+    if address is None or not address.is_loopback:
+        raise CloudError("connect_to", "must be a loopback address, such as 127.0.0.1")
+    return str(address)
+
+
+def _sandbox_domain(value: object) -> str:
+    if not value:
+        return ""
+    text = value.strip().lower() if isinstance(value, str) else ""
+    host, sep, port = text.rpartition(":") if ":" in text else (text, "", "")
+    if not _name_ok(host) or (
+        sep and not (port.isdigit() and not port.startswith("0") and int(port) <= 65535)
+    ):
+        raise CloudError(
+            "sandbox_domain", "must be a domain name with an optional port, such as e2b.app"
+        )
     return text
 
 
@@ -146,12 +227,9 @@ def parse_settings(raw: Mapping[str, Any]) -> CloudSettings:
     template = raw.get("template")
     if not isinstance(template, str) or not _TEMPLATE_RE.fullmatch(template.strip()):
         raise CloudError("template", "names the provider's template: letters, digits, '.:/_-'")
-    api_url = _https_url(raw.get("api_url") or DEFAULT_E2B_API_URL, "api_url")
-    domain = raw.get("sandbox_domain") or ""
-    if domain:
-        domain = domain.strip().lower() if isinstance(domain, str) else ""
-        if not _HOST_RE.fullmatch(domain):
-            raise CloudError("sandbox_domain", "must be a domain name, such as e2b.app")
+    connect_to = _connect_to(raw.get("connect_to"))
+    api_url = _api_url(raw.get("api_url") or DEFAULT_E2B_API_URL, connect_to)
+    domain = _sandbox_domain(raw.get("sandbox_domain"))
     memory = _whole(raw, "memory_mb", 0, 0, MAX_MEMORY_MB)
     if memory and memory < 128:
         raise CloudError("memory_mb", "must be 0 (the template's) or at least 128")
@@ -160,6 +238,7 @@ def parse_settings(raw: Mapping[str, Any]) -> CloudSettings:
         template=template.strip(),
         api_url=api_url,
         sandbox_domain=domain,
+        connect_to=connect_to,
         cpu_count=_whole(raw, "cpu_count", 0, 0, MAX_CPU),
         memory_mb=memory,
         max_lifetime_minutes=_whole(
@@ -228,6 +307,7 @@ def plan(
     others_online: int,
     now: float,
     lifetime_seconds: float,
+    handed: Optional[Iterable[str]] = None,
 ) -> Plan:
     """What one pass does to a pool's sandboxes: pure, so every rule is one test.
 
@@ -238,7 +318,16 @@ def plan(
     the boot grace, its runner was revoked or went away, or its one lease ended;
     then idle ones go while more run than the pool wants; then sandboxes start
     for the rest, at most :data:`MAX_STARTS_PER_PASS`.
+
+    ``handed`` names the sandboxes holding a live enrollment token, the ones a
+    start got as far as handing the runner command. A sandbox with neither a
+    runner nor a token was orphaned mid-start (the server stopped between
+    creating it and handing it the command), so it is killed at once instead of
+    holding a booting slot until the grace ends. A sandbox with no runner is
+    never extended, so even one this server cannot kill ends at its provider
+    timeout. ``None`` skips the token rule.
     """
+    tokened = None if handed is None else set(handed)
     kill: list[tuple[str, str]] = []
     kept: list[tuple[Sandbox, Optional[SandboxRunner]]] = []
     for box in sorted(sandboxes, key=lambda b: (b.started_at, b.id)):
@@ -246,7 +335,9 @@ def plan(
         if now >= box.started_at + lifetime_seconds:
             kill.append((box.id, KILL_LIFETIME))
         elif runner is None:
-            if now - box.started_at > BOOT_GRACE_SECONDS:
+            if (tokened is not None and box.id not in tokened) or (
+                now - box.started_at > BOOT_GRACE_SECONDS
+            ):
                 kill.append((box.id, KILL_NEVER_ENROLLED))
             else:
                 kept.append((box, None))
@@ -269,7 +360,9 @@ def plan(
         kept = [(box, r) for box, r in kept if box.id not in gone]
     start = max(0, min(MAX_STARTS_PER_PASS, target - len(kept)))
     extend: list[tuple[str, int]] = []
-    for box, _runner in kept:
+    for box, runner in kept:
+        if runner is None:
+            continue
         until = min(now + KEEPALIVE_SECONDS, box.started_at + lifetime_seconds)
         if box.end_at - now < KEEPALIVE_SECONDS / 2 and until > box.end_at + 1:
             extend.append((box.id, max(1, int(until - now))))
