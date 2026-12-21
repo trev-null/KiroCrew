@@ -957,7 +957,11 @@ A member whose status is not `active` can do neither.
   the runner starts with the turns run on a computer after the runner's last
   (`mirror.pending_for_runner`, `seed_text`), so the agent there continues the
   conversation. Its own turns are posted as `ran: runner`. The session
-  environment picker still lists each folder beside the pools.
+  environment picker still lists each folder beside the pools, with its pool under
+  its name. In a chat on a server runner the composer chip names the pool and the
+  runner in use, never the shared folder or session: `GET .../environment` answers
+  `runs_on` (`{pool, runner, server}`), read from the folder's listed lease, else
+  from the runner session the chat's live runtime is piped to.
 - **On the client: teammates' turns come back** (`private_servers/incoming.py`).
   Every `POLL_SECONDS` (15) while sharing is on, the gateway lists the sessions of
   each shared folder a chat open here is linked to. A session whose `last_seq` is

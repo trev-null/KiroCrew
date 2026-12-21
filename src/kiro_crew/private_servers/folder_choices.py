@@ -34,6 +34,8 @@ logger = logging.getLogger(__name__)
 #: The ``provider`` of a folder picker row and of a chat's recorded choice.
 PROVIDER_ID = "private_server_folder"
 LIST_TIMEOUT_SECONDS = 4.0
+#: The lease states in which a folder is on a runner.
+PLACED_LEASE_STATES = ("active", "held")
 _CHOICE_RE = re.compile(r"^(ps-[0-9a-f]{12})_(f-[a-z2-7]{16})$")
 _SESSION_RE = re.compile(r"^fs-[a-z2-7]{16}$")
 
@@ -71,7 +73,13 @@ def folder_row(server: dict[str, str], folder: dict[str, Any]) -> Optional[dict[
         "server": server["name"],
         "server_id": server["id"],
         "folder_id": folder_id,
-        "pool_name": folder.get("pool_name"),
+        # Where the folder's chats run: its pool, and the runner its lease is on now.
+        "pool_name": str(folder.get("pool_name") or ""),
+        "runner_name": (
+            str(folder.get("runner_name") or "")
+            if folder.get("lease_state") in PLACED_LEASE_STATES
+            else ""
+        ),
         "owner": (owner or {}).get("name") or "",
         "mine": bool(folder.get("mine")),
     }
