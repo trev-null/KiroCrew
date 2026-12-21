@@ -391,12 +391,16 @@ class RunnerAgent:
                 "info": self.info(),
                 "facts": self.facts,
                 "working": sorted(self._running),
+                # The lease folders kept here, so the server can name any whose lease is over.
+                "leases": sorted(self.workspaces.live()),
             },
             bearer=self._runner_token,
             timeout=long_poll + REQUEST_SLACK,
         )
         if "rotate" in answer:
             self.pooled = True
+        if answer.get("stale_leases"):
+            await self._end_stale(answer["stale_leases"])
         if answer.get("retire") is True and not self.retiring:
             # The server already takes no new lease here: nothing to tell it.
             self.retiring = self.draining = self._drain_told = True
@@ -661,16 +665,35 @@ class RunnerAgent:
             elif action == ACTION_LEASE_STREAM:
                 raise SandboxError("a stream is served in the background, not here")
             else:
-                self._stop_execs(lease_id)
-                await self._end_lease_processes(lease_id)
-                purger = self._purger(lease_id) if payload.get("purge") is True else None
-                if purger is not None:
-                    await purger.containers()
-                detail = await self.workspaces.end(lease_id, purger)
+                detail = await self._end_lease(lease_id, purge=payload.get("purge") is True)
         except (SandboxError, OSError, aiohttp.ClientError, asyncio.TimeoutError) as exc:
             logger.warning("work %s (%s) failed: %s", work_id, action, exc)
             return {"id": work_id, "ok": False, "detail": short_detail(exc)}
         return {"id": work_id, "ok": True, "detail": detail}
+
+    async def _end_lease(self, lease_id: str, *, purge: bool) -> str:
+        """Stop the lease's work and remove its folder; with ``purge``, all it left."""
+        self._stop_execs(lease_id)
+        await self._end_lease_processes(lease_id)
+        purger = self._purger(lease_id) if purge else None
+        if purger is not None:
+            await purger.containers()
+        return await self.workspaces.end(lease_id, purger)
+
+    async def _end_stale(self, raw: object) -> None:
+        """Clear the folders the server says no live lease here owns (a lost runner's)."""
+        for entry in raw if isinstance(raw, list) else []:
+            if not isinstance(entry, dict):
+                continue
+            lease_id = str(entry.get("lease_id") or "")
+            if lease_id not in self.workspaces.live():
+                continue
+            try:
+                detail = await self._end_lease(lease_id, purge=entry.get("purge") is True)
+            except (SandboxError, OSError) as exc:
+                logger.warning("could not clear ended lease %s: %s", lease_id, exc)
+                continue
+            logger.info("cleared ended lease %s: %s", lease_id, detail)
 
     def _purger(self, lease_id: str) -> LeasePurge:
         """What removes everything a lease left on this runner (``cleanup.purge``)."""

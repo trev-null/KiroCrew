@@ -22,7 +22,7 @@ from typing import Any, Optional
 from aiohttp import web
 
 from kiro_crew.private_crews.context import ServerContext
-from kiro_crew.private_crews.pools import model
+from kiro_crew.private_crews.pools import lease_cleanup, model
 from kiro_crew.private_crews.pools import runner_routes as pool_routes
 from kiro_crew.private_crews.pools import snapshots as pool_snapshots
 from kiro_crew.private_crews.pools.leases import LEASE_ACTIONS, LeaseService
@@ -294,8 +294,14 @@ class RunnerApi:
                 claimed = await store.call(store.claim_work, runner.id)
         items = [await self._deliver(work) for work in claimed]
         fresh = await store.call(store.runner, runner.id) or runner
+        hints = pool_routes.poll_hints(self.ctx, fresh)
+        kept = lease_cleanup.listed(body)
+        if fresh.pool_id and kept:
+            stale = await store.call(lease_cleanup.stale, self.ctx, fresh, kept)
+            if stale:
+                hints["stale_leases"] = stale
         return web.json_response(
-            {"work": items, **pool_routes.poll_hints(self.ctx, fresh)},
+            {"work": items, **hints},
             headers={"Cache-Control": "no-store"},
         )
 

@@ -220,6 +220,11 @@ and the runner-side routes) and `api` (the HTTP routes).
   `retired_names` in the demand, terminates its EC2 instance
   (`terminate-instance-in-auto-scaling-group`, decrementing the group). A fresh
   machine joins through the enrollment token when demand wants one.
+  A lease failed `runner_lost` queues no `lease_end`, so a runner that comes
+  back lists the lease folders it keeps in each poll (`leases`) and the answer's
+  `stale_leases` (`pools.lease_cleanup`) names each one no live lease placed on
+  it owns, with `purge` when that lease's pool purges; the agent clears it as
+  it would at `lease_end`.
 - **Snapshots** (`pools.snapshots`, the runner's `sandboxes.runner_snapshots`).
   With `snapshots.enabled`, an expired hold makes the lease `saving`: the server
   mints a key, seals it (`lease_snapshots.key_sealed`, context
@@ -358,7 +363,9 @@ and the runner-side routes) and `api` (the HTTP routes).
 - **The runner agent in a pool** (`sandboxes.runner_agent`,
   `sandboxes.runner_pool_agent`). `--enrollment-token` enrolls it; it sends its
   facts with every poll, rotates when a poll says `rotate`, keeps one owner-only
-  folder per lease under `<state>/leases/<id>/work`, and with `--protect ecs`
+  folder per lease under `<state>/leases/<id>/work` (a process lease's
+  `TMPDIR`, `TEMP` and `TMP` point at `tmp` beside it, so temporary files go
+  with the lease and a snapshot leaves them out), and with `--protect ecs`
   or `--protect kubernetes` keeps the platform from removing it while it holds
   a lease (ECS task scale-in protection; the pod's deletion cost). The first
   SIGTERM drains it (it exits once its leases end), a second exits at once.

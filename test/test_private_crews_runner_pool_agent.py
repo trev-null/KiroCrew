@@ -422,6 +422,7 @@ def test_a_contained_command_mounts_only_its_folder(tmp_path: Path) -> None:
     assert argv[:3] == ["/usr/bin/docker", "run", "--rm"]
     assert ["-v", f"{tmp_path}:/workspace"] == argv[argv.index("-v") : argv.index("-v") + 2]
     assert "--cap-drop" in argv and argv[-4:] == ["builder:1", "/bin/sh", "-c", "make"]
-    env = lease_command_env(tmp_path, "l-abc")
-    assert env["HOME"] == str(tmp_path) and env["KIROCREW_LEASE_ID"] == "l-abc"
+    folder = tmp_path / "l-abc" / "work"
+    env = lease_command_env(folder, "l-abc")
+    assert env["HOME"] == str(folder) and env["KIROCREW_LEASE_ID"] == "l-abc"
     assert not any("TOKEN" in k for k in env)
