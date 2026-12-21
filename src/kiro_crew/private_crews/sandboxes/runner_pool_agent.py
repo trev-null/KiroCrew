@@ -6,7 +6,7 @@
   (:func:`kiro_crew.private_crews.pools.model.runner_facts`); a fact only narrows
   where a lease may go.
 * :class:`LeaseWorkspaces` keeps one owner-only folder per lease under
-  ``<state dir>/leases/<lease id>/work``: made at ``lease_start``, kept while the
+  ``<state dir>/leases/<lease id>/work``, its temporary files beside it in ``tmp``: made at ``lease_start``, kept while the
   lease is held, removed at ``lease_end``. That folder is the disk a hold keeps.
 * :func:`run_lease_command` runs a lease's command (``lease_exec``) in its
   folder: inside a fresh container of ``--lease-image`` when the runner has one
@@ -65,6 +65,8 @@ CONTAINER_WORKDIR = "/workspace"
 #: Environment a lease command keeps from the runner's; nothing else passes.
 _PASSED_ENV = ("PATH", "LANG", "LC_ALL", "TZ", "SYSTEMROOT", "COMSPEC", "PATHEXT")
 WORK_DIR = "work"
+#: Beside a lease's folder: its commands' temporary files (``TMPDIR``, ``TEMP``, ``TMP``).
+TMP_DIR = "tmp"
 #: Beside a lease's folder (never in it, so a snapshot leaves it out): its isolation.
 ISOLATION_FILE = "isolation"
 #: A lease command's container is ``kcl-<lease>-<random>``; every container a
@@ -147,6 +149,7 @@ class LeaseWorkspaces:
         if work.is_dir():
             return "workspace kept"
         await asyncio.to_thread(mkdirs_owner_only, work)
+        await asyncio.to_thread(mkdirs_owner_only, work.parent / TMP_DIR)
         return "workspace ready"
 
     def set_isolation(self, lease_id: str, isolation: str) -> None:
@@ -194,8 +197,19 @@ def lease_command_env(folder: Path, lease_id: str) -> dict[str, str]:
     """The environment a lease's command runs with: no token, no credential of the runner."""
     env = {k: os.environ[k] for k in _PASSED_ENV if k in os.environ}
     env.setdefault("PATH", os.defpath)
-    env.update(HOME=str(folder), TMPDIR=str(folder), KIROCREW_LEASE_ID=lease_id)
+    # Temporary files stay beside the folder, so they go when the lease does and
+    # a snapshot leaves them out; Windows reads TEMP and TMP, not TMPDIR.
+    tmp = lease_tmp(folder)
+    env.update(HOME=str(folder), KIROCREW_LEASE_ID=lease_id)
+    env.update(TMPDIR=str(tmp), TEMP=str(tmp), TMP=str(tmp))
     return env
+
+
+def lease_tmp(folder: Path) -> Path:
+    """The temporary-files folder beside the lease's ``folder``, made if missing."""
+    tmp = folder.parent / TMP_DIR
+    mkdirs_owner_only(tmp)
+    return tmp
 
 
 def lease_command_argv(
