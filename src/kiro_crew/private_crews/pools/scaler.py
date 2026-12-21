@@ -20,7 +20,9 @@ It reads ``GET /runner/v1/pools/{id}/scale`` with the pool's scale token
   demand some other way.
 
 On EKS no scaler is needed: KEDA's ``metrics-api`` trigger reads the same
-endpoint (``deploy/private-crews/runner-pools/eks/``).
+endpoint (the Helm chart under ``private_crews/deploy_templates/pool-eks-helm/``).
+The runner pool templates there run this scaler on ECS and EC2 from the runner
+image, which carries the ``aws`` command line.
 """
 
 from __future__ import annotations

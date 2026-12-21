@@ -23593,19 +23593,7 @@
       "section_title": "ランナープール",
       "scale_url_hint": "EKS では、KEDA がシークレットを使ってこのアドレスを読み取ります。",
       "scaler_ecs": "ECS の場合",
-      "scaler_ec2": "EC2 の場合",
-      "guide_title": "プールを自動スケール",
-      "guide_platform": "プラットフォーム",
-      "guide_files": "デプロイ用ファイル",
-      "guide_ecs_1": "スケール範囲を設定したプールを作り、「ランナーを追加」から登録トークンとスケールトークンを作成します。",
-      "guide_ecs_2": "タスク定義からランナーサービスを起動し、登録トークンをシークレットとして渡します。",
-      "guide_ecs_3": "「ECS の場合」のコマンドでスケーラータスクを起動します。プールの需要に合わせてサービスの必要数を設定します。",
-      "guide_eks_1": "クラスターに KEDA をインストールします。",
-      "guide_eks_2": "登録トークンとスケールトークンを作り、両方を runner-pool という名前のシークレットに保存します。",
-      "guide_eks_3": "マニフェストにサーバーのアドレスとプール ID を入れて適用します。KEDA がプールに必要なランナーを起動します。",
-      "guide_ec2_1": "起動テンプレートで、登録トークンの「Docker で」コマンドを起動時に実行する Auto Scaling グループを作ります。",
-      "guide_ec2_2": "EC2 用ファイルの IAM ポリシーをスケーラーに付与します。",
-      "guide_ec2_3": "「EC2 の場合」のコマンドでスケーラーを起動します。グループの希望容量を設定し、使用中のインスタンスをスケールインから守ります。"
+      "scaler_ec2": "EC2 の場合"
     },
     "rename": {
       "failed": "Crew の名前を変更できませんでした。",
@@ -23664,9 +23652,7 @@
       "person_allowed": "Crew が各ユーザー自身のキーで動作することを許可"
     },
     "runners": {
-      "add": "ランナーを追加",
       "command_once": "このコマンドは {{when}} まで、1 回だけ使えます。",
-      "create_command": "コマンドを作成",
       "labels": "ラベル",
       "labels_hint": "カンマ区切り。任意。",
       "load": "{{capacity}} 中 {{used}} 使用中",
@@ -23686,7 +23672,7 @@
       "subtitle_leases": "スレッドの作業を実行するマシンです。",
       "stat_slots_online": "オンラインの枠",
       "static_title": "固定ランナー",
-      "empty_body_static": "自分で管理するマシンを追加するか、下のプールにランナーを登録します。",
+      "empty_body_static": "自分で運用するマシンを下で登録するか、プールをデプロイしてください。",
       "open_named": "{{name}} を開く",
       "docker_command": "Docker で",
       "docker_command_hint": "ランナーイメージを起動します。Docker を内蔵し、Docker が動かない環境では Podman を使います。",
@@ -24043,6 +24029,37 @@
       "seconds": "{{n}} 秒",
       "attempt": "{{n}} 回目",
       "other": "{{label}}：{{value}}"
+    },
+    "deploy": {
+      "register_title": "ランナーを登録",
+      "create_token": "トークンを作成",
+      "new_token": "新しいトークン",
+      "how": "実行方法",
+      "command": "コマンド",
+      "file": "ファイル",
+      "copy_file": "ファイルをコピー",
+      "download": "ダウンロード",
+      "download_all": "すべてダウンロード",
+      "load_failed": "テンプレートを読み込めませんでした。",
+      "pool_title": "プールをデプロイ",
+      "platform": "プラットフォーム",
+      "tool": "ツール",
+      "pool": "プール",
+      "create_tokens": "トークンを作成",
+      "new_tokens": "新しいトークン",
+      "no_pool": "先にプールを追加してください。その ID とトークンがこれらのテンプレートに入ります。",
+      "tokens_once": "一度だけ表示されます。トークンは {{when}} まで有効です。",
+      "hint_ecs": "Fargate は入れ子のコンテナを実行できないため、各ランナーはリースを 1 つ処理して終了します。",
+      "hint_ec2": "ランナーの最大数をプールの自動スケール上限に合わせてください。",
+      "hint_kubernetes": "先にクラスターに KEDA をインストールしてください。",
+      "tab_docker": "Docker",
+      "tab_compose": "Docker Compose",
+      "tab_ec2_cloudformation": "CloudFormation で EC2",
+      "tab_ec2_terraform": "Terraform で EC2",
+      "platform_kubernetes": "Kubernetes",
+      "tool_cloudformation": "CloudFormation",
+      "tool_terraform": "Terraform",
+      "tool_helm": "Helm"
     }
   }
 }

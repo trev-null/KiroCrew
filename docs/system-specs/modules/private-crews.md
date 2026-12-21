@@ -1077,7 +1077,8 @@ and the runner-side routes) and `api` (the HTTP routes).
   labels still decide.
 - **The runner image** (`deploy/private-crews/Dockerfile.runner`, entry point
   `runner-entrypoint.sh`). The Kiro Crew image plus Docker, Podman,
-  fuse-overlayfs, slirp4netns and pasta, with subordinate ids for `kirocrew`. At
+  fuse-overlayfs, slirp4netns and pasta, with subordinate ids for `kirocrew`,
+  and the `aws` command line, so the same image runs the pool scaler. At
   start it picks the engine leases run in: the host's Docker when its socket is
   mounted, else its own `dockerd` (when the container is privileged or runs
   under Sysbox), else rootless Podman as `kirocrew` (when the host lets the
@@ -1838,13 +1839,26 @@ the Kiro Crew image running `join`) and the server image (`Dockerfile.server`), 
 Compose file with the server and a process-isolated runner for one Crew, and
 Kubernetes manifests for the server alone (its namespace, a service account with
 no API access and no mounted token, the server, and an ingress for the portal and
-the wildcard Crew names). `deploy/private-crews/runner-pools/` carries runner
-pools: `eks/` (a KEDA `ScaledJob` of ephemeral runners reading the pool's demand
-with its scale token, and a `Deployment` + `ScaledObject` alternative whose
-runners protect themselves with their pod deletion cost) and `ecs/` (a Fargate
-runner task with `--protect ecs`, and the scaler's task, policy and image) and
-`ec2/` (launch template user data running the runner image under the instance's
-id, and the scaler's IAM policy for `--asg`). `Dockerfile.runner` is the runner
+the wildcard Crew names). The runner deploy templates ship in the package under
+`src/kiro_crew/private_crews/deploy_templates/`, one folder per target, each a
+complete example with `https://crews.example.com`, the default runner image and
+`p-REPLACE-WITH-POOL-ID` where a server's own values go: `static-compose` (one
+runner under Docker Compose), `static-ec2-cloudformation` and
+`static-ec2-terraform` (one EC2 instance from a launch template, its registration
+token in Secrets Manager), `pool-ecs-cloudformation` and `pool-ecs-terraform` (an
+ECS cluster with a Fargate runner service of ephemeral `--engine none
+--protect ecs` runners and a one-task scaler service), `pool-ec2-cloudformation`
+and `pool-ec2-terraform` (an Auto Scaling group of runner instances named for
+their instance ids and a one-instance scaler group running `--asg`), and
+`pool-eks-helm` (a chart for KEDA: a `ScaledJob` of one-lease runners, or with
+`mode: deployment` a `Deployment` + `ScaledObject` whose pods protect themselves
+with their deletion cost). A token never goes into a file: each template takes it
+as a parameter (`NoEcho`, a sensitive variable, a Helm value or an existing
+Secret). `pools/deploy_templates.py` serves them (`GET
+/api/v1/admin/deploy-templates?pool=`) with the server's public URL, its runner
+image and the pool's id filled in, and each target's deploy command with
+`<REGISTRATION_TOKEN>`, `<ENROLLMENT_TOKEN>` and `<SCALE_TOKEN>` placeholders.
+`Dockerfile.runner` is the runner
 image (section 4).
 
 Tests: `test/test_private_crews_*.py`.
@@ -2049,12 +2063,16 @@ that has a hold, *Resume* on a kept or saved one and *End* (confirmed) on any
 live one (each a worded button), and a waiting lease says why in words, by pool name (its `detail`, `<pool id>: <outcome>` per pool tried, read by `waitingReason`); under them, the pools `GET /api/v1/pools` lists, each with its free
 slots, typical wait, how long a released runner is kept and its machine kinds
 (`targets`) with their free slots. *Runners* (`/admin/runners`) lists the
-static runners first (each opens its own page) with *Add runner*, which mints a
-registration token and shows its Docker and CLI commands; below them, under
-*Runner pools* (`/admin/pools` and `#pools` land there), every pool but the
-static one from `GET /api/v1/admin/pools`, and *Autoscale a pool* with the steps
-for ECS, EKS and EC2 and the folder under `deploy/private-crews/runner-pools/`
-each uses. A pool shows its size (autoscaled `min`–`max` or fixed), who may
+static runners first (each opens its own page), then *Register a runner*: labels
+and *Create token*, which mints a registration token, and the examples (Docker,
+Compose, EC2 in CloudFormation or Terraform, the CLI) with the token filled into
+each deploy command. Below them, under *Runner pools* (`/admin/pools` and
+`#pools` land there), every pool but the static one from
+`GET /api/v1/admin/pools`, and *Deploy a pool*: a pool, a platform (ECS, EC2,
+Kubernetes) and a tool (CloudFormation, Terraform, Helm), with *Create tokens*
+minting the pool's `enroll` and `scale` tokens into the deploy command. Each
+template's files show with *Copy file* and *Download*, and a chart with
+*Download all* (a zip built in the page, `pools/zip.ts`). A pool shows its size (autoscaled `min`–`max` or fixed), who may
 use it, waiting, kept, typical wait and the runner count its autoscaler wants,
 its runners with *Drain* / *Take back* (each opens the runner's page), and its
 tokens with *Revoke*. *Add pool*

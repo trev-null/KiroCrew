@@ -24120,19 +24120,7 @@
       "section_title": "Runner-Pools",
       "scale_url_hint": "Auf EKS liest KEDA diese Adresse mit dem Geheimnis.",
       "scaler_ecs": "Auf ECS",
-      "scaler_ec2": "Auf EC2",
-      "guide_title": "Pool automatisch skalieren",
-      "guide_platform": "Plattform",
-      "guide_files": "Bereitstellungsdateien",
-      "guide_ecs_1": "Erstelle einen Pool mit Skalierungsgrenzen und dann über „Runner hinzufügen“ ein Registrierungs- und ein Skalierungstoken.",
-      "guide_ecs_2": "Starte den Runner-Dienst aus der Aufgabendefinition, mit dem Registrierungstoken als Geheimnis.",
-      "guide_ecs_3": "Starte die Scaler-Aufgabe mit dem Befehl „Auf ECS“. Sie setzt die gewünschte Anzahl des Dienstes nach dem Bedarf des Pools.",
-      "guide_eks_1": "Installiere KEDA im Cluster.",
-      "guide_eks_2": "Erstelle ein Registrierungs- und ein Skalierungstoken und speichere beide in einem Geheimnis namens runner-pool.",
-      "guide_eks_3": "Trage Serveradresse und Pool-ID in die Manifeste ein und wende sie an. KEDA startet die Runner, die der Pool braucht.",
-      "guide_ec2_1": "Erstelle eine Auto-Scaling-Gruppe, deren Startvorlage beim Booten den Befehl „In Docker“ aus einem Registrierungstoken ausführt.",
-      "guide_ec2_2": "Gib dem Scaler die IAM-Richtlinie aus den EC2-Dateien.",
-      "guide_ec2_3": "Starte den Scaler mit dem Befehl „Auf EC2“. Er setzt die gewünschte Kapazität der Gruppe und schützt belegte Instanzen vor dem Abbau."
+      "scaler_ec2": "Auf EC2"
     },
     "rename": {
       "failed": "Die Crew konnte nicht umbenannt werden.",
@@ -24191,9 +24179,7 @@
       "person_allowed": "Crews dürfen mit dem eigenen Schlüssel jeder Person laufen"
     },
     "runners": {
-      "add": "Runner hinzufügen",
       "command_once": "Der Befehl funktioniert einmal, bis {{when}}.",
-      "create_command": "Befehl erstellen",
       "labels": "Labels",
       "labels_hint": "Durch Kommas getrennt. Optional.",
       "load": "{{used}} von {{capacity}} belegt",
@@ -24213,7 +24199,7 @@
       "subtitle_leases": "Die Maschinen, die Arbeit für Threads ausführen.",
       "stat_slots_online": "Plätze online",
       "static_title": "Statische Runner",
-      "empty_body_static": "Füge eine Maschine hinzu, die du selbst betreibst, oder registriere Runner unten in einem Pool.",
+      "empty_body_static": "Registriere unten eine Maschine, die du selbst betreibst, oder stelle einen Pool bereit.",
       "open_named": "{{name}} öffnen",
       "docker_command": "In Docker",
       "docker_command_hint": "Startet das Runner-Image. Es bringt sein eigenes Docker mit, oder Podman, wo Docker nicht läuft.",
@@ -24570,6 +24556,37 @@
       "seconds": "{{n}} s",
       "attempt": "Versuch {{n}}",
       "other": "{{label}}: {{value}}"
+    },
+    "deploy": {
+      "register_title": "Runner registrieren",
+      "create_token": "Token erstellen",
+      "new_token": "Neues Token",
+      "how": "Wie es läuft",
+      "command": "Befehl",
+      "file": "Datei",
+      "copy_file": "Datei kopieren",
+      "download": "Herunterladen",
+      "download_all": "Alle herunterladen",
+      "load_failed": "Die Vorlagen konnten nicht geladen werden.",
+      "pool_title": "Pool bereitstellen",
+      "platform": "Plattform",
+      "tool": "Werkzeug",
+      "pool": "Pool",
+      "create_tokens": "Tokens erstellen",
+      "new_tokens": "Neue Tokens",
+      "no_pool": "Lege zuerst einen Pool an. Seine ID und Tokens kommen in diese Vorlagen.",
+      "tokens_once": "Nur einmal angezeigt. Die Tokens gelten bis {{when}}.",
+      "hint_ecs": "Fargate kann keine verschachtelten Container ausführen, daher bedient jeder Runner eine Lease und beendet sich.",
+      "hint_ec2": "Setze die Höchstzahl der Runner auf das Autoscale-Maximum des Pools.",
+      "hint_kubernetes": "Installiere zuerst KEDA im Cluster.",
+      "tab_docker": "Docker",
+      "tab_compose": "Docker Compose",
+      "tab_ec2_cloudformation": "EC2 CloudFormation",
+      "tab_ec2_terraform": "EC2 Terraform",
+      "platform_kubernetes": "Kubernetes",
+      "tool_cloudformation": "CloudFormation",
+      "tool_terraform": "Terraform",
+      "tool_helm": "Helm"
     }
   }
 }
