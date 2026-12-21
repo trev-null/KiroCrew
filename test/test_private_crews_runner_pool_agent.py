@@ -172,6 +172,48 @@ async def test_the_first_stop_drains_a_busy_runner_and_it_exits_once_idle(
         assert agent._stopping.is_set()
 
 
+@pytest.mark.asyncio
+async def test_a_runner_started_again_after_draining_itself_takes_work(tmp_path: Path) -> None:
+    """A stop that drained it, then a kill and a start (a service restart): it serves again."""
+    async with world(tmp_path) as w:
+        pool = await pool_of(w, everyone=True)
+        token = await enroll_token(w, pool["id"])
+        first = _agent(w, tmp_path / "state", token["secret"])
+        async with aiohttp.ClientSession() as http:
+            await first.register(http)
+            await _lease(w, pool["id"])
+            await first.cycle(http, wait=0)
+            first.stop()
+            await first.cycle(http, wait=0)
+            runner_id = first.runner_id
+            assert w.ctx.store.runner(runner_id).draining
+            again = _agent(w, tmp_path / "state", token["secret"])
+            await again.register(http)
+            await again.cycle(http, wait=0)
+            assert not w.ctx.store.runner(runner_id).draining
+            await again.cycle(http, wait=0)
+            assert not w.ctx.store.runner(runner_id).draining
+
+
+@pytest.mark.asyncio
+async def test_a_drain_an_admin_set_outlives_a_restart(tmp_path: Path) -> None:
+    async with world(tmp_path) as w:
+        pool = await pool_of(w, everyone=True)
+        token = await enroll_token(w, pool["id"])
+        first = _agent(w, tmp_path / "state", token["secret"])
+        async with aiohttp.ClientSession() as http:
+            await first.register(http)
+            await first.cycle(http, wait=0)
+            status, _b, _h = await w.admin.post(
+                f"/api/v1/admin/runners/{first.runner_id}/drain", {"draining": True}
+            )
+            assert status == 200
+            again = _agent(w, tmp_path / "state", token["secret"])
+            await again.register(http)
+            await again.cycle(http, wait=0)
+            assert w.ctx.store.runner(first.runner_id).draining
+
+
 def test_a_lease_folder_is_named_by_a_lease_id_only(tmp_path: Path) -> None:
     folders = LeaseWorkspaces(tmp_path)
     for bad in ("../x", "c-abc", ""):

@@ -13,7 +13,8 @@ A pool runner also reports its facts with every poll, rotates its token when a
 poll asks, holds a folder per lease (:mod:`.runner_pool_agent`), keeps its
 platform from removing it while it holds one (``--protect``), and on the first
 SIGTERM drains: nothing new is placed on it, and it exits once its leases end.
-A second SIGTERM exits at once.
+A second SIGTERM exits at once. The next start lifts a drain the runner asked
+for itself (``drained.json`` in its state directory); one an admin set stays.
 
 The server URL must be ``https://`` unless it names this machine's loopback: the
 runner token and every snapshot key travel on that connection.
@@ -100,6 +101,9 @@ logger = logging.getLogger(__name__)
 
 DEFAULT_STATE_DIR = Path("~/.kiro/private-crews-runner")
 STATE_FILE = "runner.json"
+#: Written when this runner asks the server to drain it (its own SIGTERM); the
+#: next start lifts that drain. A drain an admin set has no such file and stays.
+DRAINED_FILE = "drained.json"
 TOKEN_ENV = "KIROCREW_PRIVATE_CREWS_RUNNER_TOKEN"
 ENROLLMENT_TOKEN_ENV = "KIROCREW_PRIVATE_CREWS_ENROLLMENT_TOKEN"
 SNAPSHOT_SCRATCH = "snapshots"
@@ -187,6 +191,22 @@ class RunnerState:
             isinstance(data, dict) and data.get("server") == server and data.get("retired") is True
         )
 
+    def mark_drained(self, server: str) -> None:
+        """Remember that this runner drained itself on ``server``."""
+        mkdirs_owner_only(self.dir)
+        body = json.dumps({"server": server}).encode("utf-8")
+        atomic_write(self.dir / DRAINED_FILE, body, mode=0o600, restrict_to_owner=True)
+
+    def drained(self, server: str) -> bool:
+        try:
+            data = json.loads((self.dir / DRAINED_FILE).read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return False
+        return isinstance(data, dict) and data.get("server") == server
+
+    def clear_drained(self) -> None:
+        (self.dir / DRAINED_FILE).unlink(missing_ok=True)
+
     def _write(self, data: dict[str, Any]) -> None:
         mkdirs_owner_only(self.dir)
         body = json.dumps(data)
@@ -240,6 +260,8 @@ class RunnerAgent:
         #: Set by the first stop of a pool runner: it takes no more work and exits once idle.
         self.draining = False
         self._drain_told = False
+        #: This runner drained itself before it last stopped: lift that on the server.
+        self._lift_drain = self.state.drained(self.server)
         #: Its pool retires a runner after a lease: exit once idle and never serve again.
         self.retiring = False
         self._served_lease = False
@@ -365,6 +387,11 @@ class RunnerAgent:
     async def tell_draining(self, http: aiohttp.ClientSession) -> None:
         await self._post(http, DRAIN_PATH, {"draining": True}, bearer=self._runner_token)
         self._drain_told = True
+        self._lift_drain = False
+        try:
+            self.state.mark_drained(self.server)
+        except OSError as exc:
+            logger.warning("could not record that this runner drained: %s", exc)
         logger.info(
             "draining: no new work; exiting once %d lease(s) end", len(self.workspaces.live())
         )
@@ -383,6 +410,13 @@ class RunnerAgent:
             self._results = []
         if self.draining and not self._drain_told:
             await self.tell_draining(http)
+        elif self._lift_drain and not self.draining:
+            # Stopped while draining, now started again: it takes work once more.
+            await self._post(http, DRAIN_PATH, {"draining": False}, bearer=self._runner_token)
+            self._lift_drain = False
+            with contextlib.suppress(OSError):
+                self.state.clear_drained()
+            logger.info("started again after draining: taking new work")
         answer = await self._post(
             http,
             POLL_PATH,
