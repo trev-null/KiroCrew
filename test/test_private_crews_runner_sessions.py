@@ -32,7 +32,7 @@ async def test_a_profile_is_kept_sealed_and_read_back_by_name_only(tmp_path: Pat
         assert body["harness"]["variables"][0]["name"] == "ANTHROPIC_API_KEY"
         _s, listed, _ = await w.ada.get("/api/v1/me/harness-profile")
         assert "sk-secret-1234" not in json.dumps(listed)
-        assert listed["suggested"]["claude"] == ["ANTHROPIC_API_KEY"]
+        assert listed["suggested"]["claude"] == ["ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN"]
         assert [r["harness"] for r in listed["harnesses"]] == ["claude"]
         # Sealed at rest; the server opens it only for the member it belongs to.
         ada = w.ctx.store.members_by_email("ada@corp.example")[0]

@@ -349,10 +349,14 @@ carries the same note.
 `server_credential_env` names the environment variables that sign a harness in
 when they are in the environment it is spawned with, each one the harness itself
 reads as its model credential (`KIRO_API_KEY` for kiro-cli and KAS,
-`ANTHROPIC_API_KEY` for Claude Code; `agent_sdk/host_auth.py`). A Private Shared
+`ANTHROPIC_API_KEY` or `CLAUDE_CODE_OAUTH_TOKEN` for Claude Code,
+`DEEPSEEK_API_KEY` for DeepSeek; `agent_sdk/host_auth.py`). A Private Shared
 Crews server reads the same field to suggest which sign-ins a member keeps for
 chats on its runner pools ([private-crews](private-crews.md), "Harness
-sign-ins").
+sign-ins"). `remote_login_argv`, `remote_login_env` and `remote_login_pattern`
+declare a harness's account sign-in for another machine, run on this computer
+(Claude Code's `claude setup-token`, whose token Claude Code reads from
+`CLAUDE_CODE_OAUTH_TOKEN`); empty for every other harness.
 
 Installed and signed-in are separate questions with separate remedies, which is
 why the last row answers only the first. `agent_sdk/backend_install.py` probes no

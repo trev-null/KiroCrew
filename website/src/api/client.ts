@@ -203,6 +203,7 @@ export type {
   PrivateServerInfo,
   PrivateServerHarnessProfile,
   PrivateServerDesktopRunner,
+  HarnessRemoteLogin,
   PrivateServerFolder,
   PrivateServerFolderSession,
   PrivateServerFolderShare,

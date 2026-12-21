@@ -294,10 +294,21 @@ and the runner-side routes) and `api` (the HTTP routes).
   names. At most 8 variables of 4,096 characters; a name that changes how a
   process starts (`PATH`, `HOME`, `LD_*`, `DYLD_*`, `PYTHON*`, `NODE_*`,
   `KIROCREW_*`, `GIT_*`, `SSH_*`) is refused. `suggested` lists each harness's
-  declared `server_credential_env`. The person sets these from their own
-  computer (`dashboard/handlers/private_server_harness_profile.py`, which can
-  send this computer's vault secret or environment value of each name), and
-  the server hands them to the session host only inside a frame's `env`.
+  declared `server_credential_env`. The person shares these from their own
+  computer (`dashboard/handlers/private_server_harness_profile.py`), never by
+  typing them again: for each harness it sends what Settings > Agent Harness
+  keeps for it (`agent.strands_env`, `agent.deepseek_env`, resolved from the
+  vault) and this computer's vault secret or environment value of each
+  suggested name, and the server hands them to the session host only inside a
+  frame's `env`. Claude Code can be shared without an API key: Settings >
+  Agent Harness runs its account sign-in for remote servers (`claude
+  setup-token`, the declaration's `remote_login_*` fields,
+  `dashboard/handlers/harness_remote_login.py` and
+  `private_servers/remote_login.py`) on this computer, in a pseudo-terminal,
+  and keeps the one-year token it prints in the vault as
+  `CLAUDE_CODE_OAUTH_TOKEN`, which Claude Code on a runner reads. Kiro has no
+  such token: kiro-cli's device-flow login is kept on the machine that ran it,
+  so a runner signs Kiro in with `KIRO_API_KEY`.
 - **The runner agent in a pool** (`sandboxes.runner_agent`,
   `sandboxes.runner_pool_agent`). `--enrollment-token` enrolls it; it sends its
   facts with every poll, rotates when a poll says `rotate`, keeps one owner-only
@@ -882,7 +893,14 @@ case: a refusal the server answered with its own lower-case code is mapped
 **Harness sign-ins from the client.** `GET /api/private-servers/{server_id}/harness-profile`
 and `PUT`/`DELETE .../{harness}` (`dashboard/handlers/private_server_harness_profile.py`)
 read and set the member's harness profile on that server (section 4, "Harness
-sign-ins"), as the person who connected it.
+sign-ins"), as the person who connected it. The read's `suggested` is the
+server's list merged with this build's, and `onThisComputer` names, per harness,
+the variables this computer would send. The UI is one *Share my agent sign-ins*
+switch per server (`PrivateServerHarnessSignIns`): on sends `fromThisComputer`
+for every harness set up here, off deletes every one the server keeps, and
+*Sync* sends them again. `/api/harness-remote-login` (status, start, read, code,
+cancel, forget; owner-only behind the same gate) runs a harness's account
+sign-in for remote servers on this computer and keeps the token in the vault.
 
 **A thread borrows a pool runner.** The same stored sign-in reaches the server's
 runner pools for a chat's agent, through `runner_targets` and `runner_run`

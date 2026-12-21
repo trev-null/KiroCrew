@@ -8485,12 +8485,6 @@
       "refusal_generic": "サーバーとの通信中に問題が発生しました。もう一度お試しください。",
       "signed_in_as_who": "{{who}} としてサインイン中",
       "harness_heading": "{{name}} 上のチャットのサインイン",
-      "harness_not_set": "未設定",
-      "harness_use_local": "このコンピューターのものを使う",
-      "harness_enter": "入力",
-      "harness_remove": "削除",
-      "harness_remove_label": "{{name}} のサインインを削除",
-      "harness_save": "保存",
       "harness_kept_hint": "{{name}} …{{hint}}",
       "folders_heading": "{{name}} の共有フォルダー",
       "folders_new": "新しいフォルダー",
@@ -8510,7 +8504,13 @@
       "folders_delete": "削除",
       "folders_delete_label": "フォルダー {{name}} を削除",
       "folders_delete_title": "{{name}} を削除しますか？",
-      "folders_delete_body": "ランナー上のファイルとチャットは、共有先の全員から削除されます。元に戻すことはできません。"
+      "folders_delete_body": "ランナー上のファイルとチャットは、共有先の全員から削除されます。元に戻すことはできません。",
+      "harness_none": "このコンピューターではまだ何も設定されていません。",
+      "harness_set_up": "Agent Harness で設定",
+      "share_sign_ins": "エージェントのサインインを共有",
+      "harness_sync": "同期",
+      "harness_not_shared": "未共有",
+      "share_notice": "接続しただけでは何も共有されません。共有をオンにすると、Agent Harness のエージェントのサインイン（API キーとアカウントトークン）が {{name}} に送られ、そのランナー上のチャットがあなたとしてサインインします。"
     },
     "privateServerDesktopRunner": {
       "label": "このコンピューターで自分の作業を実行",
@@ -13312,6 +13312,19 @@
       },
       "kiroAccountCredits": {
         "title": "クレジット"
+      },
+      "remoteSignIn": {
+        "title": "リモートサーバー用のサインイン",
+        "signed_in": "サインイン済み",
+        "not_signed_in": "未サインイン",
+        "sign_in": "{{name}} アカウントでサインイン",
+        "sign_in_again": "もう一度サインイン",
+        "remove": "削除",
+        "remove_label": "リモートサーバー用の {{name}} サインインを削除",
+        "open_page": "サインインページを開く",
+        "code_label": "サインインページに表示されたコード（表示された場合）",
+        "send_code": "コードを送信",
+        "cancel": "キャンセル"
       }
     },
     "developerPage": {
@@ -22177,12 +22190,10 @@
     "computeSurvivesStopMicroVm": "わからない場合は、ワークスペースの停止でこのテンプレートのファイルが失われない限り、オンのままにしてください。",
     "checkCoderLogin": "サインインするには、このマシンのターミナルで <code>coder login</code> を実行します。",
     "remoteServer": {
-      "title": "リモートプロファイル",
+      "title": "リモートサーバー",
       "pools": "ランナー",
       "noPools": "{{name}} で使えるランナーはありません。",
-      "free": "空き {{free}}",
-      "default": "デフォルト",
-      "newProfile": "新しいプロファイル"
+      "free": "空き {{free}}"
     }
   },
   "crewEditorNext": {

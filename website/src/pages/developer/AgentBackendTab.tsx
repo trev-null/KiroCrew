@@ -26,6 +26,7 @@ import { OrchestratorMemoryDeepLink, OrchestratorMemoryToggle } from './Orchestr
 import { STRANDS_PYTHON_ENV_QUERY_KEY, StrandsPythonEnvCard } from './StrandsPythonEnvCard'
 import { StrandsSetupCard, StrandsSetupDeepLink } from './StrandsSetupCard'
 import { DeepSeekKeyCard } from './DeepSeekKeyCard'
+import { RemoteSignInCard } from './RemoteSignInCard'
 import { MCP_SERVERS_HREF } from '../connections/connectionsLinks'
 import { AGENT_SANDBOX_PATH } from '../overview/agentSandboxLink'
 import { KIRO_SIGN_IN_BACKEND } from './kiroSignInLink'
@@ -1564,6 +1565,9 @@ export function AgentBackendTab() {
                         <DeepSeekKeyCard />
                       </ErrorBoundary>
                     )}
+                    <ErrorBoundary scope="developer-remote-sign-in" fallback={null}>
+                      <RemoteSignInCard harness={value} />
+                    </ErrorBoundary>
                     {facts(value)}
                   </>
                 ),
