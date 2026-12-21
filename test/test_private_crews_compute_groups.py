@@ -79,7 +79,14 @@ async def test_a_group_of_several_kinds_is_offered_split_and_lands_on_its_kind(
 
         _s, body, _ = await w.ada.get("/api/v1/pools")
         offered = {p["name"]: p for p in body["pools"]}
-        assert set(offered) == {"Default · x86_64 · Linux", "Default · arm64 · macOS"}
+        # The whole group leads, for work that does not mind its OS; then each kind.
+        assert list(offered) == [
+            "Default · Any OS",
+            "Default · x86_64 · Linux",
+            "Default · arm64 · macOS",
+        ]
+        assert offered["Default · Any OS"]["id"] == group["id"]
+        assert offered["Default · Any OS"]["variant"] is None
         mac_choice = offered["Default · arm64 · macOS"]
         assert mac_choice["id"].startswith(group["id"] + "-")
         assert mac_choice["variant"] == {"os": "macos", "arch": "arm64"}
@@ -108,6 +115,30 @@ async def test_a_group_of_several_kinds_is_offered_split_and_lands_on_its_kind(
             {"id": group["id"], "name": "Default", "runners": 2}
         ]
         assert mac["runner_id"]
+
+
+@pytest.mark.asyncio
+async def test_any_os_lands_where_the_most_capacity_is_free(tmp_path: Path) -> None:
+    async with world(tmp_path) as w:
+        pool = await pool_of(w)
+        token = await enroll_token(w, pool["id"])
+        # Named so the pool's own order would pick the Mac first.
+        mac = await w.enroll(token["secret"], "a-mac", MAC)
+        await w.enroll(token["secret"], "b-linux-1", LINUX)
+        await w.enroll(token["secret"], "b-linux-2", LINUX)
+        group = await default_group(w)
+
+        status, body, _ = await w.ada.post("/api/v1/pools/preview", {"pools": [group["id"]]})
+        assert status == 200 and body["plan"]["runner"] != mac["runner_id"]
+        status, body, _ = await w.ada.post(
+            "/api/v1/leases", {"kind": "workspace", "pools": [group["id"]]}
+        )
+        assert status == 201, body
+        # Two Linux runners are free to one Mac, so the Mac stays free for work that needs it.
+        assert body["lease"]["runner_name"].startswith("b-linux-")
+        assert body["lease"]["requires"] == {}
+        lease = w.ctx.store.runner_lease(body["lease"]["id"])
+        assert lease is not None and lease.balance
 
 
 @pytest.mark.asyncio

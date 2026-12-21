@@ -297,6 +297,8 @@ class RunnerLease:
     snapshot_id: str = ""
     #: While ``parked``, when its snapshot is deleted and the lease ends.
     parked_until: float = 0
+    #: Asked through a compute group: placed where the most capacity is free.
+    balance: bool = False
 
     @property
     def live(self) -> bool:
@@ -383,6 +385,7 @@ def _lease(row: sqlite3.Row) -> RunnerLease:
         end_reason=row["end_reason"],
         snapshot_id=row["snapshot_id"],
         parked_until=row["parked_until"],
+        balance=bool(row["balance"]),
     )
 
 
@@ -730,13 +733,15 @@ class PoolRecords:
         hold_minutes: int = 0,
         idle_minutes: int = 0,
         exec_secret: str = "",
+        balance: bool = False,
     ) -> RunnerLease:
         lease_id = ids.new_lease_id()
         now = self.clock()
         self._run(
             "INSERT INTO runner_leases (id, kind, owner_id, pools_json, requires_json, class_key,"
             " crew_id, parent_id, label, state, hold_minutes, idle_minutes, exec_digest,"
-            " requested_at, last_active_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            " requested_at, last_active_at, balance)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 lease_id,
                 kind,
@@ -753,6 +758,7 @@ class PoolRecords:
                 ids.secret_digest(exec_secret) if exec_secret else "",
                 now,
                 now,
+                int(balance),
             ),
         )
         created = self.runner_lease(lease_id)

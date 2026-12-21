@@ -40,6 +40,9 @@ TARGET_RE = re.compile(
     r"(g-[a-z2-7]{%d})(?:-([a-z2-7]{%d}))?" % (ids.SHORT_ID_CHARS, VARIANT_CHARS)
 )
 
+# How a split group's whole-group choice reads, beside its kinds' choices.
+ANY_KIND = "Any OS"
+
 
 class TargetError(Exception):
     """A target this member may not use, or that names nothing this server has."""
@@ -160,7 +163,10 @@ def variants_of(runners: Iterable[Any]) -> list[Variant]:
 
 
 def targets_of(store: Any, group: ComputeGroup) -> list[Target]:
-    """``group`` as a member is offered it: one target per kind when split, else one.
+    """``group`` as a member is offered it: when split, the whole group then one per kind.
+
+    The whole group's target takes any kind and is placed where the most
+    capacity is free, for work that does not mind which OS it runs on.
 
     A group whose only pool is the static runners' offers nothing until a
     runner serves it; any other pool may scale up from none, so it is offered.
@@ -173,7 +179,8 @@ def targets_of(store: Any, group: ComputeGroup) -> list[Target]:
     kinds = variants_of(runners)
     if not group.split or len(kinds) < 2:
         return [Target(group.id, group.name, group, None, pools)]
-    return [
+    whole = Target(group.id, f"{group.name} · {ANY_KIND}", group, None, pools)
+    return [whole] + [
         Target(target_id(group.id, v), f"{group.name} · {v.label}", group, v, pools) for v in kinds
     ]
 

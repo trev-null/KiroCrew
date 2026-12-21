@@ -57,6 +57,7 @@ from kiro_crew.private_crews import ids
 from kiro_crew.private_crews.config import group_key
 from kiro_crew.private_crews.pools.store_compute_groups import (
     COMPUTE_GROUPS_SCHEMA,
+    LEASE_BALANCE_SCHEMA,
     ComputeGroupRecords,
 )
 from kiro_crew.private_crews.pools.store_execs import ExecRecords
@@ -317,6 +318,9 @@ MIGRATIONS: tuple[str, ...] = (
     # Compute groups: pools shared with people under one name
     # (``pools.store_compute_groups``).
     COMPUTE_GROUPS_SCHEMA,
+    # Whether a lease is placed where the most capacity is free: one asked
+    # through a compute group (``pools.placement.plan_balanced``).
+    LEASE_BALANCE_SCHEMA,
 )
 SCHEMA_VERSION = len(MIGRATIONS)
 
