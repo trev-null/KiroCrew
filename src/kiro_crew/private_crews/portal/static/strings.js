@@ -260,7 +260,7 @@ const catalog = {
   'settings.sign_in.local_login': 'Username and password sign-in',
   'settings.sign_in.local_login_hint': 'For the accounts created under Users. It stays on until an administrator can sign in through a provider.',
   'settings.sign_in.session_hours': 'Session length (hours)',
-  'settings.sign_in.session_hours_hint': 'How long a sign-in lasts, from 1 to 168 hours.',
+  'settings.sign_in.session_hours_hint': 'How long a sign-in lasts, up to 168 hours. 0 keeps people signed in until they sign out.',
   'settings.sign_in.admins_title': 'Administrators',
   'settings.sign_in.admin_emails': 'Make these emails administrators',
   'settings.sign_in.admin_emails_hint': 'A verified email in this list becomes an administrator when it signs in.',

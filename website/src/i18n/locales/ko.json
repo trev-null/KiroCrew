@@ -8516,6 +8516,12 @@
       "feature_off": "Session Environments가 필요합니다: 설정 > 개발자 > Feature Previews.",
       "signed_out": "여기에서 작업을 실행하려면 다시 연결하세요.",
       "failed": "서버가 이 컴퓨터를 받지 않았습니다. 몇 분 후에 다시 시도합니다."
+    },
+    "privateServerIdle": {
+      "label": "작업이 멈추면 러너 해제(분)",
+      "hint": "작업이 멈추면 러너를 이 서버에 더 빨리 돌려줍니다. 비워 두면 서버의 한도를 따릅니다.",
+      "server_after": "이 서버는 최대 {{n}}분 후에 해제합니다.",
+      "server_never": "이 서버는 해제할 때까지 유지합니다."
     }
   },
   "hooks": {
@@ -23496,7 +23502,6 @@
       "source_file": "server.json에서 가져옴",
       "source_saved": "여기에서 저장됨",
       "unsaved": "저장하지 않은 변경 사항이 있습니다.",
-      "default_value": "기본값: {{value}}",
       "source_default_hint": "이 섹션에 저장된 값이 아직 없어 기본값이 적용됩니다. 여기서 저장하면 대체됩니다.",
       "source_file_hint": "이 값은 server.json에서 옵니다. 여기서 저장하면 되돌릴 때까지 파일보다 우선합니다.",
       "source_saved_hint": "여기에 저장됨. 이 값이 기본값을 대체합니다.",
@@ -23626,6 +23631,8 @@
       "scopes": "범위",
       "session_hours": "세션 길이(시간)",
       "session_hours_hint": "로그인이 유지되는 시간으로, 1~168시간입니다.",
+      "session_never": "로그아웃할 때까지 로그인 유지",
+      "session_never_hint": "끄면 각 로그인이 정해진 시간 후에 끝납니다.",
       "source_file": "메타데이터 파일",
       "source_inline": "직접 입력",
       "source_url": "메타데이터 URL",
@@ -23772,6 +23779,9 @@
       "split": "OS와 아키텍처별로 나누기",
       "split_badge": "OS별",
       "split_hint": "러너 종류가 여러 개이면 Linux x86_64나 macOS arm64처럼 하나를 고릅니다.",
+      "idle": "작업이 멈추면 러너 해제(분)",
+      "idle_hint": "작업이 멈춘 뒤 이 그룹의 러너가 유지되는 최대 시간입니다. 각자 데스크톱에서 더 짧게 정할 수 있습니다. 비워 두면 각 풀의 설정을 따릅니다.",
+      "idle_badge": "{{n}}분 후 해제",
       "title": "공유 컴퓨팅"
     }
   }

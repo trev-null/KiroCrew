@@ -145,10 +145,13 @@ async def prepare_runner_session(
                     "This subagent's parent chat has not started on its runner yet. Start "
                     "the parent chat first."
                 )
+            from kiro_crew.private_servers import idle
+
+            asked = await asyncio.to_thread(idle.lease_fields, server_id)
             lease = await pool_client.request_lease(
                 row["url"],
                 token,
-                {"kind": "workspace", "pools": [pool_id], "label": _label(owner_key)},
+                {"kind": "workspace", "pools": [pool_id], "label": _label(owner_key), **asked},
             )
             lease_id = str(lease.get("id") or "")
             created = True

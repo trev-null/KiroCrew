@@ -437,6 +437,9 @@ async def api_private_server_delete(request: web.Request) -> web.Response:
         request.app, server_id, row["url"], conn.token if conn else ""
     )
     revoked = conn is not None and await _revoke_quietly(row["url"], conn.token, conn.token_id)
+    from kiro_crew.private_servers import idle
+
+    await _off_loop(idle.forget, server_id)
     await _off_loop(store.remove, server_id)
     logger.info("private servers: disconnected %s (revoked: %s)", server_id, revoked)
     return _ok({"ok": True, "revoked": revoked})

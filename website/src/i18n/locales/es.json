@@ -8838,6 +8838,12 @@
       "feature_off": "Requiere Session Environments: Configuración > Desarrollador > Feature Previews.",
       "signed_out": "Vuelve a conectarte para ejecutar trabajo aquí.",
       "failed": "El servidor no aceptó este equipo. Lo intentará de nuevo en unos minutos."
+    },
+    "privateServerIdle": {
+      "label": "Liberar un runner cuando termina el trabajo (minutos)",
+      "hint": "Devuelve antes un runner a este servidor cuando termine tu trabajo en él. Déjalo vacío para usar el límite del servidor.",
+      "server_after": "Este servidor lo libera tras {{n}} minutos como máximo.",
+      "server_never": "Este servidor lo mantiene hasta que lo liberes."
     }
   },
   "hooks": {
@@ -24550,7 +24556,6 @@
       "source_file": "Desde server.json",
       "source_saved": "Guardado aquí",
       "unsaved": "Tienes cambios sin guardar.",
-      "default_value": "Predeterminado: {{value}}",
       "source_default_hint": "Aún no hay nada guardado en esta sección, así que se aplican los valores predeterminados. Guardar aquí los reemplaza.",
       "source_file_hint": "Estos valores vienen de server.json. Guardar aquí anula el archivo hasta que lo reviertas.",
       "source_saved_hint": "Guardado aquí. Estos valores reemplazan los predeterminados.",
@@ -24680,6 +24685,8 @@
       "scopes": "Ámbitos",
       "session_hours": "Duración de la sesión (horas)",
       "session_hours_hint": "Cuánto dura un inicio de sesión, de 1 a 168 horas.",
+      "session_never": "Mantener la sesión iniciada hasta cerrarla",
+      "session_never_hint": "Desactívalo para terminar cada inicio de sesión tras un número fijo de horas.",
       "source_file": "Archivo de metadatos",
       "source_inline": "Introducir a mano",
       "source_url": "URL de metadatos",
@@ -24826,6 +24833,9 @@
       "split": "Dividir por SO y arquitectura",
       "split_badge": "Dividido por SO",
       "split_hint": "Si sus runners son de varios tipos, se elige uno, como Linux x86_64 o macOS arm64.",
+      "idle": "Liberar un runner cuando termina el trabajo (minutos)",
+      "idle_hint": "Lo máximo que un runner de este grupo se mantiene cuando termina el trabajo en él. Cada persona puede elegir menos en su escritorio. Déjalo vacío para usar el ajuste de cada pool.",
+      "idle_badge": "Se libera tras {{n}} min",
       "title": "Cómputo compartido"
     }
   }

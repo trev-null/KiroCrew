@@ -143,6 +143,12 @@ LEASE_BODY: dict[str, Any] = {
         },
         "requires": _REQUIRES,
         "hold_minutes": {"type": "integer", "minimum": 0, "maximum": model.MAX_HOLD_MINUTES},
+        "idle_minutes": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": model.MAX_IDLE_MINUTES,
+            "description": "Release sooner once work stops; never later than the pool or group.",
+        },
         "label": {"type": "string", "maxLength": 120},
         "parent_id": {"type": "string", "maxLength": 40},
     },
@@ -278,6 +284,8 @@ def _rules_view(settings: model.PoolSettings) -> dict[str, Any]:
         },
         "requires": settings.requires.to_public(),
         "aux": {"enabled": settings.aux_enabled, "per_person": settings.aux_per_person},
+        # Minutes a lease stays once work on it stops; 0 is never released for it.
+        "idle_minutes": settings.idle_minutes,
     }
 
 
@@ -566,6 +574,9 @@ def _target_view(ctx: ServerContext, target: compute_groups.Target) -> dict[str,
     figures.pop("_online"), figures.pop("_load")
     first = next((p for p in (store.pool(i) for i in target.pool_ids) if p is not None), None)
     rules = _rules_view(pool_settings(first) if first else model.PoolSettings())
+    rules["idle_minutes"] = model.tightest_idle(
+        rules["idle_minutes"], target.group.max_idle_minutes
+    )
     if target.variant is not None:
         rules["requires"] = target.variant.requires().to_public()
     return {
@@ -611,7 +622,7 @@ async def preview(request: web.Request) -> web.Response:
     service = leases_of(ctx)
     asked = tuple(body["pools"])
     try:
-        pools, need, _ = await call(ctx, service.expand, member, asked, need)
+        pools, need, _, _ = await call(ctx, service.expand, member, asked, need)
     except LeaseError as exc:
         raise _from_lease_error(exc) from None
     views = await call(ctx, service.views, member, pools)
@@ -649,6 +660,7 @@ async def request_lease(request: web.Request) -> web.Response:
             pools=body["pools"],
             requires=body.get("requires"),
             hold_minutes=body.get("hold_minutes"),
+            idle_minutes=body.get("idle_minutes"),
             label=str(body.get("label") or ""),
             parent_id=str(body.get("parent_id") or ""),
         )

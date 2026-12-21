@@ -8677,6 +8677,12 @@
       "feature_off": "Benötigt Session Environments: Einstellungen > Entwickler > Feature Previews.",
       "signed_out": "Verbinde dich erneut, um hier Arbeit auszuführen.",
       "failed": "Der Server hat diesen Computer nicht angenommen. Er versucht es in einigen Minuten erneut."
+    },
+    "privateServerIdle": {
+      "label": "Runner nach Arbeitsende freigeben (Minuten)",
+      "hint": "Gib einen Runner früher an diesen Server zurück, sobald deine Arbeit darauf endet. Leer lassen, um das Limit des Servers zu nutzen.",
+      "server_after": "Dieser Server gibt ihn nach höchstens {{n}} Minuten frei.",
+      "server_never": "Dieser Server behält ihn, bis du ihn freigibst."
     }
   },
   "hooks": {
@@ -24023,7 +24029,6 @@
       "source_file": "Aus server.json",
       "source_saved": "Hier gespeichert",
       "unsaved": "Du hast ungespeicherte Änderungen.",
-      "default_value": "Standard: {{value}}",
       "source_default_hint": "Für diesen Abschnitt ist noch nichts gespeichert, daher gelten die integrierten Standardwerte. Speichern hier ersetzt sie.",
       "source_file_hint": "Diese Werte stammen aus server.json. Speichern hier überschreibt die Datei, bis Sie zurücksetzen.",
       "source_saved_hint": "Hier gespeichert. Diese Werte ersetzen die integrierten Standardwerte.",
@@ -24153,6 +24158,8 @@
       "scopes": "Scopes",
       "session_hours": "Sitzungsdauer (Stunden)",
       "session_hours_hint": "Wie lange eine Anmeldung gilt, von 1 bis 168 Stunden.",
+      "session_never": "Angemeldet bleiben bis zur Abmeldung",
+      "session_never_hint": "Ausschalten, um jede Anmeldung nach einer festen Stundenzahl zu beenden.",
       "source_file": "Metadatendatei",
       "source_inline": "Von Hand eingeben",
       "source_url": "Metadaten-URL",
@@ -24299,6 +24306,9 @@
       "split": "Nach Betriebssystem und Architektur aufteilen",
       "split_badge": "Nach OS aufgeteilt",
       "split_hint": "Haben die Runner mehrere Arten, wählt man eine, etwa Linux x86_64 oder macOS arm64.",
+      "idle": "Runner nach Arbeitsende freigeben (Minuten)",
+      "idle_hint": "Höchstens so lange bleibt ein Runner dieser Gruppe, nachdem die Arbeit darauf endet. Personen können auf ihrem Desktop weniger wählen. Leer lassen, um die Einstellung jedes Pools zu nutzen.",
+      "idle_badge": "Freigabe nach {{n}} Min.",
       "title": "Geteilte Rechenleistung"
     }
   }

@@ -8838,6 +8838,12 @@
       "feature_off": "Nécessite Session Environments : Paramètres > Développeur > Feature Previews.",
       "signed_out": "Reconnectez-vous pour exécuter du travail ici.",
       "failed": "Le serveur n'a pas accepté cet ordinateur. Nouvel essai dans quelques minutes."
+    },
+    "privateServerIdle": {
+      "label": "Libérer un runner après la fin du travail (minutes)",
+      "hint": "Rendez un runner à ce serveur plus tôt une fois votre travail terminé. Laissez vide pour utiliser la limite du serveur.",
+      "server_after": "Ce serveur le libère après {{n}} minutes au plus.",
+      "server_never": "Ce serveur le garde jusqu'à ce que vous le libériez."
     }
   },
   "hooks": {
@@ -24550,7 +24556,6 @@
       "source_file": "Depuis server.json",
       "source_saved": "Enregistré ici",
       "unsaved": "Tu as des modifications non enregistrées.",
-      "default_value": "Par défaut : {{value}}",
       "source_default_hint": "Rien n'est encore enregistré pour cette section : les valeurs par défaut s'appliquent. Enregistrer ici les remplace.",
       "source_file_hint": "Ces valeurs viennent de server.json. Enregistrer ici remplace le fichier jusqu'à ce que vous rétablissiez.",
       "source_saved_hint": "Enregistré ici. Ces valeurs remplacent les valeurs par défaut.",
@@ -24680,6 +24685,8 @@
       "scopes": "Portées",
       "session_hours": "Durée de session (heures)",
       "session_hours_hint": "Durée de validité d'une connexion, de 1 à 168 heures.",
+      "session_never": "Garder les personnes connectées jusqu'à leur déconnexion",
+      "session_never_hint": "Désactivez pour terminer chaque connexion après un nombre d'heures fixe.",
       "source_file": "Fichier de métadonnées",
       "source_inline": "Saisir à la main",
       "source_url": "URL des métadonnées",
@@ -24826,6 +24833,9 @@
       "split": "Séparer par OS et architecture",
       "split_badge": "Séparé par OS",
       "split_hint": "Si ses runners sont de plusieurs types, on en choisit un, comme Linux x86_64 ou macOS arm64.",
+      "idle": "Libérer un runner après la fin du travail (minutes)",
+      "idle_hint": "La durée maximale pendant laquelle un runner de ce groupe reste une fois le travail terminé. Chacun peut choisir moins sur son ordinateur. Laissez vide pour utiliser le réglage de chaque pool.",
+      "idle_badge": "Libéré après {{n}} min",
       "title": "Calcul partagé"
     }
   }

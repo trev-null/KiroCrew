@@ -482,6 +482,15 @@ use every pool.
   ordinary lease would. A lease placed at once takes its hold and idle rules from
   the pool it lands on. A pool id named outright still works (clients before
   groups keep it), admitted by the same rule.
+- **Idle release.** A group's `max_idle_minutes` (schema step 10, 0 to
+  `model.MAX_IDLE_MINUTES`, 0 leaving it to each pool) caps how long a lease
+  asked through it stays active once work on it stops, before the sweep
+  releases it into its hold. A lease request may carry its own `idle_minutes`
+  (the person's choice, from their client). The lease gets the shortest of the
+  pool's `idle_minutes`, the tightest group cap among the targets it names and
+  the asked minutes, any of them 0 meaning no limit from it
+  (`model.tightest_idle`). A member's choice in `GET /api/v1/pools` carries the
+  `idle_minutes` that apply to it.
 - **Routes** (admin, session only for writes): `GET/POST
   /api/v1/admin/compute-groups`, `PATCH/DELETE .../{id}`; a view lists its
   pools by name, its members with labels and the `choices` a member is offered
@@ -974,6 +983,17 @@ pick up the same lease and command. Each run is a SEL row
 (`private_servers.runner_run`: server, pool, the command's first 200
 characters). Archives each way are capped at 40 MiB compressed.
 
+**Releasing a runner sooner** (`private_servers.idle`,
+`dashboard/handlers/private_server_idle.py`). Each server's card has *Release a
+runner after work stops (minutes)*: `private_servers.idle_minutes` maps a server
+id to the minutes the person wants, and each chat's workspace lease asks the
+server for them (`idle_minutes`), which the server takes only when shorter than
+its own (section 4, "Compute groups", "Idle release"). `GET
+/api/private-servers/{id}/idle` returns `{minutes, server_minutes}`, the latter
+the longest idle release among the server's shared choices (0 never, `null`
+when the server could not be asked); `PUT` takes `{minutes}`, 0 leaving it to
+the server. Disconnecting a server drops its entry.
+
 **This computer runs its person's work** (`private_servers.desktop_runner`,
 `dashboard/handlers/private_server_desktop_runner.py`). For each connected
 server, unless its id is in `private_servers.desktop_runner_off`, the gateway
@@ -1269,8 +1289,9 @@ by that token's `token.create` audit row with `via: connect`. Step 7
 (`store_runners.DESKTOP_RUNNERS_SCHEMA`) adds the runner's `owner_id`, the member
 a desktop runner belongs to (section 4, "Desktops"). Step 8
 (`pools.store_compute_groups.COMPUTE_GROUPS_SCHEMA`) adds compute groups, their
-pools and their members, and step 9 (`LEASE_BALANCE_SCHEMA`) the runner lease's
-`balance` (section 4, "Compute groups"). A new table or
+pools and their members, step 9 (`LEASE_BALANCE_SCHEMA`) the runner lease's
+`balance`, and step 10 (`GROUP_IDLE_SCHEMA`) a group's `max_idle_minutes`
+(section 4, "Compute groups"). A new table or
 column is a new step at the end, never an edit to a released one. A database
 from a newer server (more steps than this one knows) is refused.
 
@@ -1285,12 +1306,15 @@ section (`kc-settings-sign-in`, `kc-settings-users`, `kc-settings-json`) for an 
 the addresses to register at the identity provider (the OIDC redirect URI; a
 SAML provider's ACS and SP metadata URLs), a provider dialog for every field of
 either type with a *Test* button, the auto-admin emails, the local sign-in
-switch and the session length. A secret field shows `set ••••abcd` with
+switch and the session length: *Keep people signed in until they sign out*
+(`auth.session_hours` 0, the default: a sign-in and its cookie last
+`config.NEVER_EXPIRES_SECONDS`, the longest a browser keeps a cookie) or, with
+it off, a number of hours from 1 to 168. A secret field shows `set ••••abcd` with
 *Replace*; it is write-only. A section's page saves the whole section, says
 when the file also sets it, and *Revert* drops the saved copy. A section's
 view carries `defaults`, the built-in value of each number setting
-(`session_hours`, `clock_skew_seconds`, from `config.DEFAULT_*`), which an empty field shows as its placeholder so an
-admin can tell unset from zero; the save bar shows only while the section has
+(`session_hours`, `clock_skew_seconds`, from `config.DEFAULT_*`), which an empty field shows as its placeholder (the bare number, so a narrow
+field still shows it) so an admin can tell unset from zero; the save bar shows only while the section has
 unsaved edits, a save error or a saved copy to revert. The audit log reads a
 time window (`since`), folds runs of identical entries into one row with a
 count, words each detail (`pages/auditDetail.ts`) and exports the filtered

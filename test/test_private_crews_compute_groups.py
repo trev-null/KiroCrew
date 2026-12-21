@@ -6,6 +6,7 @@ Spec: ``docs/system-specs/modules/private-crews.md``, "Compute groups".
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any, Optional
 
 import pytest
 from private_crews_helpers import Clock, add_member
@@ -223,3 +224,31 @@ async def test_a_borrow_skips_a_groups_pools_that_lend_nothing(tmp_path: Path) -
             "/api/v1/leases", {"kind": "workspace", "pools": [group["id"]]}
         )
         assert status == 201, body
+
+
+@pytest.mark.asyncio
+async def test_a_group_caps_how_long_a_lease_stays_once_work_stops(tmp_path: Path) -> None:
+    async with world(tmp_path) as w:
+        pool = await pool_of(w)
+        token = await enroll_token(w, pool["id"])
+        await w.enroll(token["secret"], "linux-1", LINUX)
+        await w.enroll(token["secret"], "linux-2", LINUX)
+        await w.enroll(token["secret"], "linux-3", LINUX)
+        group = await default_group(w)
+        changed = await share_with(w, group["id"], max_idle_minutes=10)
+        assert changed["max_idle_minutes"] == 10
+        _s, body, _ = await w.ada.get("/api/v1/pools")
+        assert body["pools"][0]["idle_minutes"] == 10
+
+        async def idle(asked: Optional[int]) -> int:
+            req: dict[str, Any] = {"kind": "workspace", "pools": [group["id"]]}
+            if asked is not None:
+                req["idle_minutes"] = asked
+            status, body, _ = await w.ada.post("/api/v1/leases", req)
+            assert status == 201, body
+            return int(body["lease"]["idle_minutes"])
+
+        # The pool's 30 minutes, the group's 10 and the person's own: the shortest wins.
+        assert await idle(None) == 10
+        assert await idle(5) == 5
+        assert await idle(60) == 10

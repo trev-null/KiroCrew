@@ -8838,6 +8838,12 @@
       "feature_off": "Requer Session Environments: Configurações > Desenvolvedor > Feature Previews.",
       "signed_out": "Conecte-se novamente para executar trabalho aqui.",
       "failed": "O servidor não aceitou este computador. Ele tentará de novo em alguns minutos."
+    },
+    "privateServerIdle": {
+      "label": "Liberar um runner quando o trabalho para (minutos)",
+      "hint": "Devolva um runner a este servidor mais cedo quando seu trabalho nele parar. Deixe vazio para usar o limite do servidor.",
+      "server_after": "Este servidor o libera após no máximo {{n}} minutos.",
+      "server_never": "Este servidor o mantém até você liberá-lo."
     }
   },
   "hooks": {
@@ -24550,7 +24556,6 @@
       "source_file": "Do server.json",
       "source_saved": "Salvo aqui",
       "unsaved": "Você tem alterações não salvas.",
-      "default_value": "Padrão: {{value}}",
       "source_default_hint": "Nada foi salvo nesta seção ainda, então os padrões integrados valem. Salvar aqui os substitui.",
       "source_file_hint": "Estes valores vêm de server.json. Salvar aqui substitui o arquivo até você reverter.",
       "source_saved_hint": "Salvo aqui. Estes valores substituem os padrões integrados.",
@@ -24680,6 +24685,8 @@
       "scopes": "Escopos",
       "session_hours": "Duração da sessão (horas)",
       "session_hours_hint": "Quanto tempo dura um login, de 1 a 168 horas.",
+      "session_never": "Manter as pessoas conectadas até saírem",
+      "session_never_hint": "Desative para encerrar cada login após um número fixo de horas.",
       "source_file": "Arquivo de metadados",
       "source_inline": "Digitar manualmente",
       "source_url": "URL de metadados",
@@ -24826,6 +24833,9 @@
       "split": "Dividir por SO e arquitetura",
       "split_badge": "Dividido por SO",
       "split_hint": "Se os runners forem de vários tipos, escolhe-se um, como Linux x86_64 ou macOS arm64.",
+      "idle": "Liberar um runner quando o trabalho para (minutos)",
+      "idle_hint": "O máximo que um runner deste grupo fica depois que o trabalho nele para. As pessoas podem escolher menos no computador. Deixe vazio para usar a configuração de cada pool.",
+      "idle_badge": "Libera após {{n}} min",
       "title": "Computação compartilhada"
     }
   }

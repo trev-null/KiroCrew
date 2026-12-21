@@ -20,6 +20,9 @@ import { CardHead, CARD_TITLE_ROW, CopyUrl, GroupHeaderRow, ListField, NumberFie
 import { ProviderDialog } from './ProviderDialog'
 import { type Doc, fillProviderId, obj, str, useSectionEditor } from './useSectionEditor'
 
+/** The length a sign-in gets when an admin turns off "until they sign out". */
+const SESSION_HOURS_WHEN_LIMITED = 12
+
 export function SignInSection() {
   const editor = useSectionEditor('sign_in')
   const { doc, update, view } = editor
@@ -29,6 +32,11 @@ export function SignInSection() {
   const providers = (Array.isArray(doc.providers) ? doc.providers : []).map(obj)
   const urls = view?.urls ?? {}
   const admins = (members.data ?? []).filter(m => m.role === 'admin')
+  // Unset or 0: a sign-in lasts until its person signs out.
+  const sessionHours = typeof doc.session_hours === 'number' ? doc.session_hours : 0
+  // Kept while the hours field is cleared to type a new number, so it does not vanish.
+  const [limited, setLimited] = useState(false)
+  const showHours = sessionHours > 0 || limited
 
   const applyProvider = (provider: Doc) => {
     const index = dialog?.index ?? null
@@ -98,7 +106,18 @@ export function SignInSection() {
           checked={doc.local_login !== false}
           onChange={v => update(d => { if (v) delete d.local_login; else d.local_login = false })}
         />
-        <NumberField doc={doc} field="session_hours" onEdit={update} fallback={view?.defaults?.session_hours} min={1} max={168} label={i18nT('privateCrews.signInSettings.session_hours')} description={i18nT('privateCrews.signInSettings.session_hours_hint')} />
+        <SettingsToggle
+          label={i18nT('privateCrews.signInSettings.session_never')}
+          description={i18nT('privateCrews.signInSettings.session_never_hint')}
+          checked={!showHours}
+          onChange={v => {
+            setLimited(!v)
+            update(d => { if (v) delete d.session_hours; else d.session_hours = SESSION_HOURS_WHEN_LIMITED })
+          }}
+        />
+        {showHours && (
+          <NumberField doc={doc} field="session_hours" onEdit={update} min={1} max={168} label={i18nT('privateCrews.signInSettings.session_hours')} description={i18nT('privateCrews.signInSettings.session_hours_hint')} />
+        )}
       </SettingsCard>
       <SettingsGroupHeader title={i18nT('privateCrews.signInSettings.admins_title')} />
       <SettingsCard>

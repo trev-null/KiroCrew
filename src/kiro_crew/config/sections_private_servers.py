@@ -15,6 +15,11 @@ thread's step to its person's own desktop (the server's desktops' pool,
 :mod:`kiro_crew.private_servers.desktop_runner`); that is on for every server
 until its id is listed here, from that server's card in Settings.
 
+``private_servers.idle_minutes`` maps a connected server's id to how many
+minutes a runner this person leases there is kept once their work on it stops,
+when they want it handed back sooner than the server would. The server never
+keeps it longer than its own limit; a server with no entry uses that limit.
+
 An entry that breaks the shape below is left out with a warning, never fatal: a
 hand-edited file still loads.
 
@@ -69,6 +74,17 @@ class PrivateServersConfig:
             "server's card in Settings > Session Environments > Kiro Crew Server. "
             "Read within a minute; no "
             "restart.",
+        ),
+    )
+    idle_minutes: dict[str, int] = field(
+        default_factory=dict,
+        metadata=_meta(
+            "Release a server's runner sooner",
+            "Per connected server id (ps-...), the minutes a runner you lease there is "
+            "kept once your work on it stops, when you want it handed back sooner than "
+            "the server would. The server's own limit still applies. Set from the "
+            "server's card in Settings > Session Environments > Kiro Crew Server. Read "
+            "when a chat asks for a runner; no restart.",
         ),
     )
 
@@ -158,10 +174,34 @@ def desktop_runner_off_ids(raw: object) -> list[str]:
     return list(dict.fromkeys(ids))[:MAX_PRIVATE_SERVERS]
 
 
+#: The longest a person may ask a server to keep an idle runner, as the server's own cap.
+MAX_IDLE_MINUTES = 10080
+
+
+def idle_minutes_of(raw: object) -> dict[str, int]:
+    """The usable entries of a raw ``private_servers.idle_minutes``."""
+    if not isinstance(raw, dict):
+        return {}
+    out: dict[str, int] = {}
+    for key, value in raw.items():
+        if (
+            isinstance(key, str)
+            and SERVER_ID_RE.fullmatch(key)
+            and isinstance(value, int)
+            and not isinstance(value, bool)
+            and 1 <= value <= MAX_IDLE_MINUTES
+        ):
+            out[key] = value
+        if len(out) == MAX_PRIVATE_SERVERS:
+            break
+    return out
+
+
 def private_servers_config_from(raw: object) -> PrivateServersConfig:
     """Build :class:`PrivateServersConfig` from a raw ``private_servers`` section."""
     data = raw if isinstance(raw, dict) else {}
     return PrivateServersConfig(
         servers=private_server_rows(data.get("servers")),
         desktop_runner_off=desktop_runner_off_ids(data.get("desktop_runner_off")),
+        idle_minutes=idle_minutes_of(data.get("idle_minutes")),
     )

@@ -272,6 +272,8 @@ export interface ComputeGroup {
   split: boolean
   everyone: boolean
   members: { type: 'member' | 'group'; id: string; label: string }[]
+  /** The longest a lease through it stays once work stops, in minutes; 0 is each pool's. */
+  max_idle_minutes: number
   /** What a member is offered now. */
   choices: { id: string; name: string; runners: number }[]
   created_at?: number
@@ -284,6 +286,7 @@ export interface ComputeGroupChange {
   split?: boolean
   everyone?: boolean
   members?: { type: 'member' | 'group'; id: string }[]
+  max_idle_minutes?: number
 }
 
 export type PoolTokenKind = 'enroll' | 'scale'

@@ -42,8 +42,12 @@ DEFAULT_HOME = Path("~/.kiro/private-crews")
 HOME_ENV = "KIROCREW_PRIVATE_CREWS_HOME"
 
 DEFAULT_PORT = 8443
-DEFAULT_SESSION_HOURS = 12
+#: ``auth.session_hours`` 0: a sign-in lasts until its person signs out.
+SESSION_NEVER_EXPIRES = 0
+DEFAULT_SESSION_HOURS = SESSION_NEVER_EXPIRES
 MAX_SESSION_HOURS = 24 * 7
+#: What a sign-in that never expires is given: the longest a browser keeps a cookie.
+NEVER_EXPIRES_SECONDS = 400 * 24 * 3600
 MAX_PROVIDERS = 10
 DEFAULT_PRODUCT_NAME = "Kiro Crew"
 #: Top-level keys of the hosted Crews' settings: read once, ignored now. A
@@ -217,11 +221,17 @@ PROVIDER_TYPES = ("oidc", "saml")
 class AuthConfig:
     providers: tuple[Provider, ...] = ()
     admins: tuple[str, ...] = ()
+    #: How long a web sign-in lasts; :data:`SESSION_NEVER_EXPIRES` until sign-out.
     session_hours: int = DEFAULT_SESSION_HOURS
     #: A sign-in form that admits any name, for a server on loopback only.
     dev_login: bool = False
     #: Username and password sign-in for the accounts admins create on this server.
     local_login: bool = True
+
+    @property
+    def session_seconds(self) -> int:
+        """How long a web sign-in and its cookie last."""
+        return self.session_hours * 3600 or NEVER_EXPIRES_SECONDS
 
 
 @dataclass(frozen=True)
@@ -459,7 +469,7 @@ def _auth(raw: object, *, loopback: bool) -> AuthConfig:
         providers=providers,
         admins=_strings(data, "admins", "auth", lower=True),
         session_hours=_int(
-            data, "session_hours", "auth", DEFAULT_SESSION_HOURS, 1, MAX_SESSION_HOURS
+            data, "session_hours", "auth", DEFAULT_SESSION_HOURS, 0, MAX_SESSION_HOURS
         ),
         dev_login=dev_login,
         local_login=local_login,

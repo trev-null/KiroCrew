@@ -29,6 +29,7 @@ import ConnectPrivateServerDialog, { ServerMark } from '../../components/Connect
 import PrivateServerHarnessSignIns from '../../components/PrivateServerHarnessSignIns'
 import PrivateServerFolders from '../../components/PrivateServerFolders'
 import PrivateServerDesktopRunner from '../../components/PrivateServerDesktopRunner'
+import PrivateServerIdle from '../../components/PrivateServerIdle'
 import { useConfirm } from '../../components/ConfirmDialog'
 import ErrorNotice from '../../components/ErrorNotice'
 import { Btn, PanelSectionHeader } from '../../components/ui'
@@ -120,6 +121,7 @@ function ServerCard({ server }: { server: PrivateServer }) {
       {server.signedIn && (
         <>
           <PrivateServerDesktopRunner serverId={server.id} />
+          <PrivateServerIdle serverId={server.id} />
           <PrivateServerHarnessSignIns serverId={server.id} serverName={host} />
           <ServerRunners server={server} />
           <PrivateServerFolders serverId={server.id} serverName={host} />

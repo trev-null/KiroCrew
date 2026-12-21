@@ -868,6 +868,14 @@ ROUTES: Final[dict[tuple[str, str], RouteAccess]] = {
     ("PUT", "/api/private-servers/{server_id}/desktop-runner"): RouteAccess(
         "private_servers.desktop_runner.write", UNSTABLE
     ),
+    # How soon a connected server hands back an idle runner of this person's
+    # (handlers/private_server_idle.py).
+    ("GET", "/api/private-servers/{server_id}/idle"): RouteAccess(
+        "private_servers.idle.read", UNSTABLE
+    ),
+    ("PUT", "/api/private-servers/{server_id}/idle"): RouteAccess(
+        "private_servers.idle.write", UNSTABLE
+    ),
     # The harness sign-ins a connected server keeps for this member
     # (handlers/private_server_harness_profile.py): names only on the read.
     ("GET", "/api/private-servers/{server_id}/harness-profile"): RouteAccess(

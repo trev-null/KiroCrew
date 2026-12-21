@@ -3852,6 +3852,12 @@
       "feature_off": "Needs Session Environments: Settings > Developer > Feature Previews.",
       "signed_out": "Connect again to run work here.",
       "failed": "The server didn't take this computer. It tries again in a few minutes."
+    },
+    "privateServerIdle": {
+      "label": "Release a runner after work stops (minutes)",
+      "hint": "Hand a runner back to this server sooner once your work on it stops. Leave empty to use the server's limit.",
+      "server_after": "This server releases it after {{n}} minutes at most.",
+      "server_never": "This server keeps it until you release it."
     }
   },
   "connectedComputers": {
@@ -11113,7 +11119,6 @@
       "source_file": "From server.json",
       "source_saved": "Saved here",
       "unsaved": "You have unsaved changes.",
-      "default_value": "Default: {{value}}",
       "source_default_hint": "Nothing is saved for this section yet, so the built-in defaults apply. Saving here replaces them.",
       "source_file_hint": "These values come from server.json. Saving here overrides the file until you revert.",
       "source_saved_hint": "Saved here. These values replace the built-in defaults.",
@@ -11243,6 +11248,8 @@
       "scopes": "Scopes",
       "session_hours": "Session length (hours)",
       "session_hours_hint": "How long a sign-in lasts, from 1 to 168 hours.",
+      "session_never": "Keep people signed in until they sign out",
+      "session_never_hint": "Turn off to end each sign-in after a set number of hours.",
       "source_file": "Metadata file",
       "source_inline": "Enter by hand",
       "source_url": "Metadata URL",
@@ -11389,6 +11396,9 @@
       "split": "Split by OS and architecture",
       "split_badge": "Split by OS",
       "split_hint": "When its runners are of several kinds, people pick one, such as Linux x86_64 or macOS arm64.",
+      "idle": "Release a runner after work stops (minutes)",
+      "idle_hint": "The most a runner from this group stays once work on it stops. People can pick less on their desktop. Leave empty to use each pool's setting.",
+      "idle_badge": "Releases after {{n}} min",
       "title": "Shared compute"
     }
   },

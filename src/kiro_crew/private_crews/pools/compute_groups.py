@@ -242,6 +242,8 @@ class Expanded:
     requires: model.Requires
     #: Pools only a group brought: a borrowed runner skips those that lend none.
     from_groups: frozenset[str]
+    #: The tightest ``max_idle_minutes`` of the groups named; 0 when none sets one.
+    max_idle_minutes: int = 0
 
 
 def expand(store: Any, member: Member, asked: Sequence[str]) -> Expanded:
@@ -255,6 +257,7 @@ def expand(store: Any, member: Member, asked: Sequence[str]) -> Expanded:
     direct: set[str] = set()
     kinds: list[Variant] = []
     any_kind = False
+    idle_caps: list[int] = []
     for value in asked:
         if not is_target(value):
             if value not in pools:
@@ -263,6 +266,7 @@ def expand(store: Any, member: Member, asked: Sequence[str]) -> Expanded:
             any_kind = True
             continue
         target = resolve(store, member, value)
+        idle_caps.append(target.group.max_idle_minutes)
         if target.variant is None:
             any_kind = True
         else:
@@ -274,7 +278,12 @@ def expand(store: Any, member: Member, asked: Sequence[str]) -> Expanded:
             os=tuple(dict.fromkeys(v.os for v in kinds if v.os)),
             arch=tuple(dict.fromkeys(v.arch for v in kinds if v.arch)),
         )
-    return Expanded(tuple(pools), need, frozenset(p for p in pools if p not in direct))
+    return Expanded(
+        tuple(pools),
+        need,
+        frozenset(p for p in pools if p not in direct),
+        model.tightest_idle(*idle_caps),
+    )
 
 
 __all__ = [
