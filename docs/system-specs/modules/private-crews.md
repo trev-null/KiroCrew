@@ -359,7 +359,10 @@ and the runner-side routes) and `api` (the HTTP routes).
   and keeps the one-year token it prints in the vault as
   `CLAUDE_CODE_OAUTH_TOKEN`, which Claude Code on a runner reads. Kiro has no
   such token: kiro-cli's device-flow login is kept on the machine that ran it,
-  so a runner signs Kiro in with `KIRO_API_KEY`.
+  so a runner signs Kiro in with `KIRO_API_KEY`. A turn that ends because the harness on a
+  runner is signed out (the shared token expired or was revoked) gets a sign-in
+  row naming the server, and the chat's card signs in again here and shares it
+  with that server again (`dashboard/chat_turn/sign_in_row.py`, `kas-auth.md`).
 - **The runner agent in a pool** (`sandboxes.runner_agent`,
   `sandboxes.runner_pool_agent`). `--enrollment-token` enrolls it; it sends its
   facts with every poll, rotates when a poll says `rotate`, keeps one owner-only

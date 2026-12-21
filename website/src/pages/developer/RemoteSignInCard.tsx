@@ -30,7 +30,9 @@ const pollKey = (harness: string, id: string | undefined) => ['harness-remote-lo
 /** How often an open sign-in asks whether the browser finished it. */
 export const REMOTE_LOGIN_POLL_MS = 1_500
 
-export function RemoteSignInCard({ harness }: { harness: string }) {
+/** *onSignedIn* runs once a sign-in this card started finishes, after the token
+ *  is kept: a signed-out chat's card shares it with its server from there. */
+export function RemoteSignInCard({ harness, onSignedIn }: { harness: string; onSignedIn?: () => void }) {
   const { t } = useTranslation()
   const queryClient = useQueryClient()
   const servers = usePrivateServers()
@@ -54,7 +56,7 @@ export function RemoteSignInCard({ harness }: { harness: string }) {
     queryKey: pollKey(harness, login?.id),
     queryFn: async () => {
       const read = (await api.harnessRemoteLoginRead(harness, login!.id)).login
-      if (read.state === 'done') settled()
+      if (read.state === 'done') { settled(); onSignedIn?.() }
       return read
     },
     enabled: isOpen(login),

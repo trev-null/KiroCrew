@@ -1606,8 +1606,29 @@ started in a new process, runs on whatever account the vault holds then.
   - Any other harness that reports itself signed out
     (`llm_helpers.acp_error_needs_sign_in`) gets the row kind `sign_in_required`
     (`chat_utils_injected_rows.SIGN_IN_REQUIRED_KIND`), so a consumer can tell a
-    sign-in stop from other errors without matching the prose. The dashboard draws
-    it as a plain error row with the harness's own remedy, as before.
+    sign-in stop from other errors without matching the prose.
+  - Every sign-in row also names the chat's harness (`harness`, the stored id) and,
+    where the harness declares one, its terminal sign-in on this machine
+    (`signInCommand`, `AgentAuthDeclaration.terminal_sign_in`: `claude auth login`,
+    `codex login`, `opencode auth login`), added where the row is written
+    (`dashboard/chat_turn/sign_in_row.py`). A chat on a connected Private Shared
+    Crews server's runner (a pool or a shared folder) ran on the sign-in this
+    computer shared with that server, so its row takes `sign_in_required` whatever
+    kind the error gave it, names the server (`server`, `serverName`), and its prose
+    says to sign in again here and share it with that server; it does not latch this
+    computer's Kiro sign-in as signed out. The dashboard draws a `sign_in_required`
+    row that names its harness as the inline `HarnessSignInAgain` card
+    (`pages/chat/HarnessSignInAgain.tsx`), on the newest row only, with Resume beside
+    it: on this machine it runs `signInCommand` in the Terminal panel (or shows it
+    with a copy button where no terminal here can run it); on a server's runner it
+    shows the account sign-in for remote servers (`RemoteSignInCard`) when the
+    harness has one and shares the new sign-in with that server as soon as it lands
+    (`PUT /api/private-servers/{id}/harness-profile/{harness}`
+    `{"fromThisComputer": true}`), with Share again for a key changed in Agent
+    Harness. A row from an older gateway, which names no harness, stays a plain
+    error row. Claude Code's own signed-out words ("OAuth token has expired",
+    "... has been revoked", "Please run /login") read as a session expiry
+    (`_RE_SESSION_EXPIRED`), so its row takes this kind.
 
   The dashboard draws the `kiro_cli_sign_in` row as one line and the welcome
   screen's two labelled commands with copy buttons

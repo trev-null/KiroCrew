@@ -12587,6 +12587,16 @@
         "move_ended": "Taşınamadan bitti",
         "move_not_movable": "Bu çağrı arka plana taşınamaz",
         "move_failed": "Arka plana taşınamadı"
+      },
+      "harnessSignIn": {
+        "server_title": "{{harness}}, {{server}} üzerinde oturumu kapalı",
+        "server_body": "{{server}} ile paylaştığın oturum açma bilgisinin süresi doldu veya iptal edildi. Yeniden oturum aç, ardından {{server}} ile paylaş.",
+        "share_again": "{{server}} ile yeniden paylaş",
+        "update_in_settings": "Agent Harness'te güncelle",
+        "shared": "{{server}} ile paylaşıldı. Devam etmek için sürdür.",
+        "nothing_here": "{{harness}} bu bilgisayarda kurulu değil. Önce Agent Harness'te kur.",
+        "sign_in_terminal": "Terminalde oturum aç",
+        "copy_sign_in": "Oturum açma komutunu kopyala"
       }
     },
     "chatPage": {

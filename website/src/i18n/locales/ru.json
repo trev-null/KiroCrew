@@ -12351,6 +12351,16 @@
         "move_ended": "Она завершилась до переноса",
         "move_not_movable": "Этот вызов нельзя перенести в фон",
         "move_failed": "Не удалось перенести в фон"
+      },
+      "harnessSignIn": {
+        "server_title": "{{harness}}: выполнен выход на {{server}}",
+        "server_body": "Вход, которым вы поделились с {{server}}, истёк или был отозван. Войдите снова, затем поделитесь им с {{server}}.",
+        "share_again": "Снова поделиться с {{server}}",
+        "update_in_settings": "Обновить в Agent Harness",
+        "shared": "Передано на {{server}}. Нажмите «Продолжить», чтобы продолжить.",
+        "nothing_here": "{{harness}} не настроен на этом компьютере. Сначала настройте его в Agent Harness.",
+        "sign_in_terminal": "Войти в терминале",
+        "copy_sign_in": "Скопировать команду входа"
       }
     },
     "chatPage": {

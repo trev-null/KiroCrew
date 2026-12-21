@@ -12093,6 +12093,16 @@
         "move_ended": "Terminó antes de poder moverse",
         "move_not_movable": "Esta llamada no puede pasar a segundo plano",
         "move_failed": "No se pudo pasar a segundo plano"
+      },
+      "harnessSignIn": {
+        "server_title": "{{harness}} cerró sesión en {{server}}",
+        "server_body": "El inicio de sesión que compartiste con {{server}} caducó o se revocó. Inicia sesión de nuevo y vuelve a compartirlo con {{server}}.",
+        "share_again": "Compartir de nuevo con {{server}}",
+        "update_in_settings": "Actualízalo en Agent Harness",
+        "shared": "Compartido con {{server}}. Reanuda para continuar.",
+        "nothing_here": "{{harness}} no está configurado en este equipo. Configúralo primero en Agent Harness.",
+        "sign_in_terminal": "Iniciar sesión en la Terminal",
+        "copy_sign_in": "Copiar el comando de inicio de sesión"
       }
     },
     "chatPage": {
