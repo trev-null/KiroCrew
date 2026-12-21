@@ -142,6 +142,49 @@ async def test_a_folder_is_shared_and_only_its_owner_changes_who_with(tmp_path: 
 
 
 @pytest.mark.asyncio
+async def test_whoever_may_open_a_folder_reads_its_lease_and_nobody_else(tmp_path: Path) -> None:
+    # A teammate's client waits for the folder's lease to be placed before it
+    # attaches (``folder_choices.prepare_folder_session``), so it reads the lease;
+    # without that read a shared chat could never be continued by anyone but its owner.
+    async with world(tmp_path) as w:
+        pool, runner = await _runner(w)
+        bea = await _bea(w)
+        status, body, _ = await w.ada.post(
+            "/api/v1/folders", {"name": "Launch site", "pool_id": pool["id"]}
+        )
+        assert status == 201, body
+        folder = body["folder"]
+        await _start(w, runner)
+        lease_path = f"/api/v1/leases/{folder['lease_id']}"
+
+        status, _b, _ = await bea.get(lease_path)
+        assert status == 404
+
+        status, body, _ = await w.ada.request(
+            "PUT",
+            f"/api/v1/folders/{folder['id']}/shares",
+            json_body={"shares": [{"type": "email", "id": "bea@corp.example"}]},
+        )
+        assert status == 200, body
+        status, body, _ = await bea.get(lease_path)
+        assert status == 200, body
+        assert body["lease"]["id"] == folder["lease_id"] and body["lease"]["state"] == "active"
+        # Reading is all the share gives: the lease stays its owner's to change.
+        status, _b, _ = await bea.post(f"{lease_path}/release", {})
+        assert status == 404
+        status, _b, _ = await bea.request("DELETE", lease_path)
+        assert status == 404
+
+        # A lease that is no folder's stays its owner's alone.
+        status, body, _ = await w.ada.post(
+            "/api/v1/leases", {"kind": "workspace", "pools": [pool["id"]]}
+        )
+        assert status in (200, 201), body
+        status, _b, _ = await bea.get(f"/api/v1/leases/{body['lease']['id']}")
+        assert status == 404
+
+
+@pytest.mark.asyncio
 async def test_a_refused_create_leaves_no_folder_behind(tmp_path: Path) -> None:
     async with world(tmp_path) as w:
         pool, _held = await _runner(w)
