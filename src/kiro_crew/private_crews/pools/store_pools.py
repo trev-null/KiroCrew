@@ -146,6 +146,11 @@ CREATE TABLE IF NOT EXISTS lease_execs (
 );
 CREATE INDEX IF NOT EXISTS lease_execs_lease ON lease_execs (lease_id, created_at);
 """
+#: Schema step 16: no gateway kept the secret of a lease made before secrets were
+#: checked, so those leases drop theirs and stay open to their owner alone.
+LEASE_SECRETS_SCHEMA = """
+UPDATE runner_leases SET exec_digest = '';
+"""
 
 TOKEN_ENROLL = "enroll"
 TOKEN_SCALE = "scale"
@@ -304,10 +309,16 @@ class RunnerLease:
     def live(self) -> bool:
         return self.state in LEASE_LIVE
 
+    @property
+    def needs_secret(self) -> bool:
+        """Handed out with a secret, which working in it takes (``lease_access``)."""
+        return bool(self.exec_digest)
+
     def to_public(self) -> dict[str, Any]:
         return {
             "id": self.id,
             "kind": self.kind,
+            "needs_secret": self.needs_secret,
             "owner_id": self.owner_id,
             "pool_id": self.pool_id or None,
             "pools": list(self.pools),
@@ -768,13 +779,6 @@ class PoolRecords:
     def runner_lease(self, lease_id: str) -> Optional[RunnerLease]:
         row = self._one("SELECT * FROM runner_leases WHERE id = ?", (lease_id,))
         return _lease(row) if row else None
-
-    def lease_for_exec(self, lease_id: str, secret: str) -> Optional[RunnerLease]:
-        """The live lease ``secret`` opens, compared in constant time."""
-        lease = self.runner_lease(lease_id)
-        if lease is None or not lease.live or not lease.exec_digest:
-            return None
-        return lease if ids.same_digest(lease.exec_digest, ids.secret_digest(secret)) else None
 
     def runner_leases(
         self,

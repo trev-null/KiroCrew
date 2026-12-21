@@ -10,7 +10,7 @@ from typing import Any
 
 import aiohttp
 import pytest
-from private_crews_pool_helpers import LINUX, World, enroll_token, pool_of, world
+from private_crews_pool_helpers import LINUX, World, enroll_token, lease_secret, pool_of, world
 
 from kiro_crew.private_crews.pools.transfers import collect_paths
 from kiro_crew.private_crews.sandboxes.base import SandboxError
@@ -56,12 +56,12 @@ def _members(data: bytes) -> dict[str, bytes]:
     return out
 
 
-async def _upload(w: World, lease_id: str, data: bytes) -> tuple[int, Any]:
+async def _upload(w: World, lease_id: str, data: bytes, secret: dict[str, str]) -> tuple[int, Any]:
     status, body, _ = await w.ada.request(
         "POST",
         f"/api/v1/leases/{lease_id}/uploads",
         data=data,
-        headers={"Content-Type": "application/gzip"},
+        headers={"Content-Type": "application/gzip", **secret},
     )
     return status, body
 
@@ -79,10 +79,10 @@ async def test_a_command_gets_its_upload_and_brings_back_what_it_names(tmp_path:
                 "/api/v1/leases", {"kind": "aux", "pools": [pool["id"]]}
             )
             assert status == 201, body
-            lease_id = body["lease"]["id"]
+            lease_id, secret = body["lease"]["id"], lease_secret(body)
             await agent.cycle(http, wait=0)
 
-            status, body = await _upload(w, lease_id, _tgz({"src/in.txt": b"hello"}))
+            status, body = await _upload(w, lease_id, _tgz({"src/in.txt": b"hello"}), secret)
             assert status == 201, body
             upload_id = body["upload"]["id"]
             assert upload_id.startswith("u-") and body["upload"]["size"] > 0
@@ -96,13 +96,14 @@ async def test_a_command_gets_its_upload_and_brings_back_what_it_names(tmp_path:
                     "collect": ["out", "missing.txt", "./out"],
                     "wait_seconds": 0,
                 },
+                headers=secret,
             )
             assert status == 202, body
             assert body["exec"]["collect"] == ["out", "missing.txt"]
             exec_id = body["exec"]["id"]
             for _ in range(50):
                 await agent.cycle(http, wait=0)
-                _s, got, _ = await w.ada.get(f"{path}/{exec_id}")
+                _s, got, _ = await w.ada.get(f"{path}/{exec_id}", headers=secret)
                 if got["exec"]["state"] != "queued":
                     break
             done = got["exec"]
@@ -111,7 +112,7 @@ async def test_a_command_gets_its_upload_and_brings_back_what_it_names(tmp_path:
             assert done["collected_bytes"] > 0
 
             async with w.client.get(
-                f"{path}/{exec_id}/collected", headers=w.ada._headers(None, False)
+                f"{path}/{exec_id}/collected", headers=w.ada._headers(secret, False)
             ) as response:
                 assert response.status == 200
                 assert response.headers["Content-Type"] == "application/gzip"
@@ -130,10 +131,12 @@ async def test_a_command_gets_its_upload_and_brings_back_what_it_names(tmp_path:
 
             # A command naming an upload the lease does not have is refused.
             status, body, _ = await w.ada.post(
-                path, {"command": "true", "upload_id": "u-bxpwtxo5hrcm7wln"}
+                path, {"command": "true", "upload_id": "u-bxpwtxo5hrcm7wln"}, headers=secret
             )
             assert status == 404 and body["error"]["code"] == "upload_not_found"
-            status, body, _ = await w.ada.post(path, {"command": "true", "collect": ["../x"]})
+            status, body, _ = await w.ada.post(
+                path, {"command": "true", "collect": ["../x"]}, headers=secret
+            )
             assert status == 400 and body["error"]["code"] == "invalid_collect"
 
             folder = w.ctx.config.home / "transfers" / lease_id
@@ -177,7 +180,7 @@ async def test_an_upload_waits_for_the_lease_to_be_on_a_runner(tmp_path: Path) -
         pool = await pool_of(w, everyone=True, autoscale={"min": 0, "max": 2})
         status, body, _ = await w.ada.post("/api/v1/leases", {"kind": "aux", "pools": [pool["id"]]})
         assert status == 201 and body["lease"]["state"] == "waiting"
-        status, body = await _upload(w, body["lease"]["id"], _tgz({"a": b"1"}))
+        status, body = await _upload(w, body["lease"]["id"], _tgz({"a": b"1"}), lease_secret(body))
         assert status == 409 and body["error"]["code"] == "lease_not_running"
 
 

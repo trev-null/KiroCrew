@@ -15,11 +15,19 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from private_crews_pool_helpers import LINUX, World, enroll_token, pool_of, world
+from private_crews_pool_helpers import (
+    LINUX,
+    World,
+    enroll_token,
+    lease_secret,
+    pool_of,
+    world,
+)
 
 from kiro_crew.private_crews.sandboxes.runner_lease_shell import LeaseShell
 from kiro_crew.private_crews.sandboxes.session_mcp import McpTunnels
 from kiro_crew.private_servers import session_host_contract as contract
+from kiro_crew.private_servers.lease_secret_contract import LEASE_SECRET_HEADER
 from kiro_crew.private_servers.runner_mcp_tunnel import PipeMcpTunnel, server_id
 from kiro_crew.private_servers.session_mcp_bridge import TOKEN_ENV
 
@@ -276,7 +284,7 @@ async def _active_lease(w: World) -> tuple[dict[str, Any], dict[str, Any]]:
         "/api/v1/leases", {"kind": "workspace", "pools": [pool["id"]]}
     )
     assert status == 201, body
-    lease = body["lease"]
+    lease = {**body["lease"], "secret": lease_secret(body)}
     work = (await w.poll(runner["runner_token"]))["work"]
     await w.runner_call(
         "/runner/v1/report",
@@ -350,7 +358,15 @@ async def test_the_runner_harness_calls_a_tool_that_runs_on_the_persons_computer
             argv_for=lambda _h: [sys.executable, "-I", str(harness)],
         )
         base = str(w.client.make_url("/")).rstrip("/")
-        prepared = PreparedRunnerSession("srv", "Corp", base, lease["id"], "chat-1", "pool")
+        prepared = PreparedRunnerSession(
+            "srv",
+            "Corp",
+            base,
+            lease["id"],
+            "chat-1",
+            "pool",
+            lease_secret=lease["secret"][LEASE_SECRET_HEADER],
+        )
         relay = RunnerSessionRelay(prepared, "claude", token=b"pipe-token")
         await relay.start()
         pipe = _Pipe()
@@ -465,7 +481,7 @@ async def test_the_server_passes_tool_frames_and_tells_the_host_a_client_left(
         )
         client = await w.client.ws_connect(
             contract.CLIENT_PATH.format(lease_id=lease["id"]),
-            headers={"Authorization": f"Bearer {token}"},
+            headers={"Authorization": f"Bearer {token}", **lease["secret"]},
         )
         await client.send_str(
             json.dumps(

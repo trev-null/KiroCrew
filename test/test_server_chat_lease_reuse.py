@@ -13,7 +13,14 @@ from typing import Any
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
-from private_crews_pool_helpers import LINUX, World, enroll_token, pool_of, world
+from private_crews_pool_helpers import (
+    LINUX,
+    World,
+    enroll_token,
+    lease_secret,
+    pool_of,
+    world,
+)
 
 from kiro_crew.private_crews.pools import session_channel
 from kiro_crew.private_servers import pool_client, runner_run
@@ -37,7 +44,7 @@ async def _active_lease(w: World) -> tuple[dict[str, Any], dict[str, Any]]:
         runner["runner_token"],
         {"results": [{"id": i["id"], "ok": True} for i in work]},
     )
-    return runner, body["lease"]
+    return runner, {**body["lease"], "secret": lease_secret(body)}
 
 
 def _prompt(request_id: int) -> str:
@@ -68,7 +75,7 @@ async def test_a_prompt_on_an_attached_leg_takes_its_held_lease_back(
         )
         client = await w.client.ws_connect(
             contract.CLIENT_PATH.format(lease_id=lease["id"]),
-            headers={"Authorization": f"Bearer {token}"},
+            headers={"Authorization": f"Bearer {token}", **lease["secret"]},
         )
         path = f"/api/v1/leases/{lease['id']}"
         # The chat sat idle: its lease was held while the chat's leg stayed attached.

@@ -1271,3 +1271,49 @@ async def test_hidden_coder_collision_put_is_refused_before_same_id_noop(
     )
     assert response.status == 400
     assert json.loads(response.text)["code"] == "unknown_profile"
+
+
+_SERVER = "ps-0123456789ab"
+_SHARED_CHAT = f"{_SERVER}_f-aaaaaaaaaaaaaaaa"
+_SHARED_FOLDER = f"{_SERVER}_f-bbbbbbbbbbbbbbbb"
+
+
+def _server_with_a_shared_chat_and_folder(monkeypatch):
+    from kiro_crew.private_servers import folder_client, pool_choices, store
+    from kiro_crew.runner_pools import flag
+
+    server = {"id": _SERVER, "url": "https://corp.example", "name": "Corp"}
+    records = [
+        {"id": "f-aaaaaaaaaaaaaaaa", "kind": "session", "name": "Test Board Thread Creation"},
+        {"id": "f-bbbbbbbbbbbbbbbb", "kind": "folder", "name": "Site"},
+    ]
+    monkeypatch.setattr(flag, "runner_pools_enabled", lambda *_a: True)
+    monkeypatch.setattr(store, "servers", lambda: [server])
+    monkeypatch.setattr(store, "connection", lambda _sid: SimpleNamespace(token="t"))
+    monkeypatch.setattr(pool_choices, "picker_rows", AsyncMock(return_value=[]))
+    monkeypatch.setattr(folder_client, "list_folders", AsyncMock(return_value=records))
+
+
+@sync
+async def test_the_picker_offers_no_shared_chat_as_a_place_to_run(tmp_path, monkeypatch):
+    # A shared chat's server record carries the chat's title, so listing it put a
+    # chat's name among the machines.
+    _server_with_a_shared_chat_and_folder(monkeypatch)
+    async with _client(tmp_path, monkeypatch) as client:
+        assert [p["id"] for p in (await _env_of(client))["profiles"]] == ["dev", _SHARED_FOLDER]
+
+
+@sync
+async def test_a_chat_that_joined_a_shared_one_keeps_its_name(tmp_path, monkeypatch):
+    from kiro_crew.private_servers import folder_client
+
+    _server_with_a_shared_chat_and_folder(monkeypatch)
+    joined = {"profile": _SHARED_CHAT, "folderSession": "fs-cccccccccccccccc"}
+    async with _client(tmp_path, monkeypatch) as client:
+        assert (await client.put("/s/main", json=joined)).status == 200
+        env = await _env_of(client)
+        assert [p["id"] for p in env["profiles"]] == ["dev", _SHARED_CHAT, _SHARED_FOLDER]
+        assert env["placement"]["session"] == "fs-cccccccccccccccc"
+        # The server lists nothing now: the chip still says what the chat is in.
+        monkeypatch.setattr(folder_client, "list_folders", AsyncMock(return_value=[]))
+        assert (await _env_of(client))["profile_name"] == "Test Board Thread Creation on Corp"

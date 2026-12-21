@@ -64,7 +64,11 @@ from kiro_crew.private_crews.pools.store_compute_groups import (
 )
 from kiro_crew.private_crews.pools.store_execs import ExecRecords
 from kiro_crew.private_crews.pools.store_metrics import METRICS_SCHEMA, MetricRecords
-from kiro_crew.private_crews.pools.store_pools import POOLS_SCHEMA, PoolRecords
+from kiro_crew.private_crews.pools.store_pools import (
+    LEASE_SECRETS_SCHEMA,
+    POOLS_SCHEMA,
+    PoolRecords,
+)
 from kiro_crew.private_crews.pools.store_snapshots import SnapshotRecords
 from kiro_crew.private_crews.store_accounts import ACCOUNTS_SCHEMA, AccountRecords
 from kiro_crew.private_crews.store_checkpoint import Checkpointer
@@ -351,6 +355,8 @@ MIGRATIONS: tuple[str, ...] = (
     MEMBER_GROUPS_SCHEMA,
     # Whether a shared record is a folder or one chat (``store_folders``).
     FOLDER_KIND_SCHEMA,
+    # Lease secrets are checked from here on (``pools.lease_access``).
+    LEASE_SECRETS_SCHEMA,
 )
 SCHEMA_VERSION = len(MIGRATIONS)
 

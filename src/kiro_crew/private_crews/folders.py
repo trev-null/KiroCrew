@@ -266,6 +266,8 @@ async def ensure_lease(
                 SESSION_LEASE_LABEL_PREFIX if folder.kind == KIND_SESSION else LEASE_LABEL_PREFIX
             )
             + folder.name,
+            # Everyone the folder is shared with opens it: ``admit_for`` is its rule.
+            with_secret=False,
         )
         updated = await store.call(store.update_folder, folder.id, lease_id=made.lease.id)
         await store.call(

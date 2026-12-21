@@ -936,7 +936,7 @@ async def api_chat_slot_environment_put(request: web.Request) -> web.Response:
                         },
                         status=400,
                     )
-                placement = {"session": str(joined)}
+                placement = {**(placement or {}), "session": str(joined)}
         if profile not in known:
             return web.json_response(
                 {"error": "profile is not configured", "code": "unknown_profile"}, status=400

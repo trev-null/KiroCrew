@@ -12,7 +12,14 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from private_crews_pool_helpers import LINUX, World, enroll_token, pool_of, world
+from private_crews_pool_helpers import (
+    LINUX,
+    World,
+    enroll_token,
+    lease_secret,
+    pool_of,
+    world,
+)
 
 from kiro_crew.private_crews import harness_profiles
 from kiro_crew.private_servers import session_host_contract as contract
@@ -80,7 +87,7 @@ async def _active_lease(w: World) -> tuple[dict[str, Any], dict[str, Any]]:
         "/api/v1/leases", {"kind": "workspace", "pools": [pool["id"]]}
     )
     assert status == 201, body
-    lease = body["lease"]
+    lease = {**body["lease"], "secret": lease_secret(body)}
     work = (await w.poll(runner["runner_token"]))["work"]
     await w.runner_call(
         "/runner/v1/report",
@@ -117,7 +124,7 @@ async def test_a_client_frame_reaches_the_host_stamped_and_signed_in(tmp_path: P
         )
         client = await w.client.ws_connect(
             contract.CLIENT_PATH.format(lease_id=lease["id"]),
-            headers={"Authorization": f"Bearer {token}"},
+            headers={"Authorization": f"Bearer {token}", **lease["secret"]},
         )
         # A client may not send its own env, client id or member.
         await client.send_str(
@@ -253,7 +260,7 @@ async def test_the_session_host_runs_the_harness_signed_in_and_replays_its_histo
             host.start(http)
             try:
                 client_path = contract.CLIENT_PATH.format(lease_id=lease["id"])
-                auth = {"Authorization": f"Bearer {token}"}
+                auth = {"Authorization": f"Bearer {token}", **lease["secret"]}
                 for _ in range(100):  # the host leg dials in the background
                     if host.ws is not None:
                         break
