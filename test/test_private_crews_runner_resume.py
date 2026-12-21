@@ -201,3 +201,25 @@ async def test_a_prompt_after_the_runner_restarts_brings_the_chats_tools_back(
         assert again.host.mcp.token in json.dumps(board["env"])
     finally:
         await again.host.stop()
+
+
+@pytest.mark.asyncio
+async def test_a_conversation_held_without_tools_takes_those_of_a_client_that_comes_back(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    tools = [{"name": "board", "command": contract.TUNNEL_COMMAND, "args": ["t1"], "env": []}]
+    load = {"sessionId": "acp-1", "mcpServers": tools}
+    runner = _Runner(tmp_path, monkeypatch)
+    try:
+        await runner.host.mcp.start(runner.host.dir)
+        await runner.ask("c-1", "session/new", env={"KEY": "ada"})
+        for _ in range(2):  # the second one finds the tools there
+            back = await runner.ask("c-2", "session/load", load)
+            assert "modes" in back["result"]
+        (sent,) = runner.calls("session/load")
+        assert [s["name"] for s in sent["mcpServers"]] == ["board"]
+        assert runner.host.sessions["s-1"].env == {"KEY": "ada"}
+        done = await runner.ask("c-2", "session/prompt", {"sessionId": "acp-1"})
+        assert done["result"] == {"stopReason": "end_turn"}
+    finally:
+        await runner.host.stop()

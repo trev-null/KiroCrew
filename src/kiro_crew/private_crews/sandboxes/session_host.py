@@ -322,8 +322,14 @@ class SessionHost:
             if params.setdefault("sessionId", held) != held:
                 raise SandboxError("this chat's runner has moved on to another conversation")
             if session.opened is not None:
-                await self._reply(client, key, msg_id, session.opened)
-                return
+                toolless = params["mcpServers"] and not session.mcp_servers
+                if session.turn is not None or not toolless:
+                    await self._reply(client, key, msg_id, session.opened)
+                    return
+                # Loaded back with no tool servers, which a harness takes only as it
+                # opens a conversation: a new one opens it with this client's.
+                await self._restart(session, session.env)
+                await self._ensure(session, None)
         elif held and frame.get(contract.FIELD_JOIN) is True:
             # A second person opening a shared folder's session joins the
             # conversation it already has instead of starting one.
