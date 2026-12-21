@@ -19,6 +19,7 @@ import { notify } from '../notify'
 import { QK, errorText } from '../queries'
 import { runnerPath } from '../routes'
 import { ago, when } from '../time'
+import { CloudSandboxes } from './CloudSandboxes'
 import { PoolCleanup } from './PoolCleanup'
 import { factsLabel, seconds } from './poolModel'
 import type { Pool, PoolRunner, PoolToken } from '../types'
@@ -195,6 +196,7 @@ export function PoolPanel({ pool, index, onEdit, onAddRunners, onDelete }: {
           {tokens.data.map(t => <TokenLine key={t.id} token={t} onRevoke={() => { void askRevoke(t) }} />)}
         </div>
       )}
+      {!pool.static && !pool.desktop && <CloudSandboxes pool={pool} />}
       {confirmDialog}
     </motion.section>
   )

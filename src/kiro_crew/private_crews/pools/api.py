@@ -32,6 +32,7 @@ from kiro_crew.private_crews.api_common import (
 from kiro_crew.private_crews.api_openapi import list_of, ref, wrap
 from kiro_crew.private_crews.context import ServerContext
 from kiro_crew.private_crews.pools import (
+    api_cloud,
     api_compute_groups,
     api_metrics,
     api_transfers,
@@ -41,6 +42,7 @@ from kiro_crew.private_crews.pools import (
     session_channel,
     streams,
 )
+from kiro_crew.private_crews.pools.cloud_sandboxes import TOKEN_NAME_PREFIX as CLOUD_TOKEN_PREFIX
 from kiro_crew.private_crews.pools.leases import (
     END_CANCELLED,
     MAX_COMMAND_CHARS,
@@ -474,7 +476,10 @@ async def list_tokens(request: web.Request) -> web.Response:
     pool = await _pool(request)
     tokens = await call(ctx, ctx.store.pool_tokens, pool.id)
     now = ctx.clock()
-    return json_ok({"tokens": [t.to_public(now) for t in tokens]})
+    # A cloud sandbox's one-use token belongs to that sandbox, not to the admin:
+    # the sandbox loop mints and revokes it, and its audit rows record it.
+    shown = [t for t in tokens if not t.name.startswith(CLOUD_TOKEN_PREFIX)]
+    return json_ok({"tokens": [t.to_public(now) for t in shown]})
 
 
 async def create_token(request: web.Request) -> web.Response:
@@ -1050,4 +1055,5 @@ ROUTES: list[Route] = [
     ),
     *api_metrics.ROUTES,
     *api_compute_groups.ROUTES,
+    *api_cloud.ROUTES,
 ]
