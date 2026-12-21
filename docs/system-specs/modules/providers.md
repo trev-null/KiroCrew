@@ -219,7 +219,9 @@ signed in with the sign-in the person keeps on that server, never a key of this
 gateway. `prepare_runner_session` (`private_servers/runner_session.py`) takes a
 `workspace` lease and records it on the chat; `attach_runner_engine`
 (`private_servers/runner_engine.py`) swaps the harness argv for a loopback pipe
-client (`acp/runtime_remote_engine.py`) bridged to the lease's session channel
+client (`acp/runtime_remote_engine.py`; its relay key is written to the process's
+private-state directory, allocated before the sandbox is built, since the
+scratch directory exists only inside the launch) bridged to the lease's session channel
 (`RunnerSessionRelay`, which re-dials with `hello since` and sends the turn's
 approval mode). The gateway's own context, MCP servers and agent config do not
 reach that harness; its approvals come back to this chat while it is attached.

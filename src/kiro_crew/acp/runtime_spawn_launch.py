@@ -660,8 +660,6 @@ async def _spawn_admitted(self: AcpRuntime) -> None:
             # on the identity; kiro-cli is handed the launch copy instead.
             argv = list(argv)
             argv[argv.index("--agent") + 1] = self._launch_agent
-        # A chat on a server runner starts the pipe to its runner instead.
-        argv = await remote_engine_argv(self, argv)
         # ``getattr``: a runtime built without ``__init__`` (test doubles) projects.
         if self.acp_backend == ACP_BACKEND_KIRO and getattr(
             self, "_native_skill_projection_enabled", True
@@ -838,6 +836,15 @@ async def _spawn_admitted(self: AcpRuntime) -> None:
         private_state_dir = await asyncio.to_thread(_allocate_private_state)
         self._private_state_dir = private_state_dir
         _add_spawn_step(self, "private_state", step_t0)
+    if getattr(self, "_remote_engine", None) is not None:
+        # A chat on a server runner starts the pipe to its runner instead. Its
+        # relay token goes in this process's private-state directory: allocated
+        # here, before the sandbox is built, and mounted for this process alone
+        # (the scratch directory is allocated only inside the launch).
+        if private_state_dir is None:
+            private_state_dir = await asyncio.to_thread(_allocate_private_state)
+            self._private_state_dir = private_state_dir
+        argv = await remote_engine_argv(self, argv, private_state_dir)
 
     # The launch tail both drivers share (``acp.launch.launch``): the pod bundle
     # swap and the delegation verdict, this runtime's scratch window, the sandbox
