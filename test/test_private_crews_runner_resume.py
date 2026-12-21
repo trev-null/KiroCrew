@@ -172,3 +172,32 @@ async def test_a_load_the_harness_refuses_is_passed_on(
         assert fresh["result"]["sessionId"] == "acp-1"
     finally:
         await runner.host.stop()
+
+
+@pytest.mark.asyncio
+async def test_a_prompt_after_the_runner_restarts_brings_the_chats_tools_back(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    env = [{"name": "KEY", "value": "a-secret"}]
+    tools = [{"name": "board", "command": contract.TUNNEL_COMMAND, "args": ["t1"], "env": env}]
+    first = _Runner(tmp_path, monkeypatch)
+    try:
+        await first.host.mcp.start(first.host.dir)
+        await first.ask("c-1", "session/new", {"mcpServers": tools})
+    finally:
+        await first.host.stop()
+    assert not any("a-secret" in p.read_text("utf-8") for p in first.host.dir.glob("*.json"))
+
+    again = _Runner(tmp_path, monkeypatch)
+    try:
+        await again.host.mcp.start(again.host.dir)
+        # The client's own connection came back by itself, so it does not load first.
+        done = await again.ask("c-1", "session/prompt", {"sessionId": "acp-1"})
+        assert done["result"] == {"stopReason": "end_turn"}
+        (sent,) = again.calls("session/load")
+        (board,) = sent["mcpServers"]
+        assert board["name"] == "board"
+        assert again.host.mcp.address in board["args"], "the bridge dials the new runner"
+        assert again.host.mcp.token in json.dumps(board["env"])
+    finally:
+        await again.host.stop()

@@ -421,7 +421,10 @@ and the runner-side routes) and `api` (the HTTP routes).
   client reads an answer without `modes` as a failed load and starts a new
   conversation. A harness started since then gets the client's own
   `session/load`, tool servers included, and its answer, refusal or not, is
-  passed on. A load naming another conversation than the session's is refused.
+  passed on. A client that stayed connected while the runner restarted prompts
+  without loading, so the host keeps the tool servers each conversation was opened
+  with (`session-tools.json`, their names and ids, never their `env`) and loads it
+  back with them. A load naming another conversation than the session's is refused.
   A request the host cannot serve (a harness
   not installed on the runner, one that exits as it starts, whose stderr tail
   the answer quotes) gets a JSON-RPC error answer, never silence. Stdout lines
