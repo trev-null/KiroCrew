@@ -47,11 +47,6 @@ def start_problem() -> str | None:
     from kiro_crew.relay_client.provider import RelaySettings
 
     settings = RelaySettings.from_config(KiroCrewConfig.load())
-    if settings.private_server_url:
-        from kiro_crew.private_servers.host_lease import server_url_problem
-
-        problem = server_url_problem(settings.private_server_url)
-        return f"tunnel.relay_private_server_url: {problem}" if problem else None
     # The URL first, as the start does: with one set, the Region is not used.
     url_problem = lease_service_url_problem(settings.lease_url) if settings.lease_url else None
     if url_problem:

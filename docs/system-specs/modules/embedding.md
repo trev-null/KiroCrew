@@ -187,10 +187,11 @@ refusal above, not a per-component route list.
 
 ### Relay-verified grants
 
-A Crew hosted by a Private Shared Crews server is embedded through that
-server's relay, not with a link token ([private-crews](private-crews.md),
-"Viewer leg"). The relay's ES256 access token then carries `embed_origin` and
-`embed_components` (same encoding as above). The relay client reads them only
+A relay may embed a Crew through itself rather than with a link token: its ES256
+access token then carries `embed_origin` and `embed_components` (same encoding
+as above). No relay this repository ships mints such a token since the Private
+Shared Crews server stopped hosting Crews ([private-crews](private-crews.md),
+section 3); the Crew side below still honours one. The relay client reads them only
 from a token that verified (`relay_client.access_token.embed_grant`; a malformed
 pair refuses the whole token) and stamps them beside the caller as
 `x-kiro-relay-embed: <origin> <ids>` through `RelayIngress.stamp_headers`. A
@@ -434,14 +435,6 @@ authentication, like `/vendor/`: it is public, non-secret script loaded with a
 plain `<script src>`, so it needs no CORS. The ES module build is for npm.
 `examples/host.html` frames two components side by side and themes them.
 
-`KiroCrewEmbed.mountPrivateCrew(target, {openUrl, ...})` (`src/privateCrew.ts`)
-frames a Crew a Private Shared Crews server hosts. `openUrl` is the `url` of the
-server's embedded `open` answer (or the answer itself, or an async function
-returning either, so each mount gets a fresh one-time link from the host's
-backend). The frame's `src` is that link, unchanged, with no token in it; the
-trusted origin is the link's own origin (the Crew's host), and before the link
-resolves no origin is trusted, so every message is ignored. A non-`http(s)` or
-credentialed link, or a rejected function, is the `token_failed` error. `mount`
-and `mountPrivateCrew` share `mountFrame(target, options, load)` and differ only
-in how the address and origin are found. `examples/private-crew.html` is the
-org-hosted example.
+`mount` frames its address through `mountFrame(target, options, load)`, which
+trusts no origin until `load()` resolves the frame's address and origin; a
+rejection is the `token_failed` error.

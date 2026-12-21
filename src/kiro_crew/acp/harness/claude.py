@@ -25,7 +25,7 @@ from pathlib import Path
 from typing import Any, Protocol, cast
 
 from kiro_crew import env as env_mod
-from kiro_crew import hosted_limited_token, model_registry, platform_compat
+from kiro_crew import model_registry, platform_compat
 from kiro_crew.acp import launch as launch_mod
 from kiro_crew.acp import raw_sdk_tasks
 from kiro_crew.acp.claude_settings_sources import (
@@ -679,7 +679,6 @@ class ClaudeLaunch(ProcessAdapter):
         _apply_claude_env_defaults(env, self.backend, self._work_dir, chat=self._serves_chat)
         self.prompt_cache_lifetime_secs = claude_prompt_cache_lifetime(env)
         _point_at_claude_code(env, self._pinned_claude_code)
-        hosted_limited_token.apply_spawn_env(self.backend, env)
         if self._session is not None:
             self._session._claude_keeps_commands_in_own_sandbox = (
                 _settings_keep_commands_in_own_sandbox(
@@ -1026,7 +1025,6 @@ class ClaudeHarness(MembershipHarness):
         self.prompt_cache_lifetime_secs = claude_prompt_cache_lifetime(env)
         self._child_config_dir = env.get("CLAUDE_CONFIG_DIR")
         _point_at_claude_code(env)
-        hosted_limited_token.apply_spawn_env(self.backend, env)
 
     @property
     def verifies_agent_activation(self) -> bool:

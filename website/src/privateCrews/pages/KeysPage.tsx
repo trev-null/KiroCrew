@@ -1,7 +1,6 @@
 /**
- * Keys & tokens: the person's own Kiro key (the one their Crews run with when
- * they run as their owner) and their API tokens for scripts and the desktop
- * and mobile apps.
+ * API tokens: what the person's scripts and the desktop and mobile apps sign
+ * in to this server with.
  */
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -10,7 +9,6 @@ import { CopyCommand } from '../../components/agentHarness/CopyCommand'
 import ErrorNotice from '../../components/ErrorNotice'
 import StatusNotice from '../../components/StatusNotice'
 import Modal from '../../components/Modal'
-import { SecretField } from '../../components/SecretField'
 import { SettingsCard, SettingsField, SettingsSection } from '../../components/settings'
 import { useConfirm } from '../../components/ConfirmDialog'
 import { Btn, CardFrameContext, ContentSkeleton, IconButton, Input } from '../../components/ui'
@@ -21,63 +19,6 @@ import { notify } from '../notify'
 import { QK, errorText } from '../queries'
 import { ago, when } from '../time'
 import type { ApiToken } from '../types'
-
-function KiroKeyCard() {
-  const client = useQueryClient()
-  const key = useQuery({ queryKey: QK.kiroKey, queryFn: portalApi.kiroKey })
-  const [draft, setDraft] = useState('')
-  const [cleared, setCleared] = useState(false)
-  const [editing, setEditing] = useState(false)
-  const save = useMutation({
-    mutationFn: async () => {
-      if (cleared) { await portalApi.removeKiroKey(); return null }
-      return portalApi.setKiroKey(draft.trim())
-    },
-    onSuccess: () => {
-      setDraft(''); setCleared(false); setEditing(false)
-      void client.invalidateQueries({ queryKey: QK.kiroKey })
-      void client.invalidateQueries({ queryKey: QK.runAs })
-      notify(cleared ? i18nT('privateCrews.keys.kiro_removed') : i18nT('privateCrews.keys.kiro_saved'))
-    },
-  })
-  const dirty = cleared || draft.trim() !== ''
-  if (key.isPending) return <ContentSkeleton rows={2} />
-  return (
-    <SettingsCard>
-      <div>
-        {/* No hand-off: the field may hold a key the person just pasted. */}
-        <ErrorNotice
-          message={key.isError ? errorText(key.error, i18nT('privateCrews.keys.kiro_load_failed')) : save.isError ? errorText(save.error, i18nT('privateCrews.keys.kiro_save_failed')) : null}
-          className="mb-2"
-          noHandoffReason="the field may hold an unsaved credential"
-        />
-        <SecretField
-          label={i18nT('privateCrews.keys.kiro_label')}
-          description={i18nT('privateCrews.keys.kiro_description')}
-          placeholder={i18nT('privateCrews.keys.kiro_placeholder')}
-          isSet={Boolean(key.data?.set)}
-          preview={key.data?.hint ? `••••${key.data.hint}` : '••••••••'}
-          value={draft}
-          onChange={setDraft}
-          editing={editing}
-          onEditingChange={setEditing}
-          cleared={cleared}
-          onClearedChange={setCleared}
-          replaceLabel={i18nT('privateCrews.keys.kiro_replace')}
-        />
-        {key.data?.updated_at && !dirty && (
-          <div className="mt-1 text-[12px] text-muted" title={when(key.data.updated_at)}>{i18nT('privateCrews.keys.updated', { when: ago(key.data.updated_at) })}</div>
-        )}
-        {dirty && (
-          <div className="mt-2 flex justify-end gap-2">
-            <Btn onClick={() => { setDraft(''); setCleared(false); setEditing(false) }}>{i18nT('privateCrews.common.cancel')}</Btn>
-            <Btn primary busy={save.isPending} onClick={() => save.mutate()} data-testid="kiro-key-save">{i18nT('privateCrews.common.save')}</Btn>
-          </div>
-        )}
-      </div>
-    </SettingsCard>
-  )
-}
 
 function TokenRow({ token, onRevoke }: { token: ApiToken; onRevoke: () => void }) {
   const lastUsed = token.last_used_at ? i18nT('privateCrews.keys.token_used', { when: ago(token.last_used_at) }) : i18nT('privateCrews.keys.token_never_used')
@@ -141,9 +82,6 @@ export function KeysPage() {
       <PortalPageHeader art={ART.keys} icon={<KeyRound />} title={i18nT('privateCrews.keys.title')} subtitle={i18nT('privateCrews.keys.subtitle')} />
       <div className="px-4 md:px-2">
         <CardFrameContext.Provider value="grouped">
-          <SettingsSection title={i18nT('privateCrews.keys.kiro_section')} description={`${i18nT('privateCrews.keys.explain_key')} ${i18nT('privateCrews.keys.kiro_section_hint')}`}>
-            <KiroKeyCard />
-          </SettingsSection>
           <SettingsSection
             title={i18nT('privateCrews.keys.tokens_section')}
             description={i18nT('privateCrews.keys.explain_tokens')}

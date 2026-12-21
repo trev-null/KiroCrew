@@ -38,11 +38,8 @@ import { lazyRetry } from './lazyRetry'
 import { copyToClipboard } from '../utils/clipboard'
 import { safeHref } from '../utils/safeHref'
 import ShownLink from './ShownLink'
-import { useHostedSignInBlock } from '../hooks/useHostedSignIn'
 import { openAuthTab, refusalReason, useKasLoginFlow, type KasLoginExtra, type KasLoginFellBack } from '../hooks/useKasLogin'
 import { providerLabel, type KasLoginProvider } from './kasProviderLabel'
-import HostedSignInNote from './HostedSignInNote'
-import HostedSharedSignInNote from './HostedSharedSignInNote'
 import { useViewerIsNotOwner } from '../hooks/sharedCrew/useSharedCrew'
 import googleMarkUrl from '../assets/google-mark.svg'
 import awsMarkUrl from '../assets/aws-mark.svg'
@@ -553,13 +550,6 @@ function Chooser({
   const eitherBad = beginErrorCode === 'start_url_or_region_rejected'
   const startUrlBad = eitherBad || beginErrorCode === 'invalid_start_url'
   const regionBad = eitherBad || beginErrorCode === 'invalid_region'
-  // A hosted Crew's refusal says who may sign in, not that the connection failed.
-  // Its words come from the catalog, and the agent cannot change it, so the
-  // agent is not offered under it.
-  const ownerOnly = beginErrorCode === 'sign_in_owner_only'
-  const serverManaged = beginErrorCode === 'sign_in_managed_by_server'
-  const notYours = ownerOnly || serverManaged
-  const hostedBlock = useHostedSignInBlock()
   const chrome = useChrome()
   return (
     <ViewShell
@@ -584,12 +574,6 @@ function Chooser({
           <h1 className={chrome.h1}>{i18nT('components.kasLogin.sign_in_to_kiro')}</h1>
         </>
       )}
-      {hostedBlock ? (
-        // A teammate, or anyone on a Crew the server signs in: said up front,
-        // in place of choices the gateway would refuse after the click.
-        <HostedSignInNote reason={hostedBlock} className={chrome.card ? 'mt-3 max-w-lg' : 'mt-7 max-w-md'} />
-      ) : (<>
-      <HostedSharedSignInNote className={chrome.card ? 'mt-3 max-w-lg' : 'mt-7 max-w-md'} />
       <div
         className={
           chrome.card
@@ -789,13 +773,9 @@ function Chooser({
       <ErrorNotice
         id={SSO_ERROR_ID}
         className={chrome.card ? 'mt-3 max-w-lg' : 'mt-4 max-w-md'}
-        askAgent={chrome.card && !ssoOpen && !orgOpen && !notYours}
+        askAgent={chrome.card && !ssoOpen && !orgOpen}
         title={
-          ownerOnly
-            ? i18nT('components.kasLogin.sign_in_not_yours')
-            : serverManaged
-              ? i18nT('components.kasLogin.sign_in_managed_by_server')
-              : eitherBad
+          eitherBad
               ? i18nT('components.kasLogin.sso_start_url_or_region_invalid')
               : regionBad
                 ? i18nT('components.kasLogin.sso_region_invalid')
@@ -804,18 +784,13 @@ function Chooser({
                   : i18nT('components.kasLogin.could_not_start_sign_in')
         }
         message={
-          ownerOnly
-            ? i18nT('components.kasLogin.sign_in_not_yours_detail')
-            : serverManaged
-              ? i18nT('components.kasLogin.sign_in_managed_by_server_detail')
-              : ssoRefusalText(beginErrorCode, beginErrorReason) || beginError || null
+          ssoRefusalText(beginErrorCode, beginErrorReason) || beginError || null
         }
         report={beginErrorReport}
         testId="kas-login-begin-error"
       />
-      </>)}
       {/* "Each option starts…" reads wrong over a single option. */}
-      {!organisationOnly && !bare && !hostedBlock && (
+      {!organisationOnly && !bare && (
         <p
           className={
             chrome.card

@@ -13,8 +13,8 @@ import pytest
 from kiro_crew import cli_private_crews
 from kiro_crew.cli_parser_private_crews import register_private_crews_parser
 from kiro_crew.private_crews.config import CONFIG_FILE, load_config
+from kiro_crew.private_crews.pools.commands import DEFAULT_RUNNER_IMAGE
 from kiro_crew.private_crews.store import Store
-from kiro_crew.private_crews.tokens import KEY_DIR, KEY_FILE, Signer
 
 
 def parse(*argv: str) -> argparse.Namespace:
@@ -37,9 +37,7 @@ def test_init_dev_writes_a_config_the_server_accepts(
     assert config.public_url == "http://localhost:8443"
     assert config.listen_host == "127.0.0.1"
     assert config.auth.dev_login and config.auth.admins == ("me@corp.example",)
-    assert config.default_profile == "local"
-    assert config.profile("local").settings["isolation"] == "process"
-    assert (home / KEY_DIR / KEY_FILE).is_file()
+    assert not (home / "keys").exists()
     out = capsys.readouterr().out
     assert "kirocrew private-crews serve --home" in out and "Developer sign-in is on" in out
 
@@ -52,8 +50,6 @@ def test_init_writes_an_organization_config(tmp_path: Path) -> None:
         str(home),
         "--public-url",
         "https://crews.example.com",
-        "--crew-domain",
-        "run.example.com",
         "--issuer",
         "https://login.example.com/",
         "--client-id",
@@ -67,12 +63,14 @@ def test_init_writes_an_organization_config(tmp_path: Path) -> None:
     )
     assert code == 0
     config = load_config(home)
-    assert config.crew_domain == "run.example.com" and config.listen_port == 9443
+    assert config.listen_port == 9443
     provider = config.auth.providers[0]
     assert provider.issuer == "https://login.example.com"
     assert provider.client_secret == "env:CREWS_OIDC_SECRET"
     assert provider.allowed_domains == ("example.com",)
-    assert not config.auth.dev_login and config.profiles == ()
+    assert not config.auth.dev_login
+    raw = json.loads((home / CONFIG_FILE).read_text(encoding="utf-8"))
+    assert not {"crew_domain", "sandboxes", "region"} & set(raw)
 
 
 def test_init_never_overwrites_without_force(
@@ -140,7 +138,7 @@ def test_registration_token_prints_the_runner_command(
     token = line.split(" --token ", 1)[1].split(" ", 1)[0]
     assert line == (
         f"kirocrew private-crews runner --server http://localhost:8443 --token {token}"
-        " --labels gpu"
+        f" --lease-image {DEFAULT_RUNNER_IMAGE} --labels gpu"
     )
     store = Store.open(home)
     try:
@@ -201,23 +199,18 @@ def test_promote_needs_one_signed_in_member(
     assert "member.role" in audited
 
 
-def test_rotate_keys_keeps_the_old_key_published(tmp_path: Path) -> None:
-    home = tmp_path / "server"
-    run("init", "--dev", "--home", str(home))
-    before = Signer.load_or_create(home, "http://localhost:8443", "private")
-    assert run("admin", "rotate-keys", "--home", str(home)) == 0
-    after = Signer.load_or_create(home, "http://localhost:8443", "private")
-    assert after.kid != before.kid
-    assert {k["kid"] for k in after.key_set()["keys"]} == {before.kid, after.kid}
+@pytest.mark.parametrize("argv", [["join", "--help"], ["admin", "rotate-keys"]])
+def test_the_retired_crew_verbs_are_gone(argv: list[str]) -> None:
+    with pytest.raises(SystemExit):
+        parse(*argv)
 
 
-def test_runner_join_and_scaler_pass_the_rest_of_the_line_through(
+def test_runner_and_scaler_pass_the_rest_of_the_line_through(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     calls: list[tuple[str, list[str]]] = []
     for verb, module in (
         ("runner", cli_private_crews.RUNNER_MODULE),
-        ("join", cli_private_crews.JOIN_MODULE),
         ("scaler", cli_private_crews.SCALER_MODULE),
     ):
         fake = types.ModuleType(module)
@@ -229,11 +222,9 @@ def test_runner_join_and_scaler_pass_the_rest_of_the_line_through(
         fake.main = main  # type: ignore[attr-defined]
         monkeypatch.setitem(sys.modules, module, fake)
     assert run("runner", "--server", "https://crews.example.com", "--token", "pcreg_x") == 7
-    assert run("join", "--help") == 7
     assert run("scaler", "--once") == 7
     assert calls == [
         ("runner", ["--server", "https://crews.example.com", "--token", "pcreg_x"]),
-        ("join", ["--help"]),
         ("scaler", ["--once"]),
     ]
 

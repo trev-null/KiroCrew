@@ -57,7 +57,7 @@ async def _client(tmp_path, monkeypatch, previews=None):
     from kiro_crew.config import live, loader, paths
 
     # The runner_pools Feature Preview is on unless a test passes its own switches.
-    config = _config({"runner_pools": True} if previews is None else previews)
+    config = _config({"session_environments": True} if previews is None else previews)
     monkeypatch.setattr(paths, "data_home", lambda: tmp_path)
     monkeypatch.setattr(live, "snapshot", lambda: config)
     monkeypatch.setattr(loader.KiroCrewConfig, "load", classmethod(lambda cls: config))
@@ -190,7 +190,9 @@ async def test_every_route_reports_the_feature_off_without_the_developer_flag(
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("previews", [{}, {"runner_pools": False}, {"runner_pools": "1"}, None])
+@pytest.mark.parametrize(
+    "previews", [{}, {"session_environments": False}, {"session_environments": "1"}, None]
+)
 async def test_every_route_reports_the_feature_off_while_its_preview_is_off(
     tmp_path, monkeypatch, previews
 ):
@@ -212,20 +214,20 @@ async def test_every_route_reports_the_feature_off_while_its_preview_is_off(
 
 @pytest.mark.asyncio
 async def test_turning_the_preview_off_hides_runner_profiles_and_the_default(tmp_path, monkeypatch):
-    previews = {"runner_pools": True}
+    previews = {"session_environments": True}
     async with _client(tmp_path, monkeypatch, previews=previews) as client:
         await _setup(client)
         r = await client.put(
             "/api/runners/pools", json={"pools": [POOL], "default_profile": "team"}
         )
         assert r.status == 200
-        previews["runner_pools"] = False  # read live: no restart
+        previews["session_environments"] = False  # read live: no restart
         env = await (await client.get("/s/main")).json()
         assert "team" not in {p["id"] for p in env["profiles"]}
         r = await client.put("/s/main", json={"profile": "team"})
         assert r.status == 400 and (await r.json())["code"] == "unknown_profile"
         assert not await env_handlers.apply_default_environment(client.slot)
-        previews["runner_pools"] = True
+        previews["session_environments"] = True
         env = await (await client.get("/s/main")).json()
         assert "team" in {p["id"] for p in env["profiles"]}
 

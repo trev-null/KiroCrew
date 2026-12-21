@@ -23,7 +23,11 @@ from kiro_crew.dashboard import (
     handlers_instances,
     handlers_project,
 )
-from kiro_crew.dashboard.handlers import external_terminal, private_servers
+from kiro_crew.dashboard.handlers import (
+    external_terminal,
+    private_server_harness_profile,
+    private_servers,
+)
 from kiro_crew.dashboard.handlers.auth_mobile import (
     api_auth_mobile_link,
     api_auth_mobile_link_status,
@@ -318,13 +322,11 @@ def register(app: web.Application) -> None:
         private_servers.api_private_servers_callback,
         allow_head=False,
     )
-    app.router.add_get("/api/private-servers/crews", private_servers.api_private_servers_crews)
     app.router.add_delete(
         "/api/private-servers/{server_id}", private_servers.api_private_server_delete
     )
-    app.router.add_post(
-        "/api/private-servers/{server_id}/open", private_servers.api_private_server_open
-    )
+    # The harness sign-ins a server keeps for this member, set from this computer.
+    private_server_harness_profile.install(app)
     # A pod's own gateway borrows this host's Crew sign-in (off by default): token
     # auth lets these through only while the preview is on, and the handler admits
     # only the named pod's gateway process on this gateway's unix socket.

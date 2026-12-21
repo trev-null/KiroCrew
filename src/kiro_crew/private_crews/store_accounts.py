@@ -244,9 +244,8 @@ class AccountRecords:
 
     def change_local_password(self, member_id: str, password_hash: str, keep_csrf: str) -> bool:
         """Set the password and end every other way in: the member's other browser
-        sessions (all but the one whose CSRF value is ``keep_csrf``), Crew viewer
-        sessions and tickets, and API tokens, any of which an attacker who knew the
-        old password could hold."""
+        sessions (all but the one whose CSRF value is ``keep_csrf``) and API
+        tokens, any of which an attacker who knew the old password could hold."""
         with self._tx() as db:
             changed = db.execute(
                 "UPDATE local_accounts SET password_hash = ?, password_set_at = ?"
@@ -264,8 +263,6 @@ class AccountRecords:
 
     @staticmethod
     def _end_other_access(db: sqlite3.Connection, member_id: str) -> None:
-        db.execute("DELETE FROM viewer_sessions WHERE member_id = ?", (member_id,))
-        db.execute("DELETE FROM tickets WHERE member_id = ?", (member_id,))
         db.execute("DELETE FROM api_tokens WHERE member_id = ?", (member_id,))
 
     # -- one-time password links ------------------------------------------------------

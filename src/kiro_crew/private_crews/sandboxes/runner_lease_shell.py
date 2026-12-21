@@ -1,0 +1,155 @@
+"""Where a workspace lease's long-lived processes run on a pool runner.
+
+A one-shot command (``lease_exec``) runs in a fresh container of the runner's
+``--lease-image`` and is gone when it ends (:func:`.runner_pool_agent.run_lease_command`).
+A ``workspace`` lease also runs processes that outlive one command: the agent's
+harness, which its session host keeps across turns, and a stream's command.
+Those share one container per lease, ``kcw-<lease>``, started at the first need
+with the same confinement (only the folder mounted at ``/workspace``, every
+capability dropped, no new privileges, the runner's own uid) and removed when
+the lease ends. On a runner with no lease image they run as the runner's user,
+in the folder, with the scrubbed environment a lease command gets.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import os
+import sys
+from pathlib import Path
+from typing import Optional
+
+from kiro_crew.private_crews.sandboxes.base import SandboxError
+from kiro_crew.private_crews.sandboxes.runner_pool_agent import (
+    CONTAINER_WORKDIR,
+    lease_command_env,
+)
+
+CONTAINER_PREFIX = "kcw-"
+_ENGINE_CALL_SECONDS = 120.0
+
+
+class LeaseShell:
+    """Start a workspace lease's processes in its container, or in its folder."""
+
+    def __init__(
+        self, lease_id: str, folder: Path, *, engine: Optional[str] = None, image: str = ""
+    ) -> None:
+        self.lease_id = lease_id
+        self.folder = folder
+        self.engine = engine if image else None
+        self.image = image
+        self._ready = asyncio.Lock()
+
+    @property
+    def container(self) -> str:
+        return CONTAINER_PREFIX + self.lease_id[2:]
+
+    @property
+    def home(self) -> str:
+        """The folder as the lease's processes see it."""
+        return CONTAINER_WORKDIR if self.engine else str(self.folder)
+
+    async def _engine(self, *args: str) -> tuple[int, str]:
+        assert self.engine is not None
+        proc = await asyncio.create_subprocess_exec(
+            self.engine,
+            *args,
+            stdin=asyncio.subprocess.DEVNULL,
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.STDOUT,
+        )
+        try:
+            out, _ = await asyncio.wait_for(proc.communicate(), _ENGINE_CALL_SECONDS)
+        except asyncio.TimeoutError:
+            proc.kill()
+            await proc.wait()
+            raise SandboxError(f"{self.engine} {args[0]} did not answer") from None
+        return proc.returncode or 0, out.decode("utf-8", "replace").strip()
+
+    async def ensure(self) -> None:
+        """The lease's container, started if it is not running."""
+        if not self.folder.is_dir():
+            raise SandboxError("the lease has no workspace on this runner")
+        if self.engine is None:
+            return
+        async with self._ready:
+            code, out = await self._engine(
+                "inspect", "--format", "{{.State.Running}}", self.container
+            )
+            if code == 0 and out == "true":
+                return
+            if code == 0:
+                await self._engine("rm", "-f", self.container)
+            user = [f"--user={os.getuid()}:{os.getgid()}"] if hasattr(os, "getuid") else []
+            code, out = await self._engine(
+                "run",
+                "-d",
+                "--name",
+                self.container,
+                *user,
+                "--cap-drop",
+                "ALL",
+                "--security-opt",
+                "no-new-privileges",
+                "-e",
+                f"HOME={CONTAINER_WORKDIR}",
+                "-e",
+                f"KIROCREW_LEASE_ID={self.lease_id}",
+                "-v",
+                f"{self.folder}:{CONTAINER_WORKDIR}",
+                "-w",
+                CONTAINER_WORKDIR,
+                "--entrypoint",
+                "/bin/sh",
+                self.image,
+                "-c",
+                "trap 'exit 0' TERM; while :; do sleep 3600 & wait $!; done",
+            )
+            if code != 0:
+                raise SandboxError(f"could not start the lease's container: {out[-200:]}")
+
+    def argv(self, argv: list[str], env: Optional[dict[str, str]] = None) -> list[str]:
+        """``argv`` as it starts inside the lease, with ``env`` added to its environment."""
+        if self.engine is None:
+            return list(argv)
+        # Names only: the engine reads each value from its own environment
+        # (:meth:`env`), so a credential never shows in a process listing.
+        pairs: list[str] = []
+        for name in env or {}:
+            pairs += ["-e", name]
+        return [self.engine, "exec", "-i", "-w", CONTAINER_WORKDIR, *pairs, self.container, *argv]
+
+    def env(self, extra: Optional[dict[str, str]] = None) -> Optional[dict[str, str]]:
+        """The environment to start :meth:`argv` with on this machine."""
+        if self.engine is not None:
+            # The engine's client needs the runner's environment; the lease's own
+            # variables ride beside it and :meth:`argv` passes each by name.
+            return {**os.environ, **(extra or {})} if extra else None
+        env = lease_command_env(self.folder, self.lease_id)
+        env.update(extra or {})
+        return env
+
+    async def start(
+        self, argv: list[str], env: Optional[dict[str, str]] = None
+    ) -> asyncio.subprocess.Process:
+        """Start ``argv`` in the lease with stdio piped."""
+        await self.ensure()
+        return await asyncio.create_subprocess_exec(
+            *self.argv(argv, env),
+            cwd=str(self.folder) if self.engine is None else None,
+            env=self.env(env),
+            stdin=asyncio.subprocess.PIPE,
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.PIPE,
+            start_new_session=sys.platform != "win32",
+        )
+
+    async def end(self) -> None:
+        """Remove the lease's container; its processes end with it."""
+        if self.engine is None:
+            return
+        await self._engine("rm", "-f", self.container)
+
+
+__all__ = ["CONTAINER_PREFIX", "LeaseShell"]

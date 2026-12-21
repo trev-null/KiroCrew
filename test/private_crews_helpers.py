@@ -2,7 +2,6 @@
 
 * :class:`Clock` -- the one clock a test sets (the store, sign-in and the fake
   identity provider all read it).
-* :class:`FakeOrchestrator`, :class:`FakeHub` -- the sandboxes and relay seams.
 * :class:`FakeIdp` -- an OpenID Connect provider on a loopback listener (port 0)
   that signs ID tokens with a generated RSA and a P-256 key, and
   :class:`LoopbackFetcher`, which points its ``https://idp.test`` names at it.
@@ -18,7 +17,6 @@ import hashlib
 import json
 import weakref
 from contextlib import asynccontextmanager
-from dataclasses import dataclass, field
 from http.cookies import SimpleCookie
 from pathlib import Path
 from typing import Any, AsyncIterator, Optional
@@ -34,7 +32,7 @@ from kiro_crew.private_crews.config import parse_config
 from kiro_crew.private_crews.context import ServerContext
 from kiro_crew.private_crews.oidc import HttpFetcher
 from kiro_crew.private_crews.server import build_app, build_context
-from kiro_crew.private_crews.store import Crew, Member
+from kiro_crew.private_crews.store import Member
 from kiro_crew.testing.wait import FALLBACK_TIMEOUT_SECS
 
 NOW = 1_800_000_000.0
@@ -61,17 +59,6 @@ def raw_config(**over: Any) -> dict[str, Any]:
             "dev_login": True,
             "admins": ["boss@corp.example"],
         },
-        "sandboxes": {
-            "profiles": [
-                {"id": "std", "name": "Standard", "backend": "runner", "image": "crew:1"},
-                {
-                    "id": "local",
-                    "backend": "runner",
-                    "image": "process",
-                    "runner": {"isolation": "process"},
-                },
-            ]
-        },
     }
     raw.update(over)
     return raw
@@ -85,62 +72,6 @@ def make_ctx(tmp_path: Path, clock: Optional[Clock] = None, **over: Any) -> Serv
     ctx = build_context(config, clock=clock or Clock())
     weakref.finalize(ctx, ctx.store.close)
     return ctx
-
-
-@dataclass
-class FakeOrchestrator:
-    ctx: ServerContext
-    calls: list[tuple[str, str, str]] = field(default_factory=list)
-    wakes: int = 0
-
-    async def start(self, crew: Crew, *, actor: str) -> Crew:
-        self.calls.append(("start", crew.id, actor))
-        updated = self.ctx.store.update_crew(crew.id, desired="running", state="provisioning")
-        assert updated is not None
-        return updated
-
-    async def restart(self, crew: Crew, *, actor: str) -> Crew:
-        self.calls.append(("restart", crew.id, actor))
-        updated = self.ctx.store.update_crew(crew.id, desired="running", state="stopping")
-        assert updated is not None
-        return updated
-
-    async def stop(self, crew: Crew, *, actor: str) -> Crew:
-        self.calls.append(("stop", crew.id, actor))
-        updated = self.ctx.store.update_crew(crew.id, desired="stopped")
-        assert updated is not None
-        return updated
-
-    async def destroy(self, crew: Crew, *, actor: str) -> None:
-        self.calls.append(("destroy", crew.id, actor))
-        self.ctx.store.delete_crew(crew.id)
-
-    def wake(self, crew_id: Optional[str] = None) -> None:
-        self.wakes += 1
-
-
-@dataclass
-class FakeHub:
-    connected: set[str] = field(default_factory=set)
-    #: ``(member id, crew id)`` per ended viewer: ``("", crew)`` for a recheck.
-    ended: list[tuple[str, Optional[str]]] = field(default_factory=list)
-
-    def is_connected(self, endpoint_id: str) -> bool:
-        return endpoint_id in self.connected
-
-    def connected_people(self, endpoint_id: str) -> int:
-        return 0
-
-    async def disconnect(self, endpoint_id: str, *, code: int, reason: str) -> None:
-        self.connected.discard(endpoint_id)
-
-    async def end_viewer(self, member_id: str, *, crew_id: Optional[str] = None) -> int:
-        self.ended.append((member_id, crew_id))
-        return 0
-
-    async def recheck_viewers(self, crew_id: str) -> int:
-        self.ended.append(("", crew_id))
-        return 0
 
 
 def add_member(

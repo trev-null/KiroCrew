@@ -1,8 +1,10 @@
 /**
- * Machines: the runner pools this person may use, what kinds of machine each
- * has free right now, and the runners they (or their threads) hold, with
- * release, resume and end.
+ * Machines, the portal's home: the runner pools this person may use, what kinds
+ * of machine each has free right now, and the runners they (or their threads)
+ * hold, with release, resume and end. An administrator on a new server also
+ * sees the setup checklist at the top.
  */
+import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { AnimatePresence, motion } from 'framer-motion'
 import { Boxes, Cpu, LogOut, Play, X } from 'lucide-react'
@@ -18,7 +20,10 @@ import { notify } from '../notify'
 import { QK, errorText } from '../queries'
 import { ago, until } from '../time'
 import { LeaseStateBadge, factsLabel, seconds, waitingReason } from '../pools/poolModel'
-import type { Pool, RunnerLease } from '../types'
+import { safeGetItem, safeRemoveItem, safeSetItem } from '../../utils/safeStorage'
+import { FIRST_RUN_KEY } from './SetupPage'
+import { SETUP_DISMISSED_KEY, SetupChecklist, useSetupSteps } from './SetupChecklist'
+import type { Member, Pool, RunnerLease } from '../types'
 
 const TAP = 'mc-touch-hit'
 
@@ -129,7 +134,27 @@ function LeaseRow({ lease, poolNames, busy, onAction }: { lease: RunnerLease; po
   )
 }
 
-export function MachinesPage() {
+/** The setup checklist an administrator sees until every step is done or they dismiss it. */
+function AdminSetup({ member }: { member: Member }) {
+  const admin = member.role === 'admin'
+  const [welcome, setWelcome] = useState(() => safeGetItem(FIRST_RUN_KEY) === '1')
+  const [dismissed, setDismissed] = useState(() => safeGetItem(SETUP_DISMISSED_KEY) === '1')
+  const steps = useSetupSteps(admin && !dismissed)
+  const show = admin && !dismissed && steps !== null && steps.some(s => !s.done)
+  const dismiss = () => {
+    safeRemoveItem(FIRST_RUN_KEY)
+    safeSetItem(SETUP_DISMISSED_KEY, '1')
+    setWelcome(false)
+    setDismissed(true)
+  }
+  return (
+    <AnimatePresence>
+      {show && steps && <SetupChecklist key="setup" steps={steps} celebrate={welcome} onDismiss={dismiss} />}
+    </AnimatePresence>
+  )
+}
+
+export function MachinesPage({ member }: { member: Member }) {
   const client = useQueryClient()
   const pools = useQuery({ queryKey: QK.myPools, queryFn: portalApi.listPools, refetchInterval: 15_000 })
   const leases = useQuery({ queryKey: QK.leases, queryFn: portalApi.listLeases, refetchInterval: 5_000 })
@@ -171,6 +196,7 @@ export function MachinesPage() {
     <div className="min-h-0 flex-1 overflow-y-auto pb-8" data-testid="machines-page">
       <PortalPageHeader art={ART.machines} icon={<Cpu />} title={i18nT('privateCrews.machines.title')} subtitle={i18nT('privateCrews.machines.subtitle')} />
       <div className="px-4 md:px-6">
+        <AdminSetup member={member} />
         {allPools.length > 0 && (
           <StatRow
             stats={[

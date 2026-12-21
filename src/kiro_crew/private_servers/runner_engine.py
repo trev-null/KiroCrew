@@ -1,0 +1,65 @@
+"""Attach a runtime to the agent a server runner hosts for its chat.
+
+Called by the start path (``providers.acp_runtime_start``) when the chat's
+environment is a server runner pool (:func:`.runner_session.prepare_runner_session`
+answered a :class:`~.runner_session.PreparedRunnerSession`): a
+:class:`~.runner_session.RunnerSessionRelay` is opened for the runtime, its spawn
+starts the pipe to it instead of the harness
+(:mod:`kiro_crew.acp.runtime_remote_engine`), and it closes once the runtime ends.
+Closing it ends only this computer's side: the harness and a turn it runs go on
+on the runner.
+
+Approval asks reach this runtime like a local harness's while it is attached.
+The chat's approval mode is sent as ``ask``, so an ask that comes while no client
+of the person is attached waits for them rather than being answered for them.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import contextlib
+import logging
+from typing import Any
+
+from kiro_crew.private_servers import session_host_contract as contract
+from kiro_crew.private_servers.runner_session import PreparedRunnerSession, RunnerSessionRelay
+
+logger = logging.getLogger(__name__)
+
+_END_POLL_SECONDS = 2.0
+_SPAWN_WAIT_SECONDS = 900.0
+_WATCHERS: set["asyncio.Future[Any]"] = set()
+
+
+async def attach_runner_engine(
+    runtime: Any, prepared: PreparedRunnerSession, session_key: str
+) -> None:
+    from kiro_crew.acp.runtime_remote_engine import set_remote_engine
+    from kiro_crew.agent_sdk.backends import backend_to_stored
+    from kiro_crew.session_environment import report_start_stage
+
+    report_start_stage(session_key, "connecting")
+    harness = backend_to_stored(str(getattr(runtime, "acp_backend", "") or ""))
+    relay = RunnerSessionRelay(prepared, harness, contract.MODE_ASK)
+    await relay.start()
+    set_remote_engine(runtime, relay)
+    report_start_stage(session_key, "starting_agent")
+
+    async def close_when_ended() -> None:
+        # Started before the spawn: wait for the process to exist (a spawn that
+        # never happens closes it after a while), then for it to end.
+        waited = 0.0
+        while getattr(runtime, "_process", None) is None and waited < _SPAWN_WAIT_SECONDS:
+            await asyncio.sleep(_END_POLL_SECONDS)
+            waited += _END_POLL_SECONDS
+        while runtime.is_alive():
+            await asyncio.sleep(_END_POLL_SECONDS)
+        with contextlib.suppress(Exception):
+            await relay.close()
+
+    watcher = asyncio.ensure_future(close_when_ended())
+    _WATCHERS.add(watcher)
+    watcher.add_done_callback(_WATCHERS.discard)
+
+
+__all__ = ["attach_runner_engine"]

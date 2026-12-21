@@ -42,17 +42,17 @@ look.
 | `hidden_surfaces` | list[str] | `[]` | Nav ids matching `HIDDEN_SURFACE_RE`, at most `HIDDEN_SURFACES_MAX` (64), duplicates dropped. Cosmetic. |
 | `support_url` | str | `""` | An absolute `https` URL, at most 2048 characters, no whitespace, no userinfo, a valid port. |
 | `show_powered_by` | bool | `true` | While `product_name` is set, the About panel and sign-in screen show a powered-by line. |
-| `managed_fields` | list[str] | `[]` | The fields an organization manages, from `WHITE_LABEL_MANAGEABLE_FIELDS` (every field above but `favicon`). Written only by `kirocrew private-crews join`, never by an owner route; an unknown name is dropped. |
+| `managed_fields` | list[str] | `[]` | The fields an organization manages, from `WHITE_LABEL_MANAGEABLE_FIELDS` (every field above but `favicon`). Never written by an owner route; nothing in this repository writes it since `kirocrew private-crews join` was removed with hosted Crews. An unknown name is dropped. |
 
-**Organization-managed fields.** A Crew hosted by a Private Shared Crews server
-gets its organization's branding from `join` on every start
-([private-crews](private-crews.md), section 4), which lists each field it wrote in
-`managed_fields`. The organization's value wins: an owner write that touches a
-managed field is refused whole with 409 `{"error","field","code":
-"white_label_managed"}`, the asset routes refuse a managed `logo` the same way, and
-the panel shows those fields read-only. A config that cannot be read manages
-nothing, so the refusal never hides a `config_unreadable`. A Crew not hosted that
-way has an empty list and behaves as before.
+**Organization-managed fields.** A field named in `managed_fields` is the
+organization's: an owner write that touches a managed field is refused whole with
+409 `{"error","field","code": "white_label_managed"}`, the asset routes refuse a
+managed `logo` the same way, and the panel shows those fields read-only. A config
+that cannot be read manages nothing, so the refusal never hides a
+`config_unreadable`. Its writer was `kirocrew private-crews join`, which branded a
+Crew a Private Shared Crews server hosted; that hosting was withdrawn
+([private-crews](private-crews.md), section 3), so the list stays empty unless a
+config written by an older release still holds one.
 
 Branding is **active** (`WhiteLabelConfig.active`) when `product_name`, `logo`,
 `favicon` or `theme_color` is set. No field is `restart=True`: every reader takes the

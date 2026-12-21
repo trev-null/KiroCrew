@@ -35,12 +35,12 @@ describe('PrivateCrewsApi', () => {
   })
 
   it('surfaces the server error code and message', async () => {
-    server.use(http.get('*/api/v1/crews', () => HttpResponse.json(
-      { error: { code: 'crew_limit', message: 'You have too many Crews.' } }, { status: 409 },
+    server.use(http.get('*/api/v1/tokens', () => HttpResponse.json(
+      { error: { code: 'token_limit', message: 'You have too many tokens.' } }, { status: 409 },
     )))
-    const err = await api.listCrews().catch((e: unknown) => e)
+    const err = await api.listTokens().catch((e: unknown) => e)
     expect(err).toBeInstanceOf(PortalApiError)
-    expect(err).toMatchObject({ status: 409, code: 'crew_limit', message: 'You have too many Crews.' })
+    expect(err).toMatchObject({ status: 409, code: 'token_limit', message: 'You have too many tokens.' })
   })
 
   it('names an error with no body by its status', async () => {
@@ -68,7 +68,7 @@ describe('PrivateCrewsApi', () => {
   })
 
   it('builds provider sign-in addresses for a full-page navigation', () => {
-    expect(api.loginUrl('okta', '/crews')).toBe('/auth/login?provider=okta&next=%2Fcrews')
+    expect(api.loginUrl('okta', '/machines')).toBe('/auth/login?provider=okta&next=%2Fmachines')
     expect(api.loginUrl('okta')).toBe('/auth/login?provider=okta')
   })
 })

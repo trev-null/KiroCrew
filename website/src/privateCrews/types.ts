@@ -5,8 +5,6 @@
  * typed; the server may send more.
  */
 
-export type CrewState = 'stopped' | 'provisioning' | 'starting' | 'running' | 'draining' | 'stopping' | 'failed'
-export type CrewAccess = 'owner' | 'teammate' | 'admin'
 export type MemberRole = 'member' | 'admin'
 export type MemberStatus = 'active' | 'disabled'
 
@@ -48,57 +46,7 @@ export interface Me { member: Member; csrf: string }
 
 export interface Person { id: string; name: string; email: string }
 
-export interface Crew {
-  id: string
-  endpoint_id: string
-  name: string
-  owner_id: string
-  owner: Person | null
-  profile_id: string
-  run_as: string
-  run_as_label: string
-  /** Its profile is on removed hosting or gone: it starts again only once moved to a runner profile. */
-  profile_retired?: boolean
-  desired: string
-  state: CrewState
-  state_detail: string
-  connected: boolean
-  /** Wanted running and being restarted: draining, then stopped and started again. */
-  restarting?: boolean
-  url: string
-  access: CrewAccess
-  can_open?: boolean
-  /** A share names the viewer or their group; for an admin apart from `access`. */
-  shared_with_you?: boolean
-  share_count?: number
-  look: { pose: string; bg: string }
-  /** The shared folder its people work in together, when it has one. */
-  folder?: string | null
-  created_at: number
-  updated_at: number
-  last_activity_at: number | null
-}
-
-/** A grant of a Crew; `member` names the person a member grant points at. An `email` grant waits for that address's first sign-in. */
-export interface Share { id: string; grantee_type: 'member' | 'email' | 'group'; grantee: string; label: string; created_at: number; member?: Person }
-
 export interface Directory { members: Person[]; groups: string[] }
-
-export interface Profile { id: string; name: string; backend: string; default?: boolean }
-
-/** One choice of who a Crew runs as. `harnesses` are the agent harnesses (config ids,
- *  `kiro` for Kiro CLI) a service account's keys sign in; empty for `owner`. */
-export interface RunAsChoice { value: string; mode: 'person' | 'owner' | 'service'; name: string; description: string; harnesses: string[] }
-export interface KiroKey { set: boolean; hint: string | null; updated_at: number | null }
-/** A variable a service account may carry to sign agent harnesses in, and which. */
-export interface HarnessCredential { env: string; harnesses: string[] }
-/** `GET /api/v1/run-as`: what the caller may run a Crew on, and the default for a new one. */
-export interface RunAsChoices { default: string; choices: RunAsChoice[]; kiro_key: KiroKey; harness_credentials: HarnessCredential[] }
-
-/** One kind of the owner's own credential a teammate's agent could reach once the Crew is shared. */
-export interface CrewCredential { id: string; harness?: string }
-/** `GET /api/v1/crews/{id}/credentials`: labels, never values. */
-export interface CrewCredentials { credentials: CrewCredential[]; reported_at: number | null }
 
 export interface ApiToken { id: string; name: string; created_at: number; expires_at: number | null; last_used_at: number | null }
 
@@ -115,9 +63,50 @@ export interface Runner {
   online: boolean
   /** The pool it enrolled into; absent for a runner registered outside a pool. */
   pool_name?: string | null
+  pool_id?: string | null
+  facts?: RunnerFacts
+  draining?: boolean
+  ephemeral?: boolean
+  /** What an admin set on it: the isolations it is offered for. */
+  settings?: { isolations?: RunnerIsolation[] }
+  isolations?: RunnerIsolations
+  /** The slots its CPU and memory suggest for what it is offered for. */
+  recommended_capacity?: number | null
+  /** One runner's page: the leases it holds. */
+  leases?: (RunnerLease & { owner_label?: string | null })[]
 }
 
-export interface RegistrationToken { token: string; command: string; expires_at: number }
+/** How a lease's commands run on a runner (`pools.runner_settings`). */
+export type RunnerIsolation = 'container' | 'container_nested' | 'process'
+
+export interface RunnerIsolations {
+  /** What its agent can run; null when it never said. */
+  supported: RunnerIsolation[] | null
+  /** What placement may use it for. */
+  offered: RunnerIsolation[]
+  /** Whether an admin chose `offered` (else it is the agent's primary). */
+  chosen: boolean
+  /** How it gives a nested lease its own engine. */
+  nested: 'sysbox' | 'podman' | 'privileged' | null
+}
+
+/** A change to one runner; `isolations: null` goes back to its primary. */
+export interface RunnerChange { name?: string; capacity?: number; isolations?: RunnerIsolation[] | null }
+
+/** One way to add runners: its files and the command that deploys them (`GET /admin/deploy-templates`). */
+export type DeployTokenKind = 'registration' | 'enrollment' | 'scale'
+export interface DeployTarget {
+  id: string
+  kind: 'static' | 'pool'
+  platform: 'docker' | 'cli' | 'ec2' | 'ecs' | 'kubernetes'
+  tool: 'docker' | 'compose' | 'kirocrew' | 'cloudformation' | 'terraform' | 'helm'
+  command: string
+  tokens: DeployTokenKind[]
+  files: { path: string; content: string }[]
+}
+export interface DeployTemplates { targets: DeployTarget[]; placeholders: Record<DeployTokenKind, string> }
+
+export interface RegistrationToken { token: string; command: string; docker_command?: string; expires_at: number }
 
 export interface AuditEntry {
   id: number
@@ -210,12 +199,15 @@ export interface PoolDemand {
   desired_slots: number
   desired_runners: number
   protected_runners: string[]
+  protected_names?: string[]
 }
 
 /** A runner pool: what a member sees, and (administrators) its settings, runners and demand. */
 export interface Pool {
   id: string
   name: string
+  /** The pool every hand-registered runner serves. */
+  static?: boolean
   runners_online: number
   capacity: number
   in_use: number
@@ -251,7 +243,15 @@ export interface PoolToken {
 }
 
 /** A new pool token: its secret is shown once, with the command or scale address that uses it. */
-export interface NewPoolToken { token: PoolToken; secret: string; command?: string; scale_url?: string; scaler_command?: string }
+export interface NewPoolToken {
+  token: PoolToken
+  secret: string
+  command?: string
+  docker_command?: string
+  scale_url?: string
+  scaler_command?: string
+  scaler_commands?: { ecs: string; ec2: string }
+}
 
 export type LeaseState = 'waiting' | 'starting' | 'active' | 'held' | 'saving' | 'parked' | 'ended' | 'failed'
 

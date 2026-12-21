@@ -563,7 +563,6 @@ const SHELL_HANDLES = [
   "minimize-to-tray:get",
   "minimize-to-tray:set",
   "pane:clear-http-cache",
-  "private-crew:open",
   "pet-content-protection:get",
   "pet-content-protection:set",
   "relay-crew:close-all",

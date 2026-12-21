@@ -14,6 +14,14 @@ superseded-by: []
 
 # RFC: Private Shared Crews runs on registered runner pools
 
+**Hosting withdrawn.** The server no longer hosts Crews
+([rfc-private-shared-crews](rfc-private-shared-crews.md), "Hosting
+withdrawn"), so it places no hosted Crew and no shared folder on a pool: a lease
+is a gateway chat's `workspace` or a borrowed `aux` runner, and shared folders
+live in the desktop client. The parts below about a hosted Crew or a `crew`
+lease are history. The server as built is
+[private-crews](../system-specs/modules/private-crews.md) section 4.
+
 - Status: `draft`. Acceptance requested from a maintainer. The direction (the
   server stops creating compute, runners register with it, runner pools move
   behind it, and shared folders give several people one workspace) was chosen by
@@ -38,11 +46,13 @@ and scale on demand the server publishes.
 
 The server places work on pools:
 
-- a **hosted Crew** (remote Kiro on the server, unchanged for its people);
+- a **hosted Crew** (remote Kiro on the server, unchanged for its people;
+  superseded: hosting withdrawn);
 - a **workspace** for a chat on a person's own gateway (the gateway's runner
   pools now point at the server);
 - a **shared folder**: one workspace several people work in together, with
-  Shared Crew's one-person-types-at-a-time model.
+  Shared Crew's one-person-types-at-a-time model (superseded: shared folders
+  live in the desktop client).
 
 Every placement is a **lease** on one runner. A lease that goes quiet is
 **held** on its runner for a configurable time, so a thread that continues finds
@@ -133,7 +143,7 @@ mounts another lease's volume.
 |---|---|
 | `id` | `l-` + 16 base32 |
 | `pool_id`, `runner_id` | Where it is; `runner_id` empty while it waits |
-| `kind` | `crew` (a hosted Crew, shared folders included), `workspace` (a gateway chat) or `aux` (a runner a thread borrows for a step, ended with its parent) |
+| `kind` | `crew` (a hosted Crew, shared folders included; superseded: the API takes only the other two), `workspace` (a gateway chat) or `aux` (a runner a thread borrows for a step, ended with its parent) |
 | `member_id` | Whose lease it is (the Crew's owner for a Crew) |
 | `state` | `waiting`, `starting`, `active`, `held`, `saving`, `parked` (only a snapshot), `ended`, `failed` |
 | `hold_until` | While `held`, when the hold ends |
@@ -238,7 +248,23 @@ full) move to the server: an admin defines them, the planner and its strategies
 store's lock, and the picker shows each with live load ("Shared runners · 3 of 8
 in use"). The gateway side stays behind the `runner_pools` Feature Preview.
 
+**As built.** The person asked for a chat on a pool to keep running while their
+computer is offline, so the agent itself runs on the runner rather than only
+the tool server. The picker lists each connected server's pools; a chat placed
+on one takes a `workspace` lease whose runner hosts the chat's harness over ACP
+(the session channel, `/api/v1/leases/{id}/session` ↔
+`/runner/v1/leases/{id}/host`), signed in with the harness sign-in the person
+keeps on that server (`/api/v1/me/harness-profile`, set from their computer).
+The gateway's harness process is a loopback pipe to that channel. No Kiro key
+is needed: any harness the runner image carries works with the sign-in its
+person set. Detail: `private-crews.md`, "A chat on a runner pool", and
+`providers.md`, "Placement and the tool fence".
+
 ### 4.7 Shared folders
+
+*Superseded: hosting withdrawn. Shared folders live in the desktop client; the
+server keeps only the session channel's `admit` seam
+(`pools.session_channel.SessionChannel.admit`, the lease's owner by default).*
 
 A shared folder is a hosted Crew whose workspace is the folder: created on a
 pool, shared with people or groups like any Crew, and listed by its folder name.
@@ -386,6 +412,9 @@ What keeps it safe and predictable:
   auxiliary lease is live, with Release.
 
 ## 5. Removal and migration
+
+*Superseded by the hosting's withdrawal: `sandboxes` (profiles included) is
+now a retired config key, ignored with a warning, and no route moves a Crew.*
 
 `kubernetes` and `e2b` sandbox profiles are removed: the backends, the
 Kubernetes client, their settings, portal forms, manifests and tests. A server

@@ -62,7 +62,7 @@ export class KcSetup extends KcElement {
     } else if (!this._state) {
       parts.push(h('div', { class: 'skeleton line', attrs: { 'aria-busy': 'true' } }));
     } else if (!this._state.required) {
-      parts.push(h('div', { class: 'banner info' }, icon('info'), h('p', { class: 'grow', text: t('setup.done_already') })), h('a', { class: 'btn primary block', href: '#/crews', text: t('setup.continue') }));
+      parts.push(h('div', { class: 'banner info' }, icon('info'), h('p', { class: 'grow', text: t('setup.done_already') })), h('a', { class: 'btn primary block', href: '/', text: t('setup.continue') }));
     } else {
       parts.push(this.form());
     }

@@ -10,7 +10,6 @@ releases their own leases (``/leases``). Rows join :data:`ROUTES`, which
 
 from __future__ import annotations
 
-import shlex
 import statistics
 from typing import Any, Optional
 
@@ -32,7 +31,14 @@ from kiro_crew.private_crews.api_common import (
 )
 from kiro_crew.private_crews.api_openapi import list_of, ref, wrap
 from kiro_crew.private_crews.context import ServerContext
-from kiro_crew.private_crews.pools import api_metrics, api_transfers, model
+from kiro_crew.private_crews.pools import (
+    api_metrics,
+    api_transfers,
+    commands,
+    model,
+    session_channel,
+    streams,
+)
 from kiro_crew.private_crews.pools.leases import (
     END_CANCELLED,
     MAX_COMMAND_CHARS,
@@ -118,7 +124,7 @@ DRAIN_BODY: dict[str, Any] = {
 _REQUIRES = {
     "type": "object",
     "additionalProperties": True,
-    "description": "arch, os, cpu, memory_gb, gpu, labels.",
+    "description": "arch, os, cpu, memory_gb, gpu, labels, isolation.",
 }
 LEASE_BODY: dict[str, Any] = {
     "type": "object",
@@ -228,10 +234,9 @@ def _pool_view(ctx: ServerContext, pool: Pool, *, admin: bool) -> dict[str, Any]
     now = ctx.clock()
     runners = [r for r in store.runners() if r.pool_id == pool.id and r.status == "active"]
     load = store.runner_lease_load()
-    crews = store.runner_load()
     online = [r for r in runners if now - r.last_seen_at <= ONLINE_SECONDS]
     capacity = sum(r.capacity for r in online if not r.draining)
-    used = sum(load.get(r.id, 0) + crews.get(r.id, 0) for r in online)
+    used = sum(load.get(r.id, 0) for r in online)
     counts = store.lease_counts().get(pool.id, {})
     targets: dict[str, dict[str, Any]] = {}
     for runner in online:
@@ -241,13 +246,13 @@ def _pool_view(ctx: ServerContext, pool: Pool, *, admin: bool) -> dict[str, Any]
         )
         slot["runners"] += 1
         if not runner.draining:
-            slot["free"] += max(
-                0, runner.capacity - load.get(runner.id, 0) - crews.get(runner.id, 0)
-            )
+            slot["free"] += max(0, runner.capacity - load.get(runner.id, 0))
     waits = [w for p, _c, _k, w in store.waits_since(now - TYPICAL_WAIT_SECONDS) if p == pool.id]
     view: dict[str, Any] = {
         "id": pool.id,
         "name": pool.name,
+        # The pool every hand-registered runner serves (``static_pool``).
+        "static": pool.id == store.static_pool_id(),
         "runners_online": len(online),
         "capacity": capacity,
         "in_use": used,
@@ -274,7 +279,7 @@ def _pool_view(ctx: ServerContext, pool: Pool, *, admin: bool) -> dict[str, Any]
             {
                 **r.to_public(),
                 "online": r in online,
-                "load": load.get(r.id, 0) + crews.get(r.id, 0),
+                "load": load.get(r.id, 0),
             }
             for r in runners
         ]
@@ -357,14 +362,6 @@ async def delete_pool(request: web.Request) -> web.Response:
     ctx = ctx_of(request)
     actor = member_of(request)
     pool = await _pool(request)
-    users = [p.name for p in ctx.config.profiles if p.settings.get("pool") == pool.id]
-    if users:
-        raise ApiError(
-            409,
-            "pool_in_use",
-            f"The sandbox profile {', '.join(users)} places Crews in this pool."
-            " Point it at another pool first.",
-        )
     await call(ctx, ctx.store.delete_pool, pool.id)
     await call(ctx, ctx.audit, actor, "pool.delete", pool.id, name=pool.name)
     return web.Response(status=204)
@@ -372,22 +369,19 @@ async def delete_pool(request: web.Request) -> web.Response:
 
 def enroll_command(public_url: str, token: str, pool: Pool) -> str:
     """The ready-to-paste command that enrolls a runner into ``pool``."""
-    parts = [
-        f"kirocrew private-crews runner --server {shlex.quote(public_url)}",
-        f"--enrollment-token {shlex.quote(token)}",
-    ]
-    if pool_settings(pool).isolation == model.ISOLATION_EPHEMERAL:
-        parts.append("--ephemeral")
-    return " ".join(parts)
+    ephemeral = pool_settings(pool).isolation == model.ISOLATION_EPHEMERAL
+    return commands.cli_command(public_url, "--enrollment-token", token, ephemeral=ephemeral)
+
+
+def enroll_docker_command(public_url: str, token: str, pool: Pool) -> str:
+    """The same, as a ``docker run`` of the runner image."""
+    ephemeral = pool_settings(pool).isolation == model.ISOLATION_EPHEMERAL
+    return commands.docker_command(public_url, "--enrollment-token", token, ephemeral=ephemeral)
 
 
 def scaler_command(public_url: str, token: str, pool: Pool) -> str:
     """The command that scales an ECS service of ``pool``'s runners; the two ECS names are placeholders."""
-    return (
-        f"kirocrew private-crews scaler --server {shlex.quote(public_url)}"
-        f" --pool {shlex.quote(pool.id)} --token {shlex.quote(token)}"
-        " --ecs-cluster CLUSTER --ecs-service SERVICE"
-    )
+    return commands.scaler_commands(public_url, token, pool.id)["ecs"]
 
 
 async def list_tokens(request: web.Request) -> web.Response:
@@ -423,9 +417,11 @@ async def create_token(request: web.Request) -> web.Response:
     answer: dict[str, Any] = {"token": token.to_public(ctx.clock()), "secret": secret}
     if token.kind == TOKEN_ENROLL:
         answer["command"] = enroll_command(ctx.config.public_url, secret, pool)
+        answer["docker_command"] = enroll_docker_command(ctx.config.public_url, secret, pool)
     else:
         answer["scale_url"] = f"{ctx.config.public_url.rstrip('/')}/runner/v1/pools/{pool.id}/scale"
         answer["scaler_command"] = scaler_command(ctx.config.public_url, secret, pool)
+        answer["scaler_commands"] = commands.scaler_commands(ctx.config.public_url, secret, pool.id)
     return json_ok(answer, created=True)
 
 
@@ -475,8 +471,15 @@ async def drain_runner(request: web.Request) -> web.Response:
 
 
 def _usable(ctx: ServerContext, member: Member) -> list[Pool]:
+    """The pools ``member`` may use; the static runners' pool only once it has a runner."""
     store = ctx.store
-    return [p for p in store.pools() if admits(store, p, pool_settings(p), member)]
+    static = store.static_pool_id()
+    has_runners = {r.pool_id for r in store.runners() if r.status == "active"}
+    return [
+        p
+        for p in store.pools()
+        if admits(store, p, pool_settings(p), member) and (p.id != static or p.id in has_runners)
+    ]
 
 
 async def list_pools(request: web.Request) -> web.Response:
@@ -889,5 +892,31 @@ ROUTES: list[Route] = [
         response=_LEASE,
     ),
     *api_transfers.ROUTES,
+    Route(
+        "GET",
+        _LEASE_PATH + "/stream",
+        streams.owner_stream,
+        "streamLeaseCommand",
+        "Run one command in a workspace lease's folder with its stdin and stdout live",
+        description=(
+            'A WebSocket. Send {"command": ...} first; then binary frames carry a tag byte'
+            " (0 stdin, 4 stdin closed; 1 stdout, 2 stderr, 3 exit code) and data."
+        ),
+        tag="pools",
+        extra={"responses": {"101": {"description": "Switched to a WebSocket."}}},
+    ),
+    Route(
+        "GET",
+        _LEASE_PATH + "/session",
+        session_channel.client_session,
+        "attachLeaseSession",
+        "Attach to the agent sessions the lease's runner hosts",
+        description=(
+            "A WebSocket carrying the session channel's JSON frames: hello, then acp frames"
+            " naming a session; the host's acp, state and error frames come back."
+        ),
+        tag="pools",
+        extra={"responses": {"101": {"description": "Switched to a WebSocket."}}},
+    ),
     *api_metrics.ROUTES,
 ]

@@ -909,11 +909,19 @@ async def _start_kiro_runtime_impl(
             )
         report_start_stage(session_key, "starting_agent")
 
+    from kiro_crew.private_servers.runner_session import PreparedRunnerSession
     from kiro_crew.session_environment import (
         forget_remote_workspace,
         remember_remote_workspace,
     )
 
+    if isinstance(remote, PreparedRunnerSession):
+        # The agent itself runs on a server runner: no workspace to attach here,
+        # only the pipe its harness command becomes (private_servers.runner_session).
+        from kiro_crew.private_servers.runner_engine import attach_runner_engine
+
+        await attach_runner_engine(runtime, remote, session_key)
+        remote = None
     if remote is not None:
         await attach_remote_workspace(runtime)
         # Per-message context names the guest directory, not the gateway project.

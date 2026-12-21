@@ -52,15 +52,15 @@ server's home is `--home` (default `$KIROCREW_PRIVATE_CREWS_HOME`, else
 
 | Command | Description |
 |---------|-------------|
-| `kirocrew private-crews` | Host your organization's Crews: sign-in, sandboxes and sharing (self-hosted) |
-| `kirocrew private-crews init --public-url URL --issuer URL --client-id ID` | Write a server config and create its signing key (`--dev` for a local trial with developer sign-in; `--force` replaces an existing config) |
+| `kirocrew private-crews` | Run your organization's server: sign-in, and runner pools its desktop clients share (self-hosted) |
+| `kirocrew private-crews init --public-url URL --issuer URL --client-id ID` | Write a server config (`--dev` for a local trial with developer sign-in; `--force` replaces an existing config) |
 | `kirocrew private-crews serve` | Run the server in the foreground |
 | `kirocrew private-crews admin` | Administer the server from its own host |
+| `kirocrew private-crews admin setup-code` | Print the code that creates the first administrator |
 | `kirocrew private-crews admin registration-token [--label L] [--hours N]` | Print a one-time token that registers a runner, and the command to run with it |
 | `kirocrew private-crews admin promote EMAIL` | Make a member an admin by email (they must have signed in once) |
-| `kirocrew private-crews admin rotate-keys` | Make a new signing key; the old one stays published |
-| `kirocrew private-crews runner --server URL --token TOKEN` | Run a registered runner that starts Crews on this machine |
-| `kirocrew private-crews join` | Run a hosted Crew inside its sandbox (the sandbox's start command) |
+| `kirocrew private-crews runner --server URL --token TOKEN` | Run a registered runner that serves leases on this machine |
+| `kirocrew private-crews scaler` | Set an ECS service's runner count from a runner pool's demand |
 
 ## Tailnet (Tailscale)
 

@@ -139,6 +139,7 @@ describe('runner pools in the portal', () => {
     server.use(
       http.get('*/api/v1/me', () => HttpResponse.json({ member: ADA, csrf: 'c' })),
       http.get('*/api/v1/admin/pools', () => HttpResponse.json({ pools: [admin] })),
+      http.get('*/api/v1/admin/runners', () => HttpResponse.json({ runners: [] })),
       http.get('*/api/v1/admin/pools/:id/tokens', () => HttpResponse.json({ tokens: [{
         id: 'pt-1', pool_id: 'p-mac', kind: 'enroll', name: 'Mac minis', labels: [], created_at: NOW - 100,
         expires_at: NOW + 86400, revoked_at: null, last_used_at: null, uses: 1, live: true,
@@ -149,6 +150,8 @@ describe('runner pools in the portal', () => {
       }),
     )
     const view = renderPortal('/admin/pools')
+    // The old Pools address lands on the Runners page, whose pools sit below its static runners.
+    expect(await screen.findByTestId('runners-page')).toBeVisible()
     const panel = await screen.findByTestId('pool-panel')
     expect(panel).toHaveTextContent('Autoscaled 1–8')
     expect(within(panel).getByTestId('pool-runner')).toHaveTextContent('mini-1')
@@ -163,17 +166,19 @@ describe('runner pools in the portal', () => {
     server.use(
       http.get('*/api/v1/me', () => HttpResponse.json({ member: ADA, csrf: 'c' })),
       http.get('*/api/v1/admin/pools', () => HttpResponse.json({ pools: [] })),
+      http.get('*/api/v1/admin/runners', () => HttpResponse.json({ runners: [] })),
       http.post('*/api/v1/admin/pools', async ({ request }) => {
         body = await request.json()
         return HttpResponse.json({ pool: pool({ id: 'p-new', name: 'Linux' }) }, { status: 201 })
       }),
     )
-    const view = renderPortal('/admin/pools')
+    const view = renderPortal('/admin/runners')
     fireEvent.click(await screen.findByTestId('add-pool'))
     fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Linux' } })
     fireEvent.click(screen.getByTestId('pool-save'))
     await waitFor(() => expect(body).toMatchObject({ name: 'Linux', settings: { everyone: true, hold: { minutes: 60 } } }))
-    expect(await screen.findByText('Add runners to Linux')).toBeVisible()
+    const title = await screen.findByText('Add runners to Linux')
+    await waitFor(() => expect(title).toBeVisible())
     view.unmount()
   })
 
@@ -205,27 +210,6 @@ describe('runner pools in the portal', () => {
     // Histogram rows are for scrapers, not a counter tile.
     expect(counters).not.toHaveTextContent('bucket')
     expect(await screen.findByText(/\/metrics refuses every request/)).toBeVisible()
-    view.unmount()
-  })
-
-  it('sends the shared folder when a Crew is created with one', async () => {
-    let body: unknown = null
-    server.use(
-      http.get('*/api/v1/me', () => HttpResponse.json({ member: ADA, csrf: 'c' })),
-      http.get('*/api/v1/crews', () => HttpResponse.json({ crews: [] })),
-      http.get('*/api/v1/profiles', () => HttpResponse.json({ profiles: [{ id: 'default', name: 'Default', backend: 'runner' }], default_profile: 'default' })),
-      http.get('*/api/v1/run-as', () => HttpResponse.json({ default: 'owner', choices: [{ value: 'owner', label: 'You', mode: 'owner' }], kiro_key: { set: true, hint: 'abcd', updated_at: null } })),
-      http.post('*/api/v1/crews', async ({ request }) => {
-        body = await request.json()
-        return HttpResponse.json({ error: { code: 'invalid_folder', message: 'nope' } }, { status: 400 })
-      }),
-    )
-    const view = renderPortal('/crews')
-    fireEvent.click((await screen.findAllByRole('button', { name: /New Crew/ }))[0])
-    fireEvent.change(await screen.findByLabelText('Name'), { target: { value: 'Pairing' } })
-    fireEvent.change(screen.getByTestId('create-crew-folder'), { target: { value: 'web-app' } })
-    fireEvent.click(screen.getByTestId('create-crew-submit'))
-    await waitFor(() => expect(body).toMatchObject({ name: 'Pairing', folder: 'web-app' }))
     view.unmount()
   })
 })

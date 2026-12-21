@@ -2996,18 +2996,6 @@ export const SETTINGS_REGISTRY: SettingEntry[] =
     }
   },
   {
-    "id": "developer.environment-groups",
-    "label": "Environment groups",
-    "labelKey": "pages.developer.featurePreviewsTab.runner_pools",
-    "hint": "Share Session Environments as groups that everyone's chats are balanced across, falling back to another group when one is busy.",
-    "tab": "developer",
-    "type": "toggle",
-    "occurrence": 1,
-    "params": {
-      "sub": "feature-previews"
-    }
-  },
-  {
     "id": "developer.explore",
     "label": "Explore",
     "labelKey": "pages.developer.featurePreviewsTab.explore",

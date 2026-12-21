@@ -700,11 +700,10 @@ A JSON document with a `keys` list means the host can reach it.
 ## Private Shared Crews servers
 
 An organization that runs its own Private Shared Crews server (`kirocrew
-private-crews serve`) keeps its people's Crews there, signed in with its own
-identity provider. Connect this Kiro Crew to that server and its Crews show
-beside your other remote Crews, labelled with the server's name: the Crews you
-own and the Crews shared with you. Every Crew there can be shared: it is yours
-alone until you share it from the server's portal.
+private-crews serve`) signs its people in with its own identity provider and
+lends their Kiro Crew its runner pools: machines the organization runs, where
+your chats can keep working while this computer is offline. The server hosts no
+Crew of its own; your Crew is this one.
 
 **Connect.** Settings → Remote Crew → Private servers → *Connect to a private
 server*. Type the server's address (`https://crews.example.com`); Kiro Crew
@@ -725,25 +724,11 @@ The server creates an API token named after this computer, listed under your
 tokens there; Kiro Crew keeps it in its secrets vault, never in `config.json`
 (which records only the server's address and name, `private_servers.servers`).
 
-**Open a Crew.** Its row under the server, in Settings → Remote Crew → Private
-servers, opens it, and so does the **Crew pill** at the top left of the top
-bar's search field (on a phone, at the left of the header), which reads **This
-Crew** and lists each connected server's Crews under the server's name, with
-**All Crews on <server>** for the server's own Crews page. In a browser a Crew
-opens in a new tab; in the desktop app it opens in a window of the app, never
-in your web browser. On this computer, a Crew at an `https://` address opens
-through the relay viewer, as a Kiro relay Crew does
-([In a browser](#in-a-browser)); anywhere else, and for a server on loopback,
-it opens with the server's one-time link, which signs that browser in to that
-Crew. A stopped Crew starts when you open it.
-
-**Inside a Crew a server hosts**, the same pill names that Crew, its server and
-your role (Owner or Teammate), and lists your other Crews on that server.
-Choosing one moves this tab, or this window of the desktop app, into it. In your
-own Crew you are its owner: you sign its agent in, any way the agent offers, and
-have the Terminal when the server turns it on. Whatever you sign in with stays in
-the Crew, so when you share it the portal lists what the people you add could
-reach and asks you to confirm.
+**What a connected server gives you.** The server's runner pools show in the
+place you pick where a chat runs, and a chat's agent can borrow a runner for a
+step. The sign-ins your chats on its runners use (an API key for each agent
+harness) are kept on the server, set from Settings → Remote Crew → Private
+servers on this computer.
 
 **Connect again, disconnect.** When the server no longer accepts the token
 (you revoked it there, an admin disabled your account) the server's row says

@@ -10,7 +10,7 @@ import pytest
 from private_crews_pool_helpers import LINUX, enroll_token, pool_of, world
 
 from kiro_crew.private_crews.sandboxes.runner_agent import RunnerAgent
-from kiro_crew.private_crews.sandboxes.runner_pool_agent import LeasesOnlyEngine
+from kiro_crew.private_crews.sandboxes.runner_pool_agent import LEASES_ONLY_ENGINE
 
 
 def _value(text: str, series: str) -> float:
@@ -74,7 +74,8 @@ async def test_a_scraper_with_a_metrics_token_reads_waits_and_pool_state(
 
         status, data, _ = await w.admin.get("/api/v1/metrics")
         assert status == 200
-        [row] = data["pools"]
+        # The static runners' pool is listed too; this test's pool is "Build".
+        [row] = [p for p in data["pools"] if p["id"] == pool["id"]]
         assert row["wait_p50_seconds"] == 40 and row["waits_last_hour"] == 1
         status, _b, _ = await w.ada.get("/api/v1/metrics")
         assert status == 403
@@ -101,8 +102,7 @@ async def test_a_lost_runner_and_an_expired_hold_are_counted(tmp_path: Path) -> 
             labels=[],
             capacity=2,
             state_dir=tmp_path / "state",
-            isolation="container",
-            engine=LeasesOnlyEngine(),
+            engine=LEASES_ONLY_ENGINE,
             facts=LINUX,
         )
         async with aiohttp.ClientSession() as http:

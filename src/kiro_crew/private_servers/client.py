@@ -26,7 +26,7 @@ import base64
 import json
 import logging
 from dataclasses import dataclass
-from typing import Any, Optional, TypeGuard
+from typing import Any, Optional
 from urllib.parse import quote, urlsplit
 
 import aiohttp
@@ -259,71 +259,6 @@ async def exchange_code(url: str, code: str, verifier: str, redirect_uri: str) -
         member_name=str(member.get("name") or "")[:128],
         member_email=str(member.get("email") or "")[:254],
     )
-
-
-async def list_crews(url: str, token: str) -> list[dict[str, Any]]:
-    """``GET /api/v1/crews``: the Crews the person owns and those shared with them."""
-    status, payload = await _request("GET", url + API_PREFIX + "/crews", token=token)
-    if status != 200:
-        raise _refused(status, payload, "list")
-    crews = payload.get("crews") if isinstance(payload, dict) else None
-    if not isinstance(crews, list):
-        raise ServerRefused(SERVER_ERROR, "the Crew list is not a list", status=status)
-    return [c for c in crews if isinstance(c, dict)]
-
-
-async def open_crew(url: str, token: str, crew_id: str) -> str:
-    """``POST /api/v1/crews/{id}/open``: a one-time link that opens the Crew in a browser."""
-    status, payload = await _request(
-        "POST", url + API_PREFIX + f"/crews/{quote(crew_id, safe='')}/open", token=token, body={}
-    )
-    if status != 200:
-        raise _refused(status, payload, "open")
-    link = payload.get("url") if isinstance(payload, dict) else None
-    if not isinstance(link, str) or not link.startswith(("https://", "http://")):
-        raise ServerRefused(SERVER_ERROR, "the open answer has no link", status=status)
-    return link
-
-
-@dataclass(frozen=True)
-class AccessGrant:
-    """An access token for one Crew, and when to mint the next."""
-
-    access_token: str
-    expires_in: float
-    renew_in: float
-
-    def __repr__(self) -> str:
-        return f"AccessGrant(expires_in={self.expires_in}, renew_in={self.renew_in})"
-
-
-async def create_access_token(url: str, token: str, crew_id: str) -> AccessGrant:
-    """``POST /api/v1/crews/{id}/access-token``: open the Crew as a machine viewer."""
-    status, payload = await _request(
-        "POST",
-        url + API_PREFIX + f"/crews/{quote(crew_id, safe='')}/access-token",
-        token=token,
-        body={},
-    )
-    if status != 200:
-        raise _refused(status, payload, "access-token")
-    fields = payload if isinstance(payload, dict) else {}
-    access = fields.get("access_token")
-    expires_in = fields.get("expires_in")
-    renew_in = fields.get("renew_in_seconds")
-    if (
-        not isinstance(access, str)
-        or not access
-        or not access.isascii()
-        or not _whole(expires_in)
-        or not _whole(renew_in)
-    ):
-        raise ServerRefused(SERVER_ERROR, "the access token answer is malformed", status=status)
-    return AccessGrant(access_token=access, expires_in=float(expires_in), renew_in=float(renew_in))
-
-
-def _whole(value: Any) -> TypeGuard[int]:
-    return isinstance(value, int) and not isinstance(value, bool) and value >= 0
 
 
 async def revoke_token(url: str, token: str, token_id: str) -> None:

@@ -8,9 +8,6 @@
 * :class:`LeaseWorkspaces` keeps one owner-only folder per lease under
   ``<state dir>/leases/<lease id>/work``: made at ``lease_start``, kept while the
   lease is held, removed at ``lease_end``. That folder is the disk a hold keeps.
-* :class:`LeasesOnlyEngine` (``--engine none``) is the engine of a runner that
-  holds leases and never a Crew: a pod or task with no container engine inside.
-  The server places no Crew on a runner reporting it.
 * :func:`run_lease_command` runs a lease's command (``lease_exec``) in its
   folder: inside a fresh container of ``--lease-image`` when the runner has one
   (only the folder mounted, every capability dropped), else as the runner's own
@@ -46,7 +43,19 @@ import aiohttp
 
 from kiro_crew.owner_only_files import mkdirs_owner_only
 from kiro_crew.private_crews import ids
+from kiro_crew.private_crews.pools.runner_settings import (
+    ISOLATION_CONTAINER,
+    ISOLATION_NESTED,
+    ISOLATION_PROCESS,
+    ISOLATIONS,
+)
 from kiro_crew.private_crews.sandboxes.base import SandboxError
+from kiro_crew.private_crews.sandboxes.lease_isolation import (
+    FUSE_DEVICE,
+    NESTED_ENTRYPOINT,
+    TUN_DEVICE,
+    nested_run_args,
+)
 
 LEASES_DIR = "leases"
 #: The tail of a lease command's output the runner keeps and reports.
@@ -56,6 +65,8 @@ CONTAINER_WORKDIR = "/workspace"
 #: Environment a lease command keeps from the runner's; nothing else passes.
 _PASSED_ENV = ("PATH", "LANG", "LC_ALL", "TZ", "SYSTEMROOT", "COMSPEC", "PATHEXT")
 WORK_DIR = "work"
+#: Beside a lease's folder (never in it, so a snapshot leaves it out): its isolation.
+ISOLATION_FILE = "isolation"
 #: ECS caps one protection at 48 hours; the runner renews it while busy.
 ECS_PROTECTION_MINUTES = 2880
 #: The pod-deletion-cost a busy runner sets; an idle one sets 0.
@@ -122,6 +133,22 @@ class LeaseWorkspaces:
         await asyncio.to_thread(mkdirs_owner_only, work)
         return "workspace ready"
 
+    def set_isolation(self, lease_id: str, isolation: str) -> None:
+        """Keep the isolation the server named for the lease beside its folder."""
+        if isolation not in ISOLATIONS:
+            raise SandboxError(f"the lease names an unknown isolation {isolation!r}")
+        home = self.path(lease_id).parent
+        mkdirs_owner_only(home)
+        (home / ISOLATION_FILE).write_text(isolation, encoding="utf-8")
+
+    def isolation(self, lease_id: str) -> str:
+        """The isolation kept for the lease, or ``""`` (a lease from before, or none named)."""
+        try:
+            text = (self.path(lease_id).parent / ISOLATION_FILE).read_text(encoding="utf-8")
+        except OSError:
+            return ""
+        return text.strip() if text.strip() in ISOLATIONS else ""
+
     async def end(self, lease_id: str) -> str:
         from kiro_crew import platform_compat
 
@@ -133,24 +160,9 @@ class LeaseWorkspaces:
         return "workspace removed"
 
 
+#: ``--engine none``: a runner with no container engine (a pod or a task), whose
+#: lease commands run as its own user.
 LEASES_ONLY_ENGINE = "none"
-
-
-class LeasesOnlyEngine:
-    """The engine of a runner that holds leases only."""
-
-    name = LEASES_ONLY_ENGINE
-
-    async def _refuse(self, *_args: Any) -> str:
-        raise SandboxError("this runner holds leases only and runs no Crew")
-
-    start = stop = delete = _refuse
-
-    async def observe(self) -> dict[str, dict[str, str]]:
-        return {}
-
-    async def close(self) -> None:
-        return None
 
 
 def lease_command_env(folder: Path, lease_id: str) -> dict[str, str]:
@@ -162,24 +174,41 @@ def lease_command_env(folder: Path, lease_id: str) -> dict[str, str]:
 
 
 def lease_command_argv(
-    command: str, folder: Path, *, engine: Optional[str], image: str, lease_id: str
+    command: str,
+    folder: Path,
+    *,
+    engine: Optional[str],
+    image: str,
+    lease_id: str,
+    isolation: str = ISOLATION_CONTAINER,
+    nested: str = "",
 ) -> list[str]:
-    """The argv that runs ``command`` for a lease: in a container of ``image`` when given."""
-    if image and engine:
-        user = []
-        if hasattr(os, "getuid"):
-            user = ["--user", f"{os.getuid()}:{os.getgid()}"]
+    """The argv that runs ``command`` for a lease: in a container of ``image`` when given.
+
+    ``container_nested`` swaps the dropped capabilities for the options its
+    nested engine needs (:func:`.lease_isolation.nested_run_args`) and runs the
+    command through the image's :data:`.lease_isolation.NESTED_ENTRYPOINT`.
+    """
+    if image and engine and isolation != ISOLATION_PROCESS:
+        name = f"kcl-{lease_id[2:]}-{os.urandom(3).hex()}"
+        if isolation == ISOLATION_NESTED:
+            engine_name = Path(engine).name
+            confine = nested_run_args(
+                engine_name, nested, fuse=FUSE_DEVICE.exists(), tun=TUN_DEVICE.exists()
+            )
+            confine += ["--entrypoint", NESTED_ENTRYPOINT]
+        else:
+            confine = []
+            if hasattr(os, "getuid"):
+                confine = ["--user", f"{os.getuid()}:{os.getgid()}"]
+            confine += ["--cap-drop", "ALL", "--security-opt", "no-new-privileges"]
         return [
             engine,
             "run",
             "--rm",
             "--name",
-            f"kcl-{lease_id[2:]}-{os.urandom(3).hex()}",
-            *user,
-            "--cap-drop",
-            "ALL",
-            "--security-opt",
-            "no-new-privileges",
+            name,
+            *confine,
             "-e",
             f"HOME={CONTAINER_WORKDIR}",
             "-e",
@@ -206,17 +235,28 @@ async def run_lease_command(
     lease_id: str,
     engine: Optional[str] = None,
     image: str = "",
+    isolation: str = ISOLATION_CONTAINER,
+    nested: str = "",
 ) -> tuple[Optional[int], str, str]:
     """Run a lease's command; its exit code (``None`` if it never finished), output tail, detail."""
     from kiro_crew import platform_compat
 
     if not folder.is_dir():
         raise SandboxError("the lease has no workspace on this runner")
-    argv = lease_command_argv(command, folder, engine=engine, image=image, lease_id=lease_id)
+    argv = lease_command_argv(
+        command,
+        folder,
+        engine=engine,
+        image=image,
+        lease_id=lease_id,
+        isolation=isolation,
+        nested=nested,
+    )
+    in_container = bool(image and engine) and isolation != ISOLATION_PROCESS
     proc = await asyncio.create_subprocess_exec(
         *argv,
         cwd=str(folder),
-        env=lease_command_env(folder, lease_id) if not image else None,
+        env=None if in_container else lease_command_env(folder, lease_id),
         stdin=asyncio.subprocess.DEVNULL,
         stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.STDOUT,
@@ -359,7 +399,6 @@ __all__ = [
     "EcsProtection",
     "KubernetesProtection",
     "LEASES_ONLY_ENGINE",
-    "LeasesOnlyEngine",
     "LeaseWorkspaces",
     "PROTECTIONS",
     "Protection",

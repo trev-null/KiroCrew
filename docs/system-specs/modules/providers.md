@@ -121,15 +121,17 @@ without a Coder command.
 Runner pools extend Session Environments so many people share remote compute
 (`runner_pools/`; design and rationale:
 [rfc-runner-pools](../../request-for-change/rfc-runner-pools.md)). Everything is
-behind two switches (`runner_pools/flag.py`): the Session Environments developer
-flag (`session_environments_enabled`) and its own Feature Preview,
-`dashboard.feature_previews.runner_pools` (`mc-preview-runner-pools`), read live
-per call. With either off no row is placed, no lease is taken, the picker offers
+behind Session Environments' two switches (`runner_pools/flag.py`): its developer
+flag (`session_environments_enabled`) and its Feature Preview,
+`dashboard.feature_previews.session_environments`
+(`mc-preview-session-environments`), read live per call. Runner pools have no
+preview of their own: they are an option of Session Environments, configured on
+its Settings tab, and a stored `runner_pools` switch from before is ignored. With either off no row is placed, no lease is taken, the picker offers
 no runner profile, no default runner profile binds a new chat, an unplaced chat's
 start is refused with the switch to turn on, and every `/api/runners*` route
 reports `feature_off` (`GET` answers `{"enabled": false, "off_reason":
 "developer_flag" | "preview_off"}`). A chat already placed on a runner keeps
-running there and holds no lease while the preview is off.
+running there and holds no lease while Session Environments is off.
 
 - **Catalog** (`runner_pools/catalog.py`, `<data home>/runners/catalog.json`,
   owner-only, atomic, lock-serialized; never `config.json`, because a runner
@@ -182,16 +184,18 @@ running there and holds no lease while the preview is off.
   and the default), `PUT`/`DELETE /api/runners/profiles/{profile}` (a personal
   profile only by its author), `POST /api/runners/plan` (a preview that takes
   nothing). Each write is audited in the SEL under its action name.
-- **UI**: Settings > Session Environments shows an *Environment groups* card
-  (`RunnerPoolsCard.tsx`; "groups" on screen, so the word "pool" stays with a
-  Private Shared Crews server's runner pools) beside the environments card while
-  both the Session Environments and the Environment groups Feature Previews are
-  on; that switch sits under Settings > Developer > Feature Previews, beside
-  Session Environments. Groups and profiles show read-only (a group's live load,
-  environments and who may use it; a profile's fallback order as steps, "Team
-  until 75% full › Burst › Wait up to 2 min") and each edits in its own dialog;
-  an ID follows the name and sits under *Advanced*. The default profile for new
-  chats writes as soon as it is picked.
+- **UI**: Settings has no editor for pools or runner profiles; they are written
+  through the routes above (and the agent's runner-pool tools). Which people and
+  shared folders may use a server's runners is decided with the shared folder.
+  Settings > Session Environments instead shows *Remote profiles*
+  (`RemoteServerEnvironments.tsx`): one profile per Private Shared Crews server
+  you signed in to, named by the server's address with who you are signed in as
+  under it, holding that server's harness sign-ins and a read-only list of the
+  runners it lends you (`GET /api/private-servers/{server_id}/pools`). With no
+  server yet the section shows a *Default* profile open on the sign-in steps, so
+  there is nothing to add first; the first server is marked *Default*. Sign-in,
+  *Connect again* and *New profile* open in place
+  (`ConnectPrivateServerDialog` with `inline`), never in a modal.
 
 ### Placement and the tool fence
 
@@ -200,8 +204,22 @@ conversation, memory, lessons, skills, approvals, tool gate, audit log and
 engine stay on the gateway; the guest holds only the workspace, a tool server
 for it and no model credential, so losing a worker loses at most uncommitted
 changes. The whole-Crew Fargate lane (`cloud/fargate_engine.py`) is not a session
-host, and engine-in-guest was rejected: both put memory and approvals out of the
-gateway's reach.
+host, and engine-in-guest was rejected for these profiles: both put memory and
+approvals out of the gateway's reach.
+
+One choice is the exception, at the person's request: a connected Private Shared
+Crews server's **runner pool** (provider `private_server_pool`, rows from
+`private_servers/pool_choices.py` while runner pools are on). Its
+point is a chat that keeps running while this computer is offline, so the
+harness runs on the runner (`private-crews.md`, "A chat on a runner pool"),
+signed in with the sign-in the person keeps on that server, never a key of this
+gateway. `prepare_runner_session` (`private_servers/runner_session.py`) takes a
+`workspace` lease and records it on the chat; `attach_runner_engine`
+(`private_servers/runner_engine.py`) swaps the harness argv for a loopback pipe
+client (`acp/runtime_remote_engine.py`) bridged to the lease's session channel
+(`RunnerSessionRelay`, which re-dials with `hello since` and sends the turn's
+approval mode). The gateway's own context, MCP servers and agent config do not
+reach that harness; its approvals come back to this chat while it is attached.
 
 The guest runs `remote_session/workspace_tools.py`, a stdlib-only MCP server
 (`read_file`, `write_file`, `edit_file`, `list_directory`, `glob`, `grep`,

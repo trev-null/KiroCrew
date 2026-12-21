@@ -66,8 +66,8 @@ function readPanel(file: string): string {
  * an unlisted file fails, so the choice is always conscious.
  */
 const UNMAPPED_PANELS: Record<string, string> = {
+  'RemoteServerEnvironments.tsx': "the Session Environments page's Remote profiles: servers you signed in to, their harness sign-ins and runners, saved through the private-server routes, not config settings",
   'SecurityPanelApprovalFlow.tsx': "the Security tab's How approvals work explainer: eight fixed example cases stepped through a drawing; it reads none of the user's rules and holds no setting",
-  'RunnerPoolsCard.tsx': "the Session Environments page's environment group and profile editor: rows of pools, runners and fallback rules the gateway's /api/runners routes save as records, not config settings",
   'MemoryPanel.tsx': 'Settings > Memory, the memory page for Global memory and each bot: records, profile docs and backups, no config setting',
   'remoteCrewTunnelError.tsx': "a Remote Crew row's connect-failure text (one sentence, the raw error folded under it); zero controls, no setting",
   'BrowserEngineSection.tsx': "the Browser tab's Engine row under More (Harness and Chromium versions) with a Redownload action; status and one action, no setting of its own",
@@ -252,10 +252,6 @@ const WAIVED_BARE_CONTROLS: Record<string, { counts: BareCounts; reason: string 
   'AboutPanel.tsx': {
     counts: { SegmentedControl: 2 },
     reason: 'the two channel SegmentedControls share manual: about.update-channel',
-  },
-  'RunnerPoolsCard.tsx': {
-    counts: { Checkbox: 1, SimpleSelect: 6, Input: 9 },
-    reason: 'fields of the group, runner and fallback-rule rows the environment group dialogs save as records through their own Save buttons; none is a config setting',
   },
   'SessionEnvironmentsCard.tsx': {
     counts: { input: 1, Input: 1 },

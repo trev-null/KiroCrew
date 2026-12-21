@@ -30,12 +30,11 @@ def make_ctx(tmp_path: Path, *, hosted_ui: bool = True, **branding: Any) -> Serv
     config = ServerConfig(
         home=tmp_path,
         public_url="https://crews.example.com",
-        crew_domain="crews.example.com",
         hosted_ui=hosted_ui,
         branding=Branding(**branding),
         embedding=EmbeddingSettings(allowed_origins=("https://console.example.com",)),
     )
-    return ServerContext(config=config, store=cast(Any, None), signer=cast(Any, None))
+    return ServerContext(config=config, store=cast(Any, None))
 
 
 def make_app(tmp_path: Path, *, hosted_ui: bool = True) -> web.Application:
@@ -96,12 +95,15 @@ def static_files(*suffixes: str) -> list[Path]:
 # -- serving -------------------------------------------------------------------
 
 
+def test_the_retired_crew_pages_are_no_portal_address() -> None:
+    assert not [p for p in portal.SPA_PATHS if p.startswith("/crews")]
+
+
 @pytest.mark.parametrize(
     "path",
     [
         "/",
-        "/crews",
-        "/crews/c1/open",
+        "/machines",
         "/keys",
         "/admin/settings/branding",
         "/sign-in",
@@ -148,7 +150,7 @@ def test_the_page_carries_the_branding_the_boot_screen_draws() -> None:
 
 def test_the_page_policy_allows_only_its_own_scripts(tmp_path: Path) -> None:
     async def check(client: TestClient) -> None:
-        policy = (await client.get("/crews")).headers["Content-Security-Policy"]
+        policy = (await client.get("/keys")).headers["Content-Security-Policy"]
         directives = dict(part.strip().split(" ", 1) for part in policy.split(";"))
         assert directives["script-src"] == "'self'"
         assert directives["connect-src"] == "'self'"
@@ -161,7 +163,7 @@ def test_the_page_policy_allows_only_its_own_scripts(tmp_path: Path) -> None:
 
 def test_without_a_build_the_page_says_to_build_the_frontend(tmp_path: Path) -> None:
     async def check(client: TestClient) -> None:
-        response = await client.get("/crews")
+        response = await client.get("/keys")
         assert response.status == 200
         assert response.headers["Content-Type"] == "text/html; charset=utf-8"
         body = await response.text()
@@ -241,7 +243,7 @@ def test_an_anchored_tail_is_refused_before_the_filesystem(tmp_path: Path, tail:
     [
         ("/portal/embed.js", "text/javascript; charset=utf-8"),
         ("/portal/api.js", "text/javascript; charset=utf-8"),
-        ("/portal/components/crew-list.js", "text/javascript; charset=utf-8"),
+        ("/portal/components/token-list.js", "text/javascript; charset=utf-8"),
         ("/portal/components/setup.js", "text/javascript; charset=utf-8"),
         ("/portal/components/settings.js", "text/javascript; charset=utf-8"),
         ("/portal/components/set-password.js", "text/javascript; charset=utf-8"),
@@ -332,11 +334,11 @@ def test_the_manifest_lists_only_known_file_types_and_no_symlinks(tmp_path: Path
 def test_hosted_ui_off_serves_components_but_no_page(tmp_path: Path) -> None:
     app = make_app(tmp_path, hosted_ui=False)
     canonical = {getattr(route.resource, "canonical", "") for route in app.router.routes()}
-    assert not canonical & {"/", "/crews", "/assets/{tail}", "/logo.png"}
+    assert not canonical & {"/", "/keys", "/assets/{tail}", "/logo.png"}
 
     async def check(client: TestClient) -> None:
         assert (await client.get("/")).status == 404
-        assert (await client.get("/crews")).status == 404
+        assert (await client.get("/keys")).status == 404
         assert (await client.get("/portal/embed.js")).status == 200
 
     run(app, check)
@@ -407,16 +409,11 @@ def test_every_element_the_entry_points_register_has_a_module() -> None:
     embed = (STATIC / "embed.js").read_text(encoding="utf-8")
     names = set(re.findall(r"'(kc-[a-z-]+)':", embed))
     assert {
-        "kc-crew-list",
-        "kc-crew-card",
-        "kc-crew-create",
-        "kc-share-dialog",
         "kc-token-list",
         "kc-admin-members",
         "kc-admin-runners",
         "kc-audit-log",
         "kc-sign-in",
-        "kc-status",
         "kc-setup",
         "kc-set-password",
         "kc-admin-settings",
@@ -425,10 +422,11 @@ def test_every_element_the_entry_points_register_has_a_module() -> None:
         "kc-looking-ghost",
         "kc-ghost-confetti",
         "kc-ghost-loader",
-        "kc-kiro-key",
-        "kc-settings-run-as",
     } <= names
     assert "kc-portal" not in names and "kc-ghost-splash" not in names
+    # The hosted Crews' elements are gone with them.
+    retired = {"kc-crew-list", "kc-crew-card", "kc-crew-create", "kc-share-dialog"}
+    assert not names & (retired | {"kc-status", "kc-kiro-key", "kc-settings-run-as"})
     for module in re.findall(r"from '\./(components/[a-z-]+\.js)'", embed):
         assert (STATIC / module).is_file(), module
 
@@ -483,19 +481,6 @@ def test_every_pose_the_portal_names_has_its_file() -> None:
         assert (STATIC / "assets/avatar-poses" / f"{name}.svg").is_file(), name
     for name in bodies:
         assert (STATIC / "assets/ghost-poses" / f"{name}.svg").is_file(), name
-
-
-def test_the_run_as_pieces_speak_only_through_the_catalog() -> None:
-    # The New Crew choice, the card line and the change dialog share run-as.js; a
-    # person's own key is <kc-kiro-key>. The key is only ever sent, never shown.
-    for name in ("run-as.js", "kiro-key.js", "settings-run-as.js"):
-        text = (STATIC / "components" / name).read_text(encoding="utf-8")
-        assert "t('runas." in text or "t('kirokey." in text or "t('settings.run_as." in text
-    api = (STATIC / "api.js").read_text(encoding="utf-8")
-    for call in ("/api/v1/run-as", "/api/v1/me/kiro-key", "/restart"):
-        assert call in api
-    key = (STATIC / "components" / "kiro-key.js").read_text(encoding="utf-8")
-    assert "type: 'password'" in key
 
 
 # -- the theme ---------------------------------------------------------------------

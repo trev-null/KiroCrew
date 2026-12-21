@@ -183,6 +183,10 @@ its own name and help desk.
 
 ### 6.3 With a Private Shared Crews server
 
+*Superseded: the Private Shared Crews server no longer hosts Crews
+([rfc-private-shared-crews](rfc-private-shared-crews.md), "Hosting withdrawn"),
+so `join` and the server's relay are gone. Kept as history.*
+
 Both halves work on a hosted Crew through the server rather than the Crew's own
 routes ([rfc-private-shared-crews](rfc-private-shared-crews.md)):
 
