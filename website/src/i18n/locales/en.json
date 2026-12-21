@@ -10573,8 +10573,7 @@
       "dark": "Dark mode",
       "light": "Light mode",
       "menu": "Account menu for {{name}}",
-      "sign_out": "Sign out",
-      "support": "Get help"
+      "sign_out": "Sign out"
     },
     "app": {
       "loading": "Getting things ready",
@@ -10705,19 +10704,6 @@
       "folder_lease": "started a shared folder's runner",
       "folder_session_start": "started a chat in a shared folder",
       "folder_turn": "sent a message in a shared folder"
-    },
-    "branding": {
-      "accent_color": "Accent color",
-      "accent_hint": "A hex color such as #8e48ff. Buttons, highlights and the sign-in panel use it.",
-      "body": "How the portal and your Crews look to your people.",
-      "logo_hint": "An https:// address or a path on this server. Shown in the sidebar and on sign-in.",
-      "logo_url": "Logo",
-      "mascot": "Ghost mascot",
-      "mascot_hint": "The ghosts on sign-in, while loading and on Crew cards. Off shows initials instead.",
-      "pick_color": "Pick a color",
-      "preview": "Preview",
-      "product_name": "Product name",
-      "product_name_hint": "Replaces {{productName}} across the portal."
     },
     "common": {
       "cancel": "Cancel",
@@ -11134,7 +11120,6 @@
       "source_saved_file_hint": "Saved here. These values override server.json until you revert."
     },
     "settingsNav": {
-      "branding": "Branding",
       "server": "Server",
       "sign_in": "Sign-in",
       "users": "Local accounts"

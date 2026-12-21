@@ -18,7 +18,7 @@ from kiro_crew.private_crews.api_common import (
     API_PREFIX,
     Route,
 )
-from kiro_crew.private_crews.config import ServerConfig
+from kiro_crew.private_crews.config import DEFAULT_PRODUCT_NAME, ServerConfig
 from kiro_crew.private_crews.store import MEMBER_STATUSES, ROLES
 from kiro_crew.private_crews.web_auth import session_cookie_name
 
@@ -386,7 +386,7 @@ def document(config: ServerConfig, routes: Iterable[Route]) -> dict[str, Any]:
     return {
         "openapi": OPENAPI_VERSION,
         "info": {
-            "title": f"{config.branding.product_name} Private Shared Crews API",
+            "title": f"{DEFAULT_PRODUCT_NAME} Private Shared Crews API",
             "version": "1",
             "description": (
                 "Browser calls authenticate with the session cookie and send the X-PCS-CSRF "

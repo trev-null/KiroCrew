@@ -24002,8 +24002,7 @@
       "dark": "Mode sombre",
       "light": "Mode clair",
       "menu": "Menu du compte de {{name}}",
-      "sign_out": "Se déconnecter",
-      "support": "Obtenir de l'aide"
+      "sign_out": "Se déconnecter"
     },
     "app": {
       "loading": "Préparation en cours",
@@ -24134,19 +24133,6 @@
       "folder_lease": "a démarré le runner d’un dossier partagé",
       "folder_session_start": "a lancé un chat dans un dossier partagé",
       "folder_turn": "a envoyé un message dans un dossier partagé"
-    },
-    "branding": {
-      "accent_color": "Couleur d'accent",
-      "accent_hint": "Une couleur hexadécimale comme #8e48ff. Les boutons, les surlignages et le panneau de connexion l'utilisent.",
-      "body": "L'apparence du portail et de tes Crews pour tes équipes.",
-      "logo_hint": "Une adresse https:// ou un chemin sur ce serveur. Affiché dans la barre latérale et à la connexion.",
-      "logo_url": "Logo",
-      "mascot": "Mascotte fantôme",
-      "mascot_hint": "Les fantômes de la connexion, du chargement et des cartes de Crew. Désactivée, des initiales s'affichent à la place.",
-      "pick_color": "Choisir une couleur",
-      "preview": "Aperçu",
-      "product_name": "Nom du produit",
-      "product_name_hint": "Remplace {{productName}} dans tout le portail."
     },
     "common": {
       "cancel": "Annuler",
@@ -24563,7 +24549,6 @@
       "source_saved_file_hint": "Enregistré ici. Ces valeurs remplacent server.json jusqu'à ce que vous rétablissiez."
     },
     "settingsNav": {
-      "branding": "Image de marque",
       "server": "Serveur",
       "sign_in": "Connexion",
       "users": "Comptes locaux"

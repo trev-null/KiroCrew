@@ -7,7 +7,6 @@
 import { KcElement, errorMessage, h, withBusy } from './base.js';
 import { product, t } from '../strings.js';
 import { icon } from '../icons.js';
-import { mascotOn } from './ghost-art.js';
 import { ghostAside, ghostStyles } from './ghost-elements.js';
 
 export class KcSetup extends KcElement {
@@ -17,7 +16,6 @@ export class KcSetup extends KcElement {
     :host([fullscreen]) { min-height: 100vh; }
     .card { width: min(460px, 100%); padding: var(--_s10) var(--_s8) var(--_s8); border: 1px solid var(--_border); border-radius: var(--_radius-lg); background: var(--_surface); box-shadow: var(--_shadow); display: grid; gap: var(--_s6); }
     .brand { display: grid; justify-items: center; gap: var(--_s4); text-align: center; }
-    .mark { display: grid; place-items: center; width: 48px; height: 48px; border-radius: var(--_radius); background: var(--_accent); color: var(--_accent-fg); }
     h1 { font-size: 1.35em; }
     .brand p { color: var(--_muted); }
     form { display: grid; gap: var(--_s4); }
@@ -51,9 +49,7 @@ export class KcSetup extends KcElement {
     const brand = h(
       'div',
       { class: 'brand', part: 'brand' },
-      mascotOn()
-        ? h('kc-looking-ghost', { part: 'logo', attrs: { size: '64' } })
-        : h('span', { class: 'mark', part: 'logo', attrs: { 'aria-hidden': 'true' } }, icon('shield', { size: 26 })),
+      h('kc-looking-ghost', { part: 'logo', attrs: { size: '64' } }),
       h('div', null, h('h1', { part: 'title', text: t('setup.title', { product: product() }) }), h('p', { part: 'subtitle', text: t('setup.subtitle') })),
     );
     const parts = [brand];

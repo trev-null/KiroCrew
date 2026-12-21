@@ -4,8 +4,8 @@
  * accent family, for each mode, and painted over the theme palettes.
  *
  * Derivation (`deriveBrandAccent`, in the dependency-free `brandAccentCore.js`
- * that the Private Shared Crews portal's web components run from a byte-for-byte
- * copy, so both derive one family from one colour), per mode:
+ * that the embed SDK also imports, so both derive one family from one colour),
+ * per mode:
  * - `--accent` is the brand colour moved in HSL lightness, in small steps, just
  *   far enough to reach WCAG 3:1 against that mode's typical background
  *   (lighter in dark mode, darker in light mode). A colour that already reaches

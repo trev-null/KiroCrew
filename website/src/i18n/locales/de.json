@@ -23475,8 +23475,7 @@
       "dark": "Dunkler Modus",
       "light": "Heller Modus",
       "menu": "Kontomenü für {{name}}",
-      "sign_out": "Abmelden",
-      "support": "Hilfe holen"
+      "sign_out": "Abmelden"
     },
     "app": {
       "loading": "Alles wird vorbereitet",
@@ -23607,19 +23606,6 @@
       "folder_lease": "hat den Runner eines geteilten Ordners gestartet",
       "folder_session_start": "hat einen Chat in einem geteilten Ordner gestartet",
       "folder_turn": "hat eine Nachricht in einem geteilten Ordner gesendet"
-    },
-    "branding": {
-      "accent_color": "Akzentfarbe",
-      "accent_hint": "Eine Hex-Farbe wie #8e48ff. Schaltflächen, Hervorhebungen und das Anmeldefeld nutzen sie.",
-      "body": "Wie das Portal und eure Crews für eure Leute aussehen.",
-      "logo_hint": "Eine https://-Adresse oder ein Pfad auf diesem Server. Erscheint in der Seitenleiste und bei der Anmeldung.",
-      "logo_url": "Logo",
-      "mascot": "Geister-Maskottchen",
-      "mascot_hint": "Die Geister bei der Anmeldung, beim Laden und auf den Crew-Karten. Aus zeigt stattdessen Initialen.",
-      "pick_color": "Farbe wählen",
-      "preview": "Vorschau",
-      "product_name": "Produktname",
-      "product_name_hint": "Ersetzt {{productName}} im ganzen Portal."
     },
     "common": {
       "cancel": "Abbrechen",
@@ -24036,7 +24022,6 @@
       "source_saved_file_hint": "Hier gespeichert. Diese Werte überschreiben server.json, bis Sie zurücksetzen."
     },
     "settingsNav": {
-      "branding": "Branding",
       "server": "Server",
       "sign_in": "Anmeldung",
       "users": "Lokale Konten"

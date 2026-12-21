@@ -22948,8 +22948,7 @@
       "dark": "ダークモード",
       "light": "ライトモード",
       "menu": "{{name}} のアカウントメニュー",
-      "sign_out": "サインアウト",
-      "support": "ヘルプを見る"
+      "sign_out": "サインアウト"
     },
     "app": {
       "loading": "準備しています",
@@ -23080,19 +23079,6 @@
       "folder_lease": "共有フォルダーのランナーを起動しました",
       "folder_session_start": "共有フォルダーでチャットを開始しました",
       "folder_turn": "共有フォルダーでメッセージを送信しました"
-    },
-    "branding": {
-      "accent_color": "アクセントカラー",
-      "accent_hint": "#8e48ff のような 16 進カラー。ボタン、ハイライト、サインインパネルで使われます。",
-      "body": "ポータルと Crew がメンバーにどう見えるか。",
-      "logo_hint": "https:// のアドレス、またはこのサーバー上のパス。サイドバーとサインイン画面に表示されます。",
-      "logo_url": "ロゴ",
-      "mascot": "ゴーストのマスコット",
-      "mascot_hint": "サインイン、読み込み中、Crew カードに出るゴースト。オフにするとイニシャルを表示します。",
-      "pick_color": "色を選ぶ",
-      "preview": "プレビュー",
-      "product_name": "製品名",
-      "product_name_hint": "ポータル全体で {{productName}} を置き換えます。"
     },
     "common": {
       "cancel": "キャンセル",
@@ -23509,7 +23495,6 @@
       "source_saved_file_hint": "ここで保存済み。元に戻すまで server.json より優先されます。"
     },
     "settingsNav": {
-      "branding": "ブランディング",
       "server": "サーバー",
       "sign_in": "サインイン",
       "users": "ローカルアカウント"

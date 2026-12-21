@@ -19,7 +19,7 @@ import { KcSetPassword } from './components/set-password.js';
 import { KcAdminSettings } from './components/settings.js';
 import { KcSettingsSignIn } from './components/settings-sign-in.js';
 import { KcSettingsUsers } from './components/settings-users.js';
-import { KcSettingsBranding, KcSettingsJson } from './components/settings-simple.js';
+import { KcSettingsJson } from './components/settings-simple.js';
 import { KcCrewAvatar } from './components/crew-avatar.js';
 import { KcGhostConfetti, KcGhostLoader, KcLookingGhost } from './components/ghost-elements.js';
 
@@ -28,7 +28,7 @@ export { setStrings, setProductName, t } from './strings.js';
 export { KcElement } from './components/base.js';
 export { KcTokenList, KcAdminMembers, KcAdminRunners, KcAuditLog, KcSignIn };
 export { KcCrewAvatar, KcLookingGhost, KcGhostConfetti, KcGhostLoader };
-export { KcSetup, KcSetPassword, KcAdminSettings, KcSettingsSignIn, KcSettingsUsers, KcSettingsBranding, KcSettingsJson };
+export { KcSetup, KcSetPassword, KcAdminSettings, KcSettingsSignIn, KcSettingsUsers, KcSettingsJson };
 
 export const elements = {
   'kc-token-list': KcTokenList,
@@ -43,9 +43,8 @@ export const elements = {
   'kc-admin-settings': KcAdminSettings,
   'kc-settings-sign-in': KcSettingsSignIn,
   'kc-settings-users': KcSettingsUsers,
-  'kc-settings-branding': KcSettingsBranding,
   'kc-settings-json': KcSettingsJson,
-  // The ghost mascot's pieces (ghost-art.js has the art and the branding switch).
+  // The ghost mascot's pieces (ghost-art.js has the art).
   'kc-crew-avatar': KcCrewAvatar,
   'kc-looking-ghost': KcLookingGhost,
   'kc-ghost-confetti': KcGhostConfetti,

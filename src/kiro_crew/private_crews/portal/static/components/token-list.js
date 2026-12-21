@@ -59,7 +59,7 @@ export class KcTokenList extends KcElement {
       content = h(
         'div',
         { class: 'panel empty', part: 'empty' },
-        emptyArt(icon('key', { size: 24 }), 'pose-4'),
+        emptyArt('pose-4'),
         h('h2', { text: t('tokens.empty_title') }),
         h('p', { text: t('tokens.empty_body') }),
         button(t('tokens.new'), { kind: 'primary', iconName: 'plus', onClick: () => this.create(), attrs: { 'data-focus-key': 'create-empty' } }),

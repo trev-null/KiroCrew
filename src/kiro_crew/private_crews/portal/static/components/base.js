@@ -5,7 +5,6 @@
 import { client as sharedClient } from '../api.js';
 import { locale, t } from '../strings.js';
 import { icon } from '../icons.js';
-import { applyBranding, brandSheet } from '../brand.js';
 
 // -- style sheets --------------------------------------------------------------
 
@@ -118,7 +117,6 @@ td.actions { text-align: right; white-space: nowrap; }
 .empty-ghost { width: 72px; height: 72px; margin-bottom: var(--_s2); animation: kc-float 3s ease-in-out infinite; filter: drop-shadow(0 4px 4px rgba(0, 0, 0, 0.15)); }
 .empty-ghost img { display: block; width: 100%; height: 100%; object-fit: contain; user-select: none; }
 @keyframes kc-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-6px); } }
-.empty .empty-icon { display: grid; place-items: center; width: 52px; height: 52px; border-radius: var(--_radius-lg); background: var(--_accent-subtle); color: var(--_accent-text); margin-bottom: var(--_s2); }
 .empty h2, .empty h3 { font-size: 1.1em; }
 .empty p { color: var(--_muted); max-width: 46ch; }
 .empty .btn { margin-top: var(--_s3); }
@@ -300,28 +298,6 @@ export function initials(name) {
   return (first + second).toUpperCase();
 }
 
-/** `value` if it is an http(s) URL (absolute, or relative to the page), else ''. */
-export function safeHttpUrl(value, base) {
-  if (typeof value !== 'string' || !value) return '';
-  try {
-    const url = new URL(value, base || document.baseURI);
-    return url.protocol === 'https:' || url.protocol === 'http:' ? url.href : '';
-  } catch {
-    return '';
-  }
-}
-
-/** The organization's support link from GET /api/v1/info: an `https:` URL, else `''`. */
-export function supportUrl(info) {
-  const url = info ? safeHttpUrl(info.support_url) : '';
-  return url.startsWith('https:') ? url : '';
-}
-
-/** Whether to credit the upstream product: a renamed portal whose info did not turn it off. */
-export function showPoweredBy(info, productName, defaultName) {
-  return Boolean(info) && info.show_powered_by !== false && productName !== defaultName;
-}
-
 export async function copyText(text) {
   try {
     await navigator.clipboard.writeText(text);
@@ -439,18 +415,6 @@ export function confirmDialog(root, { title, body, confirmLabel, danger = false 
 
 // -- the base element ---------------------------------------------------------
 
-const brandedClients = new WeakSet();
-
-/**
- * Read the organization's branding once per API client, so an element placed
- * alone on a host page still takes the mascot switch and the accent colour.
- */
-function loadBranding(api) {
-  if (!api || brandedClients.has(api)) return;
-  brandedClients.add(api);
-  api.info().then(applyBranding, () => brandedClients.delete(api));
-}
-
 export class KcElement extends HTMLElement {
   /** The element's own CSS, adopted after the theme and the shared base sheet. */
   static styles = '';
@@ -458,7 +422,7 @@ export class KcElement extends HTMLElement {
   constructor() {
     super();
     this.attachShadow({ mode: 'open' });
-    this.shadowRoot.adoptedStyleSheets = [themeSheet, brandSheet, baseSheet, ...sheetsFor(this.constructor)];
+    this.shadowRoot.adoptedStyleSheets = [themeSheet, baseSheet, ...sheetsFor(this.constructor)];
     this._client = null;
     this._started = false;
     this._onStringsChanged = () => {
@@ -480,7 +444,6 @@ export class KcElement extends HTMLElement {
     document.addEventListener('kc-strings-changed', this._onStringsChanged);
     if (!this._started) {
       this._started = true;
-      loadBranding(this.api);
       this.render();
       this.load();
     }

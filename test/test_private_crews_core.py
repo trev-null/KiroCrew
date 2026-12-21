@@ -65,7 +65,6 @@ def test_minimal_config_takes_its_defaults(tmp_path: Path) -> None:
         ({"auth": {"providers": [], "local_login": False}}, "auth.providers"),
         ({"auth": {"providers": [], "dev_login": True}}, "auth.dev_login"),
         ({"tls": {"cert": "/x"}}, "tls.cert"),
-        ({"branding": {"accent_color": "red"}}, "branding.accent_color"),
         ({"trusted_proxies": ["nope"]}, "trusted_proxies"),
     ],
 )

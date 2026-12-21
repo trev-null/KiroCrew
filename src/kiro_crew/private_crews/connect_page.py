@@ -3,8 +3,7 @@
 Server-rendered and script-free, so they work with the portal off
 (``hosted_ui: false``), on a phone, and under the server's
 ``default-src 'self'`` policy: the look is one stylesheet this module serves at
-:data:`STYLE_PATH`, the mark is the dashboard's Kiro ghost (or the
-organization's logo). The flow and every check are :mod:`.connect`'s; this
+:data:`STYLE_PATH`, the mark is the dashboard's Kiro ghost. The flow and every check are :mod:`.connect`'s; this
 module only draws it.
 
 * ``GET /connect`` checks the request first (a bad ``redirect_uri`` gets an
@@ -28,7 +27,7 @@ from urllib.parse import urlencode
 from aiohttp import web
 
 from kiro_crew.brand_mark import GHOST_MARK_URI as _GHOST_URI
-from kiro_crew.private_crews.config import ServerConfig
+from kiro_crew.private_crews.config import DEFAULT_PRODUCT_NAME, ServerConfig
 from kiro_crew.private_crews.connect import (
     CODE_TTL_SECONDS,
     ConnectRefused,
@@ -44,13 +43,12 @@ CONNECT_PATH = "/connect"
 APPROVE_PATH = "/connect/approve"
 STYLE_PATH = "/connect/style.css"
 _NO_STORE = {"Cache-Control": "no-store"}
-_DEFAULT_ACCENT = "#8e48ff"
 
 
 #: The dashboard's own tokens (``website/src/index.css``), light and dark.
 STYLE = """
 :root{--bg:#f6f6f8;--card:#fff;--text:#1d1d22;--muted:#6b6b76;--border:#e4e4ea;
---accent:var(--brand,#8e48ff);--accent-fg:#fff;--subtle:rgba(142,72,255,.1);--danger:#c62f3a}
+--accent:#8e48ff;--accent-fg:#fff;--subtle:rgba(142,72,255,.1);--danger:#c62f3a}
 @media (prefers-color-scheme:dark){:root{--bg:#121216;--card:#1b1b21;--text:#ececf1;
 --muted:#9a9aa6;--border:#2c2c35;--subtle:rgba(142,72,255,.18);--danger:#ff6b76}}
 *{box-sizing:border-box}
@@ -64,7 +62,6 @@ padding:28px 24px;box-shadow:0 8px 30px rgba(0,0,0,.06)}
 .mark{width:36px;height:36px;border-radius:10px;background:var(--accent);display:grid;
 place-items:center;flex-shrink:0}
 .mark img{width:22px;height:22px}
-.logo{max-height:36px;max-width:160px}
 .product{font-weight:600;font-size:15px}
 h1{font-size:19px;line-height:1.3;margin:0 0 8px}
 p{margin:0 0 12px;color:var(--muted)}
@@ -100,24 +97,19 @@ def _esc(value: str) -> str:
     return html.escape(value, quote=True)
 
 
-def _lockup(config: ServerConfig) -> str:
-    branding = config.branding
-    name = branding.product_name
-    if branding.logo_url:
-        mark = f'<img class="logo" src="{_esc(branding.logo_url)}" alt="">'
-    else:
-        mark = f'<span class="mark"><img src="{_GHOST_URI}" alt=""></span>'
-    return f'<div class="lockup">{mark}<span class="product">{_esc(name)}</span></div>'
+_LOCKUP = (
+    f'<div class="lockup"><span class="mark"><img src="{_GHOST_URI}" alt=""></span>'
+    f'<span class="product">{_esc(DEFAULT_PRODUCT_NAME)}</span></div>'
+)
 
 
 def _page(config: ServerConfig, title: str, body: str, status: int = 200) -> web.Response:
-    accent = config.branding.accent_color or _DEFAULT_ACCENT
     document = (
         "<!doctype html><html lang=en><head><meta charset=utf-8>"
         '<meta name="viewport" content="width=device-width,initial-scale=1">'
         f"<title>{_esc(title)}</title>"
-        f'<link rel="stylesheet" href="{STYLE_PATH}?accent={_esc(accent.lstrip("#"))}">'
-        f'</head><body><main><div class="card">{_lockup(config)}{body}</div>'
+        f'<link rel="stylesheet" href="{STYLE_PATH}">'
+        f'</head><body><main><div class="card">{_LOCKUP}{body}</div>'
         "</main></body></html>"
     )
     return web.Response(status=status, text=document, content_type="text/html", headers=_NO_STORE)
@@ -132,16 +124,10 @@ def _error(config: ServerConfig, message: str, status: int = 400) -> web.Respons
     return _page(config, "Can't connect", body, status)
 
 
-async def style(request: web.Request) -> web.Response:
-    """The pages' stylesheet; ``?accent=rrggbb`` (the server's own accent) sets the brand color."""
-    accent = request.query.get("accent", "")
-    brand = (
-        f":root{{--brand:#{accent}}}"
-        if len(accent) == 6 and all(c in "0123456789abcdefABCDEF" for c in accent)
-        else ""
-    )
+async def style(_request: web.Request) -> web.Response:
+    """The pages' stylesheet."""
     return web.Response(
-        text=brand + STYLE,
+        text=STYLE,
         content_type="text/css",
         headers={"Cache-Control": "public, max-age=300"},
     )
@@ -158,7 +144,7 @@ def _sign_in_body(config: ServerConfig, connect: ConnectRequest, back: str) -> s
     auth = config.auth
     parts = [
         f"<h1>Sign in to connect {_esc(connect.client)}</h1>",
-        f"<p>Sign in to {_esc(config.branding.product_name)}, then choose whether "
+        f"<p>Sign in to {_esc(DEFAULT_PRODUCT_NAME)}, then choose whether "
         f"{_esc(connect.client)} may use your account.</p>",
         '<div class="stack">',
     ]
@@ -204,7 +190,7 @@ def _consent_body(config: ServerConfig, connect: ConnectRequest, member: Member,
     return (
         f"<h1>Allow {_esc(connect.client)} to use your account?</h1>"
         f"<p>{_esc(connect.client)} is asking to connect to "
-        f"{_esc(config.branding.product_name)}. {where}</p>"
+        f"{_esc(DEFAULT_PRODUCT_NAME)}. {where}</p>"
         f'<div class="who"><span class="avatar" aria-hidden="true">{_esc(initial)}</span>'
         f"<div><strong>{_esc(member.name or member.email)}</strong>"
         f"<span>{_esc(member.email)}</span></div></div>"

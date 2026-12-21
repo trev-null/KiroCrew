@@ -24002,8 +24002,7 @@
       "dark": "Modo oscuro",
       "light": "Modo claro",
       "menu": "Menú de la cuenta de {{name}}",
-      "sign_out": "Cerrar sesión",
-      "support": "Obtener ayuda"
+      "sign_out": "Cerrar sesión"
     },
     "app": {
       "loading": "Preparándolo todo",
@@ -24134,19 +24133,6 @@
       "folder_lease": "inició el runner de una carpeta compartida",
       "folder_session_start": "inició un chat en una carpeta compartida",
       "folder_turn": "envió un mensaje en una carpeta compartida"
-    },
-    "branding": {
-      "accent_color": "Color de acento",
-      "accent_hint": "Un color hexadecimal como #8e48ff. Lo usan los botones, los resaltados y el panel de inicio de sesión.",
-      "body": "Cómo ven el portal y tus Crews las personas de tu equipo.",
-      "logo_hint": "Una dirección https:// o una ruta en este servidor. Se muestra en la barra lateral y al iniciar sesión.",
-      "logo_url": "Logotipo",
-      "mascot": "Mascota fantasma",
-      "mascot_hint": "Los fantasmas del inicio de sesión, de la carga y de las tarjetas de Crew. Desactivada, se muestran iniciales.",
-      "pick_color": "Elegir un color",
-      "preview": "Vista previa",
-      "product_name": "Nombre del producto",
-      "product_name_hint": "Sustituye a {{productName}} en todo el portal."
     },
     "common": {
       "cancel": "Cancelar",
@@ -24563,7 +24549,6 @@
       "source_saved_file_hint": "Guardado aquí. Estos valores anulan server.json hasta que lo reviertas."
     },
     "settingsNav": {
-      "branding": "Marca",
       "server": "Servidor",
       "sign_in": "Inicio de sesión",
       "users": "Cuentas locales"

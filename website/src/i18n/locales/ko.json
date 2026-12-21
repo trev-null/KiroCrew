@@ -22948,8 +22948,7 @@
       "dark": "다크 모드",
       "light": "라이트 모드",
       "menu": "{{name}} 계정 메뉴",
-      "sign_out": "로그아웃",
-      "support": "도움받기"
+      "sign_out": "로그아웃"
     },
     "app": {
       "loading": "준비하고 있습니다",
@@ -23080,19 +23079,6 @@
       "folder_lease": "공유 폴더의 러너를 시작했습니다",
       "folder_session_start": "공유 폴더에서 채팅을 시작했습니다",
       "folder_turn": "공유 폴더에서 메시지를 보냈습니다"
-    },
-    "branding": {
-      "accent_color": "강조 색상",
-      "accent_hint": "#8e48ff 같은 16진수 색상입니다. 버튼, 강조 표시, 로그인 패널에 쓰입니다.",
-      "body": "포털과 Crew가 구성원에게 어떻게 보이는지 정합니다.",
-      "logo_hint": "https:// 주소 또는 이 서버의 경로입니다. 사이드바와 로그인 화면에 표시됩니다.",
-      "logo_url": "로고",
-      "mascot": "유령 마스코트",
-      "mascot_hint": "로그인, 로딩 중, Crew 카드에 나오는 유령입니다. 끄면 이니셜을 대신 표시합니다.",
-      "pick_color": "색상 선택",
-      "preview": "미리 보기",
-      "product_name": "제품 이름",
-      "product_name_hint": "포털 전체에서 {{productName}}을(를) 대체합니다."
     },
     "common": {
       "cancel": "취소",
@@ -23509,7 +23495,6 @@
       "source_saved_file_hint": "여기에 저장됨. 되돌릴 때까지 server.json보다 우선합니다."
     },
     "settingsNav": {
-      "branding": "브랜딩",
       "server": "서버",
       "sign_in": "로그인",
       "users": "로컬 계정"

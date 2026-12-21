@@ -107,13 +107,13 @@ def test_the_file_applies_until_a_section_is_saved(home: Path) -> None:
     view = settings.view("sign_in")
     assert view["source"] == "file" and view["file_sets"] is True
     assert view["settings"]["providers"][0]["id"] == "corp"
-    assert settings.view("branding")["source"] == "default"
     local_admin(store)
-    settings.save("branding", {"product_name": "Acme Crews"}, "m-admin")
-    assert settings.view("branding")["source"] == "saved"
-    assert settings.effective().branding.product_name == "Acme Crews"
-    settings.revert("branding")
-    assert settings.effective().branding.product_name != "Acme Crews"
+    settings.save("sign_in", {"session_hours": 5}, "m-admin")
+    assert settings.view("sign_in")["source"] == "saved"
+    assert settings.effective().auth.session_hours == 5
+    settings.revert("sign_in")
+    assert settings.view("sign_in")["source"] == "file"
+    assert settings.effective().auth.session_hours != 5
 
 
 def test_a_retired_section_saved_before_the_upgrade_still_loads(
@@ -126,13 +126,16 @@ def test_a_retired_section_saved_before_the_upgrade_still_loads(
         sandboxes={"profiles": [{"id": "std", "backend": "runner", "image": "crew:1"}]},
         limits={"crews_per_member": 3},
         run_as={"default": "owner"},
+        branding={"product_name": "Acme Crews", "accent_color": "#336699"},
     )
     with caplog.at_level(logging.WARNING, logger="kiro_crew.private_crews.config"):
         settings, store = settings_for(home, raw)
     assert "does not host Crews" in caplog.text
+    assert "has no custom branding" in caplog.text
     store.save_section("limits", {"crews_per_member": 9}, "m-admin")
     store.save_section("sandboxes", {"profiles": []}, "m-admin")
     store.save_section("run_as", {"default": "person"}, "m-admin")
+    store.save_section("branding", {"accent_color": "not a colour"}, "m-admin")
     assert settings.effective().public_url == raw["public_url"]
 
 
@@ -146,8 +149,8 @@ def test_a_bootstrap_key_cannot_be_saved_through_a_section(home: Path) -> None:
 def test_a_save_is_validated_by_the_config_reader(home: Path) -> None:
     settings, store = settings_for(home)
     local_admin(store)
-    with pytest.raises(SettingsError, match="branding.accent_color") as caught:
-        settings.save("branding", {"accent_color": "red"}, "m-admin")
+    with pytest.raises(SettingsError, match="auth.session_hours") as caught:
+        settings.save("sign_in", {"session_hours": 0}, "m-admin")
     assert caught.value.code == "invalid_settings"
     with pytest.raises(SettingsError, match="never the secret"):
         settings.save(
@@ -276,8 +279,8 @@ def test_a_secret_shows_four_characters_only_when_long() -> None:
 def test_a_secret_set_outside_a_secret_field_is_refused(home: Path) -> None:
     settings, store = settings_for(home)
     local_admin(store)
-    with pytest.raises(SettingsError, match="branding.product_name"):
-        settings.save("branding", {"product_name": {"set": "x"}}, "m-admin")
+    with pytest.raises(SettingsError, match="auth.session_hours"):
+        settings.save("sign_in", {"session_hours": {"set": "x"}}, "m-admin")
 
 
 # -- the lockout guard -------------------------------------------------------------------

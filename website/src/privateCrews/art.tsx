@@ -5,16 +5,13 @@
  * numbers at the top of a page, and `PageHeader` for the title row.
  *
  * Each page has its own pose and tile (`ART`), so the rail's destinations read
- * as places. A white label with the mascot off gets the page's lucide icon on
- * an accent tile instead of a ghost, and the empty states fall back to the
- * dashboard's plain `EmptyState`.
+ * as places.
  */
 import type { CSSProperties, ReactNode } from 'react'
 import { motion } from 'framer-motion'
 import CrewAvatar from '../components/CrewAvatar'
 import { BRAND_PURPLE, TILES } from '../lib/kiroGhostAvatar'
-import { EmptyState, PageHeader, StatCard } from '../components/ui'
-import { useWhiteLabel } from '../whiteLabel/useWhiteLabel'
+import { PageHeader, StatCard } from '../components/ui'
 
 export interface Art { pose: string; bg: string }
 
@@ -31,33 +28,18 @@ export const ART = {
   settings: { pose: 'pose-4', bg: TILES[3] },
   signIn: { pose: 'pose-2', bg: TILES[9] },
   users: { pose: 'pose-5', bg: TILES[2] },
-  branding: { pose: 'pose-7', bg: TILES[5] },
   sandboxes: { pose: 'pose-9', bg: TILES[6] },
   runAs: { pose: 'pose-11', bg: TILES[4] },
   limits: { pose: 'pose-4', bg: TILES[7] },
   server: { pose: 'pose-8', bg: TILES[9] },
 } satisfies Record<string, Art>
 
-/** The page's ghost, or (mascot off) its icon on an accent tile. */
-export function ArtMark({ art, icon, size = 40, state }: {
+/** The page's ghost. */
+export function ArtMark({ art, size = 40, state }: {
   art: Art
-  icon: ReactNode
   size?: number
   state?: 'idle' | 'working'
 }) {
-  const { mascot } = useWhiteLabel()
-  if (!mascot) {
-    return (
-      <span
-        aria-hidden="true"
-        className="inline-flex shrink-0 items-center justify-center rounded-xl bg-accent-subtle text-accent [&>svg]:h-1/2 [&>svg]:w-1/2"
-        style={{ width: size, height: size }}
-        data-testid="art-mark-plain"
-      >
-        {icon}
-      </span>
-    )
-  }
   return (
     <span aria-hidden="true" className="inline-flex shrink-0" data-testid="art-mark">
       <CrewAvatar seed={art.pose} avatar={{ kind: 'icon', ...art }} size={size} state={state} working={state === 'working' ? 'subtle' : undefined} />
@@ -66,9 +48,8 @@ export function ArtMark({ art, icon, size = 40, state }: {
 }
 
 /** The dashboard's `PageHeader`, its title led by the page's ghost. */
-export function PortalPageHeader({ art, icon, title, subtitle, actions }: {
+export function PortalPageHeader({ art, title, subtitle, actions }: {
   art: Art
-  icon: ReactNode
   title: string
   subtitle?: string
   actions?: ReactNode
@@ -77,7 +58,7 @@ export function PortalPageHeader({ art, icon, title, subtitle, actions }: {
     <PageHeader
       title={(
         <h1 className="flex min-w-0 items-center gap-3 text-2xl font-bold tracking-tight text-text-strong">
-          <ArtMark art={art} icon={icon} size={40} />
+          <ArtMark art={art} size={40} />
           <span className="min-w-0 truncate">{title}</span>
         </h1>
       )}
@@ -142,18 +123,15 @@ export function StatRow({ stats, testId = 'stat-row' }: { stats: Stat[]; testId?
 /**
  * An intentionally empty page: one hero, one call to action, the dashboard's
  * empty-roster hero (`CrewmateEmptyHero`): a full-strength ghost, a 17px title,
- * a line, the action. Mascot off: the dashboard's plain `EmptyState`.
+ * a line, the action.
  */
-export function PortalEmpty({ art, icon, title, body, action, testId = 'empty-state' }: {
+export function PortalEmpty({ art, title, body, action, testId = 'empty-state' }: {
   art: Art
-  icon: ReactNode
   title: string
   body?: string
   action?: ReactNode
   testId?: string
 }) {
-  const { mascot } = useWhiteLabel()
-  if (!mascot) return <EmptyState icon={icon} title={title} subtitle={body} action={action} testId={testId} />
   return (
     <div className="flex flex-col items-center justify-center gap-3 px-6 py-10 text-center animate-rise" data-testid={testId}>
       <motion.div

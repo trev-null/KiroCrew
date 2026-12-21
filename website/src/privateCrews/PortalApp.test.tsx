@@ -11,12 +11,11 @@ import { portalApi } from './api'
 import { PortalApp } from './PortalApp'
 import { SIGN_IN_MARKED_DONE_KEY } from './pages/SetupChecklist'
 import { seedGatewayReads } from './queryClient'
-import { BRAND_ACCENT_STYLE_ID, brandAccentCss } from '../whiteLabel/brandAccent'
+import { BRAND_ACCENT_STYLE_ID } from '../whiteLabel/brandAccent'
 import type { ServerInfo } from './types'
 
 const INFO: ServerInfo = {
-  api_version: 1, product_name: 'Acme Crews', accent_color: null, logo_url: null, short_name: null,
-  lock_theme: false, hidden_surfaces: [], support_url: null, show_powered_by: true, mascot: true,
+  api_version: 1, product_name: 'Acme Crews',
   public_url: 'https://crews.example.com', providers: [{ id: 'okta', name: 'Okta' }],
   dev_login: false, local_login: true, setup_required: false, hosted_ui: true,
 }
@@ -44,15 +43,16 @@ describe('the portal', () => {
     server.use(http.get('*/api/v1/info', () => HttpResponse.json(INFO)))
   })
 
-  it('paints the organization colour with the dashboard brand accent, not inline tokens', async () => {
+  it('paints no organization colour, even from a server that still sends one', async () => {
     server.use(
       http.get('*/api/v1/info', () => HttpResponse.json({ ...INFO, accent_color: '#1a7f37' })),
       http.get('*/api/v1/me', () => HttpResponse.json({ error: { code: 'unauthorized', message: '' } }, { status: 401 })),
     )
-    renderPortal('/')
-    await waitFor(() => expect(document.getElementById(BRAND_ACCENT_STYLE_ID)?.textContent).toBe(brandAccentCss('#1a7f37')))
+    const view = renderPortal('/')
+    expect(await screen.findByRole('button', { name: 'Continue with Okta' })).toBeVisible()
+    expect(document.getElementById(BRAND_ACCENT_STYLE_ID)).toBeNull()
     expect(document.documentElement.style.getPropertyValue('--accent')).toBe('')
-    document.getElementById(BRAND_ACCENT_STYLE_ID)?.remove()
+    view.unmount()
   })
 
   it('shows sign-in with each provider and the password form to a visitor', async () => {

@@ -11,8 +11,7 @@ import { i18nT } from '../i18n/t'
 import { BrandingValueProvider } from '../hooks/useBranding'
 import ErrorNotice from '../components/ErrorNotice'
 import { Btn } from '../components/ui'
-import { brandingFromInfo } from './branding'
-import { applyBrandAccent } from '../whiteLabel/brandAccent'
+import { portalBranding } from './branding'
 import { BootScreen } from './GhostLoader'
 import { errorText, useMe, useServerInfo, useSignOutOnUnauthorized } from './queries'
 import { HOME, POOLS_SECTION, ROUTES } from './routes'
@@ -84,9 +83,6 @@ export function PortalApp() {
   const { pathname } = useLocation()
   const productName = info.data?.product_name || getProductName()
 
-  // Until the info answers, the accent the page's meta painted stays.
-  const infoLoaded = info.isSuccess
-  useEffect(() => { if (infoLoaded) applyBrandAccent(info.data?.accent_color) }, [infoLoaded, info.data?.accent_color])
   useEffect(() => { document.title = productName }, [productName])
 
   let screen: ReactNode
@@ -99,5 +95,5 @@ export function PortalApp() {
   else if (!me.data) screen = <SignInPage info={info.data} />
   else screen = <MemberRoutes member={me.data.member} />
 
-  return <BrandingValueProvider value={brandingFromInfo(info.data, productName)}>{screen}</BrandingValueProvider>
+  return <BrandingValueProvider value={portalBranding(productName)}>{screen}</BrandingValueProvider>
 }

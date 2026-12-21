@@ -1,10 +1,10 @@
 /**
- * The signed-in person's menu in the top bar: who they are, light or dark, the
- * organization's support link, and sign out.
+ * The signed-in person's menu in the top bar: who they are, light or dark,
+ * and sign out.
  */
 import { useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { LifeBuoy, LogOut, Moon, Sun } from 'lucide-react'
+import { LogOut, Moon, Sun } from 'lucide-react'
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
 } from '../../components/ui/dropdown-menu'
@@ -12,9 +12,7 @@ import { Btn } from '../../components/ui'
 import { Badge } from '../Badge'
 import { useTheme } from '../../hooks/useTheme'
 import { NavItem } from '../../shell/nav/navRow'
-import { useWhiteLabel } from '../../whiteLabel/useWhiteLabel'
 import { emailInitials } from '../../lib/emailInitials'
-import { safeHttpUrl } from '../../lib/safeUrl'
 import { i18nT } from '../../i18n/t'
 import { portalApi } from '../api'
 import { QK } from '../queries'
@@ -51,8 +49,6 @@ export function AccountMenu({ member, collapsed = false, compact = false }: { me
   const [open, setOpen] = useState(false)
   const client = useQueryClient()
   const { theme, setTheme } = useTheme()
-  const { supportUrl } = useWhiteLabel()
-  const support = supportUrl ? safeHttpUrl(supportUrl) : null
   const signOut = async () => {
     try { await portalApi.logout() } catch { /* the session is gone either way */ }
     client.setQueryData(QK.me, null)
@@ -97,12 +93,6 @@ export function AccountMenu({ member, collapsed = false, compact = false }: { me
           {theme === 'dark' ? <Sun size={13} className="shrink-0 text-muted" /> : <Moon size={13} className="shrink-0 text-muted" />}
           <span>{theme === 'dark' ? i18nT('privateCrews.account.light') : i18nT('privateCrews.account.dark')}</span>
         </DropdownMenuItem>
-        {support && (
-          <DropdownMenuItem onSelect={() => window.open(support, '_blank', 'noopener,noreferrer')}>
-            <LifeBuoy size={13} className="shrink-0 text-muted" />
-            <span>{i18nT('privateCrews.account.support')}</span>
-          </DropdownMenuItem>
-        )}
         <DropdownMenuSeparator />
         <DropdownMenuItem onSelect={() => { void signOut() }} data-testid="portal-sign-out">
           <LogOut size={13} className="shrink-0 text-muted" />

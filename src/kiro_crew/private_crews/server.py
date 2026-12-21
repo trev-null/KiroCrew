@@ -136,11 +136,8 @@ def frame_ancestors(config: ServerConfig) -> str:
 
 
 def content_security_policy(config: ServerConfig) -> str:
-    images = "'self' data:"
-    if config.branding.logo_origin:
-        images += f" {config.branding.logo_origin}"
     return (
-        f"default-src 'self'; img-src {images}; object-src 'none'; base-uri 'self'; "
+        f"default-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'self'; "
         f"frame-ancestors {frame_ancestors(config)}"
     )
 

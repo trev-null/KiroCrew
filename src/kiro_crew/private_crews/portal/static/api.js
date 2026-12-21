@@ -131,7 +131,7 @@ export class ApiClient extends EventTarget {
 
   // -- the server and the signed-in member ---------------------------------
 
-  /** `{product_name, accent_color, logo_url, providers, dev_login, hosted_ui}`, cached. */
+  /** `{product_name, providers, dev_login, local_login, hosted_ui}`, cached. */
   async info({ refresh = false } = {}) {
     if (!this._info || refresh) this._info = this.request('GET', '/api/v1/info');
     try {

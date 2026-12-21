@@ -10,18 +10,10 @@ export type MemberStatus = 'active' | 'disabled'
 
 export interface ProviderInfo { id: string; name: string }
 
-/** `GET /api/v1/info`: public branding and how to sign in. */
+/** `GET /api/v1/info`: the product's name and how to sign in. */
 export interface ServerInfo {
   api_version: number
   product_name: string
-  accent_color: string | null
-  logo_url: string | null
-  short_name: string | null
-  lock_theme: boolean
-  hidden_surfaces: string[]
-  support_url: string | null
-  show_powered_by: boolean
-  mascot: boolean
   public_url: string
   providers: ProviderInfo[]
   dev_login: boolean

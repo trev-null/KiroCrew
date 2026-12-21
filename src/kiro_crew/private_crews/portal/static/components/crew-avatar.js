@@ -15,11 +15,10 @@
 //
 // `celebrate-key` names whose first running Crew this is: the first time any
 // Crew under that key comes up running and connected while the page watches,
-// the avatar throws FirstRunConfetti's burst. With the mascot off it draws the
-// initials tile the portal always drew.
+// the avatar throws FirstRunConfetti's burst.
 
-import { KcElement, h, initials } from './base.js';
-import { asset, brandAccent, mascotOn, reducedMotion } from './ghost-art.js';
+import { KcElement, h } from './base.js';
+import { asset, reducedMotion } from './ghost-art.js';
 import { burst, confettiStyles } from './ghost-elements.js';
 
 /** The pose ids (avatarPoses.ts `POSE_IDS`), and the one a junk id falls back to. */
@@ -118,8 +117,6 @@ export class KcCrewAvatar extends KcElement {
     .tile { position: relative; display: block; width: 100%; height: 100%; overflow: hidden; border-radius: 50%; border: 1px solid var(--_border); }
     .tile span, .tile img { display: block; width: 100%; height: 100%; }
     .tile img { user-select: none; }
-    .initials { display: grid; place-items: center; width: 100%; height: 100%; border-radius: var(--_radius); background: var(--_accent-subtle); color: var(--_accent-text); font-weight: 600; font-size: 0.85em; letter-spacing: .02em; }
-    .initials.shared { background: color-mix(in srgb, var(--_info) 14%, transparent); color: var(--_info); }
     .eyes-layer { position: absolute; inset: 0; }
 
     /* crewIconMotion.css, as the dashboard ships it. */
@@ -153,7 +150,7 @@ export class KcCrewAvatar extends KcElement {
   `;
 
   static get observedAttributes() {
-    return ['name', 'pose', 'bg', 'state', 'connected', 'size', 'shared'];
+    return ['name', 'pose', 'bg', 'state', 'connected', 'size'];
   }
 
   constructor() {
@@ -173,9 +170,8 @@ export class KcCrewAvatar extends KcElement {
   }
 
   get tile() {
-    // A branded accent stands in for the seeded palette: the dashboard's `hueTile` off.
     const own = this.getAttribute('bg') || '';
-    return brandAccent() || (BG_RE.test(own) ? own : DEFAULT_BG);
+    return BG_RE.test(own) ? own : DEFAULT_BG;
   }
 
   load() {
@@ -192,10 +188,6 @@ export class KcCrewAvatar extends KcElement {
     this.style.setProperty('--size', `${size}px`);
     const state = this.getAttribute('state') || 'stopped';
     this.noticeUp(state);
-    if (!mascotOn()) {
-      this.paint(h('span', { class: ['initials', this.hasAttribute('shared') && 'shared'], part: 'initials', attrs: { 'aria-hidden': 'true' } }, initials(this.getAttribute('name') || '')));
-      return;
-    }
     const layers = this._layers && this._layers.pose === this.pose ? this._layers : null;
     if (!layers) {
       this.paint(this.tileEl(state, []));
@@ -246,7 +238,7 @@ export class KcCrewAvatar extends KcElement {
     } catch {
       return;
     }
-    if (!mascotOn() || reducedMotion()) return;
+    if (reducedMotion()) return;
     // The burst lives outside paint()'s reach so the re-render it rides along with keeps it.
     const host = h('span', { class: 'burst-host', attrs: { 'data-keep': '' } });
     host.style.position = 'absolute';

@@ -94,7 +94,7 @@ export class KcAuditLog extends KcElement {
       return;
     }
     if (!this._entries.length) {
-      this.paint(header, h('div', { class: 'panel empty', part: 'empty' }, emptyArt(icon('scroll', { size: 24 }), 'pose-3'), h('p', { text: t('audit.empty') })));
+      this.paint(header, h('div', { class: 'panel empty', part: 'empty' }, emptyArt('pose-3'), h('p', { text: t('audit.empty') })));
       return;
     }
     const hasMore = this._next !== null && this._next !== undefined;

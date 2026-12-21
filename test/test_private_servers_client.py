@@ -28,6 +28,8 @@ from kiro_crew.config.sections_private_servers import (
 )
 from kiro_crew.dashboard.handlers import private_server_harness_profile as harness_profile_routes
 from kiro_crew.dashboard.handlers import private_servers as ps
+from kiro_crew.private_crews import api_account
+from kiro_crew.private_crews.config import DEFAULT_PRODUCT_NAME
 from kiro_crew.private_crews.context import ServerContext
 from kiro_crew.private_servers import store
 from kiro_crew.private_servers.flows import FLOW_TTL_SECONDS, Flows
@@ -134,15 +136,24 @@ async def env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[
 async def test_probe_names_the_server(env: Env) -> None:
     status, answer = await env.call("POST", "/api/private-servers/probe", {"url": env.url + "/"})
     assert status == 200, answer
-    assert answer["server"]["productName"] == env.ctx.config.branding.product_name
+    assert answer["server"]["productName"] == DEFAULT_PRODUCT_NAME
     assert answer["id"] == server_id_for(env.url)
 
 
+def serve_logo(monkeypatch: pytest.MonkeyPatch, logo: str) -> None:
+    """Answer ``/info`` as a server from before custom branding was removed does."""
+    plain = api_account.info_fields
+    monkeypatch.setattr(
+        api_account, "info_fields", lambda config: {**plain(config), "logo_url": logo or None}
+    )
+
+
 @pytest.mark.asyncio
-async def test_probe_hands_over_a_logo_on_the_server_inline(env: Env) -> None:
+async def test_probe_hands_over_a_logo_on_the_server_inline(
+    env: Env, monkeypatch: pytest.MonkeyPatch
+) -> None:
     # A loopback trial server is http, whose images the dashboard's CSP refuses.
-    branding = dataclasses.replace(env.ctx.config.branding, logo_url="/logo.png")
-    env.ctx.config = dataclasses.replace(env.ctx.config, branding=branding)
+    serve_logo(monkeypatch, "/logo.png")
     status, answer = await env.call("POST", "/api/private-servers/probe", {"url": env.url})
     assert status == 200, answer
     assert answer["server"]["logoUrl"].startswith("data:image/png;base64,iVBORw0KGgo")
@@ -159,10 +170,9 @@ async def test_probe_hands_over_a_logo_on_the_server_inline(env: Env) -> None:
     ],
 )
 async def test_probe_keeps_an_https_logo_and_drops_one_that_is_not_an_image(
-    env: Env, logo: str, expected: Any
+    env: Env, monkeypatch: pytest.MonkeyPatch, logo: str, expected: Any
 ) -> None:
-    branding = dataclasses.replace(env.ctx.config.branding, logo_url=logo)
-    env.ctx.config = dataclasses.replace(env.ctx.config, branding=branding)
+    serve_logo(monkeypatch, logo)
     status, answer = await env.call("POST", "/api/private-servers/probe", {"url": env.url})
     assert status == 200, answer
     assert answer["server"]["logoUrl"] == expected
@@ -204,7 +214,7 @@ async def test_connect_keeps_the_token_in_the_vault_and_the_server_in_config(env
     assert server == {
         "id": server_id_for(env.url),
         "url": env.url,
-        "name": env.ctx.config.branding.product_name,
+        "name": DEFAULT_PRODUCT_NAME,
         "signedIn": True,
         "member": {"name": "Ada", "email": "ada@corp.example"},
     }

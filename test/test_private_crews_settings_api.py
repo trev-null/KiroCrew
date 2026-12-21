@@ -56,7 +56,7 @@ async def test_the_section_list_names_every_section_and_the_bootstrap_values(
         status, body, _ = await (await admin(client)).get(SETTINGS)
     assert status == 200
     ids = [s["id"] for s in body["sections"]]
-    assert ids == ["sign_in", "users", "branding"]
+    assert ids == ["sign_in", "users"]
     sign_in = body["sections"][0]
     assert sign_in["source"] == "file" and sign_in["component"] == "kc-settings-sign-in"
     assert body["bootstrap"]["public_url"] == ctx.config.public_url
@@ -127,9 +127,9 @@ async def test_a_bad_save_names_the_field_and_changes_nothing(tmp_path: Path) ->
     ctx = make_ctx(tmp_path, Clock())
     async with running(ctx) as client:
         browser = await admin(client)
-        status, body = await put(browser, "branding", {"accent_color": "red"})
+        status, body = await put(browser, "sign_in", {"session_hours": 0})
         assert status == 400 and body["error"]["code"] == "invalid_settings"
-        assert "branding.accent_color" in body["error"]["message"]
+        assert "auth.session_hours" in body["error"]["message"]
         status, body = await put(browser, "sign_in", {"dev_login": False})
         assert status == 400 and "unknown keys" in body["error"]["message"]
         status, body = await put(browser, "nope", {})
@@ -140,28 +140,25 @@ async def test_a_bad_save_names_the_field_and_changes_nothing(tmp_path: Path) ->
 
 
 @pytest.mark.asyncio
-async def test_branding_applies_live_and_reverts(tmp_path: Path) -> None:
+async def test_a_save_applies_live_and_reverts(tmp_path: Path) -> None:
     ctx = make_ctx(tmp_path, Clock())
     async with running(ctx) as client:
         browser = await admin(client)
-        status, body = await put(
-            browser, "branding", {"product_name": "Acme Crews", "accent_color": "#336699"}
-        )
+        status, body = await put(browser, "sign_in", {"session_hours": 5})
         assert status == 200, body
-        _s, info, _ = await Browser(client).get("/api/v1/info")
-        assert info["product_name"] == "Acme Crews" and info["accent_color"] == "#336699"
-        status, view, _ = await browser.request("DELETE", f"{SETTINGS}/branding")
-        assert status == 200 and view["source"] == "default"
-        assert ctx.config.branding.product_name != "Acme Crews"
-        status, body, _ = await browser.request("DELETE", f"{SETTINGS}/branding")
+        assert ctx.config.auth.session_hours == 5
+        status, view, _ = await browser.request("DELETE", f"{SETTINGS}/sign_in")
+        assert status == 200 and view["source"] == "file"
+        assert ctx.config.auth.session_hours != 5
+        status, body, _ = await browser.request("DELETE", f"{SETTINGS}/sign_in")
         assert status == 409 and body["error"]["code"] == "not_saved"
     actions = [e.action for e in ctx.store.audit_entries()]
     assert "settings.revert" in actions
 
 
-@pytest.mark.parametrize("section", ["sandboxes", "limits", "run_as"])
+@pytest.mark.parametrize("section", ["sandboxes", "limits", "run_as", "branding"])
 @pytest.mark.asyncio
-async def test_a_retired_hosting_section_is_not_found(tmp_path: Path, section: str) -> None:
+async def test_a_retired_section_is_not_found(tmp_path: Path, section: str) -> None:
     ctx = make_ctx(tmp_path, Clock())
     async with running(ctx) as client:
         browser = await admin(client)
@@ -181,7 +178,7 @@ async def test_settings_are_for_admins_with_a_csrf_checked_session(tmp_path: Pat
         assert status == 403 and body["error"]["code"] == "forbidden"
         browser = await admin(client)
         browser.csrf = ""
-        status, body = await put(browser, "branding", {"product_name": "X"})
+        status, body = await put(browser, "sign_in", {"session_hours": 5})
         assert status == 403 and body["error"]["code"] == "csrf_failed"
         assert (await Browser(client).get(SETTINGS))[0] == 401
 

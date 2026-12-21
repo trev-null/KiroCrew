@@ -6,10 +6,9 @@
 // `kc-signed-in` (cancelable; by default the page goes to `next`) after a
 // password sign-in.
 
-import { KcElement, errorMessage, h, safeHttpUrl, showPoweredBy, supportUrl, withBusy } from './base.js';
+import { KcElement, errorMessage, h, withBusy } from './base.js';
 import { product, t } from '../strings.js';
 import { icon } from '../icons.js';
-import { applyBranding, mascotOn } from './ghost-art.js';
 import { ghostAside, ghostStyles } from './ghost-elements.js';
 
 export class KcSignIn extends KcElement {
@@ -19,8 +18,6 @@ export class KcSignIn extends KcElement {
     :host([fullscreen]) { min-height: 100vh; }
     .card { width: min(400px, 100%); padding: var(--_s10) var(--_s8) var(--_s8); border: 1px solid var(--_border); border-radius: var(--_radius-lg); background: var(--_surface); box-shadow: var(--_shadow); display: grid; gap: var(--_s6); }
     .brand { display: grid; justify-items: center; gap: var(--_s4); text-align: center; }
-    .logo { width: 48px; height: 48px; border-radius: var(--_radius); object-fit: contain; }
-    .mark { display: grid; place-items: center; width: 48px; height: 48px; border-radius: var(--_radius); background: var(--_accent); color: var(--_accent-fg); }
     h1 { font-size: 1.35em; }
     .brand p { color: var(--_muted); }
     .providers { display: grid; gap: var(--_s2); }
@@ -44,7 +41,6 @@ export class KcSignIn extends KcElement {
   async load() {
     try {
       this._info = await this.api.info();
-      applyBranding(this._info);
       this._error = null;
     } catch (err) {
       this._error = err;
@@ -58,15 +54,10 @@ export class KcSignIn extends KcElement {
 
   render() {
     const info = this._info;
-    const logoUrl = info ? safeHttpUrl(info.logo_url, this.api.baseUrl || undefined) : '';
     const brand = h(
       'div',
       { class: 'brand', part: 'brand' },
-      logoUrl
-        ? h('img', { class: 'logo', part: 'logo', src: logoUrl, alt: '' })
-        : mascotOn()
-          ? h('kc-looking-ghost', { part: 'logo', attrs: { size: '64' } })
-          : h('span', { class: 'mark', part: 'logo', attrs: { 'aria-hidden': 'true' } }, icon('crew', { size: 26 })),
+      h('kc-looking-ghost', { part: 'logo', attrs: { size: '64' } }),
       h('div', null, h('h1', { part: 'title', text: t('signin.title', { product: product() }) }), h('p', { part: 'subtitle', text: t('signin.subtitle') })),
     );
     const parts = [brand];
@@ -113,15 +104,11 @@ export class KcSignIn extends KcElement {
         parts.push(this.devForm());
       }
     }
-    const footer = [h('span', { text: t('signin.footer') })];
-    const help = supportUrl(info);
-    if (help) footer.push(h('a', { part: 'support-link', href: help, target: '_blank', rel: 'noopener noreferrer', text: t('signin.support') }));
-    if (showPoweredBy(info, product(), t('product.default'))) footer.push(h('span', { part: 'powered-by', text: t('brand.powered_by') }));
-    parts.push(h('p', { class: 'footer', part: 'footer' }, footer));
+    parts.push(h('p', { class: 'footer', part: 'footer' }, h('span', { text: t('signin.footer') })));
     const card = h('main', { class: 'card', part: 'card' }, parts);
     if (!this.hasAttribute('fullscreen')) return this.paint(card);
     // Full screen, the card sits beside the onboarding panel with its floating ghosts.
-    const aside = ghostAside({ productName: product(), logoUrl, headline: t('ghosts.signin_headline'), body: t('ghosts.signin_body') });
+    const aside = ghostAside({ productName: product(), headline: t('ghosts.signin_headline'), body: t('ghosts.signin_body') });
     this.paint(h('div', { class: 'shell', part: 'shell' }, aside, card));
   }
 

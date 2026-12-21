@@ -127,14 +127,14 @@ async def test_forwarded_headers_count_only_from_a_trusted_proxy(tmp_path: Path)
 
 @pytest.mark.asyncio
 async def test_public_responses_carry_the_security_headers(tmp_path: Path) -> None:
-    ctx = make_ctx(tmp_path, **https_over(branding={"logo_url": "https://cdn.example.com/l.svg"}))
+    ctx = make_ctx(tmp_path, **https_over())
     async with running(ctx) as client:
         browser = Browser(client, host="crews.example.com")
         for path in ("/api/v1/info", "/api/v1/me", "/no-such-page"):
             _s, _b, headers = await browser.get(path)
             csp = headers["Content-Security-Policy"]
             assert "default-src 'self'" in csp and "frame-ancestors 'self'" in csp
-            assert "img-src 'self' data: https://cdn.example.com" in csp
+            assert "img-src 'self' data:;" in csp
             assert headers["X-Content-Type-Options"] == "nosniff"
             assert headers["Referrer-Policy"] == "same-origin"
             assert headers["Strict-Transport-Security"].startswith("max-age=")

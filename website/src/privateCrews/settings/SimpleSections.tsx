@@ -1,82 +1,13 @@
 /**
- * The short settings sections: Branding (the organization's name, colour,
- * logo and the ghost mascot), the read-only Server section, and the
+ * The short settings sections: the read-only Server section, and the
  * JSON editor for a section this portal has no form for.
  */
 import { useEffect, useState } from 'react'
-import { SettingsCard, SettingsField, SettingsToggle } from '../../components/settings'
-import { LookingGhost } from '../../assets/onboarding/LookingGhost'
-import { BrandingValueProvider } from '../../hooks/useBranding'
-import { STOCK_WHITE_LABEL } from '../../whiteLabel/whiteLabel'
-import { Input } from '../../components/ui'
+import { SettingsCard, SettingsField } from '../../components/settings'
 import ErrorNotice from '../../components/ErrorNotice'
-import { getProductName } from '../../i18n'
 import { i18nT } from '../../i18n/t'
-import { safeLogoUrl } from '../branding'
-import { deriveBrandAccent } from '../../whiteLabel/brandAccent'
-import { useTheme } from '../../hooks/useTheme'
-import ColorSwatchPicker, { themeAccentHex } from '../../components/ColorSwatchPicker'
-import { PortalSettingsSection, SectionFrame, TextField } from './fields'
-import { type Doc, str, useSectionEditor } from './useSectionEditor'
-
-
-function BrandPreview({ doc }: { doc: Doc }) {
-  const name = str(doc.product_name) || getProductName()
-  const logo = safeLogoUrl(str(doc.logo_url))
-  const { theme } = useTheme()
-  const accent = deriveBrandAccent(str(doc.accent_color), theme)
-  const mascot = doc.mascot !== false
-  return (
-    <div
-      aria-label={i18nT('privateCrews.branding.preview')}
-      role="img"
-      className="flex items-center gap-3 rounded-xl border border-border bg-bg-elevated p-4"
-      style={accent ? ({ ...accent } as React.CSSProperties) : undefined}
-      data-testid="branding-preview"
-    >
-      {logo
-        ? <img src={logo} alt="" className="h-10 w-10 rounded-md object-contain" />
-        : (
-          <BrandingValueProvider value={{ botName: name, whiteLabel: { ...STOCK_WHITE_LABEL, mascot } }}>
-            <LookingGhost size={40} />
-          </BrandingValueProvider>
-        )}
-      <div className="min-w-0">
-        <div className="truncate text-[15px] font-bold uppercase tracking-[.14em] text-text-strong">{name}</div>
-        <div className="mt-1 h-1.5 w-24 rounded-full bg-accent" />
-      </div>
-    </div>
-  )
-}
-
-export function BrandingSection() {
-  const editor = useSectionEditor('branding')
-  const { doc, update } = editor
-  const color = str(doc.accent_color)
-  return (
-    <SectionFrame editor={editor} title={i18nT('privateCrews.settingsNav.branding')} description={i18nT('privateCrews.branding.body')}>
-      <SettingsCard>
-        <TextField doc={doc} field="product_name" onEdit={update} placeholder={getProductName()} label={i18nT('privateCrews.branding.product_name')} description={i18nT('privateCrews.branding.product_name_hint')} />
-        <SettingsField label={i18nT('privateCrews.branding.accent_color')} description={i18nT('privateCrews.branding.accent_hint')} controlId="pcs-accent">
-          <div className="flex items-center gap-2">
-            <ColorSwatchPicker label={i18nT('privateCrews.branding.pick_color')} value={color} onChange={hex => update(d => { d.accent_color = hex })} />
-            <Input id="pcs-accent" className="font-mono" placeholder={themeAccentHex()} value={color} onChange={e => update(d => { if (e.target.value) d.accent_color = e.target.value; else delete d.accent_color })} />
-          </div>
-        </SettingsField>
-        <TextField doc={doc} field="logo_url" onEdit={update} label={i18nT('privateCrews.branding.logo_url')} description={i18nT('privateCrews.branding.logo_hint')} />
-        <SettingsToggle
-          label={i18nT('privateCrews.branding.mascot')}
-          description={i18nT('privateCrews.branding.mascot_hint')}
-          checked={doc.mascot !== false}
-          onChange={v => update(d => { if (v) delete d.mascot; else d.mascot = false })}
-        />
-        {/* A row of its own, so the card's row padding insets the preview's
-            frame; drawn as the row itself, its border sat on the card's. */}
-        <div data-testid="branding-preview-row"><BrandPreview doc={doc} /></div>
-      </SettingsCard>
-    </SectionFrame>
-  )
-}
+import { PortalSettingsSection, SectionFrame } from './fields'
+import { useSectionEditor } from './useSectionEditor'
 
 /** The values only `server.json` sets: shown, never edited here. */
 export const BOOTSTRAP_KEYS = ['public_url', 'listen', 'tls', 'trusted_proxies', 'hosted_ui', 'dev_login'] as const
