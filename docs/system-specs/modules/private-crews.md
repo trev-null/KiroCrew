@@ -376,9 +376,11 @@ and the runner-side routes) and `api` (the HTTP routes).
   from the client's environment) or folder (on Windows the harness name is looked
   up on the lease's PATH, and an npm `.cmd` shim runs through `cmd /d /c`,
   `windows_launchable`), with `cwd` the folder and no file or terminal client
-  capabilities. Its **tool servers** (Kiro Crew's own, which give it threads,
-  subagents, the board, memory, artifacts and notifications, and the person's
-  connectors) run on the person's computer, not the runner: the chat's pipe
+  capabilities. Its Kiro Crew **tool servers** (threads, subagents, the board,
+  memory, artifacts) run on the runner, on the chat's own Kiro Crew ("A runner
+  chat's own Kiro Crew" below). The person's connectors, and Kiro Crew's own
+  servers for a chat with none there (a shared folder's, an older runner), run on
+  the person's computer: the chat's pipe
   client (`kiro_crew.remote_session.client --pipe ... --mcp-tunnel`, started in
   the harness's place and so under its sandbox, environment and folder) keeps
   every `mcpServers` entry of a `session/new` or `session/load` (array or an
@@ -459,6 +461,47 @@ and the runner-side routes) and `api` (the HTTP routes).
   command form: one command's stdio spliced to the owner over the runner's
   `/runner/v1/streams/{channel}` (`lease_stream` work, tag-byte frames,
   `private_servers.lease_stream_contract`).
+- **A runner chat's own Kiro Crew** (`sandboxes.session_crew.LeaseCrew`,
+  `private_servers.lease_gateway`). A chat that names itself in `crew` on its
+  start frames (title, agent, approval mode; with `session/new`, `session/load`
+  and `initialize` also its computer's governance files) gets one headless
+  `kirocrew gateway` in its lease, data in `.kirocrew-host/crew`, so its tools
+  work with that computer off. It costs about 400 MB of memory. A gateway that
+  does not start leaves the tools on the computer.
+  - **Identity.** The host hands each conversation over
+    (`POST /api/runner-host/adopt`, the gateway's internal secret only). The
+    gateway keeps one chat for it (`hosted_sessions.SLOT_PREFIX`) with the
+    title, agent and approval mode the person's chat has, and answers a signed
+    session token the tool servers carry. A turn on that chat attaches to the
+    host's conversation (`contract.ATTACH_SERVER`, `session_attach`), never to a
+    second agent; one prompt runs at a time and another client's waits.
+  - **Policy.** The computer's `security_policy.json`, `admission_policy.json`,
+    `denied_commands.json` and `profiles/` are written into the gateway's home
+    before it starts; one that cannot be read stops the start. A gateway-wide
+    YOLO on the computer is not passed on.
+  - **Sign-in and secrets.** `adopt` carries the chat's harness sign-in and
+    "Secrets for chats" variables, so its threads run on them. A changed set
+    replaces the old one, and threads restart their harness when idle.
+  - **Threads.** Sessions the chat opens run in the same lease. Loops and
+    `set_project` apply in the lease as their tool is called
+    (`hosted_sessions.RUNNER_DIRECTIVES`); other directives reach the computer
+    on the chat's stream.
+  - **The computer's tools.** `lease_gateway.COMPUTER_SERVERS` stay there.
+    `computer-tools` (`private_servers.computer_tools`) lists and calls any Kiro
+    Crew tool on the computer when the person asks for it, and the core tools
+    that need the person (`PERSON_TOOLS`) act there while it is connected, else
+    in the lease. A permission ask nobody is there to answer is decided by the
+    gateway's own approval path.
+  - **Idle.** The host says `crew_busy` in `state` every `BEAT_SECONDS` while a
+    turn, a thread, a background task or a loop goes on
+    (`GET /api/runner-host/activity`), which keeps the lease. A schedule alone
+    does not.
+  - **Shown on the computer.** `crew` frames carry byte streams and sign-ins to
+    the gateway's port over a client leg that takes no conversation and is asked
+    nothing. The server passes them only for the lease's owner and says so with
+    `"crew": true` on `state`; a shared folder's lease drops them
+    (`folders.admit_for`). The computer lists the threads through a `runner`
+    instance row (`instances.md` section 13).
 - **Harness sign-ins** (`private_crews.harness_profiles`,
   `store_harness_profiles`, schema step 4). Each member keeps, per harness, the
   environment variables that sign it in (`GET /api/v1/me/harness-profile`,

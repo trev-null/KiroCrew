@@ -196,8 +196,9 @@ export function useSessionSources({ historyFilter, slotTitleDigest, localSlots, 
   // the conductor lane's missing creators -- and nowhere else: anything describing
   // what is ON SCREEN reads `allRows`.
   const allLiveSlots = useAppSelector(st => st.dashboard.slots)
-  // One sidebar group per crew: every crew in the preview, else the runner chats'. Read off `allRows` so a local slot
-  // whose turns run on a crew gives that crew a group even while it is offline.
+  // One sidebar group per crew: every crew in the preview, else the runner chats'.
+  // Read off `allRows` so a local slot whose turns run on a crew gives that crew a
+  // group even while it is offline.
   const crewGroups = useMemo(
     () => (crewSessionsShown
       ? crewGroupsFor(sessionCrews, allRows, instanceSessions.folders, instanceSessions.folderFailures)
