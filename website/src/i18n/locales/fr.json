@@ -8833,6 +8833,14 @@
       "folders_delete_label": "Supprimer le dossier {{name}}",
       "folders_delete_title": "Supprimer {{name}} ?",
       "folders_delete_body": "Ses fichiers et chats sur le runner sont supprimés pour toutes les personnes avec qui il est partagé. Action irréversible."
+    },
+    "privateServerDesktopRunner": {
+      "label": "Exécuter mon travail sur cet ordinateur",
+      "hint": "Quand vous ou votre agent envoyez une conversation ou une étape à votre bureau sur ce serveur, elle s'exécute ici, en votre nom. Seul votre propre travail arrive ici.",
+      "ready": "Prêt en tant que {{name}}",
+      "feature_off": "Nécessite Session Environments : Paramètres > Développeur > Feature Previews.",
+      "signed_out": "Reconnectez-vous pour exécuter du travail ici.",
+      "failed": "Le serveur n'a pas accepté cet ordinateur. Nouvel essai dans quelques minutes."
     }
   },
   "hooks": {
@@ -24084,6 +24092,8 @@
       "pool_token_revoke": "a révoqué un jeton de pool",
       "pool_update": "a modifié un pool de runners",
       "runner_delete": "a supprimé un runner",
+      "runner_desktop_register": "a enregistré son bureau pour exécuter son travail",
+      "runner_desktop_remove": "n'exécute plus de travail sur son bureau",
       "runner_drain": "a vidé un runner",
       "runner_enroll": "a inscrit un runner dans un pool",
       "runner_register": "a enregistré un runner",

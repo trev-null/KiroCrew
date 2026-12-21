@@ -8833,6 +8833,14 @@
       "folders_delete_label": "Excluir a pasta {{name}}",
       "folders_delete_title": "Excluir {{name}}?",
       "folders_delete_body": "Os arquivos e chats dela no runner são excluídos para todos com quem ela é compartilhada. Não é possível desfazer."
+    },
+    "privateServerDesktopRunner": {
+      "label": "Executar meu trabalho neste computador",
+      "hint": "Quando você ou seu agente envia um chat ou uma etapa para seu desktop neste servidor, ela é executada aqui, como você. Só o seu próprio trabalho vem para cá.",
+      "ready": "Pronto como {{name}}",
+      "feature_off": "Requer Session Environments: Configurações > Desenvolvedor > Feature Previews.",
+      "signed_out": "Conecte-se novamente para executar trabalho aqui.",
+      "failed": "O servidor não aceitou este computador. Ele tentará de novo em alguns minutos."
     }
   },
   "hooks": {
@@ -24084,6 +24092,8 @@
       "pool_token_revoke": "revogou um token de pool",
       "pool_update": "alterou um pool de runners",
       "runner_delete": "removeu um runner",
+      "runner_desktop_register": "registrou seu desktop para executar seu trabalho",
+      "runner_desktop_remove": "parou de executar trabalho em seu desktop",
       "runner_drain": "drenou um runner",
       "runner_enroll": "inscreveu um runner em um pool",
       "runner_register": "registrou um runner",

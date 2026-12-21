@@ -168,6 +168,11 @@ def _check_pool(ctx: Any, pool_id: str, member: Member) -> None:
     pool = store.pool(pool_id) if ids.POOL_ID_RE.fullmatch(pool_id) else None
     if pool is None or not admits(store, pool, pool_settings(pool), member):
         raise folders.FolderError(404, "pool_not_found", "No pool by that id that you may use.")
+    if pool.id == store.desktop_pool_id():
+        # Everyone it is shared with would run their turns on its owner's computer.
+        raise folders.FolderError(
+            400, "desktop_pool", "A shared folder lives on a runner pool, not on a desktop."
+        )
 
 
 async def create_folder(request: web.Request) -> web.Response:

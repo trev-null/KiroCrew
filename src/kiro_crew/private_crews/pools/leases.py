@@ -172,7 +172,10 @@ class LeaseService:
     def views(self, member: Member, pool_ids: Sequence[str]) -> list[PoolView]:
         """Placement's view of ``pool_ids`` for ``member``, in order (runs under the store)."""
         store = self.ctx.store
-        runners = [r for r in store.runners() if r.pool_id]
+        # A desktop runner is its member's own computer: no one else's lease goes there.
+        runners = [
+            r for r in store.runners() if r.pool_id and (not r.owner_id or r.owner_id == member.id)
+        ]
         lease_load = store.runner_lease_load()
         person = store.person_lease_load(member.id)
         out: list[PoolView] = []
@@ -316,6 +319,10 @@ class LeaseService:
         """Put ``lease`` on the runner ``result`` chose; ``None`` if another writer moved it."""
         store = self.ctx.store
         now = self.ctx.clock()
+        runner = store.runner(result.runner)
+        if runner is not None and runner.owner_id and runner.owner_id != lease.owner_id:
+            # Placement never offers another member's desktop; this is the backstop.
+            return None
         placed = store.update_lease(
             lease.id,
             expect=(LEASE_WAITING,),
@@ -331,7 +338,6 @@ class LeaseService:
             store.set_pool_cursor(result.pool, result.cursor)
         store.record_wait(result.pool, lease.class_key, lease.kind, now - lease.requested_at)
         payload: dict[str, Any] = {"lease_id": lease.id, "kind": lease.kind, "owner": member.id}
-        runner = store.runner(result.runner)
         if runner is not None:
             # Which of the isolations the admin offers this runner for the lease runs in.
             try:

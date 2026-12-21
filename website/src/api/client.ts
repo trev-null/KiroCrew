@@ -202,6 +202,7 @@ export type {
   PrivateServer,
   PrivateServerInfo,
   PrivateServerHarnessProfile,
+  PrivateServerDesktopRunner,
   PrivateServerFolder,
   PrivateServerFolderSession,
   PrivateServerFolderShare,

@@ -8511,6 +8511,14 @@
       "folders_delete_label": "フォルダー {{name}} を削除",
       "folders_delete_title": "{{name}} を削除しますか？",
       "folders_delete_body": "ランナー上のファイルとチャットは、共有先の全員から削除されます。元に戻すことはできません。"
+    },
+    "privateServerDesktopRunner": {
+      "label": "このコンピューターで自分の作業を実行",
+      "hint": "あなたまたはエージェントがこのサーバーでチャットやステップをデスクトップに送ると、ここであなたとして実行されます。届くのはあなた自身の作業だけです。",
+      "ready": "{{name}} として準備完了",
+      "feature_off": "Session Environments が必要です: 設定 > 開発者 > Feature Previews。",
+      "signed_out": "ここで作業を実行するには再接続してください。",
+      "failed": "サーバーがこのコンピューターを受け付けませんでした。数分後に再試行します。"
     }
   },
   "hooks": {
@@ -23030,6 +23038,8 @@
       "pool_token_revoke": "プールトークンを取り消しました",
       "pool_update": "ランナープールを変更しました",
       "runner_delete": "がランナーを削除しました",
+      "runner_desktop_register": "自分の作業を実行するためにデスクトップを登録しました",
+      "runner_desktop_remove": "デスクトップでの作業の実行を停止しました",
       "runner_drain": "ランナーをドレインしました",
       "runner_enroll": "ランナーをプールに登録しました",
       "runner_register": "がランナーを登録しました",

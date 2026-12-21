@@ -481,6 +481,7 @@ from kiro_crew.config.sections_private_servers import (  # noqa: F401
     MAX_SERVER_URL_CHARS,
     SERVER_ID_RE,
     PrivateServersConfig,
+    desktop_runner_off_ids,
     normalize_server_url,
     private_server_rows,
     private_servers_config_from,

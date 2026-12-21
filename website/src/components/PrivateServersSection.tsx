@@ -6,7 +6,8 @@
  *
  * Per server, a sign-in this gateway no longer holds says so with *Connect
  * again*; *Disconnect* revokes the token on the server when it can and forgets
- * the server here.
+ * the server here. A switch says whether the server may run the person's own
+ * work on this computer (`PrivateServerDesktopRunner`, on by default).
  */
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -21,6 +22,7 @@ import { useConfirm } from './ConfirmDialog'
 import ConnectPrivateServerDialog, { ServerMark } from './ConnectPrivateServerDialog'
 import PrivateServerHarnessSignIns from './PrivateServerHarnessSignIns'
 import PrivateServerFolders from './PrivateServerFolders'
+import PrivateServerDesktopRunner from './PrivateServerDesktopRunner'
 import ErrorNotice from './ErrorNotice'
 import StatusNotice from './StatusNotice'
 import { Btn, Card, PanelSectionHeader } from './ui'
@@ -91,6 +93,11 @@ function ServerCard({ server, onReconnect, nameIsShared }: {
           {disconnect.isError && (
             <ErrorNotice variant="inline" testId="private-server-disconnect-error" message={privateServerRefusalText(privateServerErrorCode(disconnect.error))} askAgent />
           )}
+        </div>
+      )}
+      {server.signedIn && (
+        <div className="mt-3">
+          <PrivateServerDesktopRunner serverId={server.id} />
         </div>
       )}
       {server.signedIn && (

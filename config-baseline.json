@@ -8735,7 +8735,8 @@
       "hasChildren": true,
       "enumValues": null,
       "defaultValue": {
-        "servers": []
+        "servers": [],
+        "desktop_runner_off": []
       }
     },
     {
@@ -8763,6 +8764,34 @@
       "label": "*",
       "help": "",
       "hasChildren": true,
+      "enumValues": null,
+      "defaultValue": null
+    },
+    {
+      "path": "private_servers.desktop_runner_off",
+      "kind": "core",
+      "type": "array",
+      "required": false,
+      "deprecated": false,
+      "sensitive": false,
+      "tags": [],
+      "label": "Servers that may not run work here",
+      "help": "Ids (ps-...) of connected servers this computer does not run work for. A connected server may send your own chats and your threads' steps to run on this computer when you or your agent ask for your desktop; that is on for each server until its id is listed here. Set from the server's card in Settings > Private servers. Read within a minute; no restart.",
+      "hasChildren": true,
+      "enumValues": null,
+      "defaultValue": []
+    },
+    {
+      "path": "private_servers.desktop_runner_off.*",
+      "kind": "core",
+      "type": "string",
+      "required": false,
+      "deprecated": false,
+      "sensitive": false,
+      "tags": [],
+      "label": "*",
+      "help": "",
+      "hasChildren": false,
       "enumValues": null,
       "defaultValue": null
     },
@@ -13132,20 +13161,6 @@
       "tags": [],
       "label": "Feature preview: remote_crew_chat",
       "help": "Turn on the 'remote_crew_chat' feature preview.",
-      "hasChildren": false,
-      "enumValues": null,
-      "defaultValue": false
-    },
-    {
-      "path": "dashboard.feature_previews.runner_pools",
-      "kind": "core",
-      "type": "boolean",
-      "required": false,
-      "deprecated": false,
-      "sensitive": false,
-      "tags": [],
-      "label": "Feature preview: runner_pools",
-      "help": "Turn on the 'runner_pools' feature preview.",
       "hasChildren": false,
       "enumValues": null,
       "defaultValue": false

@@ -93,6 +93,8 @@ export const ACTION_KEYS: Readonly<Record<string, string>> = {
   'pool.token_revoke': 'privateCrews.auditAction.pool_token_revoke',
   'pool.update': 'privateCrews.auditAction.pool_update',
   'runner.delete': 'privateCrews.auditAction.runner_delete',
+  'runner.desktop_register': 'privateCrews.auditAction.runner_desktop_register',
+  'runner.desktop_remove': 'privateCrews.auditAction.runner_desktop_remove',
   'runner.drain': 'privateCrews.auditAction.runner_drain',
   'runner.enroll': 'privateCrews.auditAction.runner_enroll',
   'runner.register': 'privateCrews.auditAction.runner_register',
