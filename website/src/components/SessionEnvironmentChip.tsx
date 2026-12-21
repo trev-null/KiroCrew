@@ -162,7 +162,8 @@ function SlotEnvironmentChip({ slot, disabled, compact }: Props) {
   // No hand-off: the chat composer beside this chip may hold an unsent draft.
   const nameOf = (id: string | null | undefined) => (id === null || id === undefined
     ? t('sessionEnvironments.picker.thisMachine')
-    : data?.profiles?.find(p => p.id === id)?.name ?? id)
+    : data?.profiles?.find(p => p.id === id)?.name
+      ?? (id === data?.profile && data?.profile_name ? data.profile_name : id))
   // A known refusal in words that say what to do; anything else as the gateway said it.
   const switchReason = (error: unknown): string => {
     const code = error instanceof ApiError ? apiErrorCode(error) : ''
@@ -194,7 +195,9 @@ function SlotEnvironmentChip({ slot, disabled, compact }: Props) {
   const selected = pending !== undefined && !data.locked ? pending : data.profile
   const profile = data.profiles.find((p) => p.id === selected)
   // A removed profile still binds (fails closed at start): show its id.
-  const name = profile?.name ?? selected ?? t('sessionEnvironments.picker.thisMachine')
+  const name = profile?.name
+    ?? (selected === data.profile && data.profile_name ? data.profile_name : selected)
+    ?? t('sessionEnvironments.picker.thisMachine')
   const remote = selected !== null
   // Only a start for the environment the slot is bound to; the stage is
   // cleared by the backend when the start ends (ready, failed or stopped).

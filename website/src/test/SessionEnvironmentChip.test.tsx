@@ -607,6 +607,21 @@ describe('useEnvironmentStartLabel steps', () => {
     expect(await screen.findByText('checking:current')).toBeInTheDocument()
   })
 
+  it('names a server chat in words when the live list no longer lists its pool', async () => {
+    function Label() {
+      const start = useEnvironmentStartLabel('chat-1', true)
+      return <span>{start?.label ?? ''}</span>
+    }
+    mockEnv({
+      ...envResponse('ps-0123456789ab_p-abc', []),
+      profile_name: 'Static runners on Team',
+      starting: agentStarting(),
+    })
+    wrap(<Label />)
+    expect(await screen.findByText('Setting up Static runners on Team')).toBeInTheDocument()
+    expect(screen.queryByText(/ps-0123456789ab/)).toBeNull()
+  })
+
   it('marks later stages pending while an earlier one runs', async () => {
     devEnv({ starting: { stage: 'provisioning', stage_elapsed_s: 9, elapsed_s: 10 } })
     wrap(<Steps />)

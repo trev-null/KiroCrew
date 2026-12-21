@@ -154,7 +154,7 @@ export function useEnvironmentStartLabel(
     : pendingSetup ? Date.now() - turnStarted.current : 0
   const elapsed = stageKey ? fmtElapsed(stageMs) : ''
   const stage = stageKey ? stageText(t, stageKey) : ''
-  const profileName = data?.profiles?.find((p) => p.id === data?.profile)?.name ?? data?.profile ?? ''
+  const profileName = data?.profile_name || (data?.profiles?.find((p) => p.id === data?.profile)?.name ?? data?.profile ?? '')
   const label = stageKey ? t('sessionEnvironments.picker.startingHeader', { name: profileName }) : ''
   // Stable identity between polls for the memoized footer.
   return useMemo(() => {

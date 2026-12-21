@@ -1175,6 +1175,8 @@ export interface SlotEnvironment {
   /** Recorded placement survives a profile being removed or reused. */
   provider?: string | null
   profile: string | null
+  /** What to call the bound choice, even when `profiles` no longer lists it. Older gateways omit it. */
+  profile_name?: string | null
   profiles: SessionEnvironmentProfile[]
   /** True once the session has a message: its environment can no longer change. */
   locked?: boolean

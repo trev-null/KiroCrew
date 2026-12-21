@@ -50,8 +50,10 @@ REDIAL_MIN = 1.0
 REDIAL_MAX = 20.0
 _LINE_LIMIT = contract.MAX_FRAME_BYTES
 #: How long the runner may take to answer a request that starts the agent
-#: (:data:`_START_METHODS`) before the chat's start fails with a reason.
-START_ANSWER_SECONDS = 180.0
+#: (:data:`_START_METHODS`) before the chat's start fails with a reason. Under the
+#: runtime's own ``initialize`` timeout (``constants.INITIALIZE_TIMEOUT_SECS``), so
+#: the person reads this reason, not a bare "timed out".
+START_ANSWER_SECONDS = 75.0
 #: How soon a start request the server dropped (its runner's session host was not
 #: connected yet) is sent again.
 HOST_ABSENT_RETRY_SECONDS = 2.0
@@ -479,7 +481,7 @@ class RunnerSessionRelay:
     async def _watch_start(self, writer: asyncio.StreamWriter) -> None:
         """Fail a start request the runner has not answered in :data:`START_ANSWER_SECONDS`."""
         while True:
-            await asyncio.sleep(min(START_ANSWER_SECONDS / 6, 10.0))
+            await asyncio.sleep(min(START_ANSWER_SECONDS / 6, 5.0))
             now = time.monotonic()
             overdue = any(
                 pending.get("msg", {}).get("method") in _START_METHODS
@@ -487,12 +489,12 @@ class RunnerSessionRelay:
                 for pending, sent in self._pending.values()
             )
             if overdue:
-                minutes = round(START_ANSWER_SECONDS / 60)
+                where = self.prepared.runner_name or self.prepared.pool_name
                 await self._fail_pending(
                     writer,
-                    f"the runner on {self.prepared.server_name} did not start the "
-                    f"{self.harness} agent within {minutes} minutes. Check that the "
-                    "runner is online and has this agent harness installed",
+                    f"{where} on {self.prepared.server_name} did not start the "
+                    f"{self.harness} agent within {START_ANSWER_SECONDS:g} seconds. Check "
+                    "that the runner is online and has this agent harness installed",
                     starts_only=True,
                 )
 

@@ -182,3 +182,42 @@ async def test_a_harness_that_dies_at_start_names_what_it_printed(tmp_path: Path
     message = answer["msg"]["error"]["message"]
     assert "did not start on this runner" in message
     assert "claude-agent-acp: not found" in message
+
+
+def test_the_runner_reason_arrives_before_the_runtimes_bare_timeout():
+    """The runtime gives ``initialize`` its own deadline; the relay's must end first,
+    or the person reads "timed out" instead of why."""
+    from kiro_crew.constants import INITIALIZE_TIMEOUT_SECS
+
+    assert runner_session.START_ANSWER_SECONDS < INITIALIZE_TIMEOUT_SECS - 5
+
+
+@pytest.mark.parametrize(
+    "profiles,placement,server,expected",
+    [
+        (
+            [{"id": "ps-0123456789ab_p-abc", "name": "Static runners", "server": "Team"}],
+            {"label": "old label"},
+            None,
+            "Static runners on Team",
+        ),
+        ([], {"label": "Static runners on Team"}, None, "Static runners on Team"),
+        ([], {}, {"name": "Team"}, "a runner on Team"),
+        ([], {}, None, "ps-0123456789ab_p-abc"),
+    ],
+)
+def test_a_server_chat_is_named_in_words_even_when_its_pool_is_not_listed(
+    monkeypatch, profiles, placement, server, expected
+):
+    from kiro_crew.dashboard.handlers import session_environments as handlers
+    from kiro_crew.private_servers import store
+
+    monkeypatch.setattr(store, "server", lambda _id: server)
+    name = handlers._profile_name("ps-0123456789ab_p-abc", profiles, placement)
+    assert name == expected
+
+
+def test_a_coder_profile_keeps_its_own_name():
+    from kiro_crew.dashboard.handlers import session_environments as handlers
+
+    assert handlers._profile_name("dev", [{"id": "dev", "name": "Dev box"}], {}) == "Dev box"
