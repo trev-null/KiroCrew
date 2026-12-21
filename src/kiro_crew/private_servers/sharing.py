@@ -1,7 +1,8 @@
 """Share a sidebar folder or a chat on a Private Shared Crews server, from its right-click Share.
 
-Sharing makes a shared folder on the server (``private_crews.folders``), named
-like the sidebar folder or the chat, shared with the people named, and links it
+Sharing a folder makes a shared folder on the server, and sharing a chat a shared
+session (``private_crews.folders``, of that ``kind``), named like it and shared
+with the people named, and links it
 to the folder or chat (:mod:`.shares`). Nothing moves: the chats keep running
 where they ran, and :mod:`.mirror` posts each of their turns to the shared
 folder's sessions, so the people it is shared with can read them and continue
@@ -22,8 +23,8 @@ from typing import Any, Optional
 from kiro_crew.private_servers import folder_client, mirror, pool_client, shares
 from kiro_crew.private_servers.client import ServerRefused
 
-KIND_FOLDER = "folder"
-KIND_SESSION = "session"
+KIND_FOLDER = folder_client.KIND_FOLDER
+KIND_SESSION = folder_client.KIND_SESSION
 KINDS = (KIND_FOLDER, KIND_SESSION)
 
 
@@ -101,9 +102,7 @@ async def _place(url: str, token: str) -> str:
     """The first place on the server a shared folder may live: not a desktop."""
     rows = [p for p in await pool_client.list_compute(url, token) if not p.get("desktop")]
     if not rows:
-        raise ShareRefused(
-            "NO_RUNNERS", "This server has no runners a shared folder can live on yet."
-        )
+        raise ShareRefused("NO_RUNNERS", "This server has no runners to share on yet.")
     rows.sort(key=lambda p: 0 if (p.get("free") or 0) > 0 else 1)
     return str(rows[0].get("id") or "")
 
@@ -131,13 +130,13 @@ async def share(
     server, token = await _reach(server_id)
     place = await _place(server["url"], token)
     folder = await folder_client.create_folder(
-        server["url"], token, (name.strip() or "Shared")[:64], place, people
+        server["url"], token, (name.strip() or "Shared")[:64], place, people, kind
     )
     remote = str(folder.get("id") or "")
     if kind == KIND_FOLDER:
         await asyncio.to_thread(shares.link_folder, local_id, server_id, remote)
     else:
-        made = await folder_client.create_session(server["url"], token, remote, name[:120])
+        made = folder.get("session") or {}
         await asyncio.to_thread(
             shares.link_session, local_id, server_id, remote, str(made.get("id") or ""), own=True
         )

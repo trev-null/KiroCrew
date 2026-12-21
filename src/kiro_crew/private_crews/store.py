@@ -69,7 +69,11 @@ from kiro_crew.private_crews.pools.store_snapshots import SnapshotRecords
 from kiro_crew.private_crews.store_accounts import ACCOUNTS_SCHEMA, AccountRecords
 from kiro_crew.private_crews.store_checkpoint import Checkpointer
 from kiro_crew.private_crews.store_folder_entries import FOLDER_ENTRIES_SCHEMA, FolderEntryRecords
-from kiro_crew.private_crews.store_folders import FOLDERS_SCHEMA, FolderRecords
+from kiro_crew.private_crews.store_folders import (
+    FOLDER_KIND_SCHEMA,
+    FOLDERS_SCHEMA,
+    FolderRecords,
+)
 from kiro_crew.private_crews.store_harness_profiles import (
     HARNESS_PROFILES_SCHEMA,
     HarnessProfileRecords,
@@ -349,6 +353,8 @@ MIGRATIONS: tuple[str, ...] = (
     # Groups an admin keeps on the server, beside the identity provider's, and
     # each member's place in them (``store_member_groups``).
     MEMBER_GROUPS_SCHEMA,
+    # Whether a shared record is a folder or one chat (``store_folders``).
+    FOLDER_KIND_SCHEMA,
     # Each member's secrets for the chats they run on runners
     # (``store_member_secrets``).
     MEMBER_SECRETS_SCHEMA,

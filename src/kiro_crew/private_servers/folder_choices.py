@@ -65,6 +65,7 @@ def folder_row(server: dict[str, str], folder: dict[str, Any]) -> Optional[dict[
     return {
         "id": row_id,
         "name": str(folder.get("name") or folder_id),
+        "kind": str(folder.get("kind") or folder_client.KIND_FOLDER),
         "provider": PROVIDER_ID,
         "workdir": "",
         "server": server["name"],
@@ -153,13 +154,17 @@ async def prepare_folder_session(
         if not lease_id:
             raise SessionEnvironmentUnavailable(f"{row['name']} has no runner for this folder")
         created = False
+        shared = folder.get("session")
+        if owner_key == session_key and isinstance(shared, dict):
+            # A shared session holds one chat: whoever opens it talks in that one.
+            folder_session = str(shared.get("id") or "")
         if owner_key == session_key and not is_session_key(folder_session):
             made = await folder_client.create_session(
                 row["url"], token, folder_id, _title(session_key)
             )
             folder_session = str(made.get("id") or "")
             created = True
-        if placement.get("lease") != lease_id or created:
+        if placement.get("lease") != lease_id or placement.get("session", "") != folder_session:
             await asyncio.to_thread(
                 choices.set,
                 owner_key,

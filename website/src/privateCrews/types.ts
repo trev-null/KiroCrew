@@ -64,9 +64,10 @@ export interface ApiToken {
   platform?: 'windows' | 'macos' | 'linux' | null
 }
 
-/** A shared folder as `GET /api/v1/folders` lists it. */
+/** A shared folder, or one chat shared on its own (`kind: 'session'`), as `GET /api/v1/folders` lists it. */
 export interface SharedFolder {
   id: string
+  kind: 'folder' | 'session'
   name: string
   owner: { id?: string; name: string; email?: string }
   mine: boolean

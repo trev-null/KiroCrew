@@ -37,7 +37,7 @@ const FOLDER_LEASE: RunnerLease = {
 }
 
 const FOLDER: SharedFolder = {
-  id: 'fd-1', name: 'payments-api', owner: { id: 'm2', name: 'Bob' }, mine: true, pool_name: 'Linux builders',
+  id: 'fd-1', kind: 'folder', name: 'payments-api', owner: { id: 'm2', name: 'Bob' }, mine: true, pool_name: 'Linux builders',
   lease_id: 'l-9', lease_state: 'active', runner_name: 'box-1', updated_at: NOW - 60,
 }
 
@@ -125,7 +125,33 @@ describe('the portal home page', () => {
     expect(await screen.findByTestId('folder-row')).toHaveTextContent('payments-api')
     expect(screen.getByTestId('folder-row')).toHaveTextContent('Yours · Linux builders · In use')
     await waitFor(() => expect(screen.getByTestId('lease-row')).toHaveTextContent('payments-api'))
+    expect(screen.queryByTestId('home-sessions')).toBeNull()
     again.unmount()
+  })
+
+  it('lists a shared session apart from shared folders, on Running for you too', async () => {
+    const lease = { ...FOLDER_LEASE, id: 'l-8', label: 'Session Plan the launch' }
+    const session: SharedFolder = { ...FOLDER, id: 'fd-2', kind: 'session', name: 'Plan the launch', lease_id: 'l-8' }
+    serve({ tokens: [DESKTOP], leases: [lease], folders: [FOLDER, session] })
+    const view = renderPortal()
+    const sessions = await screen.findByTestId('home-sessions')
+    expect(sessions).toHaveTextContent('Shared sessions')
+    expect(sessions).toHaveTextContent('Plan the launch')
+    expect(sessions).not.toHaveTextContent('payments-api')
+    const folders = screen.getByTestId('home-folders')
+    expect(folders).toHaveTextContent('Shared folders')
+    expect(folders).not.toHaveTextContent('Plan the launch')
+    expect(within(await screen.findByTestId('lease-row')).getByTestId('shared-session-icon')).toBeInTheDocument()
+    view.unmount()
+  })
+
+  it('says once that nothing is shared', async () => {
+    serve({ tokens: [DESKTOP], folders: [] })
+    const view = renderPortal()
+    expect(await screen.findByTestId('nothing-shared')).toHaveTextContent('Nothing is shared yet.')
+    expect(screen.queryByTestId('home-sessions')).toBeNull()
+    expect(screen.queryByTestId('home-folders')).toBeNull()
+    view.unmount()
   })
 
   it('shows the machines a person can use as one strip', async () => {
