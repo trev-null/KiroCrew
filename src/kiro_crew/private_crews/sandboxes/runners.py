@@ -354,7 +354,9 @@ class RunnerApi:
         if isinstance(body.get("info"), dict):
             info["agent"] = _plain(body["info"])
         await store.call(store.runner_seen, runner.id, info)
-        if runner.pool_id and isinstance(body.get("facts"), dict):
+        # Every runner's facts: a pool matches leases on them, and the portal
+        # recommends a runner's capacity from its CPU and memory.
+        if isinstance(body.get("facts"), dict):
             facts = model.runner_facts(body["facts"])
             if facts != runner.facts:
                 await store.call(store.set_runner_facts, runner.id, facts)

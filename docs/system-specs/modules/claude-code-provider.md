@@ -1566,21 +1566,6 @@ Crew-owned directory from the user's `~/.claude`, keeping credentials and models
 while stripping inherited `permissions` that would pre-approve past Crew's gate)
 is **not implemented here** — see the known gap below.
 
-**A hosted Crew's limited login.** On a Crew a Private Shared Crews server hosts,
-both launches (`ClaudeLaunch` and the shared runtime) end `apply_spawn_env` with
-`hosted_limited_token.apply_spawn_env`, which sets `CLAUDE_CODE_OAUTH_TOKEN` from
-the Crew's vault when its owner made a limited login (`claude setup-token`'s
-inference-only token, [private-crews](private-crews.md), "The owner's limited
-Claude Code login"). The variable is in the forwarded `CLAUDE_CODE_*` namespace, and
-Claude Code puts it below `ANTHROPIC_AUTH_TOKEN`, `ANTHROPIC_API_KEY` and
-`apiKeyHelper`, above any stored `/login`; the launch never sets the two variables
-(`LimitedTokenSignIn.outranked_by`), and never passes `--bare`, which ignores it.
-With none of those credentials Claude Code starts on its own stored `/login`, which
-the owner can make in the Crew's Terminal. Once the Crew is shared every teammate's
-chat reaches that login too, so the Crew reports it (`harness_login:claude`) and
-sharing the Crew asks its owner to confirm first ([private-crews](private-crews.md),
-"Sharing a Crew that holds its owner's credentials").
-
 #### A folder's own settings files wait for the owner's yes
 
 Claude Code loads `<work dir>/.claude/settings.json` (source `project`) and

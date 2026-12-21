@@ -201,7 +201,21 @@ export type PrivateServerConnectStatus =
   | { status: 'connected'; server: PrivateServer }
   | { status: 'failed'; error: string; code: string }
 
-export function createInstancesEndpoints({ get, post, del, patch, j, jfetch: fetch, jInstancesDisabled, jRelayViewer, jCrewPeerFolders, jInstanceChatSlots, sessionKeyHeader: _sk }: ClientTransport) {
+/** A sign-in a private server keeps for the person, for one harness: names and hints, never a value. */
+export interface PrivateServerHarnessSignIn {
+  harness: string
+  variables: { name: string; hint: string | null }[]
+  updated_at: number
+}
+
+/** `GET /api/private-servers/{id}/harness-profile`. `suggested` and `onThisComputer` map a harness id to variable names. */
+export interface PrivateServerHarnessProfile {
+  harnesses: PrivateServerHarnessSignIn[]
+  suggested: Record<string, string[]>
+  onThisComputer: Record<string, string[]>
+}
+
+export function createInstancesEndpoints({ get, post, put, del, patch, j, jfetch: fetch, jInstancesDisabled, jRelayViewer, jCrewPeerFolders, jInstanceChatSlots, sessionKeyHeader: _sk }: ClientTransport) {
   const registryAndTransfer = {
     // Instances (multi-instance management) — owner-only, gated by instances.enabled.
     // listInstances throws ApiError(403) when the feature is disabled; callers
@@ -241,6 +255,14 @@ export function createInstancesEndpoints({ get, post, del, patch, j, jfetch: fet
       post('/api/private-servers/connect/finish', { state, code }).then(j) as Promise<{ server: PrivateServer }>,
     privateServerDisconnect: (id: string) =>
       del('/api/private-servers/' + encodeURIComponent(id)).then(j) as Promise<{ ok: boolean; revoked: boolean }>,
+    // The harness sign-ins a server keeps for the person, used by chats on its runners.
+    privateServerHarnessProfile: (id: string) =>
+      get('/api/private-servers/' + encodeURIComponent(id) + '/harness-profile').then(j) as Promise<PrivateServerHarnessProfile>,
+    // `env` sends typed values; `fromThisComputer` sends this computer's values for the harness's variables.
+    privateServerSetHarnessSignIn: (id: string, harness: string, body: { env: Record<string, string> } | { fromThisComputer: true }) =>
+      put('/api/private-servers/' + encodeURIComponent(id) + '/harness-profile/' + encodeURIComponent(harness), body).then(j) as Promise<{ harness: PrivateServerHarnessSignIn }>,
+    privateServerRemoveHarnessSignIn: (id: string, harness: string) =>
+      del('/api/private-servers/' + encodeURIComponent(id) + '/harness-profile/' + encodeURIComponent(harness)).then(j) as Promise<{ removed: boolean }>,
     addInstance: (body: AddInstanceBody) => post('/api/instances', body).then(j) as Promise<InstanceView>,
     updateInstance: (id: string, body: Partial<AddInstanceBody>, opts?: { signal?: AbortSignal }) =>
       patch('/api/instances/' + encodeURIComponent(id), body, undefined, opts?.signal).then(j) as Promise<InstanceView>,

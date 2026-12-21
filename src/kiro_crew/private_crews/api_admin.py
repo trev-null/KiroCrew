@@ -8,7 +8,6 @@ with the command that registers a runner with it.
 
 from __future__ import annotations
 
-import shlex
 from typing import Any, Optional
 
 from aiohttp import web
@@ -25,18 +24,15 @@ from kiro_crew.private_crews.api_common import (
     query_text,
     read_body,
 )
-from kiro_crew.private_crews.context import ServerContext
+from kiro_crew.private_crews.pools.commands import cli_command, docker_command
 from kiro_crew.private_crews.store import (
     AUDIT_PAGE_MAX,
     MEMBER_STATUSES,
     ROLES,
     Member,
-    Runner,
     Store,
 )
 
-#: A runner that has not polled for this long is shown offline.
-RUNNER_ONLINE_SECONDS = 120
 DEFAULT_REGISTRATION_HOURS = 24
 MAX_REGISTRATION_HOURS = 168
 _LABEL_PATTERN = r"[a-z0-9][a-z0-9_.-]{0,62}"
@@ -70,14 +66,12 @@ REGISTRATION_TOKEN_BODY: dict[str, Any] = {
 
 
 def runner_command(public_url: str, token: str, *, labels: tuple[str, ...] = ()) -> str:
-    """The ready-to-paste command that registers a runner with ``token``."""
-    parts = [
-        f"kirocrew private-crews runner --server {shlex.quote(public_url)}",
-        f"--token {shlex.quote(token)}",
-    ]
-    if labels:
-        parts.append(f"--labels {shlex.quote(','.join(labels))}")
-    return " ".join(parts)
+    """The ready-to-paste command that registers a runner with ``token``.
+
+    It runs lease commands in the runner image (``pools.commands``), so the
+    runner it registers can serve the static runners' pool's leases.
+    """
+    return cli_command(public_url, "--token", token, labels=labels)
 
 
 # -- members ---------------------------------------------------------------------------
@@ -118,29 +112,6 @@ async def update_member(request: web.Request) -> web.Response:
 # -- runners ---------------------------------------------------------------------------
 
 
-def _runner_views_sync(ctx: ServerContext, store: Store) -> list[dict[str, Any]]:
-    # A runner's slots hold leases: they are its load.
-    leases = store.runner_lease_load()
-    pools = {p.id: p.name for p in store.pools()}
-    now = ctx.clock()
-
-    def view(runner: Runner) -> dict[str, Any]:
-        out = runner.to_public()
-        out["load"] = leases.get(runner.id, 0)
-        out["pool_name"] = pools.get(runner.pool_id or "")
-        out["online"] = bool(
-            runner.status == "active" and now - runner.last_seen_at <= RUNNER_ONLINE_SECONDS
-        )
-        return out
-
-    return [view(r) for r in store.runners()]
-
-
-async def list_runners(request: web.Request) -> web.Response:
-    ctx = ctx_of(request)
-    return json_ok({"runners": await call(ctx, _runner_views_sync, ctx, ctx.store)})
-
-
 async def delete_runner(request: web.Request) -> web.Response:
     ctx = ctx_of(request)
     actor = member_of(request)
@@ -168,6 +139,9 @@ async def create_registration_token(request: web.Request) -> web.Response:
             "labels": list(labels),
             "expires_at": ctx.clock() + hours * 3600,
             "command": runner_command(ctx.config.public_url, token, labels=labels),
+            "docker_command": docker_command(
+                ctx.config.public_url, "--token", token, labels=labels
+            ),
         },
         created=True,
     )

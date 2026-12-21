@@ -192,6 +192,8 @@ def build_context(config: ServerConfig, *, clock: Callable[[], float] = time.tim
     store = Store.open(config.home, clock=clock, busy_timeout=SERVING_BUSY_SECONDS)
     ctx = ServerContext(config=config, store=store, clock=clock)
     try:
+        # Every hand-registered runner serves the static runners' pool.
+        store.ensure_static_pool()
         ctx.config = settings.build(ctx, config)
     except BaseException:
         store.close()

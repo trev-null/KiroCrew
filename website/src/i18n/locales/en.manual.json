@@ -12801,7 +12801,9 @@
       "stepPending": "not started yet",
       "startingHeader": "Setting up {{name}}",
       "runnersLoad": "Shared runners · {{load}} of {{capacity}} in use",
-      "runnersBusy": "Shared runners · all busy now"
+      "runnersBusy": "Shared runners · all busy now",
+      "serverPool": "{{server}} · {{free}} free",
+      "serverPoolMachines": "{{server}} · {{machines}} · {{free}} free"
     },
     "remoteFiles": {
       "panelLoadFailed": "The Files view couldn't load. Check the connection to the gateway, then try again.",

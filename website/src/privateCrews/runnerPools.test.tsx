@@ -139,6 +139,7 @@ describe('runner pools in the portal', () => {
     server.use(
       http.get('*/api/v1/me', () => HttpResponse.json({ member: ADA, csrf: 'c' })),
       http.get('*/api/v1/admin/pools', () => HttpResponse.json({ pools: [admin] })),
+      http.get('*/api/v1/admin/runners', () => HttpResponse.json({ runners: [] })),
       http.get('*/api/v1/admin/pools/:id/tokens', () => HttpResponse.json({ tokens: [{
         id: 'pt-1', pool_id: 'p-mac', kind: 'enroll', name: 'Mac minis', labels: [], created_at: NOW - 100,
         expires_at: NOW + 86400, revoked_at: null, last_used_at: null, uses: 1, live: true,
@@ -149,6 +150,8 @@ describe('runner pools in the portal', () => {
       }),
     )
     const view = renderPortal('/admin/pools')
+    // The old Pools address lands on the Runners page, whose pools sit below its static runners.
+    expect(await screen.findByTestId('runners-page')).toBeVisible()
     const panel = await screen.findByTestId('pool-panel')
     expect(panel).toHaveTextContent('Autoscaled 1–8')
     expect(within(panel).getByTestId('pool-runner')).toHaveTextContent('mini-1')
@@ -163,17 +166,19 @@ describe('runner pools in the portal', () => {
     server.use(
       http.get('*/api/v1/me', () => HttpResponse.json({ member: ADA, csrf: 'c' })),
       http.get('*/api/v1/admin/pools', () => HttpResponse.json({ pools: [] })),
+      http.get('*/api/v1/admin/runners', () => HttpResponse.json({ runners: [] })),
       http.post('*/api/v1/admin/pools', async ({ request }) => {
         body = await request.json()
         return HttpResponse.json({ pool: pool({ id: 'p-new', name: 'Linux' }) }, { status: 201 })
       }),
     )
-    const view = renderPortal('/admin/pools')
+    const view = renderPortal('/admin/runners')
     fireEvent.click(await screen.findByTestId('add-pool'))
     fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Linux' } })
     fireEvent.click(screen.getByTestId('pool-save'))
     await waitFor(() => expect(body).toMatchObject({ name: 'Linux', settings: { everyone: true, hold: { minutes: 60 } } }))
-    expect(await screen.findByText('Add runners to Linux')).toBeVisible()
+    const title = await screen.findByText('Add runners to Linux')
+    await waitFor(() => expect(title).toBeVisible())
     view.unmount()
   })
 

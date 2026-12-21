@@ -6,10 +6,12 @@ operation. :func:`install` registers exactly these rows and serves
 cannot disagree (``test_private_crews_api`` asserts both directions).
 
 The handlers live by subject: :mod:`.api_account` (the caller, directory, API
-tokens), :mod:`.api_admin` (members, runners, audit), :mod:`.api_settings`
-(settings sections and local accounts, whose rows it keeps itself),
-:mod:`.pools.api` (runner pools, rows kept there), :mod:`.setup` (first boot)
-and :mod:`.connect` (a client's connect code exchange). Authentication, CSRF and the
+tokens), :mod:`.api_admin` (members, runner registration, audit),
+:mod:`.api_runners` (the runner list, one runner and its settings),
+:mod:`.api_settings` (settings sections and local accounts, whose rows it keeps
+itself), :mod:`.harness_profiles` (the harness sign-ins a member keeps for chats on
+runner pools), :mod:`.pools.api` (runner pools, rows kept there), :mod:`.setup`
+(first boot) and :mod:`.connect` (a client's connect code exchange). Authentication, CSRF and the
 member's status are checked before a handler runs, by
 :func:`~kiro_crew.private_crews.web_auth.auth_middleware`; each row's ``access``
 is checked by the wrapper :func:`api_common.register` puts around it.
@@ -22,8 +24,10 @@ from aiohttp import web
 from kiro_crew.private_crews import (
     api_account,
     api_admin,
+    api_runners,
     api_settings,
     connect,
+    harness_profiles,
     setup,
 )
 from kiro_crew.private_crews.api_common import (
@@ -192,12 +196,34 @@ ROUTES: list[Route] = [
     Route(
         "GET",
         "/admin/runners",
-        api_admin.list_runners,
+        api_runners.list_runners,
         "listRunners",
         "Registered runners, their load and whether they are online",
         access=ACCESS_ADMIN,
         tag="admin",
         response=list_of("runners", "Runner"),
+    ),
+    Route(
+        "GET",
+        "/admin/runners/{runner_id}",
+        api_runners.get_runner,
+        "getRunner",
+        "One runner: its settings, what it supports, its Crews and leases",
+        access=ACCESS_ADMIN,
+        tag="admin",
+        response=wrap("runner", ref("Runner")),
+    ),
+    Route(
+        "PATCH",
+        "/admin/runners/{runner_id}",
+        api_runners.update_runner,
+        "updateRunner",
+        "Rename a runner, set its capacity or the isolations it is offered for",
+        access=ACCESS_ADMIN,
+        session_only=True,
+        tag="admin",
+        body=api_runners.UPDATE_RUNNER_BODY,
+        response=wrap("runner", ref("Runner")),
     ),
     Route(
         "DELETE",
@@ -258,6 +284,7 @@ ROUTES: list[Route] = [
 ROUTES += api_settings.ROUTES
 ROUTES += connect.ROUTES
 ROUTES += pools_api.ROUTES
+ROUTES += harness_profiles.ROUTES
 
 
 def install(app: web.Application, ctx: ServerContext) -> None:

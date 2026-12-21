@@ -200,8 +200,22 @@ conversation, memory, lessons, skills, approvals, tool gate, audit log and
 engine stay on the gateway; the guest holds only the workspace, a tool server
 for it and no model credential, so losing a worker loses at most uncommitted
 changes. The whole-Crew Fargate lane (`cloud/fargate_engine.py`) is not a session
-host, and engine-in-guest was rejected: both put memory and approvals out of the
-gateway's reach.
+host, and engine-in-guest was rejected for these profiles: both put memory and
+approvals out of the gateway's reach.
+
+One choice is the exception, at the person's request: a connected Private Shared
+Crews server's **runner pool** (provider `private_server_pool`, rows from
+`private_servers/pool_choices.py` while the `runner_pools` preview is on). Its
+point is a chat that keeps running while this computer is offline, so the
+harness runs on the runner (`private-crews.md`, "A chat on a runner pool"),
+signed in with the sign-in the person keeps on that server, never a key of this
+gateway. `prepare_runner_session` (`private_servers/runner_session.py`) takes a
+`workspace` lease and records it on the chat; `attach_runner_engine`
+(`private_servers/runner_engine.py`) swaps the harness argv for a loopback pipe
+client (`acp/runtime_remote_engine.py`) bridged to the lease's session channel
+(`RunnerSessionRelay`, which re-dials with `hello since` and sends the turn's
+approval mode). The gateway's own context, MCP servers and agent config do not
+reach that harness; its approvals come back to this chat while it is attached.
 
 The guest runs `remote_session/workspace_tools.py`, a stdlib-only MCP server
 (`read_file`, `write_file`, `edit_file`, `list_directory`, `glob`, `grep`,

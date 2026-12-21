@@ -2,7 +2,9 @@
 
 * ``registration_tokens``: one-time tokens an admin mints; a runner spends one to
   register and gets its own runner token, kept only as a digest.
-* ``runners``: each registered runner, its labels, capacity and last report.
+* ``runners``: each registered runner, its labels, capacity and last report, and
+  the settings an admin gave it (``settings_json``: the isolations it is offered
+  for; :mod:`~kiro_crew.private_crews.pools.runner_settings` reads them).
 * ``runner_work``: a lease's work queued for a runner (``lease_start``,
   ``lease_exec``, ...), claimed by its poll and settled by its report. Its
   ``crew_id`` column holds the lease id: the column predates leases.
@@ -18,12 +20,17 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Callable, Iterable, Optional
 
 from kiro_crew.private_crews import ids
+from kiro_crew.private_crews.pools import static_pool
 
 if TYPE_CHECKING:
     import sqlite3
 
     from kiro_crew.private_crews.store import _Transaction
 
+#: Schema step 3: the admin's per-runner settings.
+RUNNER_SETTINGS_SCHEMA = """
+ALTER TABLE runners ADD COLUMN settings_json TEXT NOT NULL DEFAULT '{}';
+"""
 _LOST_DETAIL = "the runner took this work and never reported back"
 
 
@@ -53,6 +60,8 @@ class Runner:
     #: Holds one lease, keeps its token in memory and exits when it ends.
     ephemeral: bool = False
     rotated_at: float = 0
+    #: What an admin set on this runner (``runner_settings``); never what it reports.
+    settings: dict[str, Any] = field(default_factory=dict, compare=False)
 
     def to_public(self) -> dict[str, Any]:
         return {
@@ -69,6 +78,7 @@ class Runner:
             "draining": self.draining,
             "ephemeral": self.ephemeral,
             "rotated_at": self.rotated_at or None,
+            "settings": self.settings,
         }
 
 
@@ -103,6 +113,7 @@ def _runner(row: sqlite3.Row) -> Runner:
         draining=bool(row["draining"]),
         ephemeral=bool(row["ephemeral"]),
         rotated_at=row["rotated_at"],
+        settings=_loads(row["settings_json"], {}),
     )
 
 
@@ -184,9 +195,11 @@ class RunnerRecords:
                 )
             db.execute("UPDATE registration_tokens SET used_at = ? WHERE digest = ?", (now, digest))
             merged = sorted(set(labels) or granted)
+            # A hand-registered runner serves the static runners' pool's leases.
+            pool_id = static_pool.ensure_static_pool(db, now)
             db.execute(
                 "INSERT INTO runners (id, name, labels_json, digest, capacity, info_json,"
-                " created_at, last_seen_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                " created_at, last_seen_at, pool_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     runner_id,
                     name,
@@ -196,6 +209,7 @@ class RunnerRecords:
                     json.dumps(info, sort_keys=True),
                     now,
                     now,
+                    pool_id,
                 ),
             )
             created = db.execute("SELECT * FROM runners WHERE id = ?", (runner_id,)).fetchone()
@@ -228,6 +242,41 @@ class RunnerRecords:
                 "UPDATE runners SET last_seen_at = ?, info_json = ? WHERE id = ?",
                 (self.clock(), json.dumps(info, sort_keys=True), runner_id),
             )
+
+    def update_runner(
+        self,
+        runner_id: str,
+        *,
+        name: Optional[str] = None,
+        capacity: Optional[int] = None,
+        settings: Optional[dict[str, Any]] = None,
+    ) -> Optional[Runner]:
+        """Apply an admin's change to a runner; the runner after it, or None when gone.
+
+        ``settings`` keys are merged into the stored ones (a ``None`` value removes
+        its key), so one change never drops another setting.
+        """
+        with self._tx() as db:
+            row = db.execute("SELECT * FROM runners WHERE id = ?", (runner_id,)).fetchone()
+            if row is None:
+                return None
+            if name is not None:
+                db.execute("UPDATE runners SET name = ? WHERE id = ?", (name, runner_id))
+            if capacity is not None:
+                db.execute("UPDATE runners SET capacity = ? WHERE id = ?", (capacity, runner_id))
+            if settings is not None:
+                merged = dict(_loads(row["settings_json"], {}))
+                for key, value in settings.items():
+                    if value is None:
+                        merged.pop(key, None)
+                    else:
+                        merged[key] = value
+                db.execute(
+                    "UPDATE runners SET settings_json = ? WHERE id = ?",
+                    (json.dumps(merged, sort_keys=True), runner_id),
+                )
+            updated = db.execute("SELECT * FROM runners WHERE id = ?", (runner_id,)).fetchone()
+        return _runner(updated)
 
     def delete_runner(self, runner_id: str) -> bool:
         return self._run("DELETE FROM runners WHERE id = ?", (runner_id,)) > 0

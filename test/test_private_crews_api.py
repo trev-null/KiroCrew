@@ -27,6 +27,7 @@ from private_crews_helpers import (
 from kiro_crew.private_crews import api
 from kiro_crew.private_crews.api_common import API_PREFIX, api_errors
 from kiro_crew.private_crews.context import ServerContext
+from kiro_crew.private_crews.pools.commands import DEFAULT_RUNNER_IMAGE
 from kiro_crew.private_crews.store import (
     BUSY_SECONDS,
     DB_FILE,
@@ -318,8 +319,10 @@ async def test_runner_registration_list_and_removal(tmp_path: Path) -> None:
         assert body["labels"] == ["eu-1", "gpu"]
         assert body["command"] == (
             f"kirocrew private-crews runner --server {PUBLIC_URL} --token {body['token']}"
-            " --labels eu-1,gpu"
+            f" --lease-image {DEFAULT_RUNNER_IMAGE} --labels eu-1,gpu"
         )
+        assert body["docker_command"].startswith("docker run -d --name kirocrew-runner")
+        assert f"--token {body['token']}" in body["docker_command"]
         # The hosted Crews' isolation choice is gone from the body.
         status, refused, _ = await admin.post(
             "/api/v1/admin/runners/registration-tokens", {"isolation": "process"}

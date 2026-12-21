@@ -86,6 +86,10 @@ from kiro_crew.kiro_cli_bundle import (
     spawn_login_command,
 )
 
+#: The variables a harness reads as its model credential (``server_credential_env``).
+KIRO_API_KEY_ENV = "KIRO_API_KEY"
+ANTHROPIC_API_KEY_ENV = "ANTHROPIC_API_KEY"
+
 # ── Where a harness's entitlement comes from ──
 # Named sources rather than a free string: the doctor row, the panel and the
 # logout policy all branch on this, and a typo'd spelling would read as a
@@ -285,6 +289,14 @@ class AgentAuthDeclaration:
     #: (or have not been captured yet).
     signed_out_signature: str = ""
 
+    #: The environment variables that sign this harness in when they are in the
+    #: environment it is spawned with, each one the harness itself reads as its
+    #: model credential. Declared here, beside the sign-ins, so a Private Shared
+    #: Crews server suggests which sign-ins a member keeps for chats on its runner
+    #: pools (``private_crews.harness_profiles``) from the harness rather than from
+    #: a list of its own.
+    server_credential_env: Tuple[str, ...] = ()
+
     # There is deliberately NO field for re-exposing a file the mask hides.
     #
     # A re-exposure is an EDIT to the mask, and the rule this class exists to
@@ -464,6 +476,7 @@ AGENT_AUTH_DECLARATIONS: Tuple[AgentAuthDeclaration, ...] = (
         signed_out_message=_KIRO_SIGNED_OUT,
         host_logout_retires_children=True,
         entitlement_source=ENTITLEMENT_HOST_IDENTITY_STORE,
+        server_credential_env=(KIRO_API_KEY_ENV,),
     ),
     AgentAuthDeclaration(
         backend=ACP_BACKEND_KAS,
@@ -486,6 +499,7 @@ AGENT_AUTH_DECLARATIONS: Tuple[AgentAuthDeclaration, ...] = (
         signed_out_message=_KAS_SIGNED_OUT,
         host_logout_retires_children=True,
         entitlement_source=ENTITLEMENT_HOST_IDENTITY_STORE,
+        server_credential_env=(KIRO_API_KEY_ENV,),
     ),
     AgentAuthDeclaration(
         backend=ACP_BACKEND_STRANDS,
@@ -572,6 +586,7 @@ AGENT_AUTH_DECLARATIONS: Tuple[AgentAuthDeclaration, ...] = (
         ),
         host_logout_retires_children=False,
         entitlement_source=ENTITLEMENT_OWN_CREDENTIAL_FILE,
+        server_credential_env=(ANTHROPIC_API_KEY_ENV,),
     ),
     AgentAuthDeclaration(
         backend=ACP_BACKEND_OPENCODE,

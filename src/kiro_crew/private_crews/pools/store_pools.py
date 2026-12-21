@@ -26,6 +26,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Callable, Iterable, Optional
 
 from kiro_crew.private_crews import ids
+from kiro_crew.private_crews.pools import static_pool
 from kiro_crew.private_crews.pools.store_metrics import bump_in, observe_wait_in
 
 if TYPE_CHECKING:
@@ -450,12 +451,27 @@ class PoolRecords:
     def set_pool_cursor(self, pool_id: str, cursor: int) -> None:
         self._run("UPDATE pools SET cursor = ? WHERE id = ?", (cursor, pool_id))
 
+    def static_pool_id(self) -> Optional[str]:
+        """The static runners' pool (:mod:`.static_pool`), or None before it is made."""
+        with self._tx() as db:
+            return static_pool.static_pool_id(db)
+
+    def ensure_static_pool(self) -> str:
+        """Make the static runners' pool when missing and adopt the runners in none."""
+        with self._tx() as db:
+            return static_pool.ensure_static_pool(db, self.clock())
+
     def delete_pool(self, pool_id: str) -> bool:
         """Remove an empty pool; :class:`StoreError` while it has runners or live leases."""
         from kiro_crew.private_crews.store import StoreError
 
         live = ",".join("?" * len(LEASE_LIVE))
         with self._tx() as db:
+            if static_pool.static_pool_id(db) == pool_id:
+                raise StoreError(
+                    "static_pool",
+                    "This is the pool every hand-registered runner serves; it cannot be removed.",
+                )
             runners = db.execute(
                 "SELECT COUNT(*) AS n FROM runners WHERE pool_id = ?", (pool_id,)
             ).fetchone()["n"]

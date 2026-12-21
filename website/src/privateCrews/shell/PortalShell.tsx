@@ -42,7 +42,7 @@ function destinations(member: Member): { main: Destination[]; admin: Destination
     main,
     admin: [
       { path: ROUTES.members, label: i18nT('privateCrews.nav.members'), icon: <Users />, navId: 'members' },
-      { path: ROUTES.pools, label: i18nT('privateCrews.nav.runners'), icon: <Server />, navId: 'runners' },
+      { path: ROUTES.runners, label: i18nT('privateCrews.nav.runners'), icon: <Server />, navId: 'runners' },
       { path: ROUTES.monitoring, label: i18nT('privateCrews.nav.monitoring'), icon: <Activity />, navId: 'monitoring' },
       { path: ROUTES.audit, label: i18nT('privateCrews.nav.audit'), icon: <ScrollText />, navId: 'audit' },
       { path: ROUTES.settings, label: i18nT('privateCrews.nav.settings'), icon: <Settings />, navId: 'settings' },

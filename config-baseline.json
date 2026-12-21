@@ -12572,7 +12572,7 @@
       "sensitive": false,
       "tags": [],
       "label": "Managed Fields",
-      "help": "The fields your organization manages for this hosted Crew. Written by kirocrew private-crews join from the Private Shared Crews server on every start; a managed field is read-only in Settings > Branding.",
+      "help": "The fields your organization manages for this install. Set by whoever provisions it; a managed field is read-only in Settings > Branding.",
       "hasChildren": true,
       "enumValues": null,
       "defaultValue": []

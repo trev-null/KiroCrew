@@ -40,7 +40,7 @@ from typing import Any, Optional, Sequence
 
 from kiro_crew.private_crews import ids
 from kiro_crew.private_crews.context import ServerContext
-from kiro_crew.private_crews.pools import model, snapshots, transfers
+from kiro_crew.private_crews.pools import model, runner_settings, snapshots, transfers
 from kiro_crew.private_crews.pools.placement import Candidate, Plan, PoolView, plan
 from kiro_crew.private_crews.pools.store_execs import LeaseExec
 from kiro_crew.private_crews.pools.store_pools import (
@@ -61,6 +61,7 @@ from kiro_crew.private_crews.pools.store_pools import (
     RunnerLease,
 )
 from kiro_crew.private_crews.store import GRANTEE_GROUP, GRANTEE_MEMBER, Member, Runner
+from kiro_crew.private_servers import lease_stream_contract
 
 logger = logging.getLogger(__name__)
 
@@ -77,7 +78,15 @@ ACTION_LEASE_START = "lease_start"
 ACTION_LEASE_END = "lease_end"
 ACTION_LEASE_SAVE = "lease_save"
 ACTION_LEASE_EXEC = "lease_exec"
-LEASE_ACTIONS = (ACTION_LEASE_START, ACTION_LEASE_END, ACTION_LEASE_SAVE, ACTION_LEASE_EXEC)
+#: A live command stream into the lease (``pools.streams``); nothing to record when it ends.
+ACTION_LEASE_STREAM = lease_stream_contract.ACTION
+LEASE_ACTIONS = (
+    ACTION_LEASE_START,
+    ACTION_LEASE_END,
+    ACTION_LEASE_SAVE,
+    ACTION_LEASE_EXEC,
+    ACTION_LEASE_STREAM,
+)
 #: Bounds of one command run in a lease's folder.
 MAX_EXEC_SECONDS = 1800
 MAX_COMMAND_CHARS = 16384
@@ -142,6 +151,10 @@ class LeaseService:
 
     def __init__(self, ctx: ServerContext, queue: Any) -> None:
         self.ctx = ctx
+        #: The live links into a lease, set by ``sandboxes.install``
+        #: (``pools.streams.LeaseStreams``, ``pools.session_channel.SessionChannel``).
+        self.streams: Any = None
+        self.sessions: Any = None
         self.queue = queue
         self.holder = "leases-" + secrets.token_hex(6)
         self._wake = asyncio.Event()
@@ -169,16 +182,10 @@ class LeaseService:
                 continue
             settings = pool_settings(pool)
             members = tuple(
-                Candidate(
-                    id=r.id,
-                    name=r.name,
-                    capacity=r.capacity,
+                _candidate(
+                    r,
                     used=lease_load.get(r.id, 0),
                     online=self._online(r),
-                    labels=r.labels,
-                    facts=r.facts,
-                    weight=_weight(r),
-                    draining=r.draining,
                 )
                 for r in runners
                 if r.pool_id == pool.id and r.status == "active"
@@ -323,11 +330,21 @@ class LeaseService:
             store.set_pool_cursor(result.pool, result.cursor)
         store.record_wait(result.pool, lease.class_key, lease.kind, now - lease.requested_at)
         payload: dict[str, Any] = {"lease_id": lease.id, "kind": lease.kind, "owner": member.id}
+        runner = store.runner(result.runner)
+        if runner is not None:
+            # Which of the isolations the admin offers this runner for the lease runs in.
+            try:
+                need = model.parse_requires(lease.requires)
+            except model.PoolError:
+                need = model.Requires()
+            offered = runner_settings.offered_isolations(runner.info, runner.settings)
+            isolation = need.isolation_on(offered)
+            if isolation:
+                payload["isolation"] = isolation
         if lease.snapshot_id and snapshots.ready(self.ctx, lease.snapshot_id):
             payload["restore"] = lease.snapshot_id
         store.enqueue_work(result.runner, lease.id, ACTION_LEASE_START, payload)
         self.queue.notify(result.runner)
-        runner = store.runner(result.runner)
         if runner is not None and runner.ephemeral:
             # An ephemeral runner serves one lease: it is spent the moment it has one.
             store.set_runner_draining(runner.id, True)
@@ -676,6 +693,8 @@ class LeaseService:
         if action == ACTION_LEASE_EXEC:
             self._exec_reported(lease, runner_id, ok, detail, outcome or {})
             return
+        if action == ACTION_LEASE_STREAM:
+            return
         if lease is None or lease.runner_id != runner_id:
             return
         if action == ACTION_LEASE_SAVE:
@@ -827,6 +846,26 @@ class LeaseService:
                 logger.exception("private crews: a lease sweep failed")
             with contextlib.suppress(asyncio.TimeoutError):
                 await asyncio.wait_for(self._wake.wait(), timeout=SWEEP_SECONDS)
+
+
+def _candidate(runner: Runner, *, used: int, online: bool) -> Candidate:
+    """Placement's view of ``runner``: its slots and the isolations it is offered for.
+
+    The offered isolations ride in the facts placement matches (``isolations``),
+    added here from the admin's settings, never from what the runner reports.
+    """
+    offered = runner_settings.offered_isolations(runner.info, runner.settings)
+    return Candidate(
+        id=runner.id,
+        name=runner.name,
+        capacity=runner_settings.effective_capacity(runner.capacity, offered),
+        used=used,
+        online=online,
+        labels=runner.labels,
+        facts={**runner.facts, "isolations": offered},
+        weight=_weight(runner),
+        draining=runner.draining,
+    )
 
 
 def _weight(runner: Runner) -> int:

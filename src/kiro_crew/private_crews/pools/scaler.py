@@ -8,6 +8,14 @@ It reads ``GET /runner/v1/pools/{id}/scale`` with the pool's scale token
   are the ones that command finds: an instance or task role, a profile), only
   when it changes. ECS removes unprotected tasks first on a scale-in, and a
   runner started with ``--protect ecs`` protects itself while it holds a lease;
+* with ``--asg``, sets that EC2 Auto Scaling group's desired capacity the same
+  way (``aws autoscaling set-desired-capacity``), and protects from scale-in the
+  instances whose runners hold a lease: a runner on the group's instances is
+  named for its instance id (``--name i-...``, as the launch template's user
+  data does), and the demand names the busy ones (``protected_names``). An
+  instance it protected is unprotected once its runner is idle; one protected
+  before the scaler restarted keeps its protection until it is busy and idle
+  again;
 * otherwise prints each answer as one JSON line, for a platform that reads
   demand some other way.
 
@@ -22,6 +30,7 @@ import asyncio
 import json
 import logging
 import os
+import re
 import shutil
 import sys
 from typing import Any, Awaitable, Callable, Optional, Sequence
@@ -60,21 +69,14 @@ async def read_demand(
     return body
 
 
-async def set_ecs_count(cluster: str, service: str, count: int) -> None:
-    """``aws ecs update-service --desired-count``; :class:`ScalerError` when it fails."""
+async def _aws(*args: str) -> None:
+    """Run ``aws <args>``; :class:`ScalerError` with its last error line when it fails."""
     aws = shutil.which("aws")
     if aws is None:
         raise ScalerError("the aws command line is not installed")
     proc = await asyncio.create_subprocess_exec(
         aws,
-        "ecs",
-        "update-service",
-        "--cluster",
-        cluster,
-        "--service",
-        service,
-        "--desired-count",
-        str(count),
+        *args,
         "--output",
         "json",
         stdout=asyncio.subprocess.DEVNULL,
@@ -83,7 +85,80 @@ async def set_ecs_count(cluster: str, service: str, count: int) -> None:
     _out, err = await proc.communicate()
     if proc.returncode != 0:
         text = err.decode("utf-8", errors="replace").strip().splitlines()
-        raise ScalerError(f"aws ecs update-service failed: {text[-1] if text else proc.returncode}")
+        raise ScalerError(
+            f"aws {args[0]} {args[1]} failed: {text[-1] if text else proc.returncode}"
+        )
+
+
+async def set_ecs_count(cluster: str, service: str, count: int) -> None:
+    """``aws ecs update-service --desired-count``; :class:`ScalerError` when it fails."""
+    await _aws(
+        "ecs",
+        "update-service",
+        "--cluster",
+        cluster,
+        "--service",
+        service,
+        "--desired-count",
+        str(count),
+    )
+
+
+async def set_asg_capacity(group: str, count: int) -> None:
+    """``aws autoscaling set-desired-capacity``; :class:`ScalerError` when it fails.
+
+    ``--honor-cooldown`` is left off: demand already settles over the poll
+    interval, and a cooldown would hold a waiting lease for minutes.
+    """
+    await _aws(
+        "autoscaling",
+        "set-desired-capacity",
+        "--auto-scaling-group-name",
+        group,
+        "--desired-capacity",
+        str(count),
+    )
+
+
+_INSTANCE_ID_RE = re.compile(r"i-[0-9a-f]{8,17}")
+
+
+async def set_instance_protection(group: str, instances: Sequence[str], protect: bool) -> None:
+    """Scale-in protection on or off for ``instances`` of ``group``."""
+    if not instances:
+        return
+    await _aws(
+        "autoscaling",
+        "set-instance-protection",
+        "--auto-scaling-group-name",
+        group,
+        "--instance-ids",
+        *instances,
+        "--protected-from-scale-in" if protect else "--no-protected-from-scale-in",
+    )
+
+
+class AsgTarget:
+    """An EC2 Auto Scaling group: its desired capacity and its busy instances' protection."""
+
+    def __init__(self, group: str) -> None:
+        self.group = group
+        self.protected: set[str] = set()
+
+    async def apply(self, demand: dict[str, Any]) -> None:
+        names = demand.get("protected_names")
+        busy = (
+            {n for n in names if isinstance(n, str) and _INSTANCE_ID_RE.fullmatch(n)}
+            if isinstance(names, list)
+            else set()
+        )
+        # Protect first, so a lower capacity never takes a busy instance.
+        await set_instance_protection(self.group, sorted(busy - self.protected), True)
+        self.protected |= busy
+        await set_asg_capacity(self.group, int(demand["desired_runners"]))
+        idle = sorted(self.protected - busy)
+        await set_instance_protection(self.group, idle, False)
+        self.protected -= set(idle)
 
 
 class Scaler:
@@ -95,11 +170,14 @@ class Scaler:
         token: str,
         apply: Optional[Callable[[int], Awaitable[None]]] = None,
         emit: Callable[[str], None] = print,
+        apply_demand: Optional[Callable[[dict[str, Any]], Awaitable[None]]] = None,
     ) -> None:
         self.server = server
         self.pool_id = pool_id
         self._token = token
         self.apply = apply
+        #: Acts on the whole answer every tick (an Auto Scaling group's protection).
+        self.apply_demand = apply_demand
         self.emit = emit
         self.applied: Optional[int] = None
 
@@ -110,7 +188,14 @@ class Scaler:
         """Read demand once and act on it; the desired runner count."""
         demand = await read_demand(http, self.server, self.pool_id, self._token)
         desired = int(demand["desired_runners"])
-        if self.apply is None:
+        if self.apply_demand is not None:
+            await self.apply_demand(demand)
+            if desired != self.applied:
+                logger.info(
+                    "pool %s: desired runners %d (was %s)", self.pool_id, desired, self.applied
+                )
+                self.applied = desired
+        elif self.apply is None:
             self.emit(json.dumps(demand, sort_keys=True))
         elif desired != self.applied:
             await self.apply(desired)
@@ -130,6 +215,9 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--ecs-cluster", default="", help="the ECS cluster of the runner service")
     parser.add_argument("--ecs-service", default="", help="the ECS service that runs the runners")
     parser.add_argument(
+        "--asg", default="", help="the EC2 Auto Scaling group whose instances run the runners"
+    )
+    parser.add_argument(
         "--interval", type=float, default=DEFAULT_INTERVAL, help="seconds between reads"
     )
     parser.add_argument("--once", action="store_true", help="read and act once, then exit")
@@ -147,6 +235,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         problem = "--pool must be a pool id (p-...)"
     elif bool(args.ecs_cluster) != bool(args.ecs_service):
         problem = "--ecs-cluster and --ecs-service go together"
+    elif args.asg and args.ecs_cluster:
+        problem = "--asg and --ecs-service are two platforms: name one"
     elif not 5 <= args.interval <= 3600:
         problem = "--interval is from 5 to 3600 seconds"
     if problem:
@@ -161,7 +251,14 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             await set_ecs_count(cluster, service, count)
 
         apply = apply_ecs
-    scaler = Scaler(server=args.server, pool_id=args.pool, token=token, apply=apply)
+    target = AsgTarget(args.asg) if args.asg else None
+    scaler = Scaler(
+        server=args.server,
+        pool_id=args.pool,
+        token=token,
+        apply=apply,
+        apply_demand=target.apply if target else None,
+    )
     return asyncio.run(_serve(scaler, args.interval, args.once))
 
 
@@ -179,4 +276,13 @@ async def _serve(scaler: Scaler, interval: float, once: bool) -> int:
             await asyncio.sleep(interval)
 
 
-__all__ = ["Scaler", "ScalerError", "main", "read_demand", "set_ecs_count"]
+__all__ = [
+    "AsgTarget",
+    "Scaler",
+    "ScalerError",
+    "main",
+    "read_demand",
+    "set_asg_capacity",
+    "set_ecs_count",
+    "set_instance_protection",
+]

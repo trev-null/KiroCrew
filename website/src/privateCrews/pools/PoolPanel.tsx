@@ -1,28 +1,25 @@
 /**
- * Runners (administrators only): the runner pools threads and Crews borrow
- * machines from, then the runners outside any pool. Each pool shows what it has
- * online, what waits, how far its autoscaler wants it to grow, its runners
- * (drain or take back) and the tokens that enroll runners or let an autoscaler
- * read its demand. One page, so a machine is never explained on two.
+ * One runner pool on the Runners page: what it has online, what waits, how far
+ * its autoscaler wants it to grow, its runners (drain or take back, open one)
+ * and the tokens that enroll runners or let an autoscaler read its demand.
  */
-import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { motion } from 'framer-motion'
-import { Boxes, Cpu, KeyRound, Pause, Pencil, Play, Plus, Server, Trash2 } from 'lucide-react'
+import { Boxes, KeyRound, Pause, Pencil, Play, Plus, Trash2 } from 'lucide-react'
+import { Link } from 'react-router-dom'
 import ErrorNotice from '../../components/ErrorNotice'
 import { useConfirm } from '../../components/ConfirmDialog'
 import { Btn, IconButton, PanelSectionHeader } from '../../components/ui'
 import { Badge } from '../Badge'
 import { fmtNumber } from '../../i18n/format'
 import { i18nT } from '../../i18n/t'
-import { ART, CardSkeletons, PortalEmpty, PortalPageHeader, StatRow } from '../art'
+import { CardSkeletons } from '../art'
 import { portalApi } from '../api'
 import { notify } from '../notify'
 import { QK, errorText } from '../queries'
+import { runnerPath } from '../routes'
 import { ago, when } from '../time'
-import { PoolDialog, TokenDialog } from '../pools/PoolDialogs'
-import { UnpooledRunners } from '../pools/UnpooledRunners'
-import { factsLabel, seconds } from '../pools/poolModel'
+import { factsLabel, seconds } from './poolModel'
 import type { Pool, PoolRunner, PoolToken } from '../types'
 
 const TAP = 'mc-touch-hit'
@@ -45,7 +42,7 @@ function RunnerLine({ runner, busy, onDrain }: { runner: PoolRunner; busy: boole
       />
       <div className="min-w-0 flex-1">
         <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-          <span className="truncate text-[13px] font-medium text-text-strong">{runner.name}</span>
+          <Link to={runnerPath(runner.id)} className="truncate text-[13px] font-medium text-text-strong hover:underline" data-testid="pool-runner-link">{runner.name}</Link>
           {runner.draining && <Badge variant="warn">{i18nT('privateCrews.pools.draining')}</Badge>}
           {runner.ephemeral && <Badge variant="muted">{i18nT('privateCrews.pools.ephemeral')}</Badge>}
         </div>
@@ -96,7 +93,7 @@ function TokenLine({ token, onRevoke }: { token: PoolToken; onRevoke: () => void
   )
 }
 
-function PoolPanel({ pool, index, onEdit, onAddRunners, onDelete }: {
+export function PoolPanel({ pool, index, onEdit, onAddRunners, onDelete }: {
   pool: Pool; index: number; onEdit: () => void; onAddRunners: () => void; onDelete: () => void
 }) {
   const client = useQueryClient()
@@ -106,6 +103,7 @@ function PoolPanel({ pool, index, onEdit, onAddRunners, onDelete }: {
     mutationFn: (runner: PoolRunner) => portalApi.drainRunner(runner.id, !runner.draining),
     onSuccess: (answer, runner) => {
       void client.invalidateQueries({ queryKey: QK.pools })
+      void client.invalidateQueries({ queryKey: QK.runners })
       notify(answer.draining ? i18nT('privateCrews.pools.drained', { name: runner.name }) : i18nT('privateCrews.pools.undrained', { name: runner.name }))
     },
   })
@@ -195,81 +193,5 @@ function PoolPanel({ pool, index, onEdit, onAddRunners, onDelete }: {
       )}
       {confirmDialog}
     </motion.section>
-  )
-}
-
-export function PoolsPage() {
-  const client = useQueryClient()
-  const pools = useQuery({ queryKey: QK.pools, queryFn: portalApi.listPoolsAdmin, refetchInterval: 15_000 })
-  const { confirm, confirmDialog } = useConfirm()
-  const [editing, setEditing] = useState<Pool | null>(null)
-  const [creating, setCreating] = useState(false)
-  const [enrolling, setEnrolling] = useState<Pool | null>(null)
-  const [addingRunner, setAddingRunner] = useState(false)
-  const remove = useMutation({
-    mutationFn: (pool: Pool) => portalApi.deletePool(pool.id),
-    onSuccess: (_v, pool) => {
-      void client.invalidateQueries({ queryKey: QK.pools })
-      notify(i18nT('privateCrews.pools.deleted', { name: pool.name }))
-    },
-  })
-  const askDelete = async (pool: Pool) => {
-    const ok = await confirm({
-      title: i18nT('privateCrews.pools.delete_title', { name: pool.name }),
-      body: i18nT('privateCrews.pools.delete_body'),
-      confirmLabel: i18nT('privateCrews.pools.delete'),
-    })
-    if (ok) remove.mutate(pool)
-  }
-  const saved = (pool: Pool) => {
-    const created = creating
-    setCreating(false)
-    setEditing(null)
-    void client.invalidateQueries({ queryKey: QK.pools })
-    notify(created ? i18nT('privateCrews.pools.created', { name: pool.name }) : i18nT('privateCrews.pools.saved', { name: pool.name }))
-    if (created) setEnrolling(pool)
-  }
-  const all = pools.data ?? []
-  const online = all.reduce((n, p) => n + p.runners_online, 0)
-  const free = all.reduce((n, p) => n + p.free, 0)
-  const waiting = all.reduce((n, p) => n + p.waiting, 0)
-  const addButton = <Btn primary onClick={() => setCreating(true)} data-testid="add-pool"><Plus className="lucide-inline" aria-hidden="true" />{i18nT('privateCrews.pools.add')}</Btn>
-  const actions = all.length > 0 ? (
-    <>
-      <Btn onClick={() => setAddingRunner(true)} data-testid="header-add-runner"><Server className="lucide-inline" aria-hidden="true" />{i18nT('privateCrews.runners.add')}</Btn>
-      {addButton}
-    </>
-  ) : undefined
-
-  return (
-    <div className="min-h-0 flex-1 overflow-y-auto pb-8" data-testid="pools-page">
-      <PortalPageHeader art={ART.pools} icon={<Server />} title={i18nT('privateCrews.runners.title')} subtitle={i18nT('privateCrews.pools.subtitle')} actions={actions} />
-      <div className="flex flex-col gap-3 px-4 md:px-6">
-        {all.length > 0 && (
-          <StatRow
-            stats={[
-              { label: i18nT('privateCrews.pools.stat_pools'), value: all.length },
-              { label: i18nT('privateCrews.pools.stat_online'), value: online, tone: online ? 'ok' : 'warn' },
-              { label: i18nT('privateCrews.pools.stat_free'), value: free },
-              { label: i18nT('privateCrews.pools.waiting'), value: waiting, tone: waiting ? 'warn' : undefined },
-            ]}
-          />
-        )}
-        <ErrorNotice message={remove.isError ? errorText(remove.error, i18nT('privateCrews.pools.delete_failed')) : null} noHandoffReason="the portal runs no agent" />
-        {pools.isPending ? <CardSkeletons count={2} /> : pools.isError ? (
-          <ErrorNotice message={errorText(pools.error, i18nT('privateCrews.pools.load_failed'))} noHandoffReason="the portal runs no agent" />
-        ) : all.length === 0 ? (
-          <PortalEmpty art={ART.pools} icon={<Cpu size={28} />} title={i18nT('privateCrews.pools.empty_title')} body={i18nT('privateCrews.pools.empty_body')} action={addButton} />
-        ) : (
-          all.map((p, i) => (
-            <PoolPanel key={p.id} pool={p} index={i} onEdit={() => setEditing(p)} onAddRunners={() => setEnrolling(p)} onDelete={() => { void askDelete(p) }} />
-          ))
-        )}
-        <UnpooledRunners adding={addingRunner} onOpen={() => setAddingRunner(true)} onClose={() => setAddingRunner(false)} />
-      </div>
-      <PoolDialog open={creating || editing !== null} pool={editing} onClose={() => { setCreating(false); setEditing(null) }} onSaved={saved} />
-      <TokenDialog pool={enrolling} onClose={() => setEnrolling(null)} onCreated={() => { if (enrolling) void client.invalidateQueries({ queryKey: QK.poolTokens(enrolling.id) }) }} />
-      {confirmDialog}
-    </div>
   )
 }

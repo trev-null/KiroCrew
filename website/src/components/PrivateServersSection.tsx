@@ -19,6 +19,7 @@ import {
 import { isEmbeddedPane } from '../lib/embedded'
 import { useConfirm } from './ConfirmDialog'
 import ConnectPrivateServerDialog, { ServerMark } from './ConnectPrivateServerDialog'
+import PrivateServerHarnessSignIns from './PrivateServerHarnessSignIns'
 import ErrorNotice from './ErrorNotice'
 import StatusNotice from './StatusNotice'
 import { Btn, Card, PanelSectionHeader } from './ui'
@@ -89,6 +90,11 @@ function ServerCard({ server, onReconnect, nameIsShared }: {
           {disconnect.isError && (
             <ErrorNotice variant="inline" testId="private-server-disconnect-error" message={privateServerRefusalText(privateServerErrorCode(disconnect.error))} askAgent />
           )}
+        </div>
+      )}
+      {server.signedIn && (
+        <div className="mt-3">
+          <PrivateServerHarnessSignIns serverId={server.id} serverName={title} />
         </div>
       )}
       {confirmDialog}

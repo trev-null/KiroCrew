@@ -120,7 +120,7 @@ Evidence, strongest first (`identity.derive_principal`):
 
 | Request | Principal | Provenance |
 |---|---|---|
-| A request the Crew's relay client handed over and the relay ingress verified (`kiro_relay.caller.published_relay_caller`), checked first in `identity._derive_actor` and never followed by a `whois` | a teammate: `human` under provider `kiro`, issuer `kiro-relay`, keyed by the exact Kiro user ID (no case folding), labelled with the relay's name, else its email (only the part before the `@` when the whole domain is listed in `tunnel.relay_handle_email_domains`), else `Kiro user ...` and the ID's last 6 characters; the relayed owner of a personal Crew: the local operator's own principal id for the admitted owner subject, so the machine tab and the relay tab are one person; the hosted owner of a Crew a Private Shared Crews server launched (`HostBinding.hosted_owner_user_id`, bound only on a host connection that server issued, [private-crews](private-crews.md#what-a-crew-trusts)): the same owner principal as a personal Crew's relayed owner, so it passes the owner gates and has the Terminal | `kiro_relay` |
+| A request the Crew's relay client handed over and the relay ingress verified (`kiro_relay.caller.published_relay_caller`), checked first in `identity._derive_actor` and never followed by a `whois` | a teammate: `human` under provider `kiro`, issuer `kiro-relay`, keyed by the exact Kiro user ID (no case folding), labelled with the relay's name, else its email (only the part before the `@` when the whole domain is listed in `tunnel.relay_handle_email_domains`), else `Kiro user ...` and the ID's last 6 characters; the relayed owner of a personal Crew: the local operator's own principal id for the admitted owner subject, so the machine tab and the relay tab are one person | `kiro_relay` |
 | An app identity (an app token, or an internal caller the middleware derived an app for) | `system`, component `app:<name>` | `internal` |
 | The internal loopback secret (kiro-cli, MCP, doctor) | `system`, component `internal` | `internal` |
 | Loopback peer forwarded by local `tailscale serve`, resolved and allowlisted by `tailnet.resolve_forwarded_peer` | `human` keyed by tailnet login; `machine` keyed by node for a tagged node | `tailscale_serve` |
@@ -703,13 +703,6 @@ is the Computer Use live stream, which goes only to host-owner sockets
 route refuses them with `owner_only`. A test fails when a Terminal route is
 registered outside those prefixes.
 
-On a Crew a Private Shared Crews server hosts, every relayed person reaches it as a
-team Crew teammate except one: the person the launch names as the Crew's owner,
-whom the relay ingress binds as the owner (`HostBinding.hosted_owner_user_id`,
-[private-crews](private-crews.md#what-a-crew-trusts)). That person is no teammate,
-so they keep the Terminal and every owner surface above. A team Crew on the Kiro
-relay names no such owner, and there everyone relayed stays a teammate.
-
 `/api/managed-environments/*` is owner-only for teammates through
 `teammate_access.is_owner_only_for_teammates`; `/api/cloud/*` refuses a teammate on a
 `kiro_managed_env` job. So is the live-target cutover, `POST
@@ -728,8 +721,8 @@ owner-only for teammates too: they read the machine owner's own Kiro account
 memories, and the handler (`dashboard/handlers/memory_kiro.py`) refuses a teammate on
 its own as well.
 So are the owner's Private Shared Crews server connections, `/api/private-servers/*`
-(`PRIVATE_SERVER_PATH_PREFIXES`): the stored member token lists the owner's Crews on
-that server and its one-time open links sign a browser in to them as the owner.
+(`PRIVATE_SERVER_PATH_PREFIXES`): the stored member token acts on that server as the
+owner, leasing its runners and reading and setting the owner's harness sign-ins there.
 
 Three things stay the machine owner's (`is_owner_only_for_teammates`). The
 Terminal's own surface; it is a UI boundary, not a sandbox, since YOLO, cron scripts
@@ -2531,71 +2524,10 @@ that lands on a 401 or 403 after its renewal stopped with no notice up mints
 again, as choosing its row does; a refused mint for a page still on the relay's
 error page shows the unavailable notice (`electron/relay-crew-open.js`).
 
-**Private Shared Crews servers: the Crew pill.** The Crews of Private Shared
-Crews servers are not rows of this switcher. They have their own control, the
-Crew pill (`CrewContextPill`, `hooks/useCrewContext`), at the top left of the
-top bar's "Run a command" field: the field becomes one Liquid Glass group with
-the pill first and the search trigger, unchanged, filling the rest. With the top
-bar search turned off the pill stands alone in that cell. A phone's header has
-no search field, so there it sits in the leading cell after this switcher. The
-switcher keeps the Crews that open as its own tabs (connected instances, Kiro
-relay Crews); a private server's Crew opens beside this one and never becomes a
-tab, so listing it here would put two controls on one Crew.
-
-The pill shows only when there is somewhere to go: inside a hosted Crew, or on a
-gateway connected to a private server that answered its Crews (Settings > Remote
-Crew > Private servers; even one that lists none yet, so its portal link shows).
-A signed-out, unreachable or failing server adds nothing (Settings says why), a
-teammate reads the owner-only routes as hidden, and an embedded pane, a relay
-Crew's pane form and the tab strip above a relay Crew never draw it.
-
-- **On this computer's Crew** the pill reads "This Crew" with the house. Its menu
-  ("Switch Crew") has a "This Crew" group with one checked row (the
-  `dashboard.instance_label` when set, else "This Crew", over "On this
-  computer"; the group has no heading, since its row says it), then one group per
-  server headed by its name: each Crew as a Remote Crews row
-  (`RemoteCrewMenuRow`), "<role> · <state>", the role being "Owner" on the
-  person's own Crew or "Shared by <owner>" on one a teammate shared (a server's
-  Crews have one kind, so the row names no type), and "Starts when you open it"
-  on a stopped one, the state in
-  the portal's words (`privateCrewState`), and "All Crews on <server>", the
-  portal's Crews page in a new tab. Choosing a Crew opens it through the
-  gateway's open as Settings does (`openPrivateCrew`): a new tab in a browser, a
-  window of the app in the desktop app, never the system browser
-  ([private-crews](private-crews.md), "Where an opened Crew shows"). The row's
-  end mark says which. A refusal shows under the row with the menu open. The
-  pill keeps reading "This Crew": the dashboard on screen is still this one.
-- **Inside a hosted Crew** (`hosted` on `GET /api/acp-backends`, not embedded)
-  the pill defaults to that Crew from the relay's own list (`GET
-  /_kiro/relay/crews`, [private-crews](private-crews.md#the-crew-switcher-inside-a-crew-relayviewer_crews)):
-  a mark that says whether it is shared yet (lucide `Users` once it has a share,
-  `User` before; the list's `shared`), the Crew's name, the server's branded name
-  and the role, "Owner" or "Teammate" (`components.hostedCrews`). Its hint and
-  accessible name say it as a sentence ("You're in <name> on <server>." plus "You
-  own it." or "<owner> shared it with you."). The menu is "Your Crews on <server>"
-  (`HostedCrewsGroup`): every Crew the person may open there, this one checked;
-  a row's second line is "<role> · <state>", the role "Owner" on their own Crew or
-  "Shared by <owner>" on one shared with them, then "Starts when you open it" on
-  a stopped one. A stopping Crew's row is disabled. Choosing another row
-  submits a top-level form to the relay's open, which starts it if needed and
-  lands this tab (or this window of the desktop app) in it. The menu ends with
-  "All Crews on <server>" when the server serves a portal. This switcher draws
-  nothing there (`ShellHeader` leaves it out while the pill is the hosted one,
-  in the desktop bar and the phone's leading cell alike): a hosted Crew has no
-  tabs of its own, so the pill is its one indicator.
-
-In the desktop field the pill adds the role once the field is 300px wide and
-the server's name from 440px (container queries on `tb-search-group`), so a
-narrow window keeps "Run a command" readable; below that, and always on a phone,
-it keeps the mark and the name, capped at `min(128px, 100vw - 250px)` on a
-phone, and its hint and accessible name keep the whole sentence. The phone form
-draws 24px high in the header row with a 44px touch target from an invisible
-10px overhang above and below, as this switcher's chip and caret do
-(`shell-chrome.css`). The menu is the app's dropdown menu, non-modal on a touch
-screen like every phone menu here, at most `min(360px, 100vw - 16px)` wide; under
-the phone form every row is at least 44px tall (a Crew's two-line row already
-is; the one-line "All Crews on <server>" grows to it). Opening it reads the list
-again.
+**Private Shared Crews servers.** A Private Shared Crews server hosts no Crew, so
+it adds no row to this switcher and no control of its own: it lends this gateway
+its runner pools ([private-crews](private-crews.md), "Connecting a Kiro Crew
+client").
 
 ### A relay Crew tab's top bar (desktop app)
 

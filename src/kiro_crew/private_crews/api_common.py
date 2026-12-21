@@ -176,12 +176,26 @@ def _invalid(where: str, message: str) -> ApiError:
 def validate(value: Any, schema: Mapping[str, Any], where: str) -> Any:
     """``value`` checked against ``schema``; strings marked ``x-trim`` come back trimmed."""
     kind = schema.get("type")
+    if isinstance(kind, list):
+        # OpenAPI 3.1 spells a field that may be null as ``[<type>, "null"]``.
+        others = [k for k in kind if k != "null"]
+        if len(others) != 1:
+            raise ValueError(f"unsupported schema type {kind!r}")  # a bug in a route table row
+        if value is None and "null" in kind:
+            return None
+        return validate(value, {**schema, "type": others[0]}, where)
     if kind == "object":
         if not isinstance(value, dict):
             raise _invalid(where, "must be an object")
         if schema.get("additionalProperties") is True:
             # A free-form document, checked by the reader it is handed to.
             return value
+        each = schema.get("additionalProperties")
+        if isinstance(each, Mapping):
+            # A map: any key, each value checked against one schema.
+            if "maxProperties" in schema and len(value) > schema["maxProperties"]:
+                raise _invalid(where, f"holds at most {schema['maxProperties']} entries")
+            return {k: validate(v, each, f"{where}.{k}") for k, v in value.items()}
         props: Mapping[str, Any] = schema.get("properties", {})
         unknown = sorted(set(value) - set(props))
         if unknown:
