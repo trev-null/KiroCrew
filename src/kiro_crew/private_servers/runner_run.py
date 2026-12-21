@@ -35,7 +35,7 @@ import logging
 from dataclasses import dataclass, field
 from typing import Any, Awaitable, Callable, Optional
 
-from kiro_crew.private_servers import pool_client
+from kiro_crew.private_servers import lease_secrets, pool_client
 from kiro_crew.private_servers.client import ServerRefused
 
 logger = logging.getLogger(__name__)
@@ -181,6 +181,10 @@ class _Run:
     async def _held(self) -> Optional[dict[str, Any]]:
         for lease in await pool_client.list_leases(self.url, self.token, "held"):
             if lease.get("label") == self.label and lease.get("kind") == "aux":
+                if lease.get("needs_secret") and not await asyncio.to_thread(
+                    lease_secrets.recall, self.url, str(lease["id"])
+                ):
+                    continue
                 try:
                     return await pool_client.change_lease(
                         self.url, self.token, str(lease["id"]), "resume"

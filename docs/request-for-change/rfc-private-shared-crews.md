@@ -361,6 +361,9 @@ leader lease, so a restart's overlap does neither twice.
   A runner that comes back after its lease failed clears the folder it kept.
 - **A desktop is its owner's.** Only its owner's leases reach it; a shared folder
   may not live there; the person turns it off per server.
+- **A lease opens for the gateway that asked for it.** Commands, files, streams
+  and chats on a lease take the secret it was handed out with, beside its owner's
+  member token; a shared folder's lease follows the folder's shares.
 - **Secrets at rest.** API, runner, registration, enrollment, scale and metrics
   tokens and session ids are stored as SHA-256 only. Snapshot keys are sealed and
   travel only in the claimed work item that needs them.

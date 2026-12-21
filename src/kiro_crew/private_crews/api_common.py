@@ -359,6 +359,8 @@ class Route:
     response: Optional[Mapping[str, Any]] = None
     status: int = 200
     query: tuple[tuple[str, str, str], ...] = ()
+    #: OpenAPI parameters beyond the path's and ``query`` (a header).
+    parameters: tuple[Mapping[str, Any], ...] = ()
     #: Only a browser session may call it, never an API token.
     session_only: bool = False
     description: str = ""
