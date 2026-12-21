@@ -1,8 +1,9 @@
 /**
  * One runner (administrators only): what it is (its facts and agent), what it
  * serves (the leases it holds) and its settings: its name, how many leases it
- * runs at once (with what its CPU and memory recommend) and which isolations
- * placement may use it for. Drain or remove it from here too.
+ * runs at once (with what its CPU and memory recommend), its labels (beside the
+ * tags its facts give it and its pool's labels) and which isolations placement
+ * may use it for. Drain or remove it from here too.
  */
 import { useEffect, useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -23,15 +24,17 @@ import { QK, errorText } from '../queries'
 import { POOLS_SECTION, ROUTES } from '../routes'
 import { ago, when } from '../time'
 import { LeaseStateBadge, factsLabel } from '../pools/poolModel'
+import { LabelEditor, labelsInUse } from '../pools/LabelEditor'
 import { ISOLATIONS, isolationHint, isolationLabel, nestedLabel } from '../pools/runnerIsolation'
 import type { Runner, RunnerChange, RunnerIsolation } from '../types'
 
-interface Form { name: string; capacity: string; isolations: RunnerIsolation[] }
+interface Form { name: string; capacity: string; isolations: RunnerIsolation[]; labels: string[] }
 
 const formOf = (runner: Runner): Form => ({
   name: runner.name,
   capacity: String(runner.capacity),
   isolations: [...(runner.isolations?.offered ?? [])],
+  labels: [...runner.labels].sort(),
 })
 
 /** Only what changed, so a save never writes back a setting it did not touch. */
@@ -43,6 +46,7 @@ function changeOf(form: Form, runner: Runner): RunnerChange {
   const offered = runner.isolations?.offered ?? []
   const same = form.isolations.length === offered.length && form.isolations.every(i => offered.includes(i))
   if (!same && form.isolations.length) change.isolations = ISOLATIONS.filter(i => form.isolations.includes(i))
+  if (form.labels.join(',') !== [...runner.labels].sort().join(',')) change.labels = form.labels
   return change
 }
 
@@ -64,6 +68,8 @@ function RunnerSettings({ runner }: { runner: Runner }) {
       notify(i18nT('privateCrews.runners.saved', { name: saved.name }))
     },
   })
+  const runners = useQuery({ queryKey: QK.runners, queryFn: portalApi.listRunners, staleTime: 60_000 })
+  const pools = useQuery({ queryKey: QK.pools, queryFn: portalApi.listPoolsAdmin, staleTime: 60_000 })
   const change = changeOf(form, runner)
   const dirty = Object.keys(change).length > 0
   const supported = runner.isolations?.supported ?? null
@@ -112,6 +118,16 @@ function RunnerSettings({ runner }: { runner: Runner }) {
           </div>
         </SettingsField>
       </div>
+      <SettingsField /* no-config-key: a Private Crews server record, not a gateway config path */ label={i18nT('privateCrews.labels.own')} hint={i18nT('privateCrews.labels.hint')} controlId="pcs-runner-labels">
+        <LabelEditor
+          id="pcs-runner-labels"
+          value={form.labels}
+          onChange={labels => setForm(f => ({ ...f, labels }))}
+          tags={runner.tags ?? []}
+          inherited={runner.pool_labels ?? []}
+          suggestions={labelsInUse(runners.data, pools.data)}
+        />
+      </SettingsField>
       <PanelSectionHeader label={i18nT('privateCrews.sandboxes.isolation')} />
       {supported === null && <StatusNotice tone="info" message={i18nT('privateCrews.runners.isolation_unknown')} />}
       <div className="flex flex-col gap-1" data-testid="runner-isolations">
@@ -227,7 +243,6 @@ export function RunnerPage() {
               {r.pool_name && (
                 <Link to={`${ROUTES.runners}#${POOLS_SECTION}`} className="no-underline"><Badge variant="muted">{r.pool_name}</Badge></Link>
               )}
-              {r.labels.map(l => <Badge key={l} variant="muted">{l}</Badge>)}
               <span className="text-[12px] text-muted" title={when(r.last_seen_at)}>
                 {r.last_seen_at ? i18nT('privateCrews.runners.seen', { when: ago(r.last_seen_at) }) : i18nT('privateCrews.runners.never_seen')}
               </span>

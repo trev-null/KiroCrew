@@ -10958,8 +10958,6 @@
     },
     "runners": {
       "command_once": "The command works once, until {{when}}.",
-      "labels": "Labels",
-      "labels_hint": "Comma-separated. Optional.",
       "load": "{{used}} of {{capacity}} in use",
       "load_failed": "Couldn't load the runners.",
       "never_seen": "Never connected",
@@ -10975,7 +10973,7 @@
       "subtitle_leases": "The machines that run work for threads.",
       "stat_slots_online": "Slots online",
       "static_title": "Static runners",
-      "empty_body_static": "Register a machine you run yourself below, or deploy a pool.",
+      "empty_body_static": "Register a machine you run yourself from Add runners.",
       "open_named": "Open {{name}}",
       "docker_command": "In Docker",
       "docker_command_hint": "Starts the runner image. It brings its own Docker, or Podman where Docker can't run.",
@@ -11278,7 +11276,8 @@
       "platform_kubernetes": "Kubernetes",
       "tool_cloudformation": "CloudFormation",
       "tool_terraform": "Terraform",
-      "tool_helm": "Helm"
+      "tool_helm": "Helm",
+      "tab": "Add runners"
     },
     "auditDetail": {
       "provider_dev": "Development sign-in",
@@ -11301,6 +11300,15 @@
       "seconds": "{{n}} s",
       "attempt": "Try {{n}}",
       "other": "{{label}}: {{value}}"
+    },
+    "labels": {
+      "own": "Labels",
+      "hint": "Threads ask for runners by label. Blue tags come from what the runner reports, grey ones from its pool.",
+      "tag_hint": "From what the runner reports",
+      "pool_hint": "From its pool",
+      "remove": "Remove {{label}}",
+      "add": "Add",
+      "pool_field_hint": "Every runner in this pool carries these labels."
     }
   },
   "sessionEnvironments": {}

@@ -23335,8 +23335,6 @@
     },
     "runners": {
       "command_once": "이 명령은 {{when}}까지 한 번만 쓸 수 있습니다.",
-      "labels": "레이블",
-      "labels_hint": "쉼표로 구분합니다. 선택 사항입니다.",
       "load": "{{capacity}}개 중 {{used}}개 사용 중",
       "load_failed": "러너를 불러오지 못했습니다.",
       "never_seen": "연결 기록 없음",
@@ -23352,7 +23350,7 @@
       "subtitle_leases": "스레드의 작업을 실행하는 머신입니다.",
       "stat_slots_online": "온라인 슬롯",
       "static_title": "고정 러너",
-      "empty_body_static": "직접 운영하는 머신을 아래에서 등록하거나 풀을 배포하세요.",
+      "empty_body_static": "직접 운영하는 머신은 러너 추가에서 등록하세요.",
       "open_named": "{{name}} 열기",
       "docker_command": "Docker로",
       "docker_command_hint": "러너 이미지를 시작합니다. 자체 Docker를 포함하며, Docker를 쓸 수 없는 곳에서는 Podman을 씁니다.",
@@ -23655,7 +23653,8 @@
       "platform_kubernetes": "Kubernetes",
       "tool_cloudformation": "CloudFormation",
       "tool_terraform": "Terraform",
-      "tool_helm": "Helm"
+      "tool_helm": "Helm",
+      "tab": "러너 추가"
     },
     "auditDetail": {
       "provider_dev": "개발용 로그인",
@@ -23678,6 +23677,15 @@
       "seconds": "{{n}}초",
       "attempt": "{{n}}번째 시도",
       "other": "{{label}}: {{value}}"
+    },
+    "labels": {
+      "own": "레이블",
+      "hint": "스레드는 레이블로 러너를 요청합니다. 파란 태그는 러너가 보고한 내용에서, 회색은 풀에서 옵니다.",
+      "tag_hint": "러너가 보고한 내용에서",
+      "pool_hint": "풀에서",
+      "remove": "{{label}} 제거",
+      "add": "추가",
+      "pool_field_hint": "이 풀의 모든 러너에 이 레이블이 붙습니다."
     }
   }
 }

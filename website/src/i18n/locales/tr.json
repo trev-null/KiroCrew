@@ -23862,8 +23862,6 @@
     },
     "runners": {
       "command_once": "Komut {{when}} tarihine kadar bir kez çalışır.",
-      "labels": "Etiketler",
-      "labels_hint": "Virgülle ayrılmış. İsteğe bağlı.",
       "load": "{{capacity}} içinden {{used}} kullanımda",
       "load_failed": "Çalıştırıcılar yüklenemedi.",
       "never_seen": "Hiç bağlanmadı",
@@ -23879,7 +23877,7 @@
       "subtitle_leases": "İş parçacıkları için iş çalıştıran makineler.",
       "stat_slots_online": "Çevrimiçi yuvalar",
       "static_title": "Sabit çalıştırıcılar",
-      "empty_body_static": "Kendi çalıştırdığınız bir makineyi aşağıda kaydedin veya bir havuz dağıtın.",
+      "empty_body_static": "Kendi çalıştırdığınız bir makineyi Runner ekle bölümünden kaydedin.",
       "open_named": "{{name}} aç",
       "docker_command": "Docker içinde",
       "docker_command_hint": "Çalıştırıcı imajını başlatır. Kendi Docker'ını getirir, Docker'ın çalışamadığı yerde Podman kullanır.",
@@ -24182,7 +24180,8 @@
       "platform_kubernetes": "Kubernetes",
       "tool_cloudformation": "CloudFormation",
       "tool_terraform": "Terraform",
-      "tool_helm": "Helm"
+      "tool_helm": "Helm",
+      "tab": "Runner ekle"
     },
     "auditDetail": {
       "provider_dev": "Geliştirme oturumu açma",
@@ -24205,6 +24204,15 @@
       "seconds": "{{n}} sn",
       "attempt": "{{n}}. deneme",
       "other": "{{label}}: {{value}}"
+    },
+    "labels": {
+      "own": "Etiketler",
+      "hint": "İş parçacıkları runner'ları etikete göre ister. Mavi etiketler runner'ın bildirdiklerinden, griler havuzundan gelir.",
+      "tag_hint": "Runner'ın bildirdiklerinden",
+      "pool_hint": "Havuzundan",
+      "remove": "{{label}} kaldır",
+      "add": "Ekle",
+      "pool_field_hint": "Bu havuzdaki her runner bu etiketleri taşır."
     }
   }
 }

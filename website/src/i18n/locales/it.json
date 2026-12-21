@@ -24389,8 +24389,6 @@
     },
     "runners": {
       "command_once": "Il comando funziona una sola volta, fino a {{when}}.",
-      "labels": "Etichette",
-      "labels_hint": "Separate da virgole. Facoltativo.",
       "load": "{{used}} di {{capacity}} in uso",
       "load_failed": "Impossibile caricare i runner.",
       "never_seen": "Mai connesso",
@@ -24406,7 +24404,7 @@
       "subtitle_leases": "Le macchine che eseguono il lavoro dei thread.",
       "stat_slots_online": "Posti online",
       "static_title": "Runner statici",
-      "empty_body_static": "Registra qui sotto una macchina che gestisci tu, oppure distribuisci un pool.",
+      "empty_body_static": "Registra una macchina che gestisci tu da Aggiungi runner.",
       "open_named": "Apri {{name}}",
       "docker_command": "In Docker",
       "docker_command_hint": "Avvia l’immagine del runner. Porta con sé Docker, o Podman dove Docker non può funzionare.",
@@ -24709,7 +24707,8 @@
       "platform_kubernetes": "Kubernetes",
       "tool_cloudformation": "CloudFormation",
       "tool_terraform": "Terraform",
-      "tool_helm": "Helm"
+      "tool_helm": "Helm",
+      "tab": "Aggiungi runner"
     },
     "auditDetail": {
       "provider_dev": "Accesso di sviluppo",
@@ -24732,6 +24731,15 @@
       "seconds": "{{n}} s",
       "attempt": "Tentativo {{n}}",
       "other": "{{label}}: {{value}}"
+    },
+    "labels": {
+      "own": "Etichette",
+      "hint": "I thread chiedono runner per etichetta. Quelle blu vengono da ciò che il runner riporta, quelle grigie dal suo pool.",
+      "tag_hint": "Da ciò che il runner riporta",
+      "pool_hint": "Dal suo pool",
+      "remove": "Rimuovi {{label}}",
+      "add": "Aggiungi",
+      "pool_field_hint": "Ogni runner di questo pool porta queste etichette."
     }
   }
 }

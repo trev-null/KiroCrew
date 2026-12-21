@@ -12,6 +12,7 @@ import Modal from '../../components/Modal'
 import SegmentedControl from '../../components/SegmentedControl'
 import { SettingsField, SettingsToggle } from '../../components/settings'
 import { Btn, Input } from '../../components/ui'
+import { LabelEditor } from './LabelEditor'
 import { i18nT } from '../../i18n/t'
 import { portalApi } from '../api'
 import { errorText } from '../queries'
@@ -27,6 +28,7 @@ interface PoolForm {
   scaleMin: string
   scaleMax: string
   spare: string
+  labels: string[]
 }
 
 function formOf(pool: Pool | null): PoolForm {
@@ -40,6 +42,7 @@ function formOf(pool: Pool | null): PoolForm {
     scaleMin: String(s?.autoscale.min ?? 0),
     scaleMax: String(s?.autoscale.max ?? 0),
     spare: String(s?.autoscale.spare ?? 0),
+    labels: [...(s?.labels ?? [])],
   }
 }
 
@@ -51,6 +54,7 @@ function settingsOf(form: PoolForm, current: PoolSettings | undefined): Partial<
   return {
     ...base,
     everyone: form.everyone,
+    labels: form.labels,
     hold: { minutes: whole(form.holdMinutes), max_minutes: whole(form.holdMax), per_person: whole(form.holdsPerPerson) },
     autoscale: {
       min: whole(form.scaleMin),
@@ -72,11 +76,13 @@ function NumberField({ id, label, hint, value, onChange, min = 0 }: {
 }
 
 /** Create a pool (`pool` null) or edit one. */
-export function PoolDialog({ open, pool, onClose, onSaved }: {
+export function PoolDialog({ open, pool, onClose, onSaved, suggestions = [] }: {
   open: boolean
   pool: Pool | null
   onClose: () => void
   onSaved: (pool: Pool) => void
+  /** Labels in use elsewhere, for the label picker. */
+  suggestions?: string[]
 }) {
   const [form, setForm] = useState<PoolForm>(() => formOf(pool))
   useEffect(() => { if (open) setForm(formOf(pool)) }, [open, pool])
@@ -134,6 +140,9 @@ export function PoolDialog({ open, pool, onClose, onSaved }: {
           <NumberField id="pcs-pool-spare" label={i18nT('privateCrews.pools.spare')} hint={i18nT('privateCrews.pools.spare_hint')} value={form.spare} onChange={set('spare')} />
         </div>
         {!autoscaled && <StatusNotice tone="info" message={i18nT('privateCrews.pools.fixed_notice')} />}
+        <SettingsField /* no-config-key: a Private Crews server record, not a gateway config path */ label={i18nT('privateCrews.labels.own')} hint={i18nT('privateCrews.labels.pool_field_hint')} controlId="pcs-pool-labels">
+          <LabelEditor id="pcs-pool-labels" value={form.labels} onChange={set('labels')} suggestions={suggestions} />
+        </SettingsField>
       </form>
     </Modal>
   )
@@ -158,16 +167,12 @@ export function RunnerCommands({ docker, cli }: { docker?: string; cli: string }
 /** Mint an enrollment or scale token for `pool`; its secret shows once. */
 export function TokenDialog({ pool, onClose, onCreated }: { pool: Pool | null; onClose: () => void; onCreated: () => void }) {
   const [kind, setKind] = useState<PoolTokenKind>('enroll')
-  const [labels, setLabels] = useState('')
   const [created, setCreated] = useState<NewPoolToken | null>(null)
   const mint = useMutation({
-    mutationFn: () => portalApi.createPoolToken(pool!.id, {
-      kind,
-      ...(kind === 'enroll' && labels.trim() ? { labels: labels.split(',').map(l => l.trim()).filter(Boolean) } : {}),
-    }),
+    mutationFn: () => portalApi.createPoolToken(pool!.id, { kind }),
     onSuccess: answer => { setCreated(answer); onCreated() },
   })
-  const close = () => { setCreated(null); setLabels(''); setKind('enroll'); mint.reset(); onClose() }
+  const close = () => { setCreated(null); setKind('enroll'); mint.reset(); onClose() }
 
   return (
     <Modal
@@ -216,8 +221,7 @@ export function TokenDialog({ pool, onClose, onCreated }: { pool: Pool | null; o
         </div>
       ) : (
         <div className="flex flex-col gap-3">
-          {/* No hand-off: the dialog holds the labels being typed. */}
-          <ErrorNotice message={mint.isError ? errorText(mint.error, i18nT('privateCrews.pools.token_failed')) : null} noHandoffReason="unsaved token form" />
+          <ErrorNotice message={mint.isError ? errorText(mint.error, i18nT('privateCrews.pools.token_failed')) : null} noHandoffReason="the portal runs no agent" />
           <SettingsField /* no-config-key: a Private Crews server record, not a gateway config path */ label={i18nT('privateCrews.pools.token_kind')} description={kind === 'enroll' ? i18nT('privateCrews.pools.kind_enroll_hint') : i18nT('privateCrews.pools.kind_scale_hint')}>
             <div className="flex">
               <SegmentedControl<PoolTokenKind>
@@ -233,11 +237,6 @@ export function TokenDialog({ pool, onClose, onCreated }: { pool: Pool | null; o
               />
             </div>
           </SettingsField>
-          {kind === 'enroll' && (
-            <SettingsField /* no-config-key: a Private Crews server record, not a gateway config path */ label={i18nT('privateCrews.runners.labels')} description={i18nT('privateCrews.runners.labels_hint')} controlId="pcs-pool-token-labels">
-              <Input id="pcs-pool-token-labels" value={labels} onChange={e => setLabels(e.target.value)} />
-            </SettingsField>
-          )}
         </div>
       )}
     </Modal>

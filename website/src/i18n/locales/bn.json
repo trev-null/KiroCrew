@@ -23862,8 +23862,6 @@
     },
     "runners": {
       "command_once": "কমান্ডটি একবারই কাজ করবে, {{when}} পর্যন্ত।",
-      "labels": "লেবেল",
-      "labels_hint": "কমা দিয়ে আলাদা করো। ঐচ্ছিক।",
       "load": "{{capacity}}-এর মধ্যে {{used}} ব্যবহারে",
       "load_failed": "রানার লোড করা যায়নি।",
       "never_seen": "কখনো সংযুক্ত হয়নি",
@@ -23879,7 +23877,7 @@
       "subtitle_leases": "যে মেশিনগুলো থ্রেডের কাজ চালায়।",
       "stat_slots_online": "অনলাইন স্লট",
       "static_title": "স্থায়ী রানার",
-      "empty_body_static": "নিজে চালানো একটি মেশিন নিচে নিবন্ধন করুন, অথবা একটি পুল ডিপ্লয় করুন।",
+      "empty_body_static": "নিজে চালানো মেশিন রানার যোগ করুন থেকে নিবন্ধন করুন।",
       "open_named": "{{name}} খোলো",
       "docker_command": "Docker-এ",
       "docker_command_hint": "রানার ইমেজ চালু করে। এতে নিজস্ব Docker আছে, আর যেখানে Docker চলে না সেখানে Podman।",
@@ -24182,7 +24180,8 @@
       "platform_kubernetes": "Kubernetes",
       "tool_cloudformation": "CloudFormation",
       "tool_terraform": "Terraform",
-      "tool_helm": "Helm"
+      "tool_helm": "Helm",
+      "tab": "রানার যোগ করুন"
     },
     "auditDetail": {
       "provider_dev": "ডেভেলপমেন্ট সাইন-ইন",
@@ -24205,6 +24204,15 @@
       "seconds": "{{n}} সেকেন্ড",
       "attempt": "চেষ্টা {{n}}",
       "other": "{{label}}: {{value}}"
+    },
+    "labels": {
+      "own": "লেবেল",
+      "hint": "থ্রেড লেবেল দিয়ে রানার চায়। নীল ট্যাগ রানারের দেওয়া তথ্য থেকে, ধূসরগুলো তার পুল থেকে আসে।",
+      "tag_hint": "রানারের দেওয়া তথ্য থেকে",
+      "pool_hint": "তার পুল থেকে",
+      "remove": "{{label}} সরান",
+      "add": "যোগ করুন",
+      "pool_field_hint": "এই পুলের প্রতিটি রানারে এই লেবেলগুলো থাকে।"
     }
   }
 }

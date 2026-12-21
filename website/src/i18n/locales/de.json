@@ -23862,8 +23862,6 @@
     },
     "runners": {
       "command_once": "Der Befehl funktioniert einmal, bis {{when}}.",
-      "labels": "Labels",
-      "labels_hint": "Durch Kommas getrennt. Optional.",
       "load": "{{used}} von {{capacity}} belegt",
       "load_failed": "Die Runner konnten nicht geladen werden.",
       "never_seen": "Nie verbunden",
@@ -23879,7 +23877,7 @@
       "subtitle_leases": "Die Maschinen, die Arbeit für Threads ausführen.",
       "stat_slots_online": "Plätze online",
       "static_title": "Statische Runner",
-      "empty_body_static": "Registriere unten eine Maschine, die du selbst betreibst, oder stelle einen Pool bereit.",
+      "empty_body_static": "Registriere eine Maschine, die du selbst betreibst, unter Runner hinzufügen.",
       "open_named": "{{name}} öffnen",
       "docker_command": "In Docker",
       "docker_command_hint": "Startet das Runner-Image. Es bringt sein eigenes Docker mit, oder Podman, wo Docker nicht läuft.",
@@ -24182,7 +24180,8 @@
       "platform_kubernetes": "Kubernetes",
       "tool_cloudformation": "CloudFormation",
       "tool_terraform": "Terraform",
-      "tool_helm": "Helm"
+      "tool_helm": "Helm",
+      "tab": "Runner hinzufügen"
     },
     "auditDetail": {
       "provider_dev": "Entwicklungsanmeldung",
@@ -24205,6 +24204,15 @@
       "seconds": "{{n}} s",
       "attempt": "Versuch {{n}}",
       "other": "{{label}}: {{value}}"
+    },
+    "labels": {
+      "own": "Labels",
+      "hint": "Threads fordern Runner per Label an. Blaue Tags stammen aus den Angaben des Runners, graue aus seinem Pool.",
+      "tag_hint": "Aus den Angaben des Runners",
+      "pool_hint": "Aus seinem Pool",
+      "remove": "{{label}} entfernen",
+      "add": "Hinzufügen",
+      "pool_field_hint": "Jeder Runner in diesem Pool trägt diese Labels."
     }
   }
 }

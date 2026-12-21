@@ -48,6 +48,8 @@ _ARCH_ALIASES = {
 _OS_ALIASES = {"darwin": "macos", "osx": "macos", "mac": "macos", "win32": "windows"}
 _TOKEN_RE = re.compile(r"[a-z0-9][a-z0-9._-]{0,31}")
 _LABEL_RE = re.compile(r"[a-z0-9][a-z0-9._=-]{0,62}")
+#: Labels one runner or pool may carry.
+MAX_LABELS = 32
 #: The numeric facts a requirement may ask a minimum of.
 NUMERIC_FACTS = ("cpu", "memory_gb", "gpu")
 #: The facts a requirement may ask one of several values for.
@@ -235,6 +237,47 @@ class Requires:
         )
 
 
+def system_tags(facts: Mapping[str, Any]) -> tuple[str, ...]:
+    """The tags every runner carries from what it reports: ``os=``, ``arch=`` and ``gpu``.
+
+    A lease asks for them as labels like any other (``requires.labels``), so a
+    profile can say ``os=macos`` without anyone tagging each Mac by hand.
+    """
+    out: list[str] = []
+    os_name = facts.get("os")
+    if isinstance(os_name, str) and os_name.strip():
+        out.append(f"os={norm_os(os_name)}")
+    arch = facts.get("arch")
+    if isinstance(arch, str) and arch.strip():
+        out.append(f"arch={norm_arch(arch)}")
+    gpu = facts.get("gpu")
+    if isinstance(gpu, (int, float)) and not isinstance(gpu, bool) and gpu > 0:
+        out.append("gpu")
+    return tuple(t for t in out if _LABEL_RE.fullmatch(t))
+
+
+#: Labels only a runner's facts give it (:func:`system_tags`): an admin's may not claim them.
+_TAG_LABEL_RE = re.compile(r"(os|arch)=.*|gpu")
+
+
+def parse_labels(raw: object, where: str, *, own: bool = False) -> tuple[str, ...]:
+    """Labels: at most 32, each a label token, folded to lower case and sorted.
+
+    ``own`` is for labels an admin sets on a runner or pool, which may not be a
+    tag its facts decide (``os=``, ``arch=``, ``gpu``): a label saying ``os=macos``
+    on a Linux runner would send macOS work to it.
+    """
+    labels = raw or []
+    if not isinstance(labels, list) or len(labels) > MAX_LABELS:
+        raise PoolError(where, f"must be a list of at most {MAX_LABELS}")
+    for label in labels:
+        if not isinstance(label, str) or not _LABEL_RE.fullmatch(label.strip().lower()):
+            raise PoolError(where, "a label is letters, digits, '.', '_', '=' or '-'")
+        if own and _TAG_LABEL_RE.fullmatch(label.strip().lower()):
+            raise PoolError(where, f"{label.strip().lower()} comes from what the runner reports")
+    return tuple(sorted({label.strip().lower() for label in labels}))
+
+
 def parse_requires(raw: object, where: str = "requires") -> Requires:
     if raw is None:
         return Requires()
@@ -265,12 +308,7 @@ def parse_requires(raw: object, where: str = "requires") -> Requires:
             raise PoolError(f"{where}.{key}", "must be a number from 0")
         return value
 
-    labels = raw.get("labels") or []
-    if not isinstance(labels, list) or len(labels) > 32:
-        raise PoolError(f"{where}.labels", "must be a list of at most 32")
-    for label in labels:
-        if not isinstance(label, str) or not _LABEL_RE.fullmatch(label.strip().lower()):
-            raise PoolError(f"{where}.labels", "a label is letters, digits, '.', '_', '=' or '-'")
+    labels = parse_labels(raw.get("labels"), f"{where}.labels")
     isolation = choices("isolation", lambda v: v.strip().lower())
     unknown_isolation = [i for i in isolation if i not in LEASE_ISOLATIONS]
     if unknown_isolation:
@@ -282,7 +320,7 @@ def parse_requires(raw: object, where: str = "requires") -> Requires:
         cpu=int(minimum("cpu")),
         memory_gb=float(minimum("memory_gb")),
         gpu=int(minimum("gpu")),
-        labels=tuple(sorted({str(x).strip().lower() for x in labels})),
+        labels=labels,
     )
 
 
@@ -324,6 +362,8 @@ class PoolSettings:
     aux_per_person: int = 2
     #: Every active member may use it; otherwise only its members.
     everyone: bool = False
+    #: Labels every runner in the pool carries, beside its own.
+    labels: tuple[str, ...] = ()
 
     def to_public(self) -> dict[str, Any]:
         return {
@@ -350,6 +390,7 @@ class PoolSettings:
             },
             "aux": {"enabled": self.aux_enabled, "per_person": self.aux_per_person},
             "everyone": self.everyone,
+            "labels": list(self.labels),
         }
 
 
@@ -365,6 +406,7 @@ _SETTINGS_KEYS = (
     "snapshots",
     "aux",
     "everyone",
+    "labels",
 )
 
 
@@ -459,6 +501,7 @@ def parse_settings(raw: object) -> PoolSettings:
         aux_enabled=_flag(aux, "enabled", "aux.enabled", True),
         aux_per_person=_whole(aux, "per_person", "aux.per_person", 2, 0, 100),
         everyone=_flag(raw, "everyone", "everyone", False),
+        labels=parse_labels(raw.get("labels"), "labels", own=True),
     )
 
 

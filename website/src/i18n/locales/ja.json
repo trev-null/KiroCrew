@@ -23335,8 +23335,6 @@
     },
     "runners": {
       "command_once": "このコマンドは {{when}} まで、1 回だけ使えます。",
-      "labels": "ラベル",
-      "labels_hint": "カンマ区切り。任意。",
       "load": "{{capacity}} 中 {{used}} 使用中",
       "load_failed": "ランナーを読み込めませんでした。",
       "never_seen": "接続履歴なし",
@@ -23352,7 +23350,7 @@
       "subtitle_leases": "スレッドの作業を実行するマシンです。",
       "stat_slots_online": "オンラインの枠",
       "static_title": "固定ランナー",
-      "empty_body_static": "自分で運用するマシンを下で登録するか、プールをデプロイしてください。",
+      "empty_body_static": "自分で運用するマシンは「ランナーを追加」から登録してください。",
       "open_named": "{{name}} を開く",
       "docker_command": "Docker で",
       "docker_command_hint": "ランナーイメージを起動します。Docker を内蔵し、Docker が動かない環境では Podman を使います。",
@@ -23655,7 +23653,8 @@
       "platform_kubernetes": "Kubernetes",
       "tool_cloudformation": "CloudFormation",
       "tool_terraform": "Terraform",
-      "tool_helm": "Helm"
+      "tool_helm": "Helm",
+      "tab": "ランナーを追加"
     },
     "auditDetail": {
       "provider_dev": "開発用サインイン",
@@ -23678,6 +23677,15 @@
       "seconds": "{{n}} 秒",
       "attempt": "{{n}} 回目",
       "other": "{{label}}：{{value}}"
+    },
+    "labels": {
+      "own": "ラベル",
+      "hint": "スレッドはラベルでランナーを指定します。青いタグはランナーの報告から、灰色はプールから付きます。",
+      "tag_hint": "ランナーの報告から",
+      "pool_hint": "プールから",
+      "remove": "{{label}} を削除",
+      "add": "追加",
+      "pool_field_hint": "このプールのすべてのランナーにこれらのラベルが付きます。"
     }
   }
 }
