@@ -570,3 +570,27 @@ async def test_the_picker_lists_the_pools_a_connected_server_lends(
     assert status == 200 and body == {"pools": [], "off": True}
     assert pool_choices.parse_choice_id("default") is None
     assert pool_choices.parse_choice_id(f"{sid}_p-../x") is None
+
+
+@pytest.mark.parametrize(
+    ("platform", "named"),
+    [("win32", "windows"), ("darwin", "macos"), ("linux", "linux"), ("freebsd14", "")],
+)
+def test_a_connect_names_this_computers_platform(
+    monkeypatch: pytest.MonkeyPatch, platform: str, named: str
+) -> None:
+    from kiro_crew.dashboard.handlers.private_servers import _client_platform
+
+    monkeypatch.setattr("sys.platform", platform)
+    assert _client_platform() == named
+
+
+@pytest.mark.asyncio
+async def test_the_connect_carries_the_platform_to_the_server(env: Env) -> None:
+    from kiro_crew.dashboard.handlers.private_servers import _client_platform
+
+    _, started = await env.call(
+        "POST", "/api/private-servers/connect", {"url": env.url, "origin": ORIGIN}
+    )
+    params = parse_qs(urlsplit(started["authorizeUrl"]).query)
+    assert params.get("platform", [""]) == [_client_platform()]

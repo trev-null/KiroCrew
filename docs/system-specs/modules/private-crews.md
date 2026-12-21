@@ -438,7 +438,7 @@ The portal (`private_crews.portal`) is two things, both built only on this API.
 by `npm run build` into `kiro_crew/static/dist/` beside the dashboard's
 `index.html` and sharing its hashed `/assets` chunks. With `hosted_ui` on, the
 server answers every portal address (`portal.SPA_PATHS`: `/`, `/sign-in`,
-`/setup`, `/set-password`, `/keys`, `/machines`, `/admin/...`)
+`/setup`, `/set-password`, `/keys`, `/machines` (which redirects to `/`), `/admin/...`)
 with that page, the organization's `product_name` HTML-escaped into its
 `kirocrew-product-name` meta and its title, and its `accent_color`, `mascot`
 (`on`/`off`) and `logo_url` into the `kirocrew-brand-accent`,
@@ -481,13 +481,13 @@ organization's branding is mapped onto the dashboard's white-label seam
 the dashboard's brand accent (`applyBrandAccent`, so an embedding host's tokens
 still win over it), `logo_url` the rail logo, `support_url` the account menu's
 help link, `mascot` the ghosts. The app routes among its addresses in the
-browser; `/` and a signed-in person land on *Machines* (`routes.HOME`). A link
+browser; a signed-in person lands on *Home* at `/` (`routes.HOME`). A link
 from before this page (`#/crews`, `#/tokens`, `#/admin/settings/<section>`,
 `#/open/<id>?path=`, `#/set-password?token=`) is moved onto today's path on
-load (a Crews or open link onto *Machines*), so the one-time password link keeps
+load (a Crews or open link onto *Home*), so the one-time password link keeps
 its token in the fragment, out of the server's and a proxy's logs.
 
-An administrator whose server is not ready yet sees a setup card on *Machines*
+An administrator whose server is not ready yet sees a setup card on *Home*
 (`SetupChecklist`): sign-in providers, a runner pool and an online runner in
 one, each ticked from the server's own state and linking to where it is done;
 sign-in also ticks once a second member exists, and the administrator can mark
@@ -720,8 +720,10 @@ browser on a remote gateway) uses this server's runner pools with a member API
 token. It gets one without the person copying a secret, through an
 authorization code with PKCE (`S256` only):
 
-1. The client opens `GET /connect?client=<name>&redirect_uri=<uri>&state=<s>&code_challenge=<c>&code_challenge_method=S256`
-   in the person's browser. The request is checked first; a bad one gets an
+1. The client opens `GET /connect?client=<name>&redirect_uri=<uri>&state=<s>&code_challenge=<c>&code_challenge_method=S256[&platform=<os>]`
+   in the person's browser. `platform` (`windows`, `macos` or `linux`, which the
+   desktop sends from `sys.platform`) only labels the token; another value is
+   dropped, not refused. The request is checked first; a bad one gets an
    error page and never a redirect. Signed out, the page offers this server's
    sign-in ways (each provider's `/auth/login`, the password form, the
    developer sign-in) with `next` back to the same address. Signed in, it asks
@@ -738,8 +740,8 @@ authorization code with PKCE (`S256` only):
    `connect.deny`).
 3. `POST /api/v1/connect/token` `{code, code_verifier, redirect_uri}` (public,
    in `web_auth.PUBLIC_API_PATHS`) answers `{token, secret, member, server}`:
-   a `pcs_pat_` token named after the client, listed and revocable under the
-   person's tokens, `server` being `/info`'s fields without the setup state. A
+   a `pcs_pat_` token named after the client, with `source: "connect"` and the
+   `platform` the client named, listed and revocable under the person's tokens, `server` being `/info`'s fields without the setup state. A
    code works once; a wrong verifier or `redirect_uri` spends it too
    (`400 invalid_grant`), as does an expired one; a disabled member gets 403.
 
@@ -1028,7 +1030,7 @@ sign-out answers `503 setup_required`.
 
 `POST /api/v1/setup` `{code, username, email?, name?, password}` creates the
 first administrator as a local account and signs them in; the portal then opens
-*Machines* with the setup card's welcome, whose first step leads to Settings →
+*Home* with the setup card's welcome, whose first step leads to Settings →
 Sign-in. It needs the **setup code**, 16 characters from an unambiguous
 alphabet (about 78 bits), sealed in `meta`, printed by `serve` when it starts in
 setup mode and again by `admin setup-code`, so whoever reaches the port first
@@ -1092,7 +1094,10 @@ columns `pool_id`, `facts`, `token_id`, `draining`, `ephemeral` and the
 rotation overlap) with the metrics export's counters and tokens
 (`pools.store_metrics.METRICS_SCHEMA`). Step 3 is the runner's `settings_json`
 (`store_runners.RUNNER_SETTINGS_SCHEMA`). Step 4 is each member's harness
-sign-ins (`store_harness_profiles.HARNESS_PROFILES_SCHEMA`). A new table or
+sign-ins (`store_harness_profiles.HARNESS_PROFILES_SCHEMA`). Step 5
+(`store.API_TOKEN_SOURCE_SCHEMA`) adds each API token's `source` (`key`, made on
+*Keys*, or `connect`) and `platform`, marking a token made by a connect before it
+by that token's `token.create` audit row with `via: connect`. A new table or
 column is a new step at the end, never an edit to a released one. A database
 from a newer server (more steps than this one knows) is refused.
 
@@ -1129,13 +1134,28 @@ each with when it was last used, and *Revoke*.
 Runners and their pools have four pages (`website/src/privateCrews/pages/`,
 sharing `pools/poolModel.tsx` for a runner's facts label, a lease's state badge
 and a spaced size, `0 B`).
-*Machines* (`/machines`, every member) lists the person's live leases from
-`GET /api/v1/leases` (the label a thread gave it, its state, the runner, its
-facts and pool, and how long a kept one stays) with *Release* on an active lease
-that has a hold, *Resume* on a kept or saved one and *End* (confirmed) on any
-live one (each a worded button), and a waiting lease says why in words, by pool name (its `detail`, `<pool id>: <outcome>` per pool tried, read by `waitingReason`); under them, the pools `GET /api/v1/pools` lists, each with its free
-slots, typical wait, how long a released runner is kept and its machine kinds
-(`targets`) with their free slots. *Runners* (`/admin/runners`) lists the
+*Home* (`/`, every member; `pages/HomePage.tsx` and `home/`) is where a signed-in
+person lands. From the top: an administrator's one line on the server (runners
+online, pools and chats waiting from `GET /api/v1/admin/pools`, active members,
+with links to *Runners* and *Monitoring*); *Connect your desktop*, shown while
+the person has no connected desktop or asks to connect another, with the steps
+in the desktop's own labels and *Copy address* (`info.public_url`, also a chip in
+the header); *Running for you*, the person's live leases from
+`GET /api/v1/leases` (titled by the shared folder whose lease it is, else the
+label a thread gave it; its state, pool, facts and runner, and how long a kept
+one stays) with *Release* on an active lease that has a hold, *Resume* on a kept
+or saved one and *End* (confirmed) on any live one (each a worded button), and a
+waiting lease says why in words, by pool name (its `detail`, `<pool id>:
+<outcome>` per pool tried, read by `waitingReason`); *Agent sign-ins*, a row per
+harness `GET /api/v1/me/harness-profile` suggests or keeps (names and hints,
+never a value) with *Add* or *Replace* to type the variables and *Remove*;
+*Shared folders* from `GET /api/v1/folders` (owner, pool, running or not), not
+drawn when the server answers 404; *Your desktops*, the person's tokens whose
+`source` is `connect`, each with its platform and when it was last used, and
+*Disconnect* (confirmed), which revokes the token; and *Machines you can use*,
+one cell per pool `GET /api/v1/pools` lists with its free slots, its machine
+kinds (`targets`) and, when nothing is free, its typical wait. A pool's own
+settings stay on *Runners*. *Runners* (`/admin/runners`) lists the
 static runners first (each opens its own page), then *Register a runner*: labels
 and *Create token*, which mints a registration token, and the examples (Docker,
 Compose, EC2 in CloudFormation or Terraform, the CLI) with the token filled into

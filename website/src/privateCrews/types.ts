@@ -48,7 +48,42 @@ export interface Person { id: string; name: string; email: string }
 
 export interface Directory { members: Person[]; groups: string[] }
 
-export interface ApiToken { id: string; name: string; created_at: number; expires_at: number | null; last_used_at: number | null }
+/** `source`: made on the Keys page, or by a Kiro Crew client connecting (with its OS). */
+export interface ApiToken {
+  id: string
+  name: string
+  created_at: number
+  expires_at: number | null
+  last_used_at: number | null
+  source?: 'key' | 'connect'
+  platform?: 'windows' | 'macos' | 'linux' | null
+}
+
+/** One harness's sign-in the server keeps for the person: names and hints, never values. */
+export interface HarnessSignIn {
+  harness: string
+  variables: { name: string; hint: string | null }[]
+  updated_at: number
+}
+
+/** `GET /api/v1/me/harness-profile`; `suggested` names the variables each harness signs in with. */
+export interface HarnessProfile {
+  harnesses: HarnessSignIn[]
+  suggested: Record<string, string[]>
+}
+
+/** A shared folder as `GET /api/v1/folders` lists it. */
+export interface SharedFolder {
+  id: string
+  name: string
+  owner: { id?: string; name: string; email?: string }
+  mine: boolean
+  pool_name: string | null
+  lease_id: string | null
+  lease_state: LeaseState | null
+  runner_name: string | null
+  updated_at: number
+}
 
 export interface Runner {
   id: string

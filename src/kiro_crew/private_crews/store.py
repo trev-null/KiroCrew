@@ -270,6 +270,21 @@ CREATE TABLE IF NOT EXISTS member_credentials (
 );
 """
 
+#: How a token was made: by the person on the Keys page, or by a client connecting.
+TOKEN_SOURCE_KEY = "key"
+TOKEN_SOURCE_CONNECT = "connect"
+
+#: Step 5: what made each API token, and the operating system a connected client
+#: named. A token made by a connect before this step is found by its audit row.
+API_TOKEN_SOURCE_SCHEMA = """
+ALTER TABLE api_tokens ADD COLUMN source TEXT NOT NULL DEFAULT 'key';
+ALTER TABLE api_tokens ADD COLUMN platform TEXT NOT NULL DEFAULT '';
+UPDATE api_tokens SET source = 'connect' WHERE id IN (
+    SELECT target FROM audit
+    WHERE action = 'token.create' AND json_extract(detail_json, '$.via') = 'connect'
+);
+"""
+
 #: Every schema step, in order; a database at version N has taken the first N.
 #: The first step is the whole schema: the core records, then the tables each
 #: mixed-in records module owns.
@@ -284,6 +299,8 @@ MIGRATIONS: tuple[str, ...] = (
     # Each member's harness sign-ins for chats their clients run on this server's
     # runners (``store_harness_profiles``).
     HARNESS_PROFILES_SCHEMA,
+    # What made each API token: the Keys page or a connecting client.
+    API_TOKEN_SOURCE_SCHEMA,
 )
 SCHEMA_VERSION = len(MIGRATIONS)
 
@@ -370,6 +387,10 @@ class ApiToken:
     created_at: float
     expires_at: float
     last_used_at: float
+    #: :data:`TOKEN_SOURCE_KEY` or :data:`TOKEN_SOURCE_CONNECT`.
+    source: str = TOKEN_SOURCE_KEY
+    #: A connected client's operating system, or "".
+    platform: str = ""
 
     def to_public(self) -> dict[str, Any]:
         return {
@@ -378,6 +399,8 @@ class ApiToken:
             "created_at": self.created_at,
             "expires_at": self.expires_at or None,
             "last_used_at": self.last_used_at or None,
+            "source": self.source,
+            "platform": self.platform or None,
         }
 
 
@@ -705,7 +728,13 @@ class Store(
 
     # -- API tokens -----------------------------------------------------------------
     def create_api_token(
-        self, member_id: str, name: str, *, ttl: float = 0
+        self,
+        member_id: str,
+        name: str,
+        *,
+        ttl: float = 0,
+        source: str = TOKEN_SOURCE_KEY,
+        platform: str = "",
     ) -> tuple[ApiToken, str]:
         """A new API token for ``member_id`` and its secret, shown this once.
 
@@ -727,11 +756,21 @@ class Store(
                     " Revoke one first.",
                 )
             db.execute(
-                "INSERT INTO api_tokens (id, member_id, name, digest, created_at, expires_at)"
-                " VALUES (?, ?, ?, ?, ?, ?)",
-                (token_id, member_id, name, ids.secret_digest(secret), now, expires),
+                "INSERT INTO api_tokens"
+                " (id, member_id, name, digest, created_at, expires_at, source, platform)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                (
+                    token_id,
+                    member_id,
+                    name,
+                    ids.secret_digest(secret),
+                    now,
+                    expires,
+                    source,
+                    platform,
+                ),
             )
-        return ApiToken(token_id, member_id, name, now, expires, 0.0), secret
+        return ApiToken(token_id, member_id, name, now, expires, 0.0, source, platform), secret
 
     def api_tokens(self, member_id: str) -> list[ApiToken]:
         rows = self._all(
@@ -745,6 +784,8 @@ class Store(
                 r["created_at"],
                 r["expires_at"],
                 r["last_used_at"],
+                r["source"],
+                r["platform"],
             )
             for r in rows
         ]

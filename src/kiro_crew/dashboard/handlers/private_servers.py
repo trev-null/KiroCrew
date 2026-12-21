@@ -166,6 +166,17 @@ def _client_name() -> str:
     return name[:CLIENT_NAME_MAX_CHARS]
 
 
+def _client_platform() -> str:
+    """This computer's operating system as a connect names it, or "" for another."""
+    import sys
+
+    if sys.platform == "win32":
+        return "windows"
+    if sys.platform == "darwin":
+        return "macos"
+    return "linux" if sys.platform.startswith("linux") else ""
+
+
 def _loopback_redirect(raw: Any) -> str:
     """This gateway's callback at *raw* when *raw* is a loopback dashboard origin,
     else the paste-a-code value. Only the origin is taken: the path is always the
@@ -253,15 +264,18 @@ async def api_private_servers_connect(request: web.Request) -> web.Response:
         return _refused(exc)
     redirect_uri = _loopback_redirect(body.get("origin"))
     flow = flows(request).start(url, info.product_name, redirect_uri)
-    query = urlencode(
-        {
-            "client": _client_name(),
-            "redirect_uri": redirect_uri,
-            "state": flow.state,
-            "code_challenge": flow.challenge,
-            "code_challenge_method": "S256",
-        }
-    )
+    fields = {
+        "client": _client_name(),
+        "redirect_uri": redirect_uri,
+        "state": flow.state,
+        "code_challenge": flow.challenge,
+        "code_challenge_method": "S256",
+    }
+    # The server shows it beside the token; a server older than it ignores it.
+    platform = _client_platform()
+    if platform:
+        fields["platform"] = platform
+    query = urlencode(fields)
     logger.info(
         "private servers: connect started (%s)",
         "paste" if redirect_uri == OOB_REDIRECT_URI else "redirect",

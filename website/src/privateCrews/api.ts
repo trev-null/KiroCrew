@@ -12,9 +12,10 @@
  */
 import { apiTransport } from '../api/apiTransport'
 import type {
-  ApiToken, AuditEntry, DeployTemplates, Directory, LocalAccount, Me, Member, MetricsSnapshot, MetricsToken,
-  NewPoolToken, PasswordLink, Pool, PoolSettings, PoolToken, PoolTokenKind, RegistrationToken, Runner, RunnerChange,
-  RunnerLease, ServerInfo, SettingsDoc, SettingsList, SettingsView, SetupState,
+  ApiToken, AuditEntry, DeployTemplates, Directory, HarnessProfile, HarnessSignIn, LocalAccount, Me, Member,
+  MetricsSnapshot, MetricsToken, NewPoolToken, PasswordLink, Pool, PoolSettings, PoolToken, PoolTokenKind,
+  RegistrationToken, Runner, RunnerChange, RunnerLease, ServerInfo, SettingsDoc, SettingsList, SettingsView,
+  SetupState, SharedFolder,
 } from './types'
 
 const WRITES = new Set(['POST', 'PUT', 'PATCH', 'DELETE'])
@@ -208,6 +209,20 @@ export class PrivateCrewsApi {
     (await this.request<{ lease: RunnerLease }>('POST', `/api/v1/leases/${enc(id)}/release`, { body: { hold } })).lease
   resumeLease = async (id: string) => (await this.request<{ lease: RunnerLease }>('POST', `/api/v1/leases/${enc(id)}/resume`)).lease
   endLease = async (id: string) => (await this.request<{ lease: RunnerLease }>('DELETE', `/api/v1/leases/${enc(id)}`)).lease
+  // -- the person's harness sign-ins and shared folders ------------------------
+  harnessProfile = () => this.request<HarnessProfile>('GET', '/api/v1/me/harness-profile')
+  setHarnessSignIn = (harness: string, env: Record<string, string>) =>
+    this.request<{ harness: HarnessSignIn }>('PUT', `/api/v1/me/harness-profile/${enc(harness)}`, { body: { env } })
+  removeHarnessSignIn = (harness: string) => this.request<{ removed: boolean }>('DELETE', `/api/v1/me/harness-profile/${enc(harness)}`)
+  /** The shared folders the person owns or is shared, or null on a server without them. */
+  listFolders = async (): Promise<SharedFolder[] | null> => {
+    try {
+      return (await this.request<{ folders?: SharedFolder[] }>('GET', '/api/v1/folders')).folders ?? []
+    } catch (err) {
+      if (err instanceof PortalApiError && err.status === 404) return null
+      throw err
+    }
+  }
   metrics = () => this.request<MetricsSnapshot>('GET', '/api/v1/metrics')
   listMetricsTokens = async () => (await this.request<{ tokens?: MetricsToken[] }>('GET', '/api/v1/admin/metrics-tokens')).tokens ?? []
   createMetricsToken = (name: string) => this.request<{ token: MetricsToken; secret: string }>('POST', '/api/v1/admin/metrics-tokens', { body: { name } })

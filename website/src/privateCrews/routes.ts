@@ -4,7 +4,9 @@
  * reload or a shared link lands on the same screen.
  */
 export const ROUTES = {
+  home: '/',
   keys: '/keys',
+  /** The landing page's address before it was Home; it redirects there. */
   machines: '/machines',
   members: '/admin/members',
   runners: '/admin/runners',
@@ -17,8 +19,8 @@ export const ROUTES = {
   setPassword: '/set-password',
 } as const
 
-/** Where a signed-in person lands: the runner pools they may use. */
-export const HOME = ROUTES.machines
+/** Where a signed-in person lands: their desktops, chats on runners and sign-ins. */
+export const HOME = ROUTES.home
 
 /** One runner's page. */
 export function runnerPath(id: string): string {

@@ -22,7 +22,7 @@ import { SetupPage } from './pages/SetupPage'
 import { SetPasswordPage } from './pages/SetPasswordPage'
 import { KeysPage } from './pages/KeysPage'
 import { MembersPage } from './pages/MembersPage'
-import { MachinesPage } from './pages/MachinesPage'
+import { HomePage } from './pages/HomePage'
 import { RunnersPage } from './pages/RunnersPage'
 import { RunnerPage } from './pages/RunnerPage'
 import { MonitoringPage } from './pages/MonitoringPage'
@@ -39,10 +39,10 @@ function MemberRoutes({ member }: { member: Member }) {
   return (
     <PortalShell member={member}>
       <Routes>
-        <Route path="/" element={<Navigate replace to={HOME} />} />
+        <Route path={ROUTES.home} element={<HomePage member={member} />} />
+        <Route path={ROUTES.machines} element={<Navigate replace to={HOME} />} />
         {/* The Crews pages are gone with hosted Crews: an old link lands home. */}
         <Route path="/crews/*" element={<Navigate replace to={HOME} />} />
-        <Route path={ROUTES.machines} element={<MachinesPage member={member} />} />
         <Route path={ROUTES.keys} element={<KeysPage />} />
         <Route path={ROUTES.members} element={<AdminOnly member={member}><MembersPage self={member} /></AdminOnly>} />
         <Route path={ROUTES.runners} element={<AdminOnly member={member}><RunnersPage /></AdminOnly>} />

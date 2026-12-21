@@ -8,8 +8,8 @@ authorization code with PKCE (RFC 7636, ``S256`` only), the shape every native
 app sign-in has.
 
 1. The client opens ``GET /connect?client=<name>&redirect_uri=<uri>&state=<s>
-   &code_challenge=<c>&code_challenge_method=S256`` in the person's browser
-   (:mod:`.connect_page`). Signed out, the page offers this server's own ways to
+   &code_challenge=<c>&code_challenge_method=S256[&platform=<os>]`` in the
+   person's browser (:mod:`.connect_page`). Signed out, the page offers this server's own ways to
    sign in and comes back; signed in, it asks "Allow <client> to use your
    account?".
 2. Allow (``POST /connect/approve``, the session's CSRF value and this server's
@@ -20,7 +20,8 @@ app sign-in has.
    instead (a gateway on another machine, a phone).
 3. The client calls ``POST /api/v1/connect/token`` with the code, the PKCE
    verifier and the same ``redirect_uri``, and gets a token named after the
-   client, listed and revocable under the person's tokens.
+   client (and marked as a connected client, with its ``platform``), listed and
+   revocable under the person's tokens.
 
 ``redirect_uri`` is a loopback ``http(s)`` address (the gateway on the person's
 own machine), the paste-a-code value, or an address ``connect.redirect_uris``
@@ -56,6 +57,7 @@ from kiro_crew.private_crews.api_common import (
 from kiro_crew.private_crews.api_openapi import ref
 from kiro_crew.private_crews.config import ServerConfig
 from kiro_crew.private_crews.context import ServerContext
+from kiro_crew.private_crews.store import TOKEN_SOURCE_CONNECT
 from kiro_crew.relay_client.protocol import is_loopback_host
 
 #: The paste-a-code answer: the page shows the code instead of redirecting.
@@ -65,6 +67,8 @@ MAX_PENDING_CODES = 2000
 MAX_CLIENT_CHARS = 64
 MAX_STATE_CHARS = 512
 MAX_REDIRECT_URI_CHARS = 512
+#: The operating systems a client may say it runs on; shown beside its token.
+PLATFORMS = frozenset({"windows", "macos", "linux"})
 #: A pasted code: 12 characters a person can read aloud, about 60 bits. The PKCE
 #: verifier the client holds is what makes it worth anything.
 _PASTE_ALPHABET = "ABCDEFGHJKMNPQRSTVWXYZ23456789"
@@ -95,19 +99,24 @@ class ConnectRequest:
     redirect_uri: str
     state: str = field(repr=False)
     code_challenge: str = field(repr=False)
+    #: The client's operating system (:data:`PLATFORMS`), or "" when it named none.
+    platform: str = ""
 
     @property
     def is_oob(self) -> bool:
         return self.redirect_uri == OOB_REDIRECT_URI
 
     def fields(self) -> dict[str, str]:
-        return {
+        out = {
             "client": self.client,
             "redirect_uri": self.redirect_uri,
             "state": self.state,
             "code_challenge": self.code_challenge,
             "code_challenge_method": "S256",
         }
+        if self.platform:
+            out["platform"] = self.platform
+        return out
 
 
 def _loopback_redirect(parts: Any) -> bool:
@@ -160,7 +169,16 @@ def check_request(config: ServerConfig, query: Mapping[str, str]) -> ConnectRequ
         raise ConnectRefused(
             "invalid_request", "The client must send an S256 code_challenge (PKCE)."
         )
-    return ConnectRequest(client, redirect_uri, state, query["code_challenge"])
+    # A platform this server does not know is dropped, not refused: it only labels
+    # the token, and a newer client may name one an older server has never seen.
+    platform = query.get("platform") or ""
+    return ConnectRequest(
+        client,
+        redirect_uri,
+        state,
+        query["code_challenge"],
+        platform if platform in PLATFORMS else "",
+    )
 
 
 def challenge_of(verifier: str) -> str:
@@ -176,6 +194,7 @@ class _Grant:
     redirect_uri: str
     challenge: str = field(repr=False)
     expires_at: float
+    platform: str = ""
 
 
 class ConnectCodes:
@@ -203,6 +222,7 @@ class ConnectCodes:
             request.redirect_uri,
             request.code_challenge,
             self._clock() + CODE_TTL_SECONDS,
+            request.platform,
         )
         while len(self._grants) > self._limit:
             self._grants.popitem(last=False)
@@ -280,7 +300,14 @@ async def exchange(request: web.Request) -> web.Response:
     if member is None or not member.is_active:
         await call(ctx, ctx.audit, "connect", "connect.refused", reason="member_disabled")
         raise ApiError(403, "member_disabled", "Your account on this server is disabled.")
-    token, secret = await call(ctx, ctx.store.create_api_token, member.id, grant.client)
+    token, secret = await call(
+        ctx,
+        ctx.store.create_api_token,
+        member.id,
+        grant.client,
+        source=TOKEN_SOURCE_CONNECT,
+        platform=grant.platform,
+    )
     await call(ctx, ctx.audit, member, "token.create", token.id, via="connect", client=grant.client)
     return json_ok(
         {
