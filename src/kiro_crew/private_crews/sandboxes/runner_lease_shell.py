@@ -21,6 +21,7 @@ from pathlib import Path
 from typing import Optional
 
 from kiro_crew.private_crews.sandboxes.base import SandboxError
+from kiro_crew.private_crews.sandboxes.lease_mounts import engine_call, mount_source
 from kiro_crew.private_crews.sandboxes.runner_pool_agent import (
     CONTAINER_WORKDIR,
     lease_command_env,
@@ -28,25 +29,6 @@ from kiro_crew.private_crews.sandboxes.runner_pool_agent import (
 )
 
 CONTAINER_PREFIX = "kcw-"
-_ENGINE_CALL_SECONDS = 120.0
-
-
-async def engine_call(engine: str, *args: str) -> tuple[int, str]:
-    """Run ``engine <args>``: its exit code and its output, stripped."""
-    proc = await asyncio.create_subprocess_exec(
-        engine,
-        *args,
-        stdin=asyncio.subprocess.DEVNULL,
-        stdout=asyncio.subprocess.PIPE,
-        stderr=asyncio.subprocess.STDOUT,
-    )
-    try:
-        out, _ = await asyncio.wait_for(proc.communicate(), _ENGINE_CALL_SECONDS)
-    except asyncio.TimeoutError:
-        proc.kill()
-        await proc.wait()
-        raise SandboxError(f"{engine} {args[0]} did not answer") from None
-    return proc.returncode or 0, out.decode("utf-8", "replace").strip()
 
 
 class LeaseShell:
@@ -81,10 +63,14 @@ class LeaseShell:
         if self.engine is None:
             return
         async with self._ready:
+            # The leases folder is two up: ``<leases>/<lease>/work``.
+            source = await mount_source(
+                self.engine, self.image, self.folder, self.folder.parent.parent
+            )
             code, out = await self._engine(
                 "inspect", "--format", "{{.State.Running}}", self.container
             )
-            if code == 0 and out == "true":
+            if code == 0 and out == "true" and await self._mounts(source):
                 return
             if code == 0:
                 await self._engine("rm", "-f", self.container)
@@ -106,7 +92,7 @@ class LeaseShell:
                 "-e",
                 f"KIROCREW_LEASE_ID={self.lease_id}",
                 "-v",
-                f"{self.folder}:{CONTAINER_WORKDIR}",
+                f"{source}:{CONTAINER_WORKDIR}",
                 "-w",
                 CONTAINER_WORKDIR,
                 "--entrypoint",
@@ -117,6 +103,15 @@ class LeaseShell:
             )
             if code != 0:
                 raise SandboxError(f"could not start the lease's container: {out[-200:]}")
+
+    async def _mounts(self, source: str) -> bool:
+        """Whether the running container has ``source``: one an older runner started may not."""
+        if source == str(self.folder):
+            return True
+        code, out = await self._engine(
+            "inspect", "--format", "{{json .HostConfig.Binds}}", self.container
+        )
+        return code == 0 and f'"{source}:{CONTAINER_WORKDIR}' in out
 
     def argv(self, argv: list[str], env: Optional[dict[str, str]] = None) -> list[str]:
         """``argv`` as it starts inside the lease, with ``env`` added to its environment."""

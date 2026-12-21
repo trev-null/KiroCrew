@@ -539,7 +539,12 @@ and the runner-side routes) and `api` (the HTTP routes).
   under Sysbox), else rootless Podman as `kirocrew` (when the host lets the
   container nest one), else none; `KIROCREW_RUNNER_ENGINE` overrides the pick.
   It then runs `kirocrew private-crews runner --engine <engine>` as `kirocrew`
-  with the arguments it was given. `pools.commands` builds the commands an admin
+  with the arguments it was given. The host's Docker resolves a mount on the host,
+  so a runner in a container finds the host's path for its lease folders
+  (`lease_mounts.mount_source`: a probe through its own path, then through each
+  running container's mount that covers its state) and a lease fails, saying so,
+  when the runner's home is on no volume or bind mount the engine can see.
+  `pools.commands` builds the commands an admin
   is shown: the CLI command (with `--lease-image`) and a `docker run` of the
   runner image (`KIROCREW_PRIVATE_CREWS_RUNNER_IMAGE`, default
   `ghcr.io/kirodotdev/kirocrew-runner:stable`) with `--privileged`, the host's
