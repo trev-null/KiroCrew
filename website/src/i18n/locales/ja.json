@@ -8527,7 +8527,8 @@
       "menu_shared": "共有中…",
       "shared_with_you": "あなたと共有",
       "no_runners": "このサーバーには共有フォルダーを置けるランナーがまだありません。",
-      "unknown_person": "{{why}} 相手が一度サーバーにサインインする必要があります。"
+      "suggestions": "追加するユーザー",
+      "add_email": "{{email}} を追加"
     }
   },
   "hooks": {

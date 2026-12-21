@@ -1,7 +1,7 @@
 """The shared-folder calls this gateway makes to a Private Shared Crews server.
 
 The same transport and refusals as :mod:`.pool_client`, signed in with the
-person's member token: list, make, rename, share and delete folders, open one
+person's member token: look people and groups up, list, make, rename, share and delete folders, open one
 (which puts its lease on a runner), and list or start its sessions. A chat in a
 folder then attaches to the folder's lease over the session channel
 (:mod:`.runner_session`). Server side: ``private_crews.api_folders``.
@@ -29,6 +29,22 @@ def _rows(payload: Any, key: str, status: int) -> list[dict[str, Any]]:
     if not isinstance(rows, list):
         raise ServerRefused(SERVER_ERROR, f"the {key} answer is not a list", status=status)
     return [r for r in rows if isinstance(r, dict)]
+
+
+async def directory(url: str, token: str, query: str, limit: int = 8) -> dict[str, Any]:
+    """``GET /directory``: ``{members, groups}`` whose name, email or group holds ``query``.
+
+    Lists only members who signed in with a verified email, never the caller.
+    """
+    path = API_PREFIX + "/directory?q=" + quote(query, safe="") + "&limit=" + str(int(limit))
+    status, payload = await _request("GET", url + path, token=token)
+    if status != 200:
+        raise _refused_with_message(status, payload, "directory")
+    groups = payload.get("groups") if isinstance(payload, dict) else None
+    return {
+        "members": _rows(payload, "members", status),
+        "groups": [g for g in groups if isinstance(g, str)] if isinstance(groups, list) else [],
+    }
 
 
 async def list_folders(url: str, token: str) -> list[dict[str, Any]]:
@@ -157,6 +173,7 @@ __all__ = [
     "create_folder",
     "create_session",
     "delete_folder",
+    "directory",
     "get_folder",
     "list_all_entries",
     "list_entries",

@@ -245,6 +245,8 @@ export interface PrivateServerFolderShare { type: 'member' | 'group' | 'email'; 
 
 /** A sidebar folder or a chat shared on a server (`GET /api/private-servers/shares/one`). */
 export type ShareKind = 'folder' | 'session'
+/** Someone on a server to share with, as `GET /api/private-servers/shares/people` suggests. */
+export interface ShareSuggestion { type: 'member' | 'group'; id: string; name: string; email: string }
 export interface SharedOnServer {
   serverId: string
   serverName: string
@@ -344,6 +346,8 @@ export function createInstancesEndpoints({ get, post, put, del, patch, j, jfetch
       get('/api/private-servers/shares').then(j) as Promise<{ enabled: boolean; folders: string[]; sessions: string[] }>,
     privateServerShare: (kind: ShareKind, id: string) =>
       get('/api/private-servers/shares/one?kind=' + kind + '&id=' + encodeURIComponent(id)).then(j) as Promise<{ share: SharedOnServer | null }>,
+    privateServerSharePeople: (serverId: string, q: string, signal?: AbortSignal) =>
+      get('/api/private-servers/shares/people?serverId=' + encodeURIComponent(serverId) + '&q=' + encodeURIComponent(q), undefined, signal).then(j) as Promise<{ people: ShareSuggestion[] }>,
     privateServerSetShare: (body: { kind: ShareKind; id: string; serverId: string; people: PrivateServerFolderShare[] }) =>
       put('/api/private-servers/shares/one', body).then(j) as Promise<{ share: SharedOnServer }>,
     privateServerStopShare: (kind: ShareKind, id: string) =>

@@ -3,14 +3,24 @@ import { http, HttpResponse } from 'msw'
 import { afterEach, describe, expect, it } from 'vitest'
 import { server } from '../../integration/mocks/server'
 import { renderWithProviders } from '../test/helpers'
-import { ShareDialogHost, emailsIn, openShareDialog } from './ShareDialog'
-import type { PrivateServer, SharedOnServer } from '../api/client'
+import { ShareDialogHost, openShareDialog } from './ShareDialog'
+import { emailsIn } from './SharePeoplePicker'
+import type { PrivateServer, SharedOnServer, ShareSuggestion } from '../api/client'
 
 const A: PrivateServer = { id: 'ps-aaaaaaaaaaaa', url: 'https://a.example.com', name: 'A', signedIn: true, member: { name: 'Ada', email: 'ada@example.com' } }
 const B: PrivateServer = { ...A, id: 'ps-bbbbbbbbbbbb', url: 'https://b.example.com', name: 'B' }
 
+const PEOPLE: ShareSuggestion[] = [
+  { type: 'member', id: 'm-bea', name: 'Bea Brown', email: 'bea@corp.example' },
+  { type: 'group', id: 'okta:design', name: 'okta:design', email: '' },
+]
+
 function answers(servers: PrivateServer[], share: SharedOnServer | null, puts: unknown[] = [], deletes: string[] = []) {
   server.use(
+    http.get('*/api/private-servers/shares/people', ({ request }) => {
+      const q = (new URL(request.url).searchParams.get('q') ?? '').toLowerCase()
+      return HttpResponse.json({ people: PEOPLE.filter(p => `${p.name} ${p.email} ${p.id}`.toLowerCase().includes(q)) })
+    }),
     http.get('*/api/private-servers', () => HttpResponse.json({ servers })),
     http.get('*/api/private-servers/shares', () => HttpResponse.json({ enabled: true, folders: [], sessions: [] })),
     http.get('*/api/private-servers/shares/one', () => HttpResponse.json({ share })),
@@ -47,6 +57,46 @@ describe('ShareDialog', () => {
       people: [{ type: 'email', id: 'bea@corp.example' }, { type: 'email', id: 'cy@corp.example' }],
     }]))
     await waitFor(() => expect(screen.queryByTestId('share-dialog')).toBeNull())
+  })
+
+  it('suggests people and groups as you type, picked with the keyboard or a click', async () => {
+    const puts: unknown[] = []
+    answers([A], null, puts)
+    renderWithProviders(<ShareDialogHost />)
+    act(() => { openShareDialog({ kind: 'folder', id: 'fold-1', name: 'Website' }) })
+    const box = await screen.findByTestId('share-people')
+    fireEvent.change(box, { target: { value: 'bea' } })
+    const bea = await screen.findByRole('option', { name: /Bea Brown/ })
+    expect(bea).toHaveAttribute('aria-selected', 'true')
+    fireEvent.keyDown(box, { key: 'Enter' })
+    expect(within(screen.getByTestId('share-people-list')).getByText('Bea Brown')).toBeInTheDocument()
+    expect(box).toHaveValue('')
+    fireEvent.change(box, { target: { value: 'des' } })
+    fireEvent.click(await screen.findByRole('option', { name: /design/ }))
+    // Bea is chosen already, so she is not offered again.
+    fireEvent.change(box, { target: { value: 'b' } })
+    await waitFor(() => expect(screen.queryByRole('option', { name: /Bea Brown/ })).toBeNull())
+    fireEvent.click(screen.getByTestId('share-save'))
+    await waitFor(() => expect(puts).toEqual([{
+      kind: 'folder', id: 'fold-1', serverId: A.id,
+      people: [{ type: 'member', id: 'm-bea' }, { type: 'group', id: 'okta:design' }],
+    }]))
+  })
+
+  it('offers an email nobody on the server matches as itself', async () => {
+    const puts: unknown[] = []
+    answers([A], null, puts)
+    renderWithProviders(<ShareDialogHost />)
+    act(() => { openShareDialog({ kind: 'folder', id: 'fold-1', name: 'Website' }) })
+    const box = await screen.findByTestId('share-people')
+    fireEvent.change(box, { target: { value: 'new@corp.example' } })
+    const option = await screen.findByRole('option', { name: /new@corp\.example/ })
+    fireEvent.keyDown(box, { key: 'Enter' })
+    expect(option).not.toBeInTheDocument()
+    fireEvent.click(screen.getByTestId('share-save'))
+    await waitFor(() => expect(puts).toEqual([{
+      kind: 'folder', id: 'fold-1', serverId: A.id, people: [{ type: 'email', id: 'new@corp.example' }],
+    }]))
   })
 
   it('asks which server only when more than one is signed in', async () => {

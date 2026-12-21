@@ -8668,7 +8668,8 @@
       "menu_shared": "Paylaşıldı…",
       "shared_with_you": "Seninle paylaşılanlar",
       "no_runners": "Bu sunucuda henüz paylaşılan bir klasörün duracağı runner yok.",
-      "unknown_person": "{{why}} Kişinin önce sunucuya bir kez giriş yapması gerekir."
+      "suggestions": "Eklenecek kişiler",
+      "add_email": "{{email}} ekle"
     }
   },
   "connectedComputers": {

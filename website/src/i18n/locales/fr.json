@@ -8849,7 +8849,8 @@
       "menu_shared": "Partagé…",
       "shared_with_you": "Partagé avec vous",
       "no_runners": "Ce serveur n'a pas encore de runner pour héberger un dossier partagé.",
-      "unknown_person": "{{why}} Cette personne doit d'abord se connecter une fois au serveur."
+      "suggestions": "Personnes à ajouter",
+      "add_email": "Ajouter {{email}}"
     }
   },
   "hooks": {

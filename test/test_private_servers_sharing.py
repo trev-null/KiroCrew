@@ -225,3 +225,39 @@ async def test_a_server_with_no_runners_says_so_instead_of_sharing(
             await sharing.share("folder", "local-1", "Site", SERVER, [])
         assert refused.value.code == "NO_RUNNERS"
         assert shares.links()["folders"] == {}
+
+
+@pytest.mark.asyncio
+async def test_people_on_the_server_are_suggested_and_an_email_not_there_yet_is_kept(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(shares, "path", lambda: tmp_path / "home" / "shares.json")
+    async with world(tmp_path / "server") as w:
+        pool = await pool_of(w, everyone=True)
+        token = await enroll_token(w, pool["id"])
+        await w.enroll(token["secret"], "linux-1", LINUX)
+        bea = Browser(w.client)
+        await bea.dev_login("bea@corp.example", "Bea")
+        signed = _As(w, {"ada": await _token(w.ada)})
+        monkeypatch.setattr(server_store, "server", signed.server)
+        monkeypatch.setattr(server_store, "connection", signed.connection)
+
+        found = await sharing.suggest(SERVER, "be")
+        assert [(p["type"], p["name"], p["email"]) for p in found] == [
+            ("member", "Bea", "bea@corp.example")
+        ]
+        # Ada does not suggest herself.
+        assert await sharing.suggest(SERVER, "ada@") == []
+
+        # Cy has not signed in yet: the share keeps her email until she does.
+        shared = await sharing.share(
+            "folder",
+            "local-1",
+            "Site",
+            SERVER,
+            [{"type": "member", "id": found[0]["id"]}, {"type": "email", "id": "cy@corp.example"}],
+        )
+        assert sorted((p["type"], p["name"] or p["id"]) for p in shared["people"]) == [
+            ("email", "cy@corp.example"),
+            ("member", "Bea"),
+        ]

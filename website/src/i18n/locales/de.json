@@ -8688,7 +8688,8 @@
       "menu_shared": "Geteilt…",
       "shared_with_you": "Mit dir geteilt",
       "no_runners": "Dieser Server hat noch keine Runner, auf denen ein geteilter Ordner liegen kann.",
-      "unknown_person": "{{why}} Die Person muss sich zuerst einmal beim Server anmelden."
+      "suggestions": "Personen zum Hinzufügen",
+      "add_email": "{{email}} hinzufügen"
     }
   },
   "hooks": {

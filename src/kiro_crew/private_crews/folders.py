@@ -8,8 +8,9 @@ on the folder's pool, asked for in the folder owner's name, since the lease is
 what a pool counts against a person. Its files went with the old lease unless a
 snapshot kept them.
 
-Who may open a folder is its owner and everyone it is shared with, a member or a
-group, read at every call: removing a share or disabling a member refuses their
+Who may open a folder is its owner and everyone it is shared with, a member, a
+group, or an email nobody had signed in with when it was shared (whoever later
+signs in with it verified), read at every call: removing a share or disabling a member refuses their
 next attach and their next frame. Admins manage a folder's shares and may delete
 it, but do not open it unless it is shared with them.
 
@@ -39,7 +40,8 @@ from kiro_crew.private_crews.pools.store_pools import (
     RunnerLease,
 )
 from kiro_crew.private_crews.store import GRANTEE_GROUP, GRANTEE_MEMBER, Member
-from kiro_crew.private_crews.store_folders import Folder
+from kiro_crew.private_crews.store_accounts import valid_email
+from kiro_crew.private_crews.store_folders import GRANTEE_EMAIL, Folder
 
 logger = logging.getLogger(__name__)
 
@@ -69,13 +71,17 @@ class FolderError(Exception):
 
 
 def may_open(store: Any, folder: Folder, member: Member) -> bool:
-    """Whether ``member`` may open ``folder``: its owner or someone it is shared with."""
+    """Whether ``member`` may open ``folder``: its owner or someone it is shared with,
+    by member id, by the email they signed in with verified, or through a group."""
     if not member.is_active:
         return False
     if folder.owner_id == member.id:
         return True
     named = {(s.grantee_type, s.grantee) for s in store.folder_shares(folder.id)}
     if (GRANTEE_MEMBER, member.id) in named:
+        return True
+    email = member.verified_email.lower()
+    if email and (GRANTEE_EMAIL, email) in named:
         return True
     return any((GRANTEE_GROUP, key) in named for key in member.group_keys)
 
@@ -156,17 +162,24 @@ def session_view(store: Any, session: Any) -> dict[str, Any]:
 
 
 def resolve_shares(store: Any, folder: Folder, raw: list[dict[str, Any]]) -> list[tuple[str, str]]:
-    """``raw`` share rows as ``(type, grantee)`` pairs; an email names its verified member."""
+    """``raw`` share rows as ``(type, grantee)`` pairs.
+
+    An email names the active members who signed in with it verified, or, when
+    nobody has yet, stays an email share for whoever does.
+    """
     out: list[tuple[str, str]] = []
     for row in raw:
         kind, grantee = str(row["type"]), str(row["id"]).strip()
-        if kind == "email":
-            matches = [m for m in store.members_by_email(grantee.lower()) if m.is_active]
-            if not matches:
-                raise FolderError(
-                    400, "unknown_person", f"Nobody has signed in here as {grantee} yet."
-                )
-            out.extend((GRANTEE_MEMBER, m.id) for m in matches)
+        if kind == GRANTEE_EMAIL:
+            email = grantee.lower()
+            matches = [m for m in store.members_by_email(email) if m.is_active]
+            if matches:
+                out.extend((GRANTEE_MEMBER, m.id) for m in matches)
+            elif valid_email(email):
+                # Nobody has signed in as them yet: they get it when they do.
+                out.append((GRANTEE_EMAIL, email))
+            else:
+                raise FolderError(400, "invalid_share", f"{grantee} is not an email.")
             continue
         if kind == GRANTEE_MEMBER:
             if not ids.MEMBER_ID_RE.fullmatch(grantee) or store.member(grantee) is None:

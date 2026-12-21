@@ -8527,7 +8527,8 @@
       "menu_shared": "공유 중…",
       "shared_with_you": "나와 공유됨",
       "no_runners": "이 서버에는 아직 공유 폴더를 둘 러너가 없습니다.",
-      "unknown_person": "{{why}} 그 사람이 먼저 서버에 한 번 로그인해야 합니다."
+      "suggestions": "추가할 사용자",
+      "add_email": "{{email}} 추가"
     }
   },
   "hooks": {

@@ -3863,7 +3863,8 @@
       "menu_shared": "Shared…",
       "shared_with_you": "Shared with you",
       "no_runners": "This server has no runners a shared folder can live on yet.",
-      "unknown_person": "{{why}} They need to sign in to the server once first."
+      "suggestions": "People to add",
+      "add_email": "Add {{email}}"
     }
   },
   "connectedComputers": {
