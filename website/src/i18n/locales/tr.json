@@ -22484,6 +22484,13 @@
         "starting_agent": "Ajan başlatılıyor",
         "waiting_for_runner": "Çalıştırıcı bekleniyor"
       },
+      "availability": {
+        "none": "{{pool}} içinde çevrimiçi çalıştırıcı yok. Başka bir havuz seçin veya bu havuz için bir çalıştırıcı başlatın.",
+        "scaling": "{{pool}} içinde henüz çalışan bir çalıştırıcı yok. Bir tanesi başlatılıyor.",
+        "busy": "{{pool}} içinde meşgul çalıştırıcılar: {{used}} / {{capacity}}. Sıradaki yeriniz: {{position}}.",
+        "waiting": "{{pool}} içinde boş bir çalıştırıcı bekleniyor. Sıradaki yeriniz: {{position}}.",
+        "typicalWait": "Olağan bekleme: {{wait}}."
+      },
       "startingHeader": "{{name}} hazırlanıyor",
       "startingTitle": "{{name}} başlatılıyor: {{stage}} ({{elapsed}})",
       "stepDone": "tamamlandı",

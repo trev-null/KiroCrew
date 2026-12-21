@@ -23037,6 +23037,13 @@
         "starting_agent": "Démarrage de l’agent",
         "waiting_for_runner": "En attente d’un exécuteur"
       },
+      "availability": {
+        "none": "Aucun exécuteur n’est en ligne dans {{pool}}. Choisissez un autre pool ou démarrez un exécuteur pour celui-ci.",
+        "scaling": "Aucun exécuteur n’est encore actif dans {{pool}}. Un exécuteur est en cours de démarrage.",
+        "busy": "Exécuteurs occupés dans {{pool}} : {{used}} sur {{capacity}}. Votre place dans la file : {{position}}.",
+        "waiting": "En attente d’un exécuteur libre dans {{pool}}. Votre place dans la file : {{position}}.",
+        "typicalWait": "Attente habituelle : {{wait}}."
+      },
       "startingTitle": "Démarrage de {{name}} : {{stage}} ({{elapsed}})",
       "lockedTitle": "S’exécute sur {{name}}. Fixé pour ce chat.",
       "fixedLabel": "Verrouillé",

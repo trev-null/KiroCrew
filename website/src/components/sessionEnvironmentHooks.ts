@@ -1,9 +1,9 @@
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useMemo, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
-import { api, type SessionEnvironmentStartStage } from '../api/client'
+import { api, type RunnerAvailability, type SessionEnvironmentStartStage } from '../api/client'
 import { ApiError, apiErrorCode } from '../api/apiError'
-import { fmtElapsed } from '../i18n/format'
+import { fmtElapsed, fmtNumber } from '../i18n/format'
 
 /* The slot-environment query and the hooks other surfaces read it through.
  * Kept apart from SessionEnvironmentChip so the chat bundle can import these
@@ -23,6 +23,38 @@ function stageText(t: (key: string) => string, stage: SessionEnvironmentStartSta
     case 'starting_agent': return t('sessionEnvironments.picker.stage.starting_agent')
     default: return t('sessionEnvironments.picker.stage.checking')
   }
+}
+
+/** What a start waiting for a server runner waits on, as one line, or ''. An
+ *  empty pool says so at once, with the way out; a busy one gives the place in
+ *  line and, once the pool has one, its typical wait. */
+export function runnerAvailabilityNote(
+  t: (key: string, values?: Record<string, string>) => string,
+  a: RunnerAvailability | undefined,
+): { text: string; empty: boolean } | null {
+  if (!a) return null
+  const pool = a.pool
+  const position = fmtNumber(a.position)
+  let text: string
+  let empty = false
+  if (a.runners_online === 0 && !a.autoscales) {
+    text = t('sessionEnvironments.picker.availability.none', { pool })
+    empty = true
+  } else if (a.runners_online === 0) {
+    text = t('sessionEnvironments.picker.availability.scaling', { pool })
+  } else if (a.free === 0) {
+    text = t('sessionEnvironments.picker.availability.busy', {
+      pool, used: fmtNumber(a.in_use), capacity: fmtNumber(a.capacity), position,
+    })
+  } else {
+    text = t('sessionEnvironments.picker.availability.waiting', { pool, position })
+  }
+  if (!empty && a.typical_wait_seconds) {
+    text += ' ' + t('sessionEnvironments.picker.availability.typicalWait', {
+      wait: fmtElapsed(a.typical_wait_seconds * 1000, { wholeSeconds: true }),
+    })
+  }
+  return { text, empty }
 }
 
 export const slotEnvironmentQueryKey = (slot: string) => ['slot-environment', slot] as const
@@ -147,6 +179,7 @@ export function useEnvironmentStartLabel(
   const pendingSetup = remote && !reconnecting && !reported && data?.attached === false
   const stageKey: SessionEnvironmentStartStage | null = reported?.stage ?? (pendingSetup ? 'checking' : null)
   const entered = reported?.entered
+  const availability = stageKey === 'waiting_for_runner' ? reported?.availability : undefined
   const sincePoll = Math.max(0, Date.now() - dataUpdatedAt)
   // The ONE timer: how long the current step has run (shown on that step).
   const stageMs = reported
@@ -157,6 +190,9 @@ export function useEnvironmentStartLabel(
   const profileName = data?.profile_name || (data?.profiles?.find((p) => p.id === data?.profile)?.name ?? data?.profile ?? '')
   const label = stageKey ? t('sessionEnvironments.picker.startingHeader', { name: profileName }) : ''
   // Stable identity between polls for the memoized footer.
+  const note = runnerAvailabilityNote(t, availability)
+  const noteText = note?.text ?? ''
+  const noteEmpty = !!note?.empty
   return useMemo(() => {
     if (!stageKey || !label) return null
     // Waiting for a free runner is shown only to a start that waited.
@@ -170,8 +206,8 @@ export function useEnvironmentStartLabel(
       label: stageText(t, key),
       state: i === current ? 'current' : i > current ? 'pending' : 'done',
     }))
-    return { label, stage, elapsed, steps }
-  }, [label, stage, elapsed, stageKey, entered, t])
+    return { label, stage, elapsed, steps, note: noteText, noteEmpty }
+  }, [label, stage, elapsed, stageKey, entered, t, noteText, noteEmpty])
 }
 
 const START_STAGE_ORDER: SessionEnvironmentStartStage[] = ['checking', 'waiting_for_runner', 'provisioning', 'connecting', 'starting_agent']
@@ -189,4 +225,8 @@ export interface EnvironmentStart {
   stage: string
   elapsed: string
   steps: EnvironmentStartStep[]
+  /** While waiting for a server runner: what the wait is on, or ''. */
+  note?: string
+  /** The note says the pool has no runner online: another pool is the way out. */
+  noteEmpty?: boolean
 }

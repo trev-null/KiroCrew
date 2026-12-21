@@ -39,7 +39,11 @@ from kiro_crew.private_servers import pool_client
 from kiro_crew.private_servers import session_host_contract as contract
 from kiro_crew.private_servers.client import USER_AGENT, ServerRefused
 from kiro_crew.private_servers.pool_choices import parse_choice_id
-from kiro_crew.session_environment import SessionEnvironmentUnavailable, report_start_stage
+from kiro_crew.session_environment import (
+    SessionEnvironmentUnavailable,
+    report_runner_availability,
+    report_start_stage,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -179,6 +183,42 @@ async def prepare_runner_session(
     )
 
 
+_AVAILABILITY_COUNTS = ("runners_online", "capacity", "in_use", "free", "position")
+_MAX_POOL_NAME = 128
+
+
+def availability_of(lease: dict[str, Any]) -> Optional[dict[str, Any]]:
+    """The server's reading of what a waiting lease waits on, in the shape the chat
+    shows, or ``None`` when the server sent none (an older server) or it is unreadable.
+    """
+    raw = lease.get("availability")
+    if not isinstance(raw, dict):
+        return None
+    out: dict[str, Any] = {"pool": str(raw.get("pool") or "")[:_MAX_POOL_NAME]}
+    for name in _AVAILABILITY_COUNTS:
+        value = raw.get(name)
+        if not isinstance(value, int) or isinstance(value, bool) or value < 0:
+            return None
+        out[name] = value
+    out["autoscales"] = raw.get("autoscales") is True
+    wait = raw.get("typical_wait_seconds")
+    out["typical_wait_seconds"] = (
+        float(wait)
+        if isinstance(wait, (int, float)) and not isinstance(wait, bool) and wait >= 0
+        else None
+    )
+    return out
+
+
+def _no_runner(availability: Optional[dict[str, Any]]) -> bool:
+    """No runner online, and the pool brings none up by itself."""
+    return (
+        availability is not None
+        and availability["runners_online"] == 0
+        and not availability["autoscales"]
+    )
+
+
 async def _wait_placed(
     url: str, token: str, lease_id: str, lease: dict[str, Any], session_key: str
 ) -> dict[str, Any]:
@@ -191,7 +231,17 @@ async def _wait_placed(
         report_start_stage(
             session_key, "waiting_for_runner" if state == "waiting" else "provisioning"
         )
+        availability = availability_of(lease) if state == "waiting" else None
+        if availability is not None:
+            # Read on every poll, so the chat says at once that the pool is empty
+            # and keeps the place in line current.
+            report_runner_availability(session_key, availability)
         if time.monotonic() > deadline:
+            if _no_runner(availability):
+                raise SessionEnvironmentUnavailable(
+                    "no runner came online in this pool; pick another pool, or start a "
+                    "runner for this one"
+                )
             raise SessionEnvironmentUnavailable(
                 "no runner in this pool took the chat in time; try again, or pick another pool"
             )

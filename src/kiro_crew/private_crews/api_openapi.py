@@ -255,6 +255,23 @@ LEASE = _obj(
         "runner_id": _NULL_STR,
         "runner_name": _NULL_STR,
         "runner_facts": {"type": ["object", "null"]},
+        "availability": {
+            "type": ["object", "null"],
+            "description": "While the lease waits: the first pool it asked for, how many "
+            "of its runners are online, free and in use, whether it adds runners by "
+            "itself, the lease's place in that pool's line (1 is next) and the pool's "
+            "typical wait in seconds.",
+            "properties": {
+                "pool": _STR,
+                "runners_online": _INT,
+                "capacity": _INT,
+                "in_use": _INT,
+                "free": _INT,
+                "autoscales": _BOOL,
+                "position": _INT,
+                "typical_wait_seconds": _NULL_NUM,
+            },
+        },
         "state": {
             "type": "string",
             "enum": [

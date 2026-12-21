@@ -102,6 +102,7 @@ import { createEmbeddingEndpoints } from './client/embedding'
 import type { DecisionsConsentData } from './client/decisions'
 import { resetCrewChatIdCache } from './chatCrewApi'
 import { registerModuleStateReset } from '../lib/moduleStateReset'
+import type { RunnerAvailability } from './client/instances'
 
 export type { TunnelStatus } from './client/system'
 export type { WakaTimeStatsEntry, WakaTimeStats, WakaTimeOauthStatus } from './client/telemetry'
@@ -204,6 +205,7 @@ export type {
   PrivateServerHarnessProfile,
   PrivateServerDesktopRunner,
   HarnessRemoteLogin,
+  RunnerAvailability,
   PrivateServerFolder,
   PrivateServerFolderSession,
   PrivateServerFolderShare,
@@ -1191,6 +1193,8 @@ export interface SlotEnvironment {
     entered?: SessionEnvironmentStartStage[]
     /** The gateway already had this session attached: an engine restart. */
     reconnect?: boolean
+    /** While waiting for a server runner: what the wait is on. Older gateways omit it. */
+    availability?: RunnerAvailability
   } | null
 }
 

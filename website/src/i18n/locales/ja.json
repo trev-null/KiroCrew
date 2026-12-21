@@ -22001,6 +22001,13 @@
         "starting_agent": "エージェントを起動中",
         "waiting_for_runner": "ランナーを待機中"
       },
+      "availability": {
+        "none": "{{pool}} にオンラインのランナーがありません。別のプールを選ぶか、このプールのランナーを起動してください。",
+        "scaling": "{{pool}} にはまだ稼働中のランナーがありません。1 台を起動しています。",
+        "busy": "{{pool}} の使用中ランナー: {{capacity}} 台中 {{used}} 台。待ち順: {{position}} 番目。",
+        "waiting": "{{pool}} の空きランナーを待っています。待ち順: {{position}} 番目。",
+        "typicalWait": "通常の待ち時間: {{wait}}。"
+      },
       "startingTitle": "{{name}} を起動中：{{stage}}（{{elapsed}}）",
       "lockedTitle": "{{name}} で実行。このチャットでは固定です。",
       "fixedLabel": "ロック済み",

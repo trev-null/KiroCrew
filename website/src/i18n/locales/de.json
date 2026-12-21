@@ -22519,6 +22519,13 @@
         "starting_agent": "Agent wird gestartet",
         "waiting_for_runner": "Warten auf einen Runner"
       },
+      "availability": {
+        "none": "In {{pool}} ist kein Runner online. Wähle einen anderen Pool oder starte einen Runner für diesen.",
+        "scaling": "In {{pool}} läuft noch kein Runner. Einer wird gerade gestartet.",
+        "busy": "Belegte Runner in {{pool}}: {{used}} von {{capacity}}. Dein Platz in der Warteschlange: {{position}}.",
+        "waiting": "Warten auf einen freien Runner in {{pool}}. Dein Platz in der Warteschlange: {{position}}.",
+        "typicalWait": "Übliche Wartezeit: {{wait}}."
+      },
       "startingTitle": "{{name}} wird gestartet: {{stage}} ({{elapsed}})",
       "lockedTitle": "Läuft auf {{name}}. Für diesen Chat festgelegt.",
       "fixedLabel": "Gesperrt",

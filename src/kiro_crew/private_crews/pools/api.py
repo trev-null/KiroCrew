@@ -346,7 +346,41 @@ def _lease_view(ctx: ServerContext, lease: RunnerLease) -> dict[str, Any]:
     view["pool_name"] = pool.name if pool else None
     view["runner_name"] = runner.name if runner else None
     view["runner_facts"] = runner.facts if runner else None
+    view["availability"] = _availability(ctx, lease)
     return view
+
+
+def _availability(ctx: ServerContext, lease: RunnerLease) -> Optional[dict[str, Any]]:
+    """What a waiting lease waits on, so its asker can say so (runs under the store).
+
+    The first pool it asked for, as its owner sees it: the runners online that
+    could take it, how many are free, whether the pool adds runners by itself, and
+    the lease's place among the leases waiting there, oldest first. ``None`` once
+    the lease is past waiting.
+    """
+    store = ctx.store
+    if lease.state != LEASE_WAITING or not lease.pools:
+        return None
+    pool = store.pool(lease.pools[0])
+    if pool is None:
+        return None
+    view = _pool_view(ctx, pool, admin=False, member=store.member(lease.owner_id))
+    mine = (lease.requested_at, lease.id)
+    ahead = sum(
+        1
+        for other in store.runner_leases(states=(LEASE_WAITING,), limit=1000)
+        if other.id != lease.id and pool.id in other.pools and (other.requested_at, other.id) < mine
+    )
+    return {
+        "pool": pool.name,
+        "runners_online": view["runners_online"],
+        "capacity": view["capacity"],
+        "in_use": view["in_use"],
+        "free": view["free"],
+        "autoscales": bool(pool_settings(pool).autoscale.max),
+        "position": ahead + 1,
+        "typical_wait_seconds": view["typical_wait_seconds"],
+    }
 
 
 # -- admin --------------------------------------------------------------------------------

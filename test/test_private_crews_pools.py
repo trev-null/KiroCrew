@@ -243,6 +243,35 @@ async def test_a_lease_waits_for_a_runner_and_an_impossible_one_is_refused(tmp_p
 
 
 @pytest.mark.asyncio
+async def test_a_waiting_lease_says_what_it_waits_on_and_its_place_in_line(
+    tmp_path: Path,
+) -> None:
+    async with world(tmp_path) as w:
+        pool = await pool_of(w, everyone=True)
+        token = await enroll_token(w, pool["id"])
+        await w.enroll(token["secret"], "linux-1", LINUX)
+        leases = []
+        for _ in range(4):
+            status, body, _ = await w.ada.post(
+                "/api/v1/leases", {"kind": "workspace", "pools": [pool["id"]]}
+            )
+            assert status == 201
+            leases.append(body["lease"])
+        placed, _second, third, fourth = leases
+        assert placed["state"] == "starting" and placed["availability"] is None
+        assert third["state"] == fourth["state"] == "waiting"
+        _s, body, _ = await w.ada.get(f"/api/v1/leases/{third['id']}")
+        found = body["lease"]["availability"]
+        assert found["pool"] == pool["name"] and found["runners_online"] == 1
+        assert found["free"] == 0 and found["in_use"] == found["capacity"] == 2
+        assert found["autoscales"] is False
+        _s, body, _ = await w.ada.get(f"/api/v1/leases/{fourth['id']}")
+        # The line is the order the sweep places in (requested_at, then id), so two
+        # leases asked for in one tick of the test clock hold places 1 and 2.
+        assert sorted([found["position"], body["lease"]["availability"]["position"]]) == [1, 2]
+
+
+@pytest.mark.asyncio
 async def test_a_hold_past_the_persons_cap_ends_the_lease(tmp_path: Path) -> None:
     async with world(tmp_path) as w:
         pool = await pool_of(w, everyone=True, hold={"per_person": 1})
