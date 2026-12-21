@@ -29,6 +29,16 @@ logger = logging.getLogger(__name__)
 _END_POLL_SECONDS = 2.0
 _SPAWN_WAIT_SECONDS = 900.0
 _WATCHERS: set["asyncio.Future[Any]"] = set()
+#: Session key -> ``id`` of the runtime piping it to a runner, while that runtime lives.
+#: A runner chat has no remote workspace on this computer, so this is how the chat's
+#: environment read (``attached``) tells a chat already talking to its runner from one
+#: still setting up.
+_ATTACHED: dict[str, int] = {}
+
+
+def attached(session_key: str) -> bool:
+    """Whether ``session_key``'s runtime is piped to the agent its runner hosts."""
+    return session_key in _ATTACHED
 
 
 async def attach_runner_engine(
@@ -43,6 +53,7 @@ async def attach_runner_engine(
     relay = RunnerSessionRelay(prepared, harness, contract.MODE_ASK)
     await relay.start()
     set_remote_engine(runtime, relay)
+    _ATTACHED[session_key] = id(runtime)
     report_start_stage(session_key, "starting_agent")
 
     async def close_when_ended() -> None:
@@ -54,6 +65,8 @@ async def attach_runner_engine(
             waited += _END_POLL_SECONDS
         while runtime.is_alive():
             await asyncio.sleep(_END_POLL_SECONDS)
+        if _ATTACHED.get(session_key) == id(runtime):
+            del _ATTACHED[session_key]
         with contextlib.suppress(Exception):
             await relay.close()
 
@@ -62,4 +75,4 @@ async def attach_runner_engine(
     watcher.add_done_callback(_WATCHERS.discard)
 
 
-__all__ = ["attach_runner_engine"]
+__all__ = ["attach_runner_engine", "attached"]

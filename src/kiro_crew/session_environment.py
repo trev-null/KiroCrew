@@ -67,7 +67,8 @@ def report_start_stage(session_key: str | None, stage: str) -> None:
         _start_progress.pop(next(iter(_start_progress)))
     _start_progress[session_key] = _StartProgress(
         stage=stage,
-        entered_at=now,
+        # A stage reported again (each poll of a wait for a runner) keeps its clock.
+        entered_at=previous.entered_at if previous is not None and previous.stage == stage else now,
         began_at=began,
         stages=entered,
         reconnect=reconnect,
