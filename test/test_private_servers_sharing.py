@@ -292,7 +292,10 @@ async def test_the_owner_sees_the_chats_others_start_in_a_folder_they_share(
             _row("user", "Make the header sticky", "2026-12-21T09:00:01Z"),
             _row("assistant", "Done.", "2026-12-21T09:00:02Z"),
         ]
-        assert await mirror.post_turns("dashboard:a", "Header", ["local-1"], window) == 2
+        assert (
+            await mirror.post_turns("dashboard:a", "dashboard:a", "Header", ["local-1"], window)
+            == 2
+        )
         assert await sharing.teammate_chats(["dashboard:a"]) == {}
         assert await sharing.teammate_chats([]) == {}
 
