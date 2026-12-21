@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { http, HttpResponse } from 'msw'
 import { Provider } from 'react-redux'
@@ -9,6 +9,7 @@ import { ThemeProvider } from '../hooks/useTheme'
 import { createTestStore } from '../test/helpers'
 import { portalApi } from './api'
 import { PortalApp } from './PortalApp'
+import { SIGN_IN_MARKED_DONE_KEY } from './pages/SetupChecklist'
 import { seedGatewayReads } from './queryClient'
 import { BRAND_ACCENT_STYLE_ID, brandAccentCss } from '../whiteLabel/brandAccent'
 import type { ServerInfo } from './types'
@@ -107,6 +108,7 @@ describe('the portal', () => {
       http.get('*/api/v1/pools', () => HttpResponse.json({ pools: [] })),
       http.get('*/api/v1/leases', () => HttpResponse.json({ leases: [] })),
       http.get('*/api/v1/admin/pools', () => HttpResponse.json({ pools: [] })),
+      http.get('*/api/v1/admin/members', () => HttpResponse.json({ members: [ADA] })),
     )
     const view = renderPortal('/')
     const card = await screen.findByTestId('setup-checklist')
@@ -118,6 +120,49 @@ describe('the portal', () => {
     expect(screen.getByText('Administration')).toBeVisible()
     expect(screen.queryByText("You're all set")).toBeNull()
     view.unmount()
+  })
+
+  it('ticks the sign-in step once the server has a second member', async () => {
+    const SAM = { ...ADA, id: 'm2', email: 'sam@example.com', name: 'Sam Rivera', role: 'member' }
+    server.use(
+      http.get('*/api/v1/info', () => HttpResponse.json({ ...INFO, providers: [] })),
+      http.get('*/api/v1/me', () => HttpResponse.json({ member: ADA, csrf: 'c' })),
+      http.get('*/api/v1/pools', () => HttpResponse.json({ pools: [] })),
+      http.get('*/api/v1/leases', () => HttpResponse.json({ leases: [] })),
+      http.get('*/api/v1/admin/pools', () => HttpResponse.json({ pools: [] })),
+      http.get('*/api/v1/admin/members', () => HttpResponse.json({ members: [ADA, SAM] })),
+    )
+    const view = renderPortal('/')
+    expect(await screen.findByTestId('setup-checklist')).toHaveTextContent('1 of 3 steps done')
+    expect(screen.getByTestId('setup-step-sign-in')).toHaveAttribute('data-done', 'true')
+    expect(screen.queryByTestId('setup-mark-done-sign-in')).toBeNull()
+    view.unmount()
+  })
+
+  it('lets an administrator mark the sign-in step done, and remembers it', async () => {
+    server.use(
+      http.get('*/api/v1/info', () => HttpResponse.json({ ...INFO, providers: [] })),
+      http.get('*/api/v1/me', () => HttpResponse.json({ member: ADA, csrf: 'c' })),
+      http.get('*/api/v1/pools', () => HttpResponse.json({ pools: [] })),
+      http.get('*/api/v1/leases', () => HttpResponse.json({ leases: [] })),
+      http.get('*/api/v1/admin/pools', () => HttpResponse.json({ pools: [] })),
+      http.get('*/api/v1/admin/members', () => HttpResponse.json({ members: [ADA] })),
+    )
+    try {
+      const view = renderPortal('/')
+      expect(await screen.findByTestId('setup-checklist')).toHaveTextContent('0 of 3 steps done')
+      expect(screen.queryByTestId('setup-mark-done-pool')).toBeNull()
+      fireEvent.click(screen.getByTestId('setup-mark-done-sign-in'))
+      await waitFor(() => expect(screen.getByTestId('setup-step-sign-in')).toHaveAttribute('data-done', 'true'))
+      expect(screen.getByTestId('setup-checklist')).toHaveTextContent('1 of 3 steps done')
+      view.unmount()
+
+      const again = renderPortal('/')
+      expect(await screen.findByTestId('setup-checklist')).toHaveTextContent('1 of 3 steps done')
+      again.unmount()
+    } finally {
+      localStorage.removeItem(SIGN_IN_MARKED_DONE_KEY)
+    }
   })
 
   it('lists only API tokens on the Keys page', async () => {

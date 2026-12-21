@@ -24069,6 +24069,7 @@
     },
     "setupSteps": {
       "done": "(पूरा)",
+      "mark_done": "पूरा हुआ चिह्नित करें",
       "progress": "{{total}} में से {{done}} चरण पूरे",
       "runner": "एक रनर जोड़ें",
       "runner_action": "रनर जोड़ें",

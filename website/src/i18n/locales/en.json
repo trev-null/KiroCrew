@@ -11077,6 +11077,7 @@
     },
     "setupSteps": {
       "done": "(done)",
+      "mark_done": "Mark as done",
       "progress": "{{done}} of {{total}} steps done",
       "runner": "Connect a runner",
       "runner_action": "Add a runner",

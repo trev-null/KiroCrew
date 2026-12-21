@@ -24069,6 +24069,7 @@
     },
     "setupSteps": {
       "done": "(erledigt)",
+      "mark_done": "Als erledigt markieren",
       "progress": "{{done}} von {{total}} Schritten erledigt",
       "runner": "Verbinde einen Runner",
       "runner_action": "Runner hinzufügen",

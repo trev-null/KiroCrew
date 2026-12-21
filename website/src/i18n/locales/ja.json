@@ -23542,6 +23542,7 @@
     },
     "setupSteps": {
       "done": "（完了）",
+      "mark_done": "完了にする",
       "progress": "{{total}} ステップ中 {{done}} 完了",
       "runner": "ランナーを接続",
       "runner_action": "ランナーを追加",

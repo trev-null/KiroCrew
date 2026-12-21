@@ -3,41 +3,65 @@
  * Machines page that walks them from a fresh install to a first runner people
  * can use.
  *
- * Each step reads the server as it is (sign-in providers, runner pools and
- * their runners), so a step ticks itself once it is done wherever it was done
- * from, and the card leaves for good once every step is done or the
+ * Each step reads the server as it is (sign-in providers, members, runner
+ * pools and their runners), so a step ticks itself once it is done wherever it
+ * was done from, and the card leaves for good once every step is done or the
  * administrator dismisses it on this browser.
+ *
+ * Sign-in is done once a provider is connected or a second member exists (a
+ * local account added with a password, or someone who signed in), and the
+ * administrator can mark it done themselves on this browser: a server that
+ * keeps only local accounts has nothing more to set up.
  */
 import { useQuery } from '@tanstack/react-query'
 import { motion } from 'framer-motion'
+import { useState } from 'react'
 import { Check, ChevronRight, X } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import { FirstRunConfetti } from '../../components/FirstRunConfetti'
 import { Btn, IconButton } from '../../components/ui'
 import { i18nT } from '../../i18n/t'
+import { safeGetItem, safeSetItem } from '../../utils/safeStorage'
 import { portalApi } from '../api'
 import { QK, useServerInfo } from '../queries'
 import { ROUTES, settingsPath } from '../routes'
 import { ART, ArtMark } from '../art'
 
 export const SETUP_DISMISSED_KEY = 'pcs-setup-dismissed'
+/** Set when the administrator marks the sign-in step done on this browser. */
+export const SIGN_IN_MARKED_DONE_KEY = 'pcs-setup-sign-in-done'
 
-interface Step { id: string; label: string; hint: string; done: boolean; action: string; go: () => void }
+interface Step {
+  id: string
+  label: string
+  hint: string
+  done: boolean
+  action: string
+  go: () => void
+  /** Ticks the step by hand, for a step the server's state cannot prove. */
+  markDone?: () => void
+}
 
 /** The steps still to take, or null while the server's state is loading. */
 export function useSetupSteps(enabled: boolean): Step[] | null {
   const navigate = useNavigate()
   const info = useServerInfo()
   const pools = useQuery({ queryKey: QK.pools, queryFn: portalApi.listPoolsAdmin, enabled, staleTime: 15_000 })
-  if (!enabled || !info.data || !pools.data) return null
+  const members = useQuery({ queryKey: QK.members, queryFn: portalApi.listMembers, enabled, staleTime: 15_000 })
+  const [signInMarked, setSignInMarked] = useState(() => safeGetItem(SIGN_IN_MARKED_DONE_KEY) === '1')
+  if (!enabled || !info.data || !pools.data || !members.data) return null
   return [
     {
       id: 'sign-in',
       label: i18nT('privateCrews.setupSteps.sign_in'),
       hint: i18nT('privateCrews.setupSteps.sign_in_hint'),
-      done: info.data.providers.length > 0,
+      done: signInMarked || info.data.providers.length > 0 || members.data.length > 1,
       action: i18nT('privateCrews.setupSteps.sign_in_action'),
       go: () => navigate(settingsPath('sign_in')),
+      markDone: () => {
+        safeSetItem(SIGN_IN_MARKED_DONE_KEY, '1')
+        setSignInMarked(true)
+      },
     },
     {
       id: 'pool',
@@ -118,10 +142,18 @@ export function SetupChecklist({ steps, celebrate, onDismiss }: { steps: Step[];
               {!s.done && <div className="text-[12.5px] text-muted">{s.hint}</div>}
             </div>
             {!s.done && (
-              <Btn primary={s === next} onClick={s.go} data-testid={`setup-go-${s.id}`} className="col-start-2 justify-self-start whitespace-nowrap @[30rem]/steps:col-start-3">
-                {s.action}
-                <ChevronRight className="lucide-inline" aria-hidden="true" />
-              </Btn>
+              <div className="col-start-2 flex flex-wrap items-center gap-2 justify-self-start @[30rem]/steps:col-start-3" data-testid={`setup-actions-${s.id}`}>
+                {s.markDone && (
+                  <Btn onClick={s.markDone} data-testid={`setup-mark-done-${s.id}`} className="whitespace-nowrap">
+                    <Check className="lucide-inline" aria-hidden="true" />
+                    {i18nT('privateCrews.setupSteps.mark_done')}
+                  </Btn>
+                )}
+                <Btn primary={s === next} onClick={s.go} data-testid={`setup-go-${s.id}`} className="whitespace-nowrap">
+                  {s.action}
+                  <ChevronRight className="lucide-inline" aria-hidden="true" />
+                </Btn>
+              </div>
             )}
           </li>
         ))}

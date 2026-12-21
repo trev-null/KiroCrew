@@ -23542,6 +23542,7 @@
     },
     "setupSteps": {
       "done": "(완료)",
+      "mark_done": "완료로 표시",
       "progress": "{{total}}단계 중 {{done}}단계 완료",
       "runner": "러너 연결",
       "runner_action": "러너 추가",
