@@ -122,8 +122,10 @@ async def _server_pool_rows() -> list[dict[str, object]]:
 
 
 def _server_row_label(row: dict[str, object]) -> str:
-    """``<pool> on <server>`` for a server's pool or folder row, at most 256 characters."""
-    name, server = str(row.get("name") or ""), str(row.get("server") or "")
+    """``<pool> on <server>`` for a server's pool or folder row, at most 256 characters.
+
+    A folder row names its pool: the folder is what is shared, not where the chat runs."""
+    name, server = str(row.get("pool_name") or row.get("name") or ""), str(row.get("server") or "")
     label = f"{name} on {server}" if name and server else name or server
     return label[:256]
 
@@ -149,6 +151,38 @@ def _profile_name(profile: str, profiles: list[dict[str, object]], placement: di
         if server is not None and server.get("name"):
             return f"a runner on {server['name']}"
     return profile
+
+
+def _runs_on(
+    session_key: str, profile: str | None, profiles: list[dict[str, object]]
+) -> dict[str, str] | None:
+    """The pool, runner and server a chat on a server runner uses; None for any other chat.
+
+    A shared folder's listed row follows its lease, so its runner wins; else the
+    runner the chat's live runtime is piped to. ``runner`` is empty until one is known."""
+    from kiro_crew.private_servers import folder_choices, pool_choices
+    from kiro_crew.private_servers.runner_engine import attached_session
+
+    row = next((r for r in profiles if r.get("id") == profile), {})
+    live = attached_session(session_key)
+    if live is not None and live.profile_id != profile:
+        live = None
+    provider = row.get("provider")
+    if provider == folder_choices.PROVIDER_ID:
+        pool = row.get("pool_name")
+    elif provider == pool_choices.PROVIDER_ID:
+        pool = row.get("name")
+    else:
+        pool = ""
+    pool = str(pool or "") or (live.pool_name if live is not None else "")
+    if not pool:
+        return None
+    return {
+        "pool": pool,
+        "runner": str(row.get("runner_name") or "")
+        or (live.runner_name if live is not None else ""),
+        "server": str(row.get("server") or "") or (live.server_name if live is not None else ""),
+    }
 
 
 def _person_for(request: web.Request, slot: object) -> str:
@@ -646,6 +680,8 @@ async def api_chat_slot_environment_get(request: web.Request) -> web.Response:
                 if profile
                 else None
             ),
+            # A chat on a server runner: the pool, runner and server in use.
+            "runs_on": _runs_on(key, profile, profiles) if profile else None,
             "provider": choice[2] if choice else None,
             # A pick that takes over with the chat's next message; null when none waits.
             "next": (
