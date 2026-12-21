@@ -95,7 +95,7 @@ async def api_runner_host_activity(request: web.Request) -> web.Response:
 async def _take_env(state: DashboardState, env: dict[str, str]) -> None:
     """Run the threads started here on the sign-in and secrets the chat runs on now.
 
-    A name the host no longer gives is taken back. A thread already running on an
+    A name the host stopped giving is taken back. A thread already running on an
     older value starts its harness again, with its conversation: at once, or when
     its turn ends.
     """

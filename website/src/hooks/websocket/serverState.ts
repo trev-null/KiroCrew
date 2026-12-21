@@ -116,6 +116,10 @@ const ARTIFACT_TARGETS: readonly RefreshTarget[] = [
 // (`/api/mcp/active`) that its menu re-runs each time it opens.
 const MCP_SERVERS_TARGET: RefreshTarget = { queryKey: ['mcp-servers'], exact: true }
 
+/** Outside `ALL_TARGETS`: the crew list polls itself, and with crews turned off its
+ *  read is refused, which the error re-read below would repeat on every frame. */
+const INSTANCES_TARGET: RefreshTarget = { queryKey: ['instances'], exact: true }
+
 /** Every cache a `refresh` frame can make stale. */
 const ALL_TARGETS: readonly RefreshTarget[] = [
   ...CRON_TARGETS,
@@ -187,7 +191,7 @@ const NARROW_KINDS: Readonly<Record<string, readonly RefreshTarget[]>> = {
   cron_history: CRON_TARGETS,
   mcp_servers: [MCP_SERVERS_TARGET],
   artifact_folders: ARTIFACT_TARGETS,
-  instances: [{ queryKey: ['instances'], exact: true }],
+  instances: [INSTANCES_TARGET],
 }
 
 /** Invalidate one cache a frame made stale. The crew registry (and the roster under
@@ -361,6 +365,7 @@ export function invalidateRefreshQueries(
     if (named.some(t => sameTarget(t, target))) qc.invalidateQueries(target)
     else qc.invalidateQueries({ ...target, predicate: query => query.state.status === 'error' })
   }
+  if (named.includes(INSTANCES_TARGET)) qc.invalidateQueries(INSTANCES_TARGET)
   if (cronsNamed) onCronsStale?.()
 }
 

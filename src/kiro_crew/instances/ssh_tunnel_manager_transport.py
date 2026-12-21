@@ -885,7 +885,9 @@ async def _mint_for(self: SshTunnelManager, inst: Instance, params: _TransportPa
         )
     if params.method == RUNNER_METHOD:
         port = _forward_port_kwarg(self._tunnels, inst.id).get("embed_forward_port", 0)
-        return _Mint(await _mint_over_runner(self, inst, inst.ttl, self._parent_port, port))
+        return _Mint(
+            await _mint_over_runner(self._tunnels.get(inst.id), inst.ttl, self._parent_port, port)
+        )
     if params.method == "ssm":
         return _Mint(
             await mint_remote_token_ssm(
@@ -914,12 +916,11 @@ async def _mint_for(self: SshTunnelManager, inst: Instance, params: _TransportPa
 
 
 async def _mint_over_runner(
-    self: SshTunnelManager, inst: Instance, ttl: str, embed_parent_port: int, forward_port: int
+    tunnel: Any, ttl: str, embed_parent_port: int, forward_port: int
 ) -> str:
     """Ask a runner chat's gateway for a sign-in, over the forward already open to it."""
     from kiro_crew.instances.runner_tunnel import RunnerTunnel
 
-    tunnel: Any = self._tunnels.get(inst.id)
     if not isinstance(tunnel, RunnerTunnel):
         raise TokenMintError("the runner is not connected")
     query = {"ttl": ttl}

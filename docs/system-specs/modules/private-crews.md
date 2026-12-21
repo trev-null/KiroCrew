@@ -479,6 +479,11 @@ and the runner-side routes) and `api` (the HTTP routes).
     `denied_commands.json` and `profiles/` are written into the gateway's home
     before it starts; one that cannot be read stops the start. A gateway-wide
     YOLO on the computer is not passed on.
+  - **Sandbox.** The lease is the boundary, as for the chat's own harness:
+    `lease_gateway.write_settings` sets `agent.sandbox_allow_unsandboxed_exec` in
+    the gateway's own config, so its threads start in a container that has no
+    sandbox inside. Nothing on the computer changes, and a policy that requires a
+    sandbox still refuses them.
   - **Sign-in and secrets.** `adopt` carries the chat's harness sign-in and
     "Secrets for chats" variables, so its threads run on them. A changed set
     replaces the old one, and threads restart their harness when idle.

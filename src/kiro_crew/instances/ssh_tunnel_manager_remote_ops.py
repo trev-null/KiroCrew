@@ -12,7 +12,7 @@ on the one class.
 
 Instance fields written: ``_restarting``.
 
-Instance fields read: ``_registry``, ``_remote_update_idle_poll_secs``,
+Instance fields read: ``_last_error``, ``_registry``, ``_remote_update_idle_poll_secs``,
 ``_remote_update_idle_wait_secs``, ``_remote_update_verify_interval_secs``,
 ``_remote_update_verify_secs``, ``_remote_updates``, ``_tunnels``.
 """

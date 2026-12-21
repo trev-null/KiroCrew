@@ -673,6 +673,7 @@ def test_the_lease_gateway_answers_to_the_computers_policy(
     assert [p.name for p in (tmp_path / "profiles").iterdir()] == ["a.json"]
     config = json.loads((tmp_path / "config.json").read_text("utf-8"))
     assert config["agent"]["acp_backend"] == "claude" and "nope" not in config
+    assert config["agent"]["sandbox_allow_unsandboxed_exec"] is True
 
 
 def test_the_persons_desktop_and_keys_stay_on_their_computer() -> None:

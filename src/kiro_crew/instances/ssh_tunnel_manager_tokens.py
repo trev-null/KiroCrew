@@ -553,7 +553,9 @@ async def _mint_token_with_parent_port(
             "turn API, reached at the tunnel's turn_url"
         )
     if params.method == RUNNER_METHOD:
-        return await _mint_over_runner(self, inst, ttl, embed_parent_port, embed_forward_port)
+        return await _mint_over_runner(
+            self._tunnels.get(inst.id), ttl, embed_parent_port, embed_forward_port
+        )
     if params.method == "ssm":
         return await mint_remote_token_ssm(
             params.ssm_target,

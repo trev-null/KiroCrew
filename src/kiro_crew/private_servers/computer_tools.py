@@ -296,9 +296,7 @@ class Beside:
 
     def _call(self, line: bytes, msg: dict[str, Any]) -> None:
         key = json.dumps(msg["id"])
-        computer = self.computer(
-            seconds=None, notice=lambda note: self._to_harness(_line(note))
-        )
+        computer = self.computer(seconds=None, notice=lambda note: self._to_harness(_line(note)))
         self._calls[key] = computer
         try:
             try:
