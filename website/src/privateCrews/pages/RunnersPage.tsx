@@ -173,7 +173,7 @@ export function RunnersPage() {
         {view === 'deploy' ? (
           <div className="flex flex-col gap-3" data-testid="runners-deploy">
             <RegisterRunner onRegistered={refreshRunners} />
-            {pools.isSuccess && <DeployPool pools={pooled} />}
+            {pools.isSuccess && <DeployPool pools={pooled.filter(p => !p.desktop)} />}
           </div>
         ) : (
         <>

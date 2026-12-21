@@ -119,6 +119,17 @@ async def test_the_desktop_pool_holds_no_shared_folder_and_stays(tmp_path: Path)
         assert [r["owner_id"] for r in desktops["runners"]] != [None]
 
 
+async def test_the_desktop_pool_takes_no_runner_token(tmp_path: Path) -> None:
+    """A runner enrolled there would be no one's desktop, open to every member's work."""
+    async with world(tmp_path) as w:
+        mine = await _register(w.ada)
+        for kind in ("enroll", "scale"):
+            status, body, _ = await w.admin.post(
+                f"/api/v1/admin/pools/{mine['pool_id']}/tokens", {"kind": kind}
+            )
+            assert status == 400 and body["error"]["code"] == "fixed_pool"
+
+
 async def test_a_bad_name_is_refused(tmp_path: Path) -> None:
     async with world(tmp_path) as w:
         status, body, _ = await w.ada.post("/api/v1/me/desktops", {"name": "../x"})

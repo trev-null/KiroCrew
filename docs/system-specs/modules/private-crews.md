@@ -464,7 +464,10 @@ and the runner-side routes) and `api` (the HTTP routes).
   registration, at most `MAX_DESKTOPS` (4) per member, `desktop_limit`
   otherwise) and gets a runner token once, then polls like any pool runner;
   `GET /api/v1/me/desktops` lists them and `DELETE .../{id}` removes one, its
-  leases failing `runner_lost` at the next sweep. Audits
+  leases failing `runner_lost` at the next sweep. The pool takes no enrollment
+  or scale token (`400 fixed_pool`): a runner enrolled there would be no one's
+  desktop, open to every member's work. The portal offers it no *Add runners*
+  or delete, and leaves it out of *Deploy a pool*. Audits
   `runner.desktop_register` / `runner.desktop_remove`. Such a runner carries
   `owner_id`, and only its owner's leases reach it: placement's view leaves
   out every other member's desktop (`LeaseService.views`), `_place` refuses one
