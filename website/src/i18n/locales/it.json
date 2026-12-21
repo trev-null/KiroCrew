@@ -12099,6 +12099,16 @@
         "move_ended": "È terminata prima di potersi spostare",
         "move_not_movable": "Questa chiamata non può passare in background",
         "move_failed": "Impossibile spostare in background"
+      },
+      "harnessSignIn": {
+        "server_title": "{{harness}} è disconnesso su {{server}}",
+        "server_body": "L'accesso che hai condiviso con {{server}} è scaduto o è stato revocato. Accedi di nuovo, poi condividilo con {{server}}.",
+        "share_again": "Condividi di nuovo con {{server}}",
+        "update_in_settings": "Aggiornalo in Agent Harness",
+        "shared": "Condiviso con {{server}}. Riprendi per continuare.",
+        "nothing_here": "{{harness}} non è configurato su questo computer. Configuralo prima in Agent Harness.",
+        "sign_in_terminal": "Accedi nel Terminale",
+        "copy_sign_in": "Copia il comando di accesso"
       }
     },
     "chatPage": {
@@ -24154,7 +24164,12 @@
       "folder_session_start": "ha avviato una chat in una cartella condivisa",
       "folder_turn": "ha inviato un messaggio in una cartella condivisa",
       "runner_retire": "ha ritirato un runner dopo il suo lease",
-      "runner_retired": "ha rimosso un runner ritirato"
+      "runner_retired": "ha rimosso un runner ritirato",
+      "pool_cloud_set": "ha modificato le sandbox cloud di un pool",
+      "pool_cloud_remove": "ha rimosso le sandbox cloud di un pool",
+      "pool_cloud_sandbox_start": "ha avviato un runner sandbox cloud",
+      "pool_cloud_sandbox_stop": "ha fermato un runner sandbox cloud",
+      "runner_cloud_revoke": "ha revocato un runner che ha usato impropriamente il token di una sandbox"
     },
     "common": {
       "cancel": "Annulla",
@@ -24444,7 +24459,47 @@
       "cleanup_purge_hint": "Rimuove dal runner ogni container del lease, i loro volumi e la sua cartella al termine della sospensione.",
       "cleanup_retire": "Sostituisci il runner con uno nuovo",
       "cleanup_retire_hint": "Il runner non accetta altri lease e termina quando è inattivo; l’autoscaler ne avvia uno nuovo. Su EC2 lo scaler termina la sua istanza.",
-      "retiring": "in ritiro"
+      "retiring": "in ritiro",
+      "cloud": {
+        "title": "Sandbox cloud",
+        "setup": "Usa le sandbox E2B",
+        "provider_e2b": "E2B",
+        "template": "Modello",
+        "template_file": "File del modello",
+        "api_key": "Chiave API",
+        "api_key_keep": "La chiave salvata termina con {{hint}}. Lascia vuoto per mantenerla.",
+        "api_url": "Indirizzo API",
+        "lifetime": "Durata massima (minuti)",
+        "lifetime_short": "Fermata al massimo dopo {{n}} min",
+        "cpu": "CPU",
+        "memory": "Memoria (MB)",
+        "size_hint": "0 usa la dimensione del modello",
+        "build_template": "Crea un modello",
+        "build_command": "Comando di build",
+        "save": "Salva",
+        "saved": "Sandbox cloud salvate",
+        "save_failed": "Impossibile salvare le sandbox cloud",
+        "load_failed": "Impossibile caricare le sandbox cloud",
+        "edit": "Modifica",
+        "remove": "Rimuovi",
+        "remove_confirm": "Fermare tutte le sandbox e rimuovere?",
+        "removed": "Sandbox cloud rimosse",
+        "on": "Avvia sandbox su richiesta",
+        "off": "Disattivate",
+        "one_lease": "Un lease ciascuna",
+        "key_saved": "Chiave {{hint}}",
+        "summary": "{{running}} in esecuzione · {{booting}} in avvio · {{wanted}} richieste",
+        "not_autoscaled": "Imposta il massimo di questo pool sopra 0 per avviare le sandbox.",
+        "stops": "Fermate di recente",
+        "reason_lifetime": "ha raggiunto la durata massima",
+        "reason_never_enrolled": "il runner non è mai partito",
+        "reason_runner_revoked": "runner revocato",
+        "reason_runner_gone": "il runner è sparito",
+        "reason_lease_ended": "lease terminato",
+        "reason_scale_in": "non necessaria",
+        "reason_pool_removed": "rimossa",
+        "reason_turned_off": "disattivata"
+      }
     },
     "runners": {
       "command_once": "Il comando funziona una sola volta, fino a {{when}}.",

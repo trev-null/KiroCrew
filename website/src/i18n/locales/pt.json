@@ -12099,6 +12099,16 @@
         "move_ended": "Terminou antes de poder ser movida",
         "move_not_movable": "Esta chamada não pode ir para segundo plano",
         "move_failed": "Não foi possível mover para segundo plano"
+      },
+      "harnessSignIn": {
+        "server_title": "{{harness}} está desconectado em {{server}}",
+        "server_body": "O login que você compartilhou com {{server}} expirou ou foi revogado. Entre novamente e compartilhe-o com {{server}}.",
+        "share_again": "Compartilhar com {{server}} novamente",
+        "update_in_settings": "Atualize em Agent Harness",
+        "shared": "Compartilhado com {{server}}. Retome para continuar.",
+        "nothing_here": "{{harness}} não está configurado neste computador. Configure-o primeiro em Agent Harness.",
+        "sign_in_terminal": "Entrar no Terminal",
+        "copy_sign_in": "Copiar o comando de login"
       }
     },
     "chatPage": {
@@ -24154,7 +24164,12 @@
       "folder_session_start": "iniciou um chat em uma pasta compartilhada",
       "folder_turn": "enviou uma mensagem em uma pasta compartilhada",
       "runner_retire": "retirou um runner após sua concessão",
-      "runner_retired": "removeu um runner retirado"
+      "runner_retired": "removeu um runner retirado",
+      "pool_cloud_set": "alterou os sandboxes na nuvem de um pool",
+      "pool_cloud_remove": "removeu os sandboxes na nuvem de um pool",
+      "pool_cloud_sandbox_start": "iniciou um runner de sandbox na nuvem",
+      "pool_cloud_sandbox_stop": "parou um runner de sandbox na nuvem",
+      "runner_cloud_revoke": "revogou um runner que usou indevidamente o token de um sandbox"
     },
     "common": {
       "cancel": "Cancelar",
@@ -24444,7 +24459,47 @@
       "cleanup_purge_hint": "Remove do runner todos os contêineres da concessão, seus volumes e sua pasta quando a retenção termina.",
       "cleanup_retire": "Substituir o runner por um novo",
       "cleanup_retire_hint": "O runner não aceita outra concessão e encerra quando ocioso; o escalonador automático inicia um novo. No EC2, o escalonador encerra a instância.",
-      "retiring": "sendo retirado"
+      "retiring": "sendo retirado",
+      "cloud": {
+        "title": "Sandboxes na nuvem",
+        "setup": "Usar sandboxes do E2B",
+        "provider_e2b": "E2B",
+        "template": "Modelo",
+        "template_file": "Arquivo do modelo",
+        "api_key": "Chave de API",
+        "api_key_keep": "A chave salva termina em {{hint}}. Deixe vazio para mantê-la.",
+        "api_url": "Endereço da API",
+        "lifetime": "Vida máxima (minutos)",
+        "lifetime_short": "Parado após no máximo {{n}} min",
+        "cpu": "CPUs",
+        "memory": "Memória (MB)",
+        "size_hint": "0 usa o tamanho do modelo",
+        "build_template": "Criar um modelo",
+        "build_command": "Comando de build",
+        "save": "Salvar",
+        "saved": "Sandboxes na nuvem salvos",
+        "save_failed": "Não foi possível salvar os sandboxes na nuvem",
+        "load_failed": "Não foi possível carregar os sandboxes na nuvem",
+        "edit": "Editar",
+        "remove": "Remover",
+        "remove_confirm": "Parar todos os sandboxes e remover?",
+        "removed": "Sandboxes na nuvem removidos",
+        "on": "Iniciar sandboxes sob demanda",
+        "off": "Desligado",
+        "one_lease": "Uma concessão cada",
+        "key_saved": "Chave {{hint}}",
+        "summary": "{{running}} em execução · {{booting}} iniciando · {{wanted}} desejados",
+        "not_autoscaled": "Defina o máximo deste pool acima de 0 para iniciar sandboxes.",
+        "stops": "Parados recentemente",
+        "reason_lifetime": "atingiu a vida máxima",
+        "reason_never_enrolled": "o runner nunca iniciou",
+        "reason_runner_revoked": "runner revogado",
+        "reason_runner_gone": "o runner sumiu",
+        "reason_lease_ended": "concessão encerrada",
+        "reason_scale_in": "não era necessário",
+        "reason_pool_removed": "removido",
+        "reason_turned_off": "desligado"
+      }
     },
     "runners": {
       "command_once": "O comando funciona uma vez, até {{when}}.",

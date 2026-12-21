@@ -45,6 +45,7 @@ import { ErrorCard, SESSION_START_REPEAT_REFUSAL_AT, capabilityRefusal, isAppAge
 import { isFeatureRequestRow } from '../../prompts/featureRequest'
 import { feedbackTracker } from '../../feedbackTracker'
 import NoticeCard from './NoticeCard'
+import { harnessSignInOf } from './HarnessSignInAgain'
 import { installRemovedCanRestart, isKasSignedOut, resolveGatewayNotice } from './gatewayNotice'
 import { selectErrorRuns } from './errorRuns'
 import CrewDispatchNoticeCard from './CrewDispatchNoticeCard'
@@ -989,6 +990,9 @@ export function createTranscriptRenderers(
             // a crew window showing a peer's row keeps the row's own text.
             kiroCliSignIn={!!o.onOpenSignIn && isKiroCliSignIn(m)}
             kiroCliCrewSignIn={!!o.onOpenSignIn && kiroCliRowOffersCrewSignIn(m)}
+            // The newest row only: an older sign-in stop is settled history.
+            harnessSignIn={newest ? harnessSignInOf(m.meta) ?? undefined : undefined}
+            harnessSignInSlot={o.slot}
             rawContent={m.content}
             signInWorks={signInWorks}
             signInCheckError={latestSignedOut ? o.kiroSignInCheckError : undefined}

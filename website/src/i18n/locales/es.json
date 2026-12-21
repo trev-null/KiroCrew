@@ -12099,6 +12099,16 @@
         "move_ended": "Terminó antes de poder moverse",
         "move_not_movable": "Esta llamada no puede pasar a segundo plano",
         "move_failed": "No se pudo pasar a segundo plano"
+      },
+      "harnessSignIn": {
+        "server_title": "{{harness}} cerró sesión en {{server}}",
+        "server_body": "El inicio de sesión que compartiste con {{server}} caducó o se revocó. Inicia sesión de nuevo y vuelve a compartirlo con {{server}}.",
+        "share_again": "Compartir de nuevo con {{server}}",
+        "update_in_settings": "Actualízalo en Agent Harness",
+        "shared": "Compartido con {{server}}. Reanuda para continuar.",
+        "nothing_here": "{{harness}} no está configurado en este equipo. Configúralo primero en Agent Harness.",
+        "sign_in_terminal": "Iniciar sesión en la Terminal",
+        "copy_sign_in": "Copiar el comando de inicio de sesión"
       }
     },
     "chatPage": {
@@ -24154,7 +24164,12 @@
       "folder_session_start": "inició un chat en una carpeta compartida",
       "folder_turn": "envió un mensaje en una carpeta compartida",
       "runner_retire": "retiró un runner tras su concesión",
-      "runner_retired": "eliminó un runner retirado"
+      "runner_retired": "eliminó un runner retirado",
+      "pool_cloud_set": "cambió los sandboxes en la nube de un grupo",
+      "pool_cloud_remove": "quitó los sandboxes en la nube de un grupo",
+      "pool_cloud_sandbox_start": "inició un runner de sandbox en la nube",
+      "pool_cloud_sandbox_stop": "detuvo un runner de sandbox en la nube",
+      "runner_cloud_revoke": "revocó un runner que usó mal el token de un sandbox"
     },
     "common": {
       "cancel": "Cancelar",
@@ -24444,7 +24459,47 @@
       "cleanup_purge_hint": "Quita del runner todos los contenedores de la concesión, sus volúmenes y su carpeta cuando termina la retención.",
       "cleanup_retire": "Sustituir el runner por uno nuevo",
       "cleanup_retire_hint": "El runner no acepta otra concesión y se cierra al quedar inactivo; el escalador automático inicia uno nuevo. En EC2 el escalador termina su instancia.",
-      "retiring": "retirándose"
+      "retiring": "retirándose",
+      "cloud": {
+        "title": "Sandboxes en la nube",
+        "setup": "Usar sandboxes de E2B",
+        "provider_e2b": "E2B",
+        "template": "Plantilla",
+        "template_file": "Archivo de plantilla",
+        "api_key": "Clave de API",
+        "api_key_keep": "La clave guardada termina en {{hint}}. Déjalo vacío para conservarla.",
+        "api_url": "Dirección de la API",
+        "lifetime": "Vida máxima (minutos)",
+        "lifetime_short": "Se detiene a los {{n}} min como máximo",
+        "cpu": "CPU",
+        "memory": "Memoria (MB)",
+        "size_hint": "0 usa el tamaño de la plantilla",
+        "build_template": "Crear una plantilla",
+        "build_command": "Comando de compilación",
+        "save": "Guardar",
+        "saved": "Sandboxes en la nube guardados",
+        "save_failed": "No se pudieron guardar los sandboxes en la nube",
+        "load_failed": "No se pudieron cargar los sandboxes en la nube",
+        "edit": "Editar",
+        "remove": "Quitar",
+        "remove_confirm": "¿Detener todos los sandboxes y quitar?",
+        "removed": "Sandboxes en la nube quitados",
+        "on": "Iniciar sandboxes según la demanda",
+        "off": "Desactivado",
+        "one_lease": "Una concesión cada uno",
+        "key_saved": "Clave {{hint}}",
+        "summary": "{{running}} en ejecución · {{booting}} iniciándose · {{wanted}} necesarios",
+        "not_autoscaled": "Pon el máximo de este grupo por encima de 0 para iniciar sandboxes.",
+        "stops": "Detenidos recientemente",
+        "reason_lifetime": "alcanzó su vida máxima",
+        "reason_never_enrolled": "el runner nunca arrancó",
+        "reason_runner_revoked": "runner revocado",
+        "reason_runner_gone": "el runner desapareció",
+        "reason_lease_ended": "terminó la concesión",
+        "reason_scale_in": "no se necesitaba",
+        "reason_pool_removed": "quitado",
+        "reason_turned_off": "desactivado"
+      }
     },
     "runners": {
       "command_once": "El comando funciona una sola vez, hasta {{when}}.",

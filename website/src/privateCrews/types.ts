@@ -285,6 +285,56 @@ export interface ComputeGroupChange {
 
 export type PoolTokenKind = 'enroll' | 'scale'
 
+/** Why the cloud sandbox loop stopped a sandbox. */
+export type CloudStopReason = 'lifetime' | 'never_enrolled' | 'runner_revoked' | 'runner_gone' | 'lease_ended' | 'scale_in' | 'pool_removed' | 'turned_off'
+
+/** What the cloud sandbox loop's last pass over a pool found and did. */
+export interface PoolCloudStatus {
+  checked_at: number | null
+  error: string | null
+  running: number
+  booting: number
+  wanted: number
+  started: number
+  stopped: number
+  recent_stops: { sandbox: string; reason: CloudStopReason; at: number }[]
+}
+
+/** A pool whose runners a cloud sandbox provider (E2B) starts, one lease each. */
+export interface PoolCloud {
+  provider: 'e2b'
+  template: string
+  api_url: string
+  sandbox_domain: string
+  cpu_count: number
+  memory_mb: number
+  max_lifetime_minutes: number
+  enabled: boolean
+  key_set: boolean
+  key_hint: string | null
+  updated_at: number
+  /** Only the server process running the sandbox loop has one. */
+  status: PoolCloudStatus | null
+}
+
+export interface PoolCloudAnswer {
+  cloud: PoolCloud | null
+  template_file: string
+  template_command: string
+}
+
+export interface PoolCloudChange {
+  provider?: 'e2b'
+  template: string
+  api_url?: string
+  cpu_count?: number
+  memory_mb?: number
+  max_lifetime_minutes?: number
+  enabled?: boolean
+  /** Write-only; left out keeps the saved key. */
+  api_key?: string
+}
+
 export interface PoolToken {
   id: string
   pool_id: string

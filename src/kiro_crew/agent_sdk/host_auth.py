@@ -314,6 +314,13 @@ class AgentAuthDeclaration:
     remote_login_env: str = ""
     remote_login_pattern: str = ""
 
+    #: The command that signs this harness in on this machine, run in a terminal:
+    #: what a signed-out chat's card offers to run in the dashboard's Terminal panel
+    #: (or to copy, where no terminal here can run it). Its own sign-in command, so
+    #: it changes nothing until the person completes that sign-in. Empty where the
+    #: harness has no one command that does it (a config file, a provider key).
+    terminal_sign_in: Tuple[str, ...] = ()
+
     # There is deliberately NO field for re-exposing a file the mask hides.
     #
     # A re-exposure is an EDIT to the mask, and the rule this class exists to
@@ -581,6 +588,7 @@ AGENT_AUTH_DECLARATIONS: Tuple[AgentAuthDeclaration, ...] = (
         # is still authenticated.
         host_logout_retires_children=False,
         entitlement_source=ENTITLEMENT_OWN_CREDENTIAL_FILE,
+        terminal_sign_in=("codex", "login"),
     ),
     AgentAuthDeclaration(
         backend=ACP_BACKEND_CLAUDE,
@@ -608,6 +616,8 @@ AGENT_AUTH_DECLARATIONS: Tuple[AgentAuthDeclaration, ...] = (
         # prints a one-year token that Claude Code reads from
         # ``CLAUDE_CODE_OAUTH_TOKEN``. Captured from 2.1.x, which prints it as
         # ``sk-ant-oat01-`` followed by the token's own characters.
+        # Claude Code's own account sign-in on this machine (``claude auth login``).
+        terminal_sign_in=("claude", "auth", "login"),
         remote_login_argv=("claude", "setup-token"),
         remote_login_env=CLAUDE_CODE_OAUTH_TOKEN_ENV,
         remote_login_pattern=r"sk-ant-oat\d{2}-[A-Za-z0-9_-]{20,}",
@@ -662,6 +672,7 @@ AGENT_AUTH_DECLARATIONS: Tuple[AgentAuthDeclaration, ...] = (
         # own hosted model instead, which the start-time model check refuses
         # (``acp/no_model_provider.py``).
         signed_out_signature="Incorrect API key provided",
+        terminal_sign_in=("opencode", "auth", "login"),
     ),
     AgentAuthDeclaration(
         backend=ACP_BACKEND_GOOSE,
@@ -1050,6 +1061,14 @@ def server_sign_in_env() -> Dict[str, Tuple[str, ...]]:
         for d in AGENT_AUTH_DECLARATIONS
         if d.server_credential_env
     }
+
+
+def terminal_sign_in_command(stored: str) -> str:
+    """The terminal command that signs ``stored`` (a stored harness id) in here, or ``""``."""
+    for d in AGENT_AUTH_DECLARATIONS:
+        if backend_to_stored(d.backend) == stored and d.terminal_sign_in:
+            return " ".join(d.terminal_sign_in)
+    return ""
 
 
 def remote_logins() -> Dict[str, AgentAuthDeclaration]:
@@ -1528,6 +1547,7 @@ __all__ = [
     "missing_declarations",
     "override_anchored_leaves",
     "remote_logins",
+    "terminal_sign_in_command",
     "reports_signed_out",
     "server_sign_in_env",
     "sign_in_remedy",

@@ -1,6 +1,7 @@
 import { memo, useState, type ReactNode } from 'react'
 import { KiroSignInStrip, requestIdOf } from '../../components/KiroSignInDialog'
 import KiroCliSignInRow from './KiroCliSignInRow'
+import HarnessSignInAgain, { type HarnessSignIn } from './HarnessSignInAgain'
 import { useMutation } from '@tanstack/react-query'
 import { ChevronRight, ExternalLink, FileText, Loader2, MessageSquarePlus, RotateCw, Settings, ShieldCheck, SlidersHorizontal, Wand2 } from 'lucide-react'
 
@@ -350,6 +351,11 @@ export interface ErrorCardProps {
   onOpenSignIn?: () => void
   /** A `kiro_cli_sign_in` row: one line and kiro-cli's two sign-in commands. */
   kiroCliSignIn?: boolean
+  /** A harness that signs in on its own (or on a server's shared sign-in) is
+   *  signed out: the card signs it in again inline (`HarnessSignInAgain`). */
+  harnessSignIn?: HarnessSignIn
+  /** The chat the row is in, for where its sign-in command can run. */
+  harnessSignInSlot?: string
   /** A `kiro_cli_sign_in` row from kiro-cli's relay: it also offers Kiro Crew's own sign-in. */
   kiroCliCrewSignIn?: boolean
   /** The row's untranslated text, where a translated notice dropped its request id. */
@@ -766,6 +772,8 @@ export const ErrorCard = memo(function ErrorCard(props: ErrorCardProps) {
     onOpenSignIn,
     kiroCliSignIn,
     kiroCliCrewSignIn,
+    harnessSignIn,
+    harnessSignInSlot,
     rawContent,
     signInWorks,
     signInCheckError,
@@ -959,6 +967,16 @@ export const ErrorCard = memo(function ErrorCard(props: ErrorCardProps) {
           action={signInWorks ? resumeButton : undefined}
         />
       </div>
+    )
+  }
+  if (harnessSignIn) {
+    return (
+      <HarnessSignInAgain
+        signIn={harnessSignIn}
+        text={chatErrorDisplayText(content, meta)}
+        slot={harnessSignInSlot}
+        resume={onContinue ? resumeButton : undefined}
+      />
     )
   }
   const displayText = chatErrorDisplayText(content, meta)

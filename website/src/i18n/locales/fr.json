@@ -12099,6 +12099,16 @@
         "move_ended": "Elle s’est terminée avant de pouvoir passer",
         "move_not_movable": "Cet appel ne peut pas passer en arrière-plan",
         "move_failed": "Impossible de passer en arrière-plan"
+      },
+      "harnessSignIn": {
+        "server_title": "{{harness}} est déconnecté sur {{server}}",
+        "server_body": "La connexion que vous avez partagée avec {{server}} a expiré ou a été révoquée. Reconnectez-vous, puis partagez-la avec {{server}}.",
+        "share_again": "Partager à nouveau avec {{server}}",
+        "update_in_settings": "La mettre à jour dans Agent Harness",
+        "shared": "Partagée avec {{server}}. Reprenez pour continuer.",
+        "nothing_here": "{{harness}} n'est pas configuré sur cet ordinateur. Configurez-le d'abord dans Agent Harness.",
+        "sign_in_terminal": "Se connecter dans le Terminal",
+        "copy_sign_in": "Copier la commande de connexion"
       }
     },
     "chatPage": {
@@ -24154,7 +24164,12 @@
       "folder_session_start": "a lancé un chat dans un dossier partagé",
       "folder_turn": "a envoyé un message dans un dossier partagé",
       "runner_retire": "a retiré un runner après son bail",
-      "runner_retired": "a supprimé un runner retiré"
+      "runner_retired": "a supprimé un runner retiré",
+      "pool_cloud_set": "a modifié les sandbox cloud d'un pool",
+      "pool_cloud_remove": "a retiré les sandbox cloud d'un pool",
+      "pool_cloud_sandbox_start": "a démarré un runner de sandbox cloud",
+      "pool_cloud_sandbox_stop": "a arrêté un runner de sandbox cloud",
+      "runner_cloud_revoke": "a révoqué un runner qui a détourné le jeton d'une sandbox"
     },
     "common": {
       "cancel": "Annuler",
@@ -24444,7 +24459,47 @@
       "cleanup_purge_hint": "Supprime du runner chaque conteneur du bail, leurs volumes et son dossier une fois la réserve terminée.",
       "cleanup_retire": "Remplacer le runner par un neuf",
       "cleanup_retire_hint": "Le runner ne prend plus d’autre bail et s’arrête une fois inactif ; l’autoscaler en démarre un nouveau. Sur EC2, le scaler résilie son instance.",
-      "retiring": "en retrait"
+      "retiring": "en retrait",
+      "cloud": {
+        "title": "Sandbox cloud",
+        "setup": "Utiliser des sandbox E2B",
+        "provider_e2b": "E2B",
+        "template": "Modèle",
+        "template_file": "Fichier du modèle",
+        "api_key": "Clé d'API",
+        "api_key_keep": "La clé enregistrée se termine par {{hint}}. Laissez vide pour la conserver.",
+        "api_url": "Adresse de l'API",
+        "lifetime": "Durée de vie maximale (minutes)",
+        "lifetime_short": "Arrêtée au plus tard après {{n}} min",
+        "cpu": "Processeurs",
+        "memory": "Mémoire (Mo)",
+        "size_hint": "0 utilise la taille du modèle",
+        "build_template": "Créer un modèle",
+        "build_command": "Commande de build",
+        "save": "Enregistrer",
+        "saved": "Sandbox cloud enregistrées",
+        "save_failed": "Impossible d'enregistrer les sandbox cloud",
+        "load_failed": "Impossible de charger les sandbox cloud",
+        "edit": "Modifier",
+        "remove": "Retirer",
+        "remove_confirm": "Arrêter toutes les sandbox et retirer ?",
+        "removed": "Sandbox cloud retirées",
+        "on": "Démarrer des sandbox à la demande",
+        "off": "Désactivé",
+        "one_lease": "Un bail chacune",
+        "key_saved": "Clé {{hint}}",
+        "summary": "{{running}} en cours · {{booting}} au démarrage · {{wanted}} voulues",
+        "not_autoscaled": "Réglez le maximum de ce pool au-dessus de 0 pour démarrer des sandbox.",
+        "stops": "Arrêtées récemment",
+        "reason_lifetime": "durée de vie maximale atteinte",
+        "reason_never_enrolled": "le runner n'a jamais démarré",
+        "reason_runner_revoked": "runner révoqué",
+        "reason_runner_gone": "le runner a disparu",
+        "reason_lease_ended": "bail terminé",
+        "reason_scale_in": "plus nécessaire",
+        "reason_pool_removed": "retirée",
+        "reason_turned_off": "désactivée"
+      }
     },
     "runners": {
       "command_once": "La commande fonctionne une seule fois, jusqu'à {{when}}.",

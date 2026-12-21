@@ -11841,6 +11841,16 @@
         "move_ended": "Es endete, bevor es verschoben werden konnte",
         "move_not_movable": "Dieser Aufruf kann nicht in den Hintergrund",
         "move_failed": "Konnte nicht in den Hintergrund verschoben werden"
+      },
+      "harnessSignIn": {
+        "server_title": "{{harness}} ist auf {{server}} abgemeldet",
+        "server_body": "Die Anmeldung, die du mit {{server}} geteilt hast, ist abgelaufen oder wurde widerrufen. Melde dich erneut an und teile sie dann mit {{server}}.",
+        "share_again": "Erneut mit {{server}} teilen",
+        "update_in_settings": "In Agent Harness aktualisieren",
+        "shared": "Mit {{server}} geteilt. Setze fort, um weiterzumachen.",
+        "nothing_here": "{{harness}} ist auf diesem Computer nicht eingerichtet. Richte es zuerst in Agent Harness ein.",
+        "sign_in_terminal": "Im Terminal anmelden",
+        "copy_sign_in": "Anmeldebefehl kopieren"
       }
     },
     "chatPage": {
@@ -23627,7 +23637,12 @@
       "folder_session_start": "hat einen Chat in einem geteilten Ordner gestartet",
       "folder_turn": "hat eine Nachricht in einem geteilten Ordner gesendet",
       "runner_retire": "hat einen Runner nach seiner Lease ausgemustert",
-      "runner_retired": "hat einen ausgemusterten Runner entfernt"
+      "runner_retired": "hat einen ausgemusterten Runner entfernt",
+      "pool_cloud_set": "hat die Cloud-Sandboxes eines Pools geändert",
+      "pool_cloud_remove": "hat die Cloud-Sandboxes eines Pools entfernt",
+      "pool_cloud_sandbox_start": "hat einen Cloud-Sandbox-Runner gestartet",
+      "pool_cloud_sandbox_stop": "hat einen Cloud-Sandbox-Runner gestoppt",
+      "runner_cloud_revoke": "hat einen Runner widerrufen, der das Token einer Sandbox missbraucht hat"
     },
     "common": {
       "cancel": "Abbrechen",
@@ -23917,7 +23932,47 @@
       "cleanup_purge_hint": "Entfernt jeden Container der Lease, ihre Volumes und ihren Ordner vom Runner, sobald ihr Halten endet.",
       "cleanup_retire": "Runner durch einen neuen ersetzen",
       "cleanup_retire_hint": "Der Runner nimmt keine andere Lease an und beendet sich im Leerlauf; der Autoscaler startet einen neuen. Auf EC2 beendet der Scaler seine Instanz.",
-      "retiring": "wird ausgemustert"
+      "retiring": "wird ausgemustert",
+      "cloud": {
+        "title": "Cloud-Sandboxes",
+        "setup": "E2B-Sandboxes verwenden",
+        "provider_e2b": "E2B",
+        "template": "Vorlage",
+        "template_file": "Vorlagendatei",
+        "api_key": "API-Schlüssel",
+        "api_key_keep": "Gespeicherter Schlüssel endet auf {{hint}}. Leer lassen, um ihn zu behalten.",
+        "api_url": "API-Adresse",
+        "lifetime": "Längste Laufzeit (Minuten)",
+        "lifetime_short": "Spätestens nach {{n}} Min. gestoppt",
+        "cpu": "CPUs",
+        "memory": "Speicher (MB)",
+        "size_hint": "0 nutzt die Größe der Vorlage",
+        "build_template": "Vorlage erstellen",
+        "build_command": "Build-Befehl",
+        "save": "Speichern",
+        "saved": "Cloud-Sandboxes gespeichert",
+        "save_failed": "Cloud-Sandboxes konnten nicht gespeichert werden",
+        "load_failed": "Cloud-Sandboxes konnten nicht geladen werden",
+        "edit": "Bearbeiten",
+        "remove": "Entfernen",
+        "remove_confirm": "Alle Sandboxes stoppen und entfernen?",
+        "removed": "Cloud-Sandboxes entfernt",
+        "on": "Sandboxes bei Bedarf starten",
+        "off": "Aus",
+        "one_lease": "Je eine Lease",
+        "key_saved": "Schlüssel {{hint}}",
+        "summary": "{{running}} laufen · {{booting}} starten · {{wanted}} benötigt",
+        "not_autoscaled": "Setze das Maximum dieses Pools über 0, um Sandboxes zu starten.",
+        "stops": "Kürzlich gestoppt",
+        "reason_lifetime": "längste Laufzeit erreicht",
+        "reason_never_enrolled": "Runner nie gestartet",
+        "reason_runner_revoked": "Runner widerrufen",
+        "reason_runner_gone": "Runner verschwunden",
+        "reason_lease_ended": "Lease beendet",
+        "reason_scale_in": "nicht benötigt",
+        "reason_pool_removed": "entfernt",
+        "reason_turned_off": "ausgeschaltet"
+      }
     },
     "runners": {
       "command_once": "Der Befehl funktioniert einmal, bis {{when}}.",

@@ -21,8 +21,9 @@ talks to this server. What the server does:
   runners from them as themselves.
 * **Runners and runner pools.** Machines the organization deploys register as
   runners and serve leases from runner pools (section 4): a chat's workspace,
-  or a runner a thread borrows for a step. The server itself provisions no
-  compute.
+  or a runner a thread borrows for a step. The server provisions compute only
+  for a pool an admin points at a cloud sandbox provider (section 4, "Cloud
+  sandbox pools").
 * **Harness profiles.** Each member keeps the sign-ins their chats on runner
   pools use (section 4, "Harness sign-ins").
 * **Shared folders.** A folder is a named workspace on a pool that its owner
@@ -360,7 +361,10 @@ and the runner-side routes) and `api` (the HTTP routes).
   and keeps the one-year token it prints in the vault as
   `CLAUDE_CODE_OAUTH_TOKEN`, which Claude Code on a runner reads. Kiro has no
   such token: kiro-cli's device-flow login is kept on the machine that ran it,
-  so a runner signs Kiro in with `KIRO_API_KEY`.
+  so a runner signs Kiro in with `KIRO_API_KEY`. A turn that ends because the harness on a
+  runner is signed out (the shared token expired or was revoked) gets a sign-in
+  row naming the server, and the chat's card signs in again here and shares it
+  with that server again (`dashboard/chat_turn/sign_in_row.py`, `kas-auth.md`).
 - **The runner agent in a pool** (`sandboxes.runner_agent`,
   `sandboxes.runner_pool_agent`). `--enrollment-token` enrolls it; it sends its
   facts with every poll, rotates when a poll says `rotate`, keeps one owner-only
@@ -476,6 +480,60 @@ and the runner-side routes) and `api` (the HTTP routes).
   `variant` (`{os, arch}`, or `null`) and takes its hold and borrowing rules from
   its first pool; `POST /api/v1/pools/preview` answers the plan a
   request would get without placing it.
+
+### Cloud sandbox pools (`pools.cloud_sandboxes`, `pools.cloud_runners`, `pools.cloud_e2b`, `pools.api_cloud`, `pools.store_cloud`)
+
+An admin can point a pool (not the static or desktops' pool, `400 fixed_pool`)
+at a cloud sandbox provider, which then starts the pool's runners on demand:
+E2B, or a service speaking E2B's API at another `api_url`. Perplexity's announced
+Sandbox API has no public reference yet, so it is not a provider.
+
+- **Setting.** `PUT /api/v1/admin/pools/{id}/cloud` (admin session) takes
+  `provider` (`e2b`), `template`, `api_url` (https only, default
+  `https://api.e2b.app`), `sandbox_domain` (default: `api_url`'s host without
+  `api.`), `cpu_count` and `memory_mb` (0 is the template's), and
+  `max_lifetime_minutes` (5 to 1440, default 60), `enabled`, and `api_key`,
+  needed the first time and kept when left out. The key is sealed
+  (`secret_box`, context `pool-cloud-key:<pool id>`) in `pool_cloud`, never
+  answered back: a view carries `key_set` and `key_hint` (its last four).
+  `GET` answers `{cloud, template_file, template_command}`: the setting with the
+  loop's `status` (`running`, `booting`, `wanted`, `started`, `stopped`, `error`,
+  `recent_stops` with each reason), and the `e2b.Dockerfile` (`FROM` the Kiro
+  Crew image) with the `e2b template create` command that builds it. `DELETE`
+  removes it; its sandboxes are stopped on the next pass. Audit:
+  `pool.cloud_set` (`key_changed`), `pool.cloud_remove`.
+- **The loop** (`CloudRunners`, `ctx.extras["pool_cloud_runners"]`) runs every
+  10 s on the holder of the `cloud-sandboxes` leader lease. Per pool it lists
+  the sandboxes carrying `kirocrew_pool=<id>` and `kirocrew_server=<sha256 of
+  public_url, 16 hex>`, reads the demand (`model.demand`) and applies
+  `cloud_sandboxes.plan`: a sandbox past its lifetime, not enrolled within 5
+  minutes, whose runner is revoked or offline, or whose runner is draining and
+  holds no lease is killed; then idle ones, longest-running first, while more
+  run than `desired_runners` less the pool's other online runners; then it
+  starts the rest, at most 4 a pass. Its pool's `autoscale.max` must be above 0.
+- **A start** creates the sandbox with a 600 s timeout, mints an enrollment
+  token named `cloud:<sandbox id>` (10 minutes, created by `cloud-sandboxes`) and
+  runs, over the sandbox daemon's `process.Process/Start`, `kirocrew
+  private-crews runner --ephemeral --engine none --name <sandbox id>` detached,
+  with the token in `KIROCREW_PRIVATE_CREWS_ENROLLMENT_TOKEN` only. Exit 127 (no
+  `kirocrew` in the template) or any other failure kills the sandbox and is the
+  pool's `error`. Audit: `pool.cloud_sandbox_start`, `pool.cloud_sandbox_stop`
+  (`reason`).
+- **Agent security.** Each sandbox serves one lease (ephemeral) and is killed
+  on the pass after it ends, with its token and runner revoked, so no workspace,
+  process or token outlives its lease. Its provider timeout is extended only
+  while it is wanted and never past `max_lifetime_minutes`, so a stopped server
+  leaves nothing running past 600 s. Each sandbox token is revoked once used,
+  and a runner that enrolled with one under any name but its sandbox's, or whose
+  sandbox the provider no longer lists 120 s after it enrolled, is revoked
+  (`runner.cloud_revoke`). Turning the setting off, removing it or deleting the
+  pool stops every sandbox with the key the loop last used. Sandbox tokens are
+  left out of the pool's token list.
+- **Portal.** Each pool's panel on *Runners* carries *Cloud sandboxes* inline:
+  *Use E2B sandboxes* opens the form in place (template, key, API address,
+  lifetime, size, and *Build a template* with the file and command); once set,
+  the card shows the template, the key's hint, what runs, the last stops with
+  their reasons, an on/off switch, *Edit* and *Remove* (confirmed in place).
 
 ### Compute groups (`pools.compute_groups`, `pools.store_compute_groups`, `pools.api_compute_groups`)
 
@@ -1159,6 +1217,9 @@ the lease transfers under `/runner/v1/leases/{id}/`; the session host's
 * The server stores no model credential of its own. A member's harness profile
   is sealed, bound to that member and harness, never answered back, and handed
   only to the session host of that member's own lease, inside a frame's `env`.
+* A cloud sandbox pool's provider key is sealed, write-only and never leaves
+  the server; a sandbox gets only a one-use enrollment token, serves one lease
+  and is killed when it ends (section 4, "Cloud sandbox pools").
 * A snapshot's key is sealed on the server and travels only in the claimed
   work item that needs it; a lease's files live owner-only and go when the lease
   ends.
@@ -1373,7 +1434,9 @@ pools and their members, step 9 (`LEASE_BALANCE_SCHEMA`) the runner lease's
 `balance`, and step 10 (`GROUP_IDLE_SCHEMA`) a group's `max_idle_minutes`
 (section 4, "Compute groups"). Step 11
 (`store_runners.RUNNER_RETIRING_SCHEMA`) adds the runner's `retiring` (section 4,
-"Cleanup when a lease ends"). Step 12 is each folder session's transcript
+"Cleanup when a lease ends"). Step 12
+(`pools.store_cloud.POOL_CLOUD_SCHEMA`) adds `pool_cloud`, a pool's cloud
+sandbox provider and its sealed key (section 4, "Cloud sandbox pools"). Step 13 is each folder session's transcript
 (`store_folder_entries.FOLDER_ENTRIES_SCHEMA`). A new table or
 column is a new step at the end, never an edit to a released one. A database
 from a newer server (more steps than this one knows) is refused.
