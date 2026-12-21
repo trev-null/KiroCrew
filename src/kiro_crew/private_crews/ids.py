@@ -31,6 +31,8 @@ FOLDER_ID_RE = re.compile(r"f-[a-z2-7]{%d}" % SHORT_ID_CHARS)
 COMPUTE_GROUP_ID_RE = re.compile(r"g-[a-z2-7]{%d}" % SHORT_ID_CHARS)
 #: A group of members an admin keeps on the server (``store_member_groups``).
 MEMBER_GROUP_ID_RE = re.compile(r"mg-[a-z2-7]{%d}" % SHORT_ID_CHARS)
+#: A member's secret (``store_member_secrets``).
+MEMBER_SECRET_ID_RE = re.compile(r"s-[a-z2-7]{%d}" % SHORT_ID_CHARS)
 #: A shared folder's session: the key its runner's session host runs it under.
 FOLDER_SESSION_RE = re.compile(r"fs-[a-z2-7]{%d}" % SHORT_ID_CHARS)
 
@@ -93,6 +95,10 @@ def new_compute_group_id() -> str:
 
 def new_member_group_id() -> str:
     return "mg-" + random_b32(SHORT_ID_CHARS)
+
+
+def new_member_secret_id() -> str:
+    return "s-" + random_b32(SHORT_ID_CHARS)
 
 
 def new_folder_session_id() -> str:

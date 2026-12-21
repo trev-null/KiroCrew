@@ -26,6 +26,8 @@ talks to this server. What the server does:
   sandbox pools").
 * **Harness profiles.** Each member keeps the sign-ins their chats on runner
   pools use (section 4, "Harness sign-ins").
+* **Secrets.** Each member keeps GitHub tokens, AWS profiles, variables and
+  files that their chats on runners start with (section 4, "Secrets for chats").
 * **Shared folders.** A folder is a named workspace on a pool that its owner
   shares with people and groups; everyone it is shared with chats in it from
   their own client, and its turns run on the runner. A person may share a
@@ -383,8 +385,9 @@ and the runner-side routes) and `api` (the HTTP routes).
   `SessionChannel.admit` lets in: the lease's owner only, or for a shared
   folder's lease the rule under "Shared folders"; a held lease resumes; at most
   `MAX_CLIENTS_PER_LEASE`; audited `lease.session_attach`). The server strips
-  `client`, `member`, `to` and `env` from a client frame, stamps the first two,
-  and adds the sender's harness sign-in as `env` to `initialize`,
+  `client`, `member`, `to`, `env` and `secrets` from a client frame, stamps the
+  first two, and adds the sender's harness sign-in as `env` and their `secrets`
+  ("Secrets for chats") to `initialize`,
   `session/new`, `session/load` and `session/prompt` only. The host numbers
   harness notifications into `.kirocrew-host/history.jsonl` in the folder and
   replays them after a `hello`'s `since`; a harness permission ask goes to the
@@ -447,6 +450,51 @@ and the runner-side routes) and `api` (the HTTP routes).
   runner is signed out (the shared token expired or was revoked) gets a sign-in
   row naming the server, and the chat's card signs in again here and shares it
   with that server again (`dashboard/chat_turn/sign_in_row.py`, `kas-auth.md`).
+- **Secrets for chats** (`private_crews.member_secrets`, `secret_kinds`,
+  `store_member_secrets`, schema step 15). A member keeps up to 50 secrets
+  (256,000 characters in all), each sealed under
+  `member-secret:<member>:<secret>`. A read answers the plain fields and a hint
+  of each secret one, never a value, to that member alone. Kinds:
+  - `github` (`token`; `host`, `git_name`, `git_email`): `GH_TOKEN`
+    (`GH_ENTERPRISE_TOKEN` and, alone, `GH_HOST` for another host), a git
+    credential helper for the host, its SSH addresses rewritten to HTTPS and
+    the commit identity, all through `GIT_CONFIG_*`.
+  - `aws` (`access_key_id`, `secret_access_key`; `session_token`, `region`,
+    `profile`): one profile in the files `AWS_SHARED_CREDENTIALS_FILE` and
+    `AWS_CONFIG_FILE` name; the only profile is also `AWS_PROFILE`.
+  - `env` (`variable`, `value`): one variable, under the harness sign-ins' name rules.
+  - `file` (`path`, `content` up to 12,000 characters): a file under the home
+    folder. `REFUSED_HOME` lists the places that run or configure something.
+
+  `mount: false` keeps a secret without giving it to chats. Two mounted secrets
+  that take one place (a variable, profile, host or path) are refused,
+  `409 secret_conflict`.
+  - **Who gets them.** `member_secrets.for_lease` answers the sender's mounted
+    secrets only on a lease the sender alone can run agents on: agents of one
+    lease share a container and a user, so a folder shared with anyone gets an
+    empty list, which also takes back what was placed. A turn already running
+    when the folder is shared keeps its environment until it ends.
+  - **On the runner** (`sandboxes.lease_secrets`). Files go owner-only into
+    `<lease>/secrets`, beside the workspace and never in it, mounted read-only at
+    `/run/kirocrew/secrets` in the lease container. A `file` secret is a link in
+    the home folder (a copy on Windows), which git is told to ignore; a path
+    that already holds something is left alone, and no link of the agent's is
+    followed. They go when the lease ends, and before a snapshot is packed.
+  - **Changes** apply from the chat's next message. A harness that runs on a
+    changed or removed variable is stopped once it has no turn, and the next
+    prompt starts it again with the conversation loaded. The harness's own
+    sign-in wins over a secret of the same name.
+  - **Not covered.** A borrowed step (`runner_run`), `lease_exec`,
+    `lease_stream` and chats on the person's own computer get none.
+  - **Managing them.** The portal's *Secrets* page (`/secrets`), the server's
+    card in Settings > Session Environments
+    (`dashboard/handlers/private_server_secrets.py`), and a chat's
+    `server_secrets` tool (`POST /api/private-servers/chat-secrets`; refused for
+    a chat on a messaging channel or one a shared Slack user drove). The tool
+    never answers a value.
+
+  Audits: `secret.create`, `.update`, `.delete`, and `.mount` when the set a
+  lease gets changes; names and ids only.
 - **The runner agent in a pool** (`sandboxes.runner_agent`,
   `sandboxes.runner_pool_agent`). `--enrollment-token` enrolls it; it sends its
   facts with every poll, rotates when a poll says `rotate`, keeps one owner-only
@@ -850,6 +898,7 @@ password sign-in the portal posts to; `/connect` the client approval page;
 | `GET/POST /api/v1/me/tokens`, `DELETE .../{token_id}` | member (create: session only) | their API tokens |
 | `POST /api/v1/connect/token` | anyone holding a connect code and its PKCE verifier | a member API token for a Kiro Crew client (below) |
 | `GET /api/v1/me/harness-profile`, `PUT`/`DELETE .../{harness}` | member | their harness sign-ins (section 4) |
+| `GET/POST /api/v1/me/secrets`, `PATCH`/`DELETE .../{secret_id}` | member | the secrets their chats on runners start with (section 4) |
 | `POST /api/v1/me/password` | local member, session | change their own password |
 | `GET /api/v1/compute`, `POST /api/v1/compute/preview` | member | `{choices}`: where they may run work; where a lease would go |
 | `GET/POST /api/v1/leases`, `GET/PATCH/DELETE .../{lease_id}` (`PATCH` sets `hold_minutes` and `label`), `POST .../release`, `.../resume`, `.../exec`, `GET .../exec/{exec_id}` | member (their own leases; `scope=all` for an admin) | runner leases (section 4) |
@@ -1349,6 +1398,8 @@ the lease transfers under `/runner/v1/leases/{id}/`; the session host's
 * The server stores no model credential of its own. A member's harness profile
   is sealed, bound to that member and harness, never answered back, and handed
   only to the session host of that member's own lease, inside a frame's `env`.
+* A member's secrets are sealed the same way and reach only leases that member
+  alone can run agents on. The agent can read them there: that is their purpose.
 * A cloud sandbox pool's provider key is sealed, write-only and never leaves
   the server; a sandbox gets only a one-use enrollment token, serves one lease
   and is killed when it ends (section 4, "Cloud sandbox pools").
@@ -1571,7 +1622,9 @@ pools and their members, step 9 (`LEASE_BALANCE_SCHEMA`) the runner lease's
 sandbox provider and its sealed key (section 4, "Cloud sandbox pools"). Step 13 is each folder session's transcript
 (`store_folder_entries.FOLDER_ENTRIES_SCHEMA`). Step 14
 (`store_member_groups.MEMBER_GROUPS_SCHEMA`) adds `member_groups` and the
-member's `local_groups_json` (section 2, "Groups kept on the server"). A new table or
+member's `local_groups_json` (section 2, "Groups kept on the server"). Step 15
+(`store_member_secrets.MEMBER_SECRETS_SCHEMA`) adds `member_secrets` (section 4,
+"Secrets for chats"). A new table or
 column is a new step at the end, never an edit to a released one. A database
 from a newer server (more steps than this one knows) is refused.
 

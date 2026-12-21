@@ -11,7 +11,7 @@ tokens), :mod:`.api_admin` (members, runner registration, audit),
 :mod:`.api_runners` (the runner list, one runner and its settings),
 :mod:`.api_settings` (settings sections and local accounts, whose rows it keeps
 itself), :mod:`.harness_profiles` (the harness sign-ins a member keeps for chats on
-runner pools), :mod:`.pools.api` (runner pools, rows kept there), :mod:`.setup`
+runner pools), :mod:`.member_secrets` (the secrets those chats start with), :mod:`.pools.api` (runner pools, rows kept there), :mod:`.setup`
 (first boot) and :mod:`.connect` (a client's connect code exchange). Authentication, CSRF and the
 member's status are checked before a handler runs, by
 :func:`~kiro_crew.private_crews.web_auth.auth_middleware`; each row's ``access``
@@ -32,6 +32,7 @@ from kiro_crew.private_crews import (
     api_settings,
     connect,
     harness_profiles,
+    member_secrets,
     setup,
 )
 from kiro_crew.private_crews.api_common import (
@@ -315,6 +316,7 @@ ROUTES += api_settings.ROUTES
 ROUTES += connect.ROUTES
 ROUTES += pools_api.ROUTES
 ROUTES += harness_profiles.ROUTES
+ROUTES += member_secrets.ROUTES
 ROUTES += api_member_groups.ROUTES
 ROUTES += api_folders.ROUTES
 ROUTES += api_folder_entries.ROUTES

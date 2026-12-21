@@ -4440,6 +4440,13 @@ answers `tools/list` from):
   pools are on (the Session Environments switches). `runner_run` is local-only, since it
   reads and writes this machine's disk. Contract:
   [rfc-private-crews-runner-pools](../request-for-change/rfc-private-crews-runner-pools.md) §4.9)
+- **Secrets on a connected server:** `server_secrets` (`action`: `list`, `save`,
+  `on`, `off`, `remove`; `name`, `kind`, `fields`, `server`) manages the secrets
+  the person's chats on a server's runners start with. No action answers a
+  value. Strict session identity only, refused for a chat other people write in,
+  listed while runner pools are on (`handlers/private_server_secrets.py`).
+  Contract: [private-crews](../system-specs/modules/private-crews.md), "Secrets
+  for chats".
 - **Sessions and history:** `list_sessions`, `get_chat_session`,
   `search_chat_history`
 - **App Store:** `app_store_search` searches the store's listing for keywords

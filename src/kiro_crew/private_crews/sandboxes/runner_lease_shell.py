@@ -5,7 +5,8 @@ A one-shot command (``lease_exec``) runs in a fresh container of the runner's
 A ``workspace`` lease also runs processes that outlive one command: the agent's
 harness, which its session host keeps across turns, and a stream's command.
 Those share one container per lease, ``kcw-<lease>``, started at the first need
-with the same confinement (only the folder mounted at ``/workspace``, every
+with the same confinement (only the folder mounted at ``/workspace``, beside it the
+chat's secrets read-only (:mod:`.lease_secrets`), every
 capability dropped, no new privileges, the runner's own uid) and removed when
 the lease ends. On a runner with no lease image they run as the runner's user,
 in the folder, with the scrubbed environment a lease command gets.
@@ -21,6 +22,7 @@ from pathlib import Path
 from typing import Optional
 
 from kiro_crew.private_crews.sandboxes.base import SandboxError
+from kiro_crew.private_crews.sandboxes.lease_secrets import CONTAINER_SECRETS, LeaseSecrets
 from kiro_crew.private_crews.sandboxes.runner_pool_agent import (
     CONTAINER_WORKDIR,
     lease_command_env,
@@ -28,6 +30,8 @@ from kiro_crew.private_crews.sandboxes.runner_pool_agent import (
 )
 
 CONTAINER_PREFIX = "kcw-"
+#: Marks a container that has the secrets folder mounted; one without it is replaced.
+SECRETS_LABEL = "kirocrew.secrets"
 _ENGINE_CALL_SECONDS = 120.0
 
 
@@ -60,6 +64,7 @@ class LeaseShell:
         self.engine = engine if image else None
         self.image = image
         self._ready = asyncio.Lock()
+        self.secrets = LeaseSecrets(folder, seen_as=CONTAINER_SECRETS if self.engine else None)
 
     @property
     def container(self) -> str:
@@ -82,10 +87,14 @@ class LeaseShell:
             return
         async with self._ready:
             code, out = await self._engine(
-                "inspect", "--format", "{{.State.Running}}", self.container
+                "inspect",
+                "--format",
+                '{{.State.Running}} {{index .Config.Labels "%s"}}' % SECRETS_LABEL,
+                self.container,
             )
-            if code == 0 and out == "true":
+            if code == 0 and out == "true 1":
                 return
+            secrets = await asyncio.to_thread(self.secrets.ensure_dir)
             if code == 0:
                 await self._engine("rm", "-f", self.container)
             user = [f"--user={os.getuid()}:{os.getgid()}"] if hasattr(os, "getuid") else []
@@ -96,6 +105,8 @@ class LeaseShell:
                 self.container,
                 "--label",
                 lease_label(self.lease_id),
+                "--label",
+                f"{SECRETS_LABEL}=1",
                 *user,
                 "--cap-drop",
                 "ALL",
@@ -107,6 +118,8 @@ class LeaseShell:
                 f"KIROCREW_LEASE_ID={self.lease_id}",
                 "-v",
                 f"{self.folder}:{CONTAINER_WORKDIR}",
+                "-v",
+                f"{secrets}:{CONTAINER_SECRETS}:ro",
                 "-w",
                 CONTAINER_WORKDIR,
                 "--entrypoint",

@@ -6,6 +6,7 @@
 
 import type { SessionEnvironmentProfile } from '../client'
 import type { InstanceBots, InstanceVersions, RemoteCrewApprovalState, RemoteCrewCapabilities, RemoteUpdateJob } from '../../types'
+import type { NewSecret, SecretChange, ServerSecret } from '../../components/serverSecrets/model'
 import { toApiError } from '../apiError'
 import type { ClientTransport } from './transport'
 
@@ -333,6 +334,15 @@ export function createInstancesEndpoints({ get, post, put, del, patch, j, jfetch
     // `env` sends typed values; `fromThisComputer` sends this computer's values for the harness's variables.
     privateServerSetHarnessSignIn: (id: string, harness: string, body: { env: Record<string, string> } | { fromThisComputer: true }) =>
       put('/api/private-servers/' + encodeURIComponent(id) + '/harness-profile/' + encodeURIComponent(harness), body).then(j) as Promise<{ harness: PrivateServerHarnessSignIn }>,
+    // The secrets a server keeps for the person's chats on its runners: never a value back.
+    privateServerSecrets: (id: string) =>
+      get('/api/private-servers/' + encodeURIComponent(id) + '/secrets').then(j) as Promise<{ secrets: ServerSecret[] }>,
+    privateServerSecretCreate: (id: string, secret: NewSecret) =>
+      post('/api/private-servers/' + encodeURIComponent(id) + '/secrets', secret).then(j) as Promise<{ secret: ServerSecret }>,
+    privateServerSecretUpdate: (id: string, secretId: string, change: SecretChange) =>
+      patch('/api/private-servers/' + encodeURIComponent(id) + '/secrets/' + encodeURIComponent(secretId), change).then(j) as Promise<{ secret: ServerSecret }>,
+    privateServerSecretRemove: (id: string, secretId: string) =>
+      del('/api/private-servers/' + encodeURIComponent(id) + '/secrets/' + encodeURIComponent(secretId)).then(j) as Promise<{ removed: boolean }>,
     // The shared folders on a server you may open (with the pools a folder may live on), and their sessions.
     privateServerFolders: (id: string) =>
       get('/api/private-servers/' + encodeURIComponent(id) + '/folders').then(j) as Promise<{ folders: PrivateServerFolder[]; pools: { id: string; name: string }[] }>,

@@ -11,6 +11,7 @@ export const QK = {
   info: ['pcs', 'info'] as const,
   me: ['pcs', 'me'] as const,
   tokens: ['pcs', 'tokens'] as const,
+  secrets: ['pcs', 'secrets'] as const,
   members: ['pcs', 'members'] as const,
   memberGroups: ['pcs', 'member-groups'] as const,
   runners: ['pcs', 'runners'] as const,

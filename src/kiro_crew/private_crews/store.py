@@ -79,6 +79,10 @@ from kiro_crew.private_crews.store_member_groups import (
     MemberGroupRecords,
     local_group_key,
 )
+from kiro_crew.private_crews.store_member_secrets import (
+    MEMBER_SECRETS_SCHEMA,
+    MemberSecretRecords,
+)
 from kiro_crew.private_crews.store_runners import (  # noqa: F401 (callers import them from here)
     DESKTOP_RUNNERS_SCHEMA,
     RUNNER_RETIRING_SCHEMA,
@@ -345,6 +349,9 @@ MIGRATIONS: tuple[str, ...] = (
     # Groups an admin keeps on the server, beside the identity provider's, and
     # each member's place in them (``store_member_groups``).
     MEMBER_GROUPS_SCHEMA,
+    # Each member's secrets for the chats they run on runners
+    # (``store_member_secrets``).
+    MEMBER_SECRETS_SCHEMA,
 )
 SCHEMA_VERSION = len(MIGRATIONS)
 
@@ -523,6 +530,7 @@ class Store(
     CloudRecords,
     ComputeGroupRecords,
     MemberGroupRecords,
+    MemberSecretRecords,
     SnapshotRecords,
     ExecRecords,
     MetricRecords,

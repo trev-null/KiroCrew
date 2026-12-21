@@ -20,6 +20,7 @@ import { SignInPage } from './pages/SignInPage'
 import { SetupPage } from './pages/SetupPage'
 import { SetPasswordPage } from './pages/SetPasswordPage'
 import { KeysPage } from './pages/KeysPage'
+import { SecretsPage } from './pages/SecretsPage'
 import { MembersPage } from './pages/MembersPage'
 import { HomePage } from './pages/HomePage'
 import { RunnersPage } from './pages/RunnersPage'
@@ -43,6 +44,7 @@ function MemberRoutes({ member }: { member: Member }) {
         {/* The Crews pages are gone with hosted Crews: an old link lands home. */}
         <Route path="/crews/*" element={<Navigate replace to={HOME} />} />
         <Route path={ROUTES.keys} element={<KeysPage />} />
+        <Route path={ROUTES.secrets} element={<SecretsPage />} />
         <Route path={ROUTES.members} element={<AdminOnly member={member}><MembersPage self={member} /></AdminOnly>} />
         <Route path={ROUTES.runners} element={<AdminOnly member={member}><RunnersPage /></AdminOnly>} />
         <Route path={`${ROUTES.runners}/:id`} element={<AdminOnly member={member}><RunnerPage /></AdminOnly>} />
