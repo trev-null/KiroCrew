@@ -388,6 +388,11 @@ SETUP_STATE = _obj(
 FOLDER = _obj(
     {
         "id": _STR,
+        "kind": {
+            "type": "string",
+            "enum": ["folder", "session"],
+            "description": "A folder of chats, or one chat shared on its own.",
+        },
         "name": _STR,
         "owner": PERSON_REF,
         "mine": _BOOL,
@@ -398,6 +403,10 @@ FOLDER = _obj(
         "lease_id": _NULL_STR,
         "lease_state": _NULL_STR,
         "runner_name": _NULL_STR,
+        "session": {
+            "oneOf": [ref("FolderSession"), {"type": "null"}],
+            "description": "A shared session's one session; null on a folder.",
+        },
         "shares": {
             "type": "array",
             "items": _obj(
@@ -413,7 +422,7 @@ FOLDER = _obj(
         "created_at": _NUM,
         "updated_at": _NUM,
     },
-    ("id", "name", "owner", "pool_id"),
+    ("id", "kind", "name", "owner", "pool_id"),
 )
 FOLDER_SESSION = _obj(
     {

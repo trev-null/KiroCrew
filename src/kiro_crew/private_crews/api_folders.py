@@ -1,4 +1,4 @@
-"""The ``/api/v1/folders`` routes: shared folders, their shares and their sessions.
+"""The ``/api/v1/folders`` routes: shared folders and sessions, their shares and their chats.
 
 A member makes a folder on a pool they may use, shares it with people and groups,
 opens it (which makes sure its lease is on a runner) and lists or starts its
@@ -6,6 +6,9 @@ sessions. A client then attaches to the folder's lease over the session channel
 (``GET /api/v1/leases/{lease_id}/session``) and names one of the folder's
 sessions in every frame. Rules: :mod:`.folders`. Rows join :data:`ROUTES`, which
 :mod:`.api` registers with the rest.
+
+Made with ``kind: "session"`` it is one chat shared on its own: the answer carries
+that chat (``session``), and a second one is refused (``409 one_session``).
 """
 
 from __future__ import annotations
@@ -34,7 +37,13 @@ from kiro_crew.private_crews.pools import compute_groups
 from kiro_crew.private_crews.pools.api import leases_of
 from kiro_crew.private_crews.pools.leases import END_CANCELLED, LeaseError, admits, pool_settings
 from kiro_crew.private_crews.store import GRANTEE_GROUP, GRANTEE_MEMBER, Member
-from kiro_crew.private_crews.store_folders import GRANTEE_EMAIL, Folder
+from kiro_crew.private_crews.store_folders import (
+    FOLDER_KINDS,
+    GRANTEE_EMAIL,
+    KIND_FOLDER,
+    KIND_SESSION,
+    Folder,
+)
 
 _NAME = {
     "type": "string",
@@ -65,7 +74,17 @@ CREATE_BODY: dict[str, Any] = {
     "type": "object",
     "additionalProperties": False,
     "required": ["name", "pool_id"],
-    "properties": {"name": _NAME, "pool_id": {"type": "string"}, "shares": _SHARES},
+    "properties": {
+        "name": _NAME,
+        "pool_id": {"type": "string"},
+        "shares": _SHARES,
+        "kind": {
+            "type": "string",
+            "enum": list(FOLDER_KINDS),
+            "default": KIND_FOLDER,
+            "description": "session: share one chat, made here with the folder's name.",
+        },
+    },
 }
 RENAME_BODY: dict[str, Any] = {
     "type": "object",
@@ -160,7 +179,13 @@ async def create_folder(request: web.Request) -> web.Response:
     except (folders.FolderError, LeaseError) as exc:
         raise _from(exc) from None
     folder = await call(
-        ctx, ctx.store.create_folder, ids.new_folder_id(), name, member.id, body["pool_id"]
+        ctx,
+        ctx.store.create_folder,
+        ids.new_folder_id(),
+        name,
+        member.id,
+        body["pool_id"],
+        session_id=ids.new_folder_session_id() if body.get("kind") == KIND_SESSION else "",
     )
     try:
         if body.get("shares"):
@@ -172,7 +197,7 @@ async def create_folder(request: web.Request) -> web.Response:
         # remove it by, and a retry would otherwise list it twice.
         await call(ctx, ctx.store.delete_folder, folder.id)
         raise _from(exc) from None
-    await call(ctx, ctx.audit, member, "folder.create", folder.id, name=name)
+    await call(ctx, folders.audit, ctx, member, "folder.create", folder, name=name)
     return json_ok({"folder": await _shown(request, folder)}, created=True)
 
 
@@ -190,7 +215,7 @@ async def rename_folder(request: web.Request) -> web.Response:
     if not name:
         raise ApiError(400, "invalid_name", "Name the folder.")
     updated = await call(ctx, ctx.store.update_folder, folder.id, name=name)
-    await call(ctx, ctx.audit, member, "folder.rename", folder.id, name=name)
+    await call(ctx, folders.audit, ctx, member, "folder.rename", folder, name=name)
     return json_ok({"folder": await _shown(request, updated or folder)})
 
 
@@ -206,7 +231,7 @@ async def delete_folder(request: web.Request) -> web.Response:
         except LeaseError as exc:
             raise _from(exc) from None
     await call(ctx, ctx.store.delete_folder, folder.id)
-    await call(ctx, ctx.audit, member, "folder.delete", folder.id, name=folder.name)
+    await call(ctx, folders.audit, ctx, member, "folder.delete", folder, name=folder.name)
     return no_content()
 
 
@@ -241,9 +266,13 @@ async def set_shares(request: web.Request) -> web.Response:
     await call(ctx, ctx.store.set_folder_shares, folder.id, shares)
     after = set(shares)
     for kind, grantee in sorted(after - before):
-        await call(ctx, ctx.audit, member, "folder.share", folder.id, type=kind, grantee=grantee)
+        await call(
+            ctx, folders.audit, ctx, member, "folder.share", folder, type=kind, grantee=grantee
+        )
     for kind, grantee in sorted(before - after):
-        await call(ctx, ctx.audit, member, "folder.unshare", folder.id, type=kind, grantee=grantee)
+        await call(
+            ctx, folders.audit, ctx, member, "folder.unshare", folder, type=kind, grantee=grantee
+        )
     return json_ok({"folder": await _shown(request, folder)})
 
 
@@ -270,6 +299,8 @@ async def create_session(request: web.Request) -> web.Response:
     folder = await _folder(request)
     await _opener(request, folder, member)
     body = await read_body(request, SESSION_BODY)
+    if folder.kind == KIND_SESSION:
+        raise ApiError(409, "one_session", "A shared session holds one chat. Open that one.")
     title = str(body.get("title") or "").strip()
     made = await call(
         ctx,
@@ -279,7 +310,7 @@ async def create_session(request: web.Request) -> web.Response:
         title,
         member.id,
     )
-    await call(ctx, ctx.audit, member, "folder.session_start", folder.id, session=made.id)
+    await call(ctx, folders.audit, ctx, member, "folder.session_start", folder, session=made.id)
     return json_ok(
         {"session": await call(ctx, folders.session_view, ctx.store, made)}, created=True
     )
@@ -299,6 +330,8 @@ async def rename_session(request: web.Request) -> web.Response:
     if found is None or found.folder_id != folder.id:
         raise not_found("session")
     body = await read_body(request, SESSION_BODY)
+    if folder.kind == KIND_SESSION:
+        raise ApiError(409, "one_session", "Rename the shared session itself.")
     updated = await call(
         ctx, ctx.store.rename_folder_session, found.id, str(body.get("title") or "").strip()
     )
@@ -316,7 +349,7 @@ ROUTES: list[Route] = [
         _PATH,
         list_folders,
         "listFolders",
-        "The shared folders you own or that are shared with you",
+        "The shared folders and shared sessions you own or that are shared with you",
         tag="folders",
         query=PAGE_QUERY,
         response=paged_list_of("folders", "Folder"),
@@ -326,7 +359,7 @@ ROUTES: list[Route] = [
         _PATH,
         create_folder,
         "createFolder",
-        "Make a shared folder on a runner pool you may use, and start its lease",
+        "Share a folder, or one session, on a runner pool you may use, and start its lease",
         tag="folders",
         body=CREATE_BODY,
         response=_FOLDER_ANSWER,
