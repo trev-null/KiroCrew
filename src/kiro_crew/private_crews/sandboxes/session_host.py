@@ -32,6 +32,10 @@ What the host does to the ACP it carries:
   in the lease's folder (so a snapshot keeps it) and sent to every client.
 
 The sign-in lives only in this process's memory and the harness's environment.
+The sender's ``secrets`` are put in place before the harness starts
+(:mod:`.lease_secrets`). One that changed or went is taken back at once: a harness
+that still runs on it is stopped when it has no turn, else when its turn ends, and
+the next prompt starts it again with the conversation loaded.
 """
 
 from __future__ import annotations
@@ -99,6 +103,8 @@ class _Session:
     harness: str
     proc: Optional[asyncio.subprocess.Process] = None
     env: dict[str, str] = field(default_factory=dict)
+    #: The secrets' environment its harness was started with.
+    secret_env: dict[str, str] = field(default_factory=dict)
     init_result: Any = None
     acp_session: str = ""
     #: What the running harness answered when it opened ``acp_session``, kept
@@ -152,6 +158,10 @@ class SessionHost:
         self._stopping = asyncio.Event()
         self._write = asyncio.Lock()
         self._locks: dict[str, asyncio.Lock] = {}
+        #: The secrets in place (as the server last sent them) and their environment.
+        self._secrets: Optional[list[Any]] = None
+        self._secret_env: dict[str, str] = {}
+        self._secrets_lock = asyncio.Lock()
         self.mcp = McpTunnels(shell, self._send, self._mcp_route)
 
     # -- lifecycle --------------------------------------------------------------------------
@@ -184,7 +194,7 @@ class SessionHost:
                 async with http.ws_connect(
                     self.url,
                     headers={"Authorization": f"Bearer {self.token()}"},
-                    max_msg_size=contract.MAX_FRAME_BYTES + 4096,
+                    max_msg_size=contract.MAX_FRAME_BYTES + contract.MAX_ADDED_BYTES,
                     heartbeat=25.0,
                 ) as ws:
                     self.ws, delay = ws, REDIAL_MIN
@@ -265,6 +275,9 @@ class SessionHost:
         session.last_client = client
         env = frame.get(contract.FIELD_ENV)
         env = env if isinstance(env, dict) else None
+        secrets = frame.get(contract.FIELD_SECRETS)
+        if isinstance(secrets, list):
+            await self._sync_secrets(secrets)
         method, msg_id = msg.get("method"), msg.get("id")
         if method is None and msg_id is not None:
             # The client's answer to the harness's ask.
@@ -281,7 +294,11 @@ class SessionHost:
             await self._open(session, client, frame)
             return
         if method == "session/prompt":
-            if env is not None and env != session.env and session.proc is not None:
+            if (
+                env is not None
+                and session.proc is not None
+                and (env != session.env or session.secret_env != self._secret_env)
+            ):
                 await self._restart(session, env)
             await self._ensure(session, env)
             await self._restore(session)
@@ -302,6 +319,37 @@ class SessionHost:
         if method in session_open_state.SETTING_METHODS:
             session.settings[host_id] = msg
         await self._to_harness(session, {**msg, "id": host_id})
+
+    # -- the sender's secrets ---------------------------------------------------------------
+    async def _sync_secrets(self, secrets: list[Any]) -> None:
+        async with self._secrets_lock:
+            if secrets == self._secrets:
+                return
+            try:
+                self._secret_env = await asyncio.to_thread(self.shell.secrets.apply, secrets)
+            except OSError as exc:
+                # The chat still runs; only its secrets are missing. The next frame tries again.
+                logger.warning("lease %s: secrets not placed (%s)", self.lease_id, exc)
+                self._secret_env, self._secrets = {}, None
+            else:
+                self._secrets = secrets
+        for session in list(self.sessions.values()):
+            self._stop_outdated_soon(session)
+
+    def _outdated(self, session: _Session) -> bool:
+        """Whether its harness runs on a secret that changed or was taken back."""
+        return session.proc is not None and any(
+            self._secret_env.get(name) != value for name, value in session.secret_env.items()
+        )
+
+    def _stop_outdated_soon(self, session: _Session) -> None:
+        if session.turn is None and self._outdated(session):
+            _keep(asyncio.ensure_future(self._stop_outdated(session)))
+
+    async def _stop_outdated(self, session: _Session) -> None:
+        async with self._locks.setdefault(session.key, asyncio.Lock()):
+            if session.turn is None and self._outdated(session):
+                await self._kill(session)
 
     async def _open(self, session: _Session, client: str, frame: dict[str, Any]) -> None:
         """Answer a client's ``session/new`` or ``session/load``."""
@@ -349,7 +397,11 @@ class SessionHost:
         session.opened = None
         session.settings.clear()
         try:
-            session.proc = await self.shell.start(argv, session.env, line_limit=_LINE_LIMIT)
+            session.secret_env = dict(self._secret_env)
+            # The harness's own sign-in wins over a secret of the same name.
+            session.proc = await self.shell.start(
+                argv, {**session.secret_env, **session.env}, line_limit=_LINE_LIMIT
+            )
         except FileNotFoundError as exc:
             raise SandboxError(
                 f"the {session.harness} harness is not installed on this runner "
@@ -532,6 +584,7 @@ class SessionHost:
                     "to": client,
                 }
             )
+            self._stop_outdated_soon(session)
             return
         if method is not None and msg_id is not None:
             await self._ask(session, msg)

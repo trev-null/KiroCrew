@@ -24,7 +24,7 @@ AUDIT_PAGE = ROOT / "website" / "src" / "privateCrews" / "pages" / "AuditPage.ts
 CATALOG = ROOT / "website" / "src" / "i18n" / "locales" / "en.json"
 
 _ACTION_RE = re.compile(
-    r"(auth|account|compute_group|member_group|connect|crew|folder|harness_profile|lease|metrics_token|pool|share|member|runner|settings|setup|token)\.[a-z_]+(\.[a-z_]+)*"
+    r"(auth|account|compute_group|member_group|connect|crew|folder|harness_profile|lease|metrics_token|pool|share|member|runner|secret|settings|setup|token)\.[a-z_]+(\.[a-z_]+)*"
 )
 #: Actions only the retired Crew hosting wrote; old audit rows still carry them.
 RETIRED = {
