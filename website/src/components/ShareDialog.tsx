@@ -117,7 +117,7 @@ function ShareDialog({ target }: { target: ShareTarget }) {
   const askStop = async () => {
     const ok = await confirm({
       title: t('components.share.stop_title', { name: target.name || t('components.share.untitled') }),
-      body: t('components.share.stop_body'),
+      body: target.kind === 'session' ? t('components.share.stop_body_session') : t('components.share.stop_body'),
       confirmLabel: t('components.share.stop'),
       danger: true,
     })
