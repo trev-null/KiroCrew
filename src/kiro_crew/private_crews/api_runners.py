@@ -21,10 +21,12 @@ from kiro_crew.private_crews.api_common import (
     json_ok,
     member_of,
     not_found,
+    query_text,
     read_body,
 )
 from kiro_crew.private_crews.context import ServerContext
 from kiro_crew.private_crews.pools import api as pools_api
+from kiro_crew.private_crews.pools import deploy_templates
 from kiro_crew.private_crews.pools import runner_settings as rs
 from kiro_crew.private_crews.pools.leases import LeaseService
 from kiro_crew.private_crews.store import Runner, Store
@@ -191,3 +193,13 @@ async def update_runner(request: web.Request) -> web.Response:
         service.wake()
     view = await call(ctx, _detail_sync, ctx, ctx.store, runner.id)
     return json_ok({"runner": view})
+
+
+async def list_deploy_templates(request: web.Request) -> web.Response:
+    """The files and commands that add runners, filled in for this server (and ``pool``)."""
+    ctx = ctx_of(request)
+    pool_id = query_text(request, "pool")
+    if pool_id and not ids.POOL_ID_RE.fullmatch(pool_id):
+        raise ApiError(400, "invalid_request", "pool must be a pool id (p-...)")
+    targets = deploy_templates.catalog(ctx.config.public_url, pool_id=pool_id or None)
+    return json_ok({"targets": targets, "placeholders": deploy_templates.TOKEN_PLACEHOLDERS})

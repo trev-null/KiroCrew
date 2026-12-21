@@ -237,6 +237,24 @@ ROUTES: list[Route] = [
         status=204,
     ),
     Route(
+        "GET",
+        "/admin/deploy-templates",
+        api_runners.list_deploy_templates,
+        "listDeployTemplates",
+        "The files and commands that add runners: Docker, Compose, CloudFormation,"
+        " Terraform and Helm, filled in for this server and, with pool, that pool",
+        access=ACCESS_ADMIN,
+        tag="admin",
+        query=(("pool", "string", "A pool id (p-...) to fill into the pool templates"),),
+        response={
+            "type": "object",
+            "properties": {
+                "targets": {"type": "array", "items": {"type": "object"}},
+                "placeholders": {"type": "object"},
+            },
+        },
+    ),
+    Route(
         "POST",
         "/admin/runners/registration-tokens",
         api_admin.create_registration_token,

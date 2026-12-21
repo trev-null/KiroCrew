@@ -23267,7 +23267,20 @@
       "groupSummary": "Pour {{members}} · Limite par personne : {{limit}}",
       "removeGroupTitle": "Supprimer « {{name}} » ?",
       "removeGroupBody": "Les profils qui citent ce groupe passent à leur règle suivante.",
-      "spillAtHint": "Une fois ce groupe rempli à ce niveau, les nouveaux chats essaient le groupe suivant. À 100, il est utilisé jusqu'à ce que chaque runner soit occupé."
+      "spillAtHint": "Une fois ce groupe rempli à ce niveau, les nouveaux chats essaient le groupe suivant. À 100, il est utilisé jusqu'à ce que chaque runner soit occupé.",
+      "strategyHint": {
+        "least_loaded": "Le plus de place libre d'abord",
+        "first_free": "Remplit les runners dans l'ordre",
+        "round_robin": "À tour de rôle",
+        "weighted": "Répartit selon le poids de chaque runner"
+      },
+      "chain": {
+        "else_refuse": "Refuser le démarrage",
+        "else_wait": "Attendre jusqu'à {{time}}",
+        "empty": "Aucun groupe pour l'instant.",
+        "step_until": "{{group}} jusqu'à {{percent}} %",
+        "label": "Ordre de repli"
+      }
     }
   },
   "crewEditorNext": {
@@ -24430,24 +24443,10 @@
       "section_title": "Pools de runners",
       "scale_url_hint": "Sur EKS, KEDA lit cette adresse avec le secret.",
       "scaler_ecs": "Sur ECS",
-      "scaler_ec2": "Sur EC2",
-      "guide_title": "Mettre un pool à l’échelle automatiquement",
-      "guide_platform": "Plateforme",
-      "guide_files": "Fichiers de déploiement",
-      "guide_ecs_1": "Créez un pool avec des limites de mise à l’échelle, puis, depuis Ajouter des runners, un jeton d’inscription et un jeton de mise à l’échelle.",
-      "guide_ecs_2": "Lancez le service des runners depuis la définition de tâche, avec le jeton d’inscription comme secret.",
-      "guide_ecs_3": "Lancez la tâche du scaler avec la commande Sur ECS. Elle règle le nombre souhaité du service selon la demande du pool.",
-      "guide_eks_1": "Installez KEDA dans le cluster.",
-      "guide_eks_2": "Créez un jeton d’inscription et un jeton de mise à l’échelle, puis stockez-les dans un secret nommé runner-pool.",
-      "guide_eks_3": "Indiquez l’adresse de votre serveur et l’ID du pool dans les manifestes, puis appliquez-les. KEDA lance les runners que le pool demande.",
-      "guide_ec2_1": "Créez un groupe Auto Scaling dont le modèle de lancement exécute au démarrage la commande Dans Docker d’un jeton d’inscription.",
-      "guide_ec2_2": "Donnez au scaler la politique IAM des fichiers EC2.",
-      "guide_ec2_3": "Lancez le scaler avec la commande Sur EC2. Il règle la capacité souhaitée du groupe et protège les instances occupées de la réduction."
+      "scaler_ec2": "Sur EC2"
     },
     "runners": {
-      "add": "Ajouter un runner",
       "command_once": "La commande fonctionne une seule fois, jusqu'à {{when}}.",
-      "create_command": "Créer la commande",
       "labels": "Libellés",
       "labels_hint": "Séparées par des virgules. Facultatif.",
       "load": "{{used}} sur {{capacity}} utilisés",
@@ -24465,7 +24464,7 @@
       "subtitle_leases": "Les machines qui exécutent le travail des fils.",
       "stat_slots_online": "Places en ligne",
       "static_title": "Runners statiques",
-      "empty_body_static": "Ajoutez une machine que vous gérez vous-même, ou inscrivez des runners dans un pool ci-dessous.",
+      "empty_body_static": "Enregistrez ci-dessous une machine que vous gérez, ou déployez un pool.",
       "open_named": "Ouvrir {{name}}",
       "docker_command": "Dans Docker",
       "docker_command_hint": "Lance l’image du runner. Elle apporte son propre Docker, ou Podman là où Docker ne peut pas tourner.",
@@ -24737,6 +24736,59 @@
       "role": "Rôle",
       "username": "Nom d’utilisateur",
       "username_hint": "Lettres minuscules, chiffres, '.', '_' et '-'."
+    },
+    "deploy": {
+      "register_title": "Enregistrer un runner",
+      "create_token": "Créer un jeton",
+      "new_token": "Nouveau jeton",
+      "how": "Comment l'exécuter",
+      "command": "Commande",
+      "file": "Fichier",
+      "copy_file": "Copier le fichier",
+      "download": "Télécharger",
+      "download_all": "Tout télécharger",
+      "load_failed": "Impossible de charger les modèles.",
+      "pool_title": "Déployer un pool",
+      "platform": "Plateforme",
+      "tool": "Outil",
+      "pool": "Pool",
+      "create_tokens": "Créer les jetons",
+      "new_tokens": "Nouveaux jetons",
+      "no_pool": "Ajoutez d'abord un pool. Son ID et ses jetons vont dans ces modèles.",
+      "tokens_once": "Affiché une seule fois. Les jetons fonctionnent jusqu'au {{when}}.",
+      "hint_ecs": "Fargate ne peut pas exécuter de conteneurs imbriqués : chaque runner sert un bail puis s'arrête.",
+      "hint_ec2": "Réglez le nombre maximal de runners sur le maximum d'autoscaling du pool.",
+      "hint_kubernetes": "Installez d'abord KEDA dans le cluster.",
+      "tab_docker": "Docker",
+      "tab_compose": "Docker Compose",
+      "tab_ec2_cloudformation": "EC2 CloudFormation",
+      "tab_ec2_terraform": "EC2 Terraform",
+      "platform_kubernetes": "Kubernetes",
+      "tool_cloudformation": "CloudFormation",
+      "tool_terraform": "Terraform",
+      "tool_helm": "Helm"
+    },
+    "auditDetail": {
+      "provider_dev": "Connexion de développement",
+      "provider_local": "Mot de passe",
+      "provider": "Avec {{name}}",
+      "as_admin": "En tant qu'administrateur",
+      "grantee": "Avec {{name}}",
+      "credentials_confirmed": "A confirmé que d'autres utilisent sa clé",
+      "folder": "Dossier {{name}}",
+      "profile": "Bac à sable {{name}}",
+      "run_as_owner": "S'exécute en tant que propriétaire",
+      "run_as": "S'exécute en tant que {{name}}",
+      "reason_rate_limited": "Trop de tentatives",
+      "reason_bad_password": "Mot de passe incorrect",
+      "role_admin": "Désormais administrateur",
+      "role_member": "Désormais membre",
+      "pool": "Pool {{name}}",
+      "runner": "Runner {{name}}",
+      "minutes": "{{n}} min",
+      "seconds": "{{n}} s",
+      "attempt": "Tentative {{n}}",
+      "other": "{{label}}: {{value}}"
     }
   }
 }

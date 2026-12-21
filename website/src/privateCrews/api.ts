@@ -12,9 +12,9 @@
  */
 import { apiTransport } from '../api/apiTransport'
 import type {
-  ApiToken, AuditEntry, Directory, LocalAccount, Me, Member, MetricsSnapshot, MetricsToken, NewPoolToken,
-  PasswordLink, Pool, PoolSettings, PoolToken, PoolTokenKind, RegistrationToken, Runner, RunnerChange, RunnerLease,
-  ServerInfo, SettingsDoc, SettingsList, SettingsView, SetupState,
+  ApiToken, AuditEntry, DeployTemplates, Directory, LocalAccount, Me, Member, MetricsSnapshot, MetricsToken,
+  NewPoolToken, PasswordLink, Pool, PoolSettings, PoolToken, PoolTokenKind, RegistrationToken, Runner, RunnerChange,
+  RunnerLease, ServerInfo, SettingsDoc, SettingsList, SettingsView, SetupState,
 } from './types'
 
 const WRITES = new Set(['POST', 'PUT', 'PATCH', 'DELETE'])
@@ -173,6 +173,8 @@ export class PrivateCrewsApi {
   listRunners = async () => (await this.request<{ runners?: Runner[] }>('GET', '/api/v1/admin/runners')).runners ?? []
   createRegistrationToken = (labels: string[]) =>
     this.request<RegistrationToken>('POST', '/api/v1/admin/runners/registration-tokens', { body: labels.length ? { labels } : {} })
+  deployTemplates = (pool?: string) =>
+    this.request<DeployTemplates>('GET', '/api/v1/admin/deploy-templates', { query: { pool } })
   removeRunner = (id: string) => this.request<void>('DELETE', `/api/v1/admin/runners/${enc(id)}`)
   getRunner = async (id: string) => (await this.request<{ runner: Runner }>('GET', `/api/v1/admin/runners/${enc(id)}`)).runner
   updateRunner = async (id: string, change: RunnerChange) =>

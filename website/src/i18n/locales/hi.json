@@ -22747,7 +22747,20 @@
       "groupSummary": "{{members}} के लिए · प्रति व्यक्ति सीमा: {{limit}}",
       "removeGroupTitle": "“{{name}}” हटाएं?",
       "removeGroupBody": "जिन प्रोफ़ाइल में यह समूह है, वे अपने अगले नियम पर जाएंगी।",
-      "spillAtHint": "यह समूह इतना भर जाए तो नई चैट अगला समूह आज़माती हैं। 100 पर इसे तब तक इस्तेमाल किया जाता है जब तक हर रनर व्यस्त न हो।"
+      "spillAtHint": "यह समूह इतना भर जाए तो नई चैट अगला समूह आज़माती हैं। 100 पर इसे तब तक इस्तेमाल किया जाता है जब तक हर रनर व्यस्त न हो।",
+      "strategyHint": {
+        "least_loaded": "सबसे ज़्यादा खाली जगह पहले",
+        "first_free": "रनर क्रम से भरता है",
+        "round_robin": "बारी-बारी से",
+        "weighted": "हर रनर के वज़न के अनुसार बाँटता है"
+      },
+      "chain": {
+        "else_refuse": "शुरुआत मना करें",
+        "else_wait": "{{time}} तक रुकें",
+        "empty": "अभी कोई समूह नहीं।",
+        "step_until": "{{group}}, {{percent}}% भरने तक",
+        "label": "फ़ॉलबैक क्रम"
+      }
     }
   },
   "crewEditorNext": {
@@ -23903,24 +23916,10 @@
       "section_title": "रनर पूल",
       "scale_url_hint": "EKS पर KEDA यह पता सीक्रेट के साथ पढ़ता है।",
       "scaler_ecs": "ECS पर",
-      "scaler_ec2": "EC2 पर",
-      "guide_title": "पूल को अपने-आप स्केल करें",
-      "guide_platform": "प्लैटफ़ॉर्म",
-      "guide_files": "डिप्लॉय फ़ाइलें",
-      "guide_ecs_1": "स्केल सीमाओं वाला पूल बनाएँ, फिर रनर जोड़ें से एक रजिस्टर टोकन और एक स्केल टोकन बनाएँ।",
-      "guide_ecs_2": "टास्क डेफ़िनिशन से रनर सर्विस चलाएँ, रजिस्टर टोकन को सीक्रेट के रूप में देकर।",
-      "guide_ecs_3": "ECS पर वाली कमांड से स्केलर टास्क चलाएँ। यह पूल की माँग के हिसाब से सर्विस की चाही गई संख्या सेट करता है।",
-      "guide_eks_1": "क्लस्टर में KEDA इंस्टॉल करें।",
-      "guide_eks_2": "एक रजिस्टर टोकन और एक स्केल टोकन बनाएँ, और दोनों को runner-pool नाम के सीक्रेट में रखें।",
-      "guide_eks_3": "मैनिफ़ेस्ट में अपने सर्वर का पता और पूल ID डालें, फिर उन्हें लागू करें। KEDA पूल को जितने रनर चाहिए उतने शुरू करता है।",
-      "guide_ec2_1": "ऐसा Auto Scaling ग्रुप बनाएँ जिसका लॉन्च टेम्पलेट बूट पर रजिस्टर टोकन की Docker में वाली कमांड चलाए।",
-      "guide_ec2_2": "स्केलर को EC2 फ़ाइलों वाली IAM नीति दें।",
-      "guide_ec2_3": "EC2 पर वाली कमांड से स्केलर चलाएँ। यह ग्रुप की चाही गई क्षमता सेट करता है और व्यस्त इंस्टेंस को घटाए जाने से बचाता है।"
+      "scaler_ec2": "EC2 पर"
     },
     "runners": {
-      "add": "रनर जोड़ो",
       "command_once": "यह कमांड एक बार काम करेगी, {{when}} तक।",
-      "create_command": "कमांड बनाओ",
       "labels": "लेबल",
       "labels_hint": "कॉमा से अलग करो। वैकल्पिक।",
       "load": "{{capacity}} में से {{used}} इस्तेमाल में",
@@ -23938,7 +23937,7 @@
       "subtitle_leases": "वे मशीनें जो थ्रेड का काम चलाती हैं।",
       "stat_slots_online": "ऑनलाइन स्लॉट",
       "static_title": "स्थायी रनर",
-      "empty_body_static": "ख़ुद चलाई जाने वाली मशीन जोड़ें, या नीचे किसी पूल में रनर दर्ज करें।",
+      "empty_body_static": "नीचे वह मशीन पंजीकृत करें जिसे आप खुद चलाते हैं, या एक पूल डिप्लॉय करें।",
       "open_named": "{{name}} खोलें",
       "docker_command": "Docker में",
       "docker_command_hint": "रनर इमेज शुरू करता है। इसमें अपना Docker है, और जहाँ Docker नहीं चलता वहाँ Podman।",
@@ -24210,6 +24209,59 @@
       "role": "भूमिका",
       "username": "उपयोगकर्ता नाम",
       "username_hint": "छोटे अक्षर, अंक, '.', '_' और '-'।"
+    },
+    "deploy": {
+      "register_title": "रनर पंजीकृत करें",
+      "create_token": "टोकन बनाएँ",
+      "new_token": "नया टोकन",
+      "how": "इसे कैसे चलाएँ",
+      "command": "कमांड",
+      "file": "फ़ाइल",
+      "copy_file": "फ़ाइल कॉपी करें",
+      "download": "डाउनलोड करें",
+      "download_all": "सब डाउनलोड करें",
+      "load_failed": "टेम्पलेट लोड नहीं हो सके।",
+      "pool_title": "पूल डिप्लॉय करें",
+      "platform": "प्लेटफ़ॉर्म",
+      "tool": "टूल",
+      "pool": "पूल",
+      "create_tokens": "टोकन बनाएँ",
+      "new_tokens": "नए टोकन",
+      "no_pool": "पहले एक पूल जोड़ें। उसकी ID और टोकन इन टेम्पलेट में जाते हैं।",
+      "tokens_once": "केवल एक बार दिखाया जाता है। टोकन {{when}} तक काम करते हैं।",
+      "hint_ecs": "Fargate नेस्टेड कंटेनर नहीं चला सकता, इसलिए हर रनर एक लीज़ पूरी करके बंद हो जाता है।",
+      "hint_ec2": "अधिकतम रनर को पूल की ऑटोस्केल अधिकतम सीमा पर सेट करें।",
+      "hint_kubernetes": "पहले क्लस्टर में KEDA इंस्टॉल करें।",
+      "tab_docker": "Docker",
+      "tab_compose": "Docker Compose",
+      "tab_ec2_cloudformation": "CloudFormation से EC2",
+      "tab_ec2_terraform": "Terraform से EC2",
+      "platform_kubernetes": "Kubernetes",
+      "tool_cloudformation": "CloudFormation",
+      "tool_terraform": "Terraform",
+      "tool_helm": "Helm"
+    },
+    "auditDetail": {
+      "provider_dev": "डेवलपमेंट साइन-इन",
+      "provider_local": "पासवर्ड",
+      "provider": "{{name}} से",
+      "as_admin": "व्यवस्थापक के रूप में",
+      "grantee": "{{name}} के साथ",
+      "credentials_confirmed": "पुष्टि की कि अन्य लोग उनकी कुंजी से काम करेंगे",
+      "folder": "फ़ोल्डर {{name}}",
+      "profile": "सैंडबॉक्स {{name}}",
+      "run_as_owner": "मालिक के रूप में चलता है",
+      "run_as": "{{name}} के रूप में चलता है",
+      "reason_rate_limited": "बहुत अधिक प्रयास",
+      "reason_bad_password": "गलत पासवर्ड",
+      "role_admin": "अब व्यवस्थापक",
+      "role_member": "अब सदस्य",
+      "pool": "पूल {{name}}",
+      "runner": "रनर {{name}}",
+      "minutes": "{{n}} मिनट",
+      "seconds": "{{n}} सेकंड",
+      "attempt": "प्रयास {{n}}",
+      "other": "{{label}}: {{value}}"
     }
   }
 }

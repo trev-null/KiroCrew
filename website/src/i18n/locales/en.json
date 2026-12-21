@@ -10927,24 +10927,10 @@
       "section_title": "Runner pools",
       "scale_url_hint": "On EKS, KEDA reads this address with the secret.",
       "scaler_ecs": "On ECS",
-      "scaler_ec2": "On EC2",
-      "guide_title": "Autoscale a pool",
-      "guide_platform": "Platform",
-      "guide_files": "Deploy files",
-      "guide_ecs_1": "Make a pool with autoscale bounds, then an Enroll token and a Scale token from Add runners.",
-      "guide_ecs_2": "Run the runner service from the task definition, with the enrollment token as a secret.",
-      "guide_ecs_3": "Run the scaler task with the On ECS command. It sets the service's desired count from the pool's demand.",
-      "guide_eks_1": "Install KEDA in the cluster.",
-      "guide_eks_2": "Make an Enroll token and a Scale token, and store both in a secret named runner-pool.",
-      "guide_eks_3": "Set your server address and pool ID in the manifests, then apply them. KEDA starts the runners the pool wants.",
-      "guide_ec2_1": "Make an Auto Scaling group whose launch template runs the In Docker command from an Enroll token at boot.",
-      "guide_ec2_2": "Give the scaler the IAM policy from the EC2 files.",
-      "guide_ec2_3": "Run the scaler with the On EC2 command. It sets the group's desired capacity and protects busy instances from scale-in."
+      "scaler_ec2": "On EC2"
     },
     "runners": {
-      "add": "Add runner",
       "command_once": "The command works once, until {{when}}.",
-      "create_command": "Create command",
       "labels": "Labels",
       "labels_hint": "Comma-separated. Optional.",
       "load": "{{used}} of {{capacity}} in use",
@@ -10962,7 +10948,7 @@
       "subtitle_leases": "The machines that run work for threads.",
       "stat_slots_online": "Slots online",
       "static_title": "Static runners",
-      "empty_body_static": "Add a machine you run yourself, or enroll runners into a pool below.",
+      "empty_body_static": "Register a machine you run yourself below, or deploy a pool.",
       "open_named": "Open {{name}}",
       "docker_command": "In Docker",
       "docker_command_hint": "Starts the runner image. It brings its own Docker, or Podman where Docker can't run.",
@@ -11234,6 +11220,76 @@
       "role": "Role",
       "username": "Username",
       "username_hint": "Lower-case letters, digits, '.', '_' and '-'."
+    },
+    "deploy": {
+      "register_title": "Register a runner",
+      "create_token": "Create token",
+      "new_token": "New token",
+      "how": "How to run it",
+      "command": "Command",
+      "file": "File",
+      "copy_file": "Copy file",
+      "download": "Download",
+      "download_all": "Download all",
+      "load_failed": "Couldn't load the templates.",
+      "pool_title": "Deploy a pool",
+      "platform": "Platform",
+      "tool": "Tool",
+      "pool": "Pool",
+      "create_tokens": "Create tokens",
+      "new_tokens": "New tokens",
+      "no_pool": "Add a pool first. Its ID and tokens go into these templates.",
+      "tokens_once": "Shown once. The tokens work until {{when}}.",
+      "hint_ecs": "Fargate can't run nested containers, so each runner serves one lease and exits.",
+      "hint_ec2": "Set the most runners to the pool's autoscale maximum.",
+      "hint_kubernetes": "Install KEDA in the cluster first.",
+      "tab_docker": "Docker",
+      "tab_compose": "Docker Compose",
+      "tab_ec2_cloudformation": "EC2 CloudFormation",
+      "tab_ec2_terraform": "EC2 Terraform",
+      "platform_kubernetes": "Kubernetes",
+      "tool_cloudformation": "CloudFormation",
+      "tool_terraform": "Terraform",
+      "tool_helm": "Helm"
+    },
+    "auditDetail": {
+      "provider_dev": "Development sign-in",
+      "provider_local": "Password",
+      "provider": "With {{name}}",
+      "as_admin": "As an administrator",
+      "grantee": "With {{name}}",
+      "credentials_confirmed": "Confirmed others work through their key",
+      "folder": "Folder {{name}}",
+      "profile": "Sandbox {{name}}",
+      "run_as_owner": "Runs as its owner",
+      "run_as": "Runs as {{name}}",
+      "reason_rate_limited": "Too many tries",
+      "reason_bad_password": "Wrong password",
+      "role_admin": "Now an administrator",
+      "role_member": "Now a member",
+      "pool": "Pool {{name}}",
+      "runner": "Runner {{name}}",
+      "minutes": "{{n}} min",
+      "seconds": "{{n}} s",
+      "attempt": "Try {{n}}",
+      "other": "{{label}}: {{value}}"
+    }
+  },
+  "sessionEnvironments": {
+    "runners": {
+      "strategyHint": {
+        "least_loaded": "Most free room first",
+        "first_free": "Fills runners in order",
+        "round_robin": "Takes turns",
+        "weighted": "Shares by each runner's weight"
+      },
+      "chain": {
+        "else_refuse": "Refuse the start",
+        "else_wait": "Wait up to {{time}}",
+        "empty": "No groups yet.",
+        "step_until": "{{group}} until {{percent}}% full",
+        "label": "Fallback order"
+      }
     }
   }
 }

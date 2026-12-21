@@ -22227,7 +22227,20 @@
       "groupSummary": "适用于 {{members}} · 每人上限：{{limit}}",
       "removeGroupTitle": "移除“{{name}}”？",
       "removeGroupBody": "引用此组的配置会转到下一条规则。",
-      "spillAtHint": "此组达到该占用率后，新聊天会尝试下一个组。设为 100 时会一直使用，直到所有运行器都忙。"
+      "spillAtHint": "此组达到该占用率后，新聊天会尝试下一个组。设为 100 时会一直使用，直到所有运行器都忙。",
+      "strategyHint": {
+        "least_loaded": "空余最多者优先",
+        "first_free": "按顺序填满运行器",
+        "round_robin": "轮流使用",
+        "weighted": "按每个运行器的权重分配"
+      },
+      "chain": {
+        "else_refuse": "拒绝启动",
+        "else_wait": "最多等待 {{time}}",
+        "empty": "尚无组。",
+        "step_until": "{{group}}（至 {{percent}}%）",
+        "label": "回退顺序"
+      }
     }
   },
   "crewEditorNext": {
@@ -23376,24 +23389,10 @@
       "section_title": "运行器资源池",
       "scale_url_hint": "在 EKS 上，KEDA 使用密钥读取此地址。",
       "scaler_ecs": "在 ECS 上",
-      "scaler_ec2": "在 EC2 上",
-      "guide_title": "自动扩缩资源池",
-      "guide_platform": "平台",
-      "guide_files": "部署文件",
-      "guide_ecs_1": "创建带扩缩范围的资源池，然后在“添加运行器”中创建一个注册令牌和一个扩缩令牌。",
-      "guide_ecs_2": "用任务定义运行运行器服务，并把注册令牌作为密钥传入。",
-      "guide_ecs_3": "用“在 ECS 上”的命令运行扩缩器任务。它按资源池的需求设置服务的期望数量。",
-      "guide_eks_1": "在集群中安装 KEDA。",
-      "guide_eks_2": "创建一个注册令牌和一个扩缩令牌，并都存入名为 runner-pool 的密钥。",
-      "guide_eks_3": "在清单中填入服务器地址和资源池 ID，然后应用。KEDA 会启动资源池需要的运行器。",
-      "guide_ec2_1": "创建一个 Auto Scaling 组，让其启动模板在开机时运行注册令牌的“在 Docker 中”命令。",
-      "guide_ec2_2": "为扩缩器授予 EC2 文件中的 IAM 策略。",
-      "guide_ec2_3": "用“在 EC2 上”的命令运行扩缩器。它设置组的期望容量，并保护繁忙实例不被缩减。"
+      "scaler_ec2": "在 EC2 上"
     },
     "runners": {
-      "add": "添加运行器",
       "command_once": "此命令仅可使用一次，有效期至 {{when}}。",
-      "create_command": "生成命令",
       "labels": "标签",
       "labels_hint": "用逗号分隔。可选。",
       "load": "已用 {{used}} / {{capacity}}",
@@ -23411,7 +23410,7 @@
       "subtitle_leases": "为会话运行工作的机器。",
       "stat_slots_online": "在线容量",
       "static_title": "固定运行器",
-      "empty_body_static": "添加一台你自己管理的机器，或在下方把运行器注册到资源池。",
+      "empty_body_static": "在下方注册你自己运行的机器，或部署一个池。",
       "open_named": "打开 {{name}}",
       "docker_command": "在 Docker 中",
       "docker_command_hint": "启动运行器镜像。它自带 Docker，在无法运行 Docker 的地方改用 Podman。",
@@ -23683,6 +23682,59 @@
       "role": "角色",
       "username": "用户名",
       "username_hint": "小写字母、数字、'.'、'_' 和 '-'。"
+    },
+    "deploy": {
+      "register_title": "注册运行器",
+      "create_token": "创建令牌",
+      "new_token": "新令牌",
+      "how": "运行方式",
+      "command": "命令",
+      "file": "文件",
+      "copy_file": "复制文件",
+      "download": "下载",
+      "download_all": "全部下载",
+      "load_failed": "无法加载模板。",
+      "pool_title": "部署池",
+      "platform": "平台",
+      "tool": "工具",
+      "pool": "池",
+      "create_tokens": "创建令牌",
+      "new_tokens": "新令牌",
+      "no_pool": "请先添加一个池。它的 ID 和令牌会填入这些模板。",
+      "tokens_once": "仅显示一次。令牌有效期至 {{when}}。",
+      "hint_ecs": "Fargate 无法运行嵌套容器，因此每个运行器只处理一个租用后退出。",
+      "hint_ec2": "将运行器上限设为池的自动扩缩最大值。",
+      "hint_kubernetes": "请先在集群中安装 KEDA。",
+      "tab_docker": "Docker",
+      "tab_compose": "Docker Compose",
+      "tab_ec2_cloudformation": "EC2（CloudFormation 部署）",
+      "tab_ec2_terraform": "EC2（Terraform 部署）",
+      "platform_kubernetes": "Kubernetes",
+      "tool_cloudformation": "CloudFormation",
+      "tool_terraform": "Terraform",
+      "tool_helm": "Helm"
+    },
+    "auditDetail": {
+      "provider_dev": "开发用登录",
+      "provider_local": "密码",
+      "provider": "通过 {{name}}",
+      "as_admin": "以管理员身份",
+      "grantee": "与 {{name}}",
+      "credentials_confirmed": "已确认他人将使用其密钥工作",
+      "folder": "文件夹 {{name}}",
+      "profile": "沙盒 {{name}}",
+      "run_as_owner": "以所有者身份运行",
+      "run_as": "以 {{name}} 身份运行",
+      "reason_rate_limited": "尝试次数过多",
+      "reason_bad_password": "密码错误",
+      "role_admin": "现为管理员",
+      "role_member": "现为成员",
+      "pool": "池 {{name}}",
+      "runner": "运行器 {{name}}",
+      "minutes": "{{n}} 分钟",
+      "seconds": "{{n}} 秒",
+      "attempt": "第 {{n}} 次尝试",
+      "other": "{{label}}：{{value}}"
     }
   }
 }

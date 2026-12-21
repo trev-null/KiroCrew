@@ -35,7 +35,9 @@ USER root
 # Docker (dockerd, containerd, runc and the CLI) comes from the Amazon Linux 2023
 # core repository; Podman and its rootless helpers from the Supplementary
 # Packages for Amazon Linux (spal-release). shadow-utils carries newuidmap and
-# newgidmap, util-linux setpriv, procps-ng pkill.
+# newgidmap, util-linux setpriv, procps-ng pkill. awscli-2 is for the pool
+# scaler (`kirocrew private-crews scaler`), which this image also runs, so a
+# runner pool on ECS or EC2 needs no second image.
 RUN dnf install -y --setopt=install_weak_deps=False docker iptables-nft spal-release \
     && dnf install -y --setopt=install_weak_deps=False \
         podman \
@@ -45,8 +47,9 @@ RUN dnf install -y --setopt=install_weak_deps=False docker iptables-nft spal-rel
         shadow-utils \
         util-linux \
         procps-ng \
+        awscli-2 \
     && dnf clean all \
-    && command -v dockerd && command -v podman && command -v newuidmap \
+    && command -v dockerd && command -v podman && command -v newuidmap && command -v aws \
     && usermod -aG docker kirocrew \
     && { grep -q '^kirocrew:' /etc/subuid || echo 'kirocrew:100000:65536' >> /etc/subuid; } \
     && { grep -q '^kirocrew:' /etc/subgid || echo 'kirocrew:100000:65536' >> /etc/subgid; }

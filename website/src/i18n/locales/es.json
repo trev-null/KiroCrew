@@ -23267,7 +23267,20 @@
       "groupSummary": "Para {{members}} · Límite por persona: {{limit}}",
       "removeGroupTitle": "¿Quitar «{{name}}»?",
       "removeGroupBody": "Los perfiles que nombran este grupo pasan a su siguiente regla.",
-      "spillAtHint": "Cuando este grupo alcanza este nivel, los chats nuevos prueban el siguiente grupo. Con 100 se usa hasta que todos los runners estén ocupados."
+      "spillAtHint": "Cuando este grupo alcanza este nivel, los chats nuevos prueban el siguiente grupo. Con 100 se usa hasta que todos los runners estén ocupados.",
+      "strategyHint": {
+        "least_loaded": "Primero el de más espacio libre",
+        "first_free": "Llena los runners en orden",
+        "round_robin": "Por turnos",
+        "weighted": "Reparte según el peso de cada runner"
+      },
+      "chain": {
+        "else_refuse": "Rechazar el inicio",
+        "else_wait": "Esperar hasta {{time}}",
+        "empty": "Aún no hay grupos.",
+        "step_until": "{{group}} hasta el {{percent}} %",
+        "label": "Orden de respaldo"
+      }
     }
   },
   "crewEditorNext": {
@@ -24430,24 +24443,10 @@
       "section_title": "Grupos de runners",
       "scale_url_hint": "En EKS, KEDA lee esta dirección con el secreto.",
       "scaler_ecs": "En ECS",
-      "scaler_ec2": "En EC2",
-      "guide_title": "Escalar un grupo automáticamente",
-      "guide_platform": "Plataforma",
-      "guide_files": "Archivos de despliegue",
-      "guide_ecs_1": "Crea un grupo con límites de escalado y, desde Añadir runners, un token de inscripción y otro de escalado.",
-      "guide_ecs_2": "Ejecuta el servicio de runners desde la definición de tarea, con el token de inscripción como secreto.",
-      "guide_ecs_3": "Ejecuta la tarea del escalador con el comando En ECS. Ajusta el número deseado del servicio según la demanda del grupo.",
-      "guide_eks_1": "Instala KEDA en el clúster.",
-      "guide_eks_2": "Crea un token de inscripción y otro de escalado, y guarda ambos en un secreto llamado runner-pool.",
-      "guide_eks_3": "Pon la dirección de tu servidor y el ID del grupo en los manifiestos y aplícalos. KEDA inicia los runners que el grupo necesita.",
-      "guide_ec2_1": "Crea un grupo de Auto Scaling cuya plantilla de lanzamiento ejecute al arrancar el comando En Docker de un token de inscripción.",
-      "guide_ec2_2": "Da al escalador la política de IAM de los archivos de EC2.",
-      "guide_ec2_3": "Ejecuta el escalador con el comando En EC2. Ajusta la capacidad deseada del grupo y protege de la reducción las instancias ocupadas."
+      "scaler_ec2": "En EC2"
     },
     "runners": {
-      "add": "Añadir runner",
       "command_once": "El comando funciona una sola vez, hasta {{when}}.",
-      "create_command": "Crear comando",
       "labels": "Etiquetas",
       "labels_hint": "Separadas por comas. Opcional.",
       "load": "{{used}} de {{capacity}} en uso",
@@ -24465,7 +24464,7 @@
       "subtitle_leases": "Las máquinas que ejecutan el trabajo de los hilos.",
       "stat_slots_online": "Plazas en línea",
       "static_title": "Runners estáticos",
-      "empty_body_static": "Añade una máquina que gestiones tú, o inscribe runners en un grupo más abajo.",
+      "empty_body_static": "Registra abajo una máquina que gestiones tú, o despliega un pool.",
       "open_named": "Abrir {{name}}",
       "docker_command": "En Docker",
       "docker_command_hint": "Inicia la imagen del runner. Trae su propio Docker, o Podman donde Docker no puede funcionar.",
@@ -24737,6 +24736,59 @@
       "role": "Rol",
       "username": "Usuario",
       "username_hint": "Minúsculas, dígitos, '.', '_' y '-'."
+    },
+    "deploy": {
+      "register_title": "Registrar un runner",
+      "create_token": "Crear token",
+      "new_token": "Nuevo token",
+      "how": "Cómo ejecutarlo",
+      "command": "Comando",
+      "file": "Archivo",
+      "copy_file": "Copiar archivo",
+      "download": "Descargar",
+      "download_all": "Descargar todo",
+      "load_failed": "No se pudieron cargar las plantillas.",
+      "pool_title": "Desplegar un pool",
+      "platform": "Plataforma",
+      "tool": "Herramienta",
+      "pool": "Pool",
+      "create_tokens": "Crear tokens",
+      "new_tokens": "Nuevos tokens",
+      "no_pool": "Primero añade un pool. Su ID y sus tokens van en estas plantillas.",
+      "tokens_once": "Se muestra una vez. Los tokens funcionan hasta {{when}}.",
+      "hint_ecs": "Fargate no puede ejecutar contenedores anidados, así que cada runner atiende una concesión y termina.",
+      "hint_ec2": "Fija el máximo de runners en el máximo de autoescalado del pool.",
+      "hint_kubernetes": "Primero instala KEDA en el clúster.",
+      "tab_docker": "Docker",
+      "tab_compose": "Docker Compose",
+      "tab_ec2_cloudformation": "EC2 CloudFormation",
+      "tab_ec2_terraform": "EC2 Terraform",
+      "platform_kubernetes": "Kubernetes",
+      "tool_cloudformation": "CloudFormation",
+      "tool_terraform": "Terraform",
+      "tool_helm": "Helm"
+    },
+    "auditDetail": {
+      "provider_dev": "Inicio de sesión de desarrollo",
+      "provider_local": "Contraseña",
+      "provider": "Con {{name}}",
+      "as_admin": "Como administrador",
+      "grantee": "Con {{name}}",
+      "credentials_confirmed": "Confirmó que otros trabajan con su clave",
+      "folder": "Carpeta {{name}}",
+      "profile": "Sandbox {{name}}",
+      "run_as_owner": "Se ejecuta como su propietario",
+      "run_as": "Se ejecuta como {{name}}",
+      "reason_rate_limited": "Demasiados intentos",
+      "reason_bad_password": "Contraseña incorrecta",
+      "role_admin": "Ahora es administrador",
+      "role_member": "Ahora es miembro",
+      "pool": "Grupo {{name}}",
+      "runner": "Ejecutor {{name}}",
+      "minutes": "{{n}} min",
+      "seconds": "{{n}} s",
+      "attempt": "Intento {{n}}",
+      "other": "{{label}}: {{value}}"
     }
   }
 }

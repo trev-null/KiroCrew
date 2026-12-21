@@ -22227,7 +22227,20 @@
       "groupSummary": "대상: {{members}} · 1인당 한도: {{limit}}",
       "removeGroupTitle": "“{{name}}”을(를) 제거할까요?",
       "removeGroupBody": "이 그룹을 지정한 프로필은 다음 규칙으로 넘어갑니다.",
-      "spillAtHint": "이 그룹이 이만큼 차면 새 채팅은 다음 그룹을 시도합니다. 100이면 모든 러너가 사용 중이 될 때까지 사용합니다."
+      "spillAtHint": "이 그룹이 이만큼 차면 새 채팅은 다음 그룹을 시도합니다. 100이면 모든 러너가 사용 중이 될 때까지 사용합니다.",
+      "strategyHint": {
+        "least_loaded": "여유가 많은 순",
+        "first_free": "러너를 순서대로 채움",
+        "round_robin": "차례로 돌아가며",
+        "weighted": "러너별 가중치로 분배"
+      },
+      "chain": {
+        "else_refuse": "시작 거부",
+        "else_wait": "최대 {{time}} 대기",
+        "empty": "아직 그룹이 없습니다.",
+        "step_until": "{{group}}({{percent}}%까지)",
+        "label": "대체 순서"
+      }
     }
   },
   "crewEditorNext": {
@@ -23376,24 +23389,10 @@
       "section_title": "러너 풀",
       "scale_url_hint": "EKS에서는 KEDA가 시크릿으로 이 주소를 읽습니다.",
       "scaler_ecs": "ECS에서",
-      "scaler_ec2": "EC2에서",
-      "guide_title": "풀 자동 확장",
-      "guide_platform": "플랫폼",
-      "guide_files": "배포 파일",
-      "guide_ecs_1": "확장 범위가 있는 풀을 만든 뒤, 러너 추가에서 등록 토큰과 확장 토큰을 만드세요.",
-      "guide_ecs_2": "작업 정의로 러너 서비스를 실행하고, 등록 토큰을 시크릿으로 넘기세요.",
-      "guide_ecs_3": "'ECS에서' 명령으로 스케일러 작업을 실행하세요. 풀의 수요에 맞춰 서비스의 원하는 개수를 설정합니다.",
-      "guide_eks_1": "클러스터에 KEDA를 설치하세요.",
-      "guide_eks_2": "등록 토큰과 확장 토큰을 만들어 runner-pool이라는 시크릿에 함께 저장하세요.",
-      "guide_eks_3": "매니페스트에 서버 주소와 풀 ID를 넣고 적용하세요. KEDA가 풀에 필요한 러너를 시작합니다.",
-      "guide_ec2_1": "시작 템플릿이 부팅할 때 등록 토큰의 'Docker로' 명령을 실행하는 Auto Scaling 그룹을 만드세요.",
-      "guide_ec2_2": "EC2 파일에 있는 IAM 정책을 스케일러에 부여하세요.",
-      "guide_ec2_3": "'EC2에서' 명령으로 스케일러를 실행하세요. 그룹의 원하는 용량을 설정하고, 사용 중인 인스턴스를 축소에서 보호합니다."
+      "scaler_ec2": "EC2에서"
     },
     "runners": {
-      "add": "러너 추가",
       "command_once": "이 명령은 {{when}}까지 한 번만 쓸 수 있습니다.",
-      "create_command": "명령 만들기",
       "labels": "레이블",
       "labels_hint": "쉼표로 구분합니다. 선택 사항입니다.",
       "load": "{{capacity}}개 중 {{used}}개 사용 중",
@@ -23411,7 +23410,7 @@
       "subtitle_leases": "스레드의 작업을 실행하는 머신입니다.",
       "stat_slots_online": "온라인 슬롯",
       "static_title": "고정 러너",
-      "empty_body_static": "직접 운영하는 머신을 추가하거나, 아래 풀에 러너를 등록하세요.",
+      "empty_body_static": "직접 운영하는 머신을 아래에서 등록하거나 풀을 배포하세요.",
       "open_named": "{{name}} 열기",
       "docker_command": "Docker로",
       "docker_command_hint": "러너 이미지를 시작합니다. 자체 Docker를 포함하며, Docker를 쓸 수 없는 곳에서는 Podman을 씁니다.",
@@ -23683,6 +23682,59 @@
       "role": "역할",
       "username": "사용자 이름",
       "username_hint": "소문자, 숫자, '.', '_', '-'."
+    },
+    "deploy": {
+      "register_title": "러너 등록",
+      "create_token": "토큰 만들기",
+      "new_token": "새 토큰",
+      "how": "실행 방법",
+      "command": "명령",
+      "file": "파일",
+      "copy_file": "파일 복사",
+      "download": "다운로드",
+      "download_all": "모두 다운로드",
+      "load_failed": "템플릿을 불러오지 못했습니다.",
+      "pool_title": "풀 배포",
+      "platform": "플랫폼",
+      "tool": "도구",
+      "pool": "풀",
+      "create_tokens": "토큰 만들기",
+      "new_tokens": "새 토큰",
+      "no_pool": "먼저 풀을 추가하세요. 풀의 ID와 토큰이 이 템플릿에 들어갑니다.",
+      "tokens_once": "한 번만 표시됩니다. 토큰은 {{when}}까지 유효합니다.",
+      "hint_ecs": "Fargate는 중첩 컨테이너를 실행할 수 없으므로 각 러너는 임대 하나를 처리하고 종료합니다.",
+      "hint_ec2": "최대 러너 수를 풀의 자동 확장 최대값에 맞추세요.",
+      "hint_kubernetes": "먼저 클러스터에 KEDA를 설치하세요.",
+      "tab_docker": "Docker",
+      "tab_compose": "Docker Compose",
+      "tab_ec2_cloudformation": "CloudFormation으로 EC2",
+      "tab_ec2_terraform": "Terraform으로 EC2",
+      "platform_kubernetes": "Kubernetes",
+      "tool_cloudformation": "CloudFormation",
+      "tool_terraform": "Terraform",
+      "tool_helm": "Helm"
+    },
+    "auditDetail": {
+      "provider_dev": "개발용 로그인",
+      "provider_local": "비밀번호",
+      "provider": "{{name}}(으)로",
+      "as_admin": "관리자로",
+      "grantee": "{{name}}와(과)",
+      "credentials_confirmed": "다른 사람이 자신의 키로 작업함을 확인함",
+      "folder": "폴더 {{name}}",
+      "profile": "샌드박스 {{name}}",
+      "run_as_owner": "소유자로 실행",
+      "run_as": "{{name}}(으)로 실행",
+      "reason_rate_limited": "시도 횟수 초과",
+      "reason_bad_password": "잘못된 비밀번호",
+      "role_admin": "이제 관리자",
+      "role_member": "이제 멤버",
+      "pool": "풀 {{name}}",
+      "runner": "러너 {{name}}",
+      "minutes": "{{n}}분",
+      "seconds": "{{n}}초",
+      "attempt": "{{n}}번째 시도",
+      "other": "{{label}}: {{value}}"
     }
   }
 }
