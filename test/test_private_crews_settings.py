@@ -13,6 +13,7 @@ from private_crews_helpers import IDP_ISSUER, Clock, raw_config
 
 from kiro_crew.private_crews import store as store_module
 from kiro_crew.private_crews.config import (
+    NEVER_EXPIRES_SECONDS,
     ConfigError,
     VaultRef,
     parse_config,
@@ -150,7 +151,7 @@ def test_a_save_is_validated_by_the_config_reader(home: Path) -> None:
     settings, store = settings_for(home)
     local_admin(store)
     with pytest.raises(SettingsError, match="auth.session_hours") as caught:
-        settings.save("sign_in", {"session_hours": 0}, "m-admin")
+        settings.save("sign_in", {"session_hours": 1000}, "m-admin")
     assert caught.value.code == "invalid_settings"
     with pytest.raises(SettingsError, match="never the secret"):
         settings.save(
@@ -310,3 +311,12 @@ def test_the_registry_names_a_component_or_the_generic_editor() -> None:
     assert SECTIONS_BY_ID["sign_in"].component == "kc-settings-sign-in"
     assert SECTIONS_BY_ID["users"].is_config is False
     assert all(s.id.isidentifier() for s in SECTIONS_BY_ID.values())
+
+
+def test_a_sign_in_lasts_until_sign_out_unless_hours_are_set(home: Path) -> None:
+    settings, store = settings_for(home)
+    local_admin(store)
+    auth = settings.effective().auth
+    assert auth.session_hours == 0 and auth.session_seconds == NEVER_EXPIRES_SECONDS
+    settings.save("sign_in", {"session_hours": 8}, "m-admin")
+    assert settings.effective().auth.session_seconds == 8 * 3600

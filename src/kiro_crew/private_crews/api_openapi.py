@@ -194,6 +194,10 @@ POOL = _obj(
         "hold": {"type": "object"},
         "requires": {"type": "object"},
         "aux": {"type": "object"},
+        "idle_minutes": {
+            "type": "integer",
+            "description": "Minutes a lease stays once work on it stops; 0 is never released for it.",
+        },
         "group": {
             "type": ["object", "null"],
             "description": "The compute group this choice shares ({id, name}); a member's list only.",
@@ -217,6 +221,10 @@ COMPUTE_GROUP = _obj(
         "pools": {"type": "array", "items": {"type": "object"}, "description": "{id, name}"},
         "split": {"type": "boolean", "description": "One choice per OS and architecture."},
         "everyone": _BOOL,
+        "max_idle_minutes": {
+            "type": "integer",
+            "description": "Release a lease this long after work stops, at most; 0 is each pool's.",
+        },
         "members": {"type": "array", "items": {"type": "object"}},
         "choices": {
             "type": "array",

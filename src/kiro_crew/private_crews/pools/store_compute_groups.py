@@ -7,6 +7,9 @@
 * ``compute_group_pools``: a group's pools, in the order a lease tries them.
 * ``compute_group_members``: who may use a group when ``everyone`` is off, as
   members or groups (the share shape pools and folders use).
+* ``max_idle_minutes`` on a group (schema step 10): the longest a lease asked
+  through it stays active once work on it stops before it is released into its
+  hold; 0 leaves it to the pool's own ``idle_minutes``.
 
 The first start after this step adds one group, *Default*, that shares every
 pool with everyone (:meth:`ComputeGroupRecords.ensure_default_compute_group`).
@@ -64,6 +67,11 @@ LEASE_BALANCE_SCHEMA = """
 ALTER TABLE runner_leases ADD COLUMN balance INTEGER NOT NULL DEFAULT 0;
 """
 
+#: How long a lease through a group stays once work on it stops.
+GROUP_IDLE_SCHEMA = """
+ALTER TABLE compute_groups ADD COLUMN max_idle_minutes INTEGER NOT NULL DEFAULT 0;
+"""
+
 #: The ``meta`` row saying the Default group was made once.
 SEEDED_KEY = "compute_groups_seeded"
 DEFAULT_GROUP_NAME = "Default"
@@ -87,6 +95,8 @@ class ComputeGroup:
     created_by: str
     created_at: float
     updated_at: float
+    #: The longest a lease asked through it stays once work stops; 0 is the pool's own.
+    max_idle_minutes: int = 0
 
 
 @dataclass(frozen=True)
@@ -107,6 +117,7 @@ def _group(row: Any, pool_ids: tuple[str, ...]) -> ComputeGroup:
         created_by=row["created_by"],
         created_at=row["created_at"],
         updated_at=row["updated_at"],
+        max_idle_minutes=int(row["max_idle_minutes"]),
     )
 
 
@@ -203,6 +214,7 @@ class ComputeGroupRecords:
         split: bool = True,
         everyone: bool = True,
         members: Iterable[tuple[str, str]] = (),
+        max_idle_minutes: int = 0,
         created_by: str,
     ) -> ComputeGroup:
         from kiro_crew.private_crews.store import StoreError
@@ -222,9 +234,20 @@ class ComputeGroupRecords:
                 raise StoreError("name_taken", f"A group named {name} already exists.")
             _check_pools(db, listed)
             db.execute(
-                "INSERT INTO compute_groups (id, name, all_pools, split, everyone, created_by,"
-                " created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                (group_id, name, int(all_pools), int(split), int(everyone), created_by, now, now),
+                "INSERT INTO compute_groups (id, name, all_pools, split, everyone,"
+                " max_idle_minutes, created_by, created_at, updated_at)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (
+                    group_id,
+                    name,
+                    int(all_pools),
+                    int(split),
+                    int(everyone),
+                    max_idle_minutes,
+                    created_by,
+                    now,
+                    now,
+                ),
             )
             _write_pools(db, group_id, listed)
             _write_members(db, group_id, members, now)
@@ -241,6 +264,7 @@ class ComputeGroupRecords:
         split: Optional[bool] = None,
         everyone: Optional[bool] = None,
         members: Optional[Iterable[tuple[str, str]]] = None,
+        max_idle_minutes: Optional[int] = None,
     ) -> Optional[ComputeGroup]:
         from kiro_crew.private_crews.store import StoreError
 
@@ -260,12 +284,13 @@ class ComputeGroupRecords:
             _check_pools(db, listed)
             db.execute(
                 "UPDATE compute_groups SET name = ?, all_pools = ?, split = ?, everyone = ?,"
-                " updated_at = ? WHERE id = ?",
+                " max_idle_minutes = ?, updated_at = ? WHERE id = ?",
                 (
                     row["name"] if name is None else name,
                     int(every),
                     row["split"] if split is None else int(split),
                     row["everyone"] if everyone is None else int(everyone),
+                    row["max_idle_minutes"] if max_idle_minutes is None else max_idle_minutes,
                     now,
                     group_id,
                 ),
@@ -350,6 +375,7 @@ class ComputeGroupRecords:
 __all__ = [
     "COMPUTE_GROUPS_SCHEMA",
     "LEASE_BALANCE_SCHEMA",
+    "GROUP_IDLE_SCHEMA",
     "DEFAULT_GROUP_NAME",
     "MAX_COMPUTE_GROUPS",
     "MAX_GROUP_POOLS",

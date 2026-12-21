@@ -8657,6 +8657,12 @@
       "feature_off": "Session Environments gerekir: Ayarlar > Geliştirici > Feature Previews.",
       "signed_out": "Burada iş çalıştırmak için yeniden bağlan.",
       "failed": "Sunucu bu bilgisayarı kabul etmedi. Birkaç dakika içinde yeniden dener."
+    },
+    "privateServerIdle": {
+      "label": "İş bitince runner'ı bırak (dakika)",
+      "hint": "İşiniz bitince runner'ı bu sunucuya daha erken geri verin. Sunucunun sınırını kullanmak için boş bırakın.",
+      "server_after": "Bu sunucu onu en fazla {{n}} dakika sonra bırakır.",
+      "server_never": "Bu sunucu siz bırakana kadar onu tutar."
     }
   },
   "connectedComputers": {
@@ -24023,7 +24029,6 @@
       "source_file": "server.json'dan",
       "source_saved": "Burada kaydedildi",
       "unsaved": "Kaydedilmemiş değişiklikleriniz var.",
-      "default_value": "Varsayılan: {{value}}",
       "source_default_hint": "Bu bölüm için henüz bir şey kaydedilmedi, bu yüzden yerleşik varsayılanlar geçerli. Burada kaydetmek onların yerini alır.",
       "source_file_hint": "Bu değerler server.json dosyasından gelir. Burada kaydetmek, geri alana kadar dosyayı geçersiz kılar.",
       "source_saved_hint": "Burada kaydedildi. Bu değerler yerleşik varsayılanların yerini alır.",
@@ -24153,6 +24158,8 @@
       "scopes": "Kapsamlar",
       "session_hours": "Oturum süresi (saat)",
       "session_hours_hint": "Bir oturumun ne kadar süreceği; 1 ile 168 saat arası.",
+      "session_never": "Oturumu kapatana kadar açık tut",
+      "session_never_hint": "Her oturumu belirli bir saat sonra sonlandırmak için kapatın.",
       "source_file": "Meta veri dosyası",
       "source_inline": "Elle girin",
       "source_url": "Meta veri URL'si",
@@ -24299,6 +24306,9 @@
       "split": "İşletim sistemi ve mimariye göre ayır",
       "split_badge": "OS'e göre ayrılmış",
       "split_hint": "Runner'lar birkaç türdeyse, Linux x86_64 veya macOS arm64 gibi biri seçilir.",
+      "idle": "İş bitince runner'ı bırak (dakika)",
+      "idle_hint": "Bu gruptaki bir runner'ın iş bittikten sonra en fazla ne kadar kalacağı. Kişiler masaüstünde daha azını seçebilir. Her havuzun ayarını kullanmak için boş bırakın.",
+      "idle_badge": "{{n}} dk sonra bırakılır",
       "title": "Paylaşılan işlem gücü"
     }
   }

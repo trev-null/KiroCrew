@@ -26,6 +26,7 @@ from kiro_crew.private_crews.api_common import (
 from kiro_crew.private_crews.api_openapi import list_of, ref, wrap
 from kiro_crew.private_crews.context import ServerContext
 from kiro_crew.private_crews.pools import compute_groups
+from kiro_crew.private_crews.pools.model import MAX_IDLE_MINUTES
 from kiro_crew.private_crews.pools.store_compute_groups import MAX_GROUP_POOLS, ComputeGroup
 from kiro_crew.private_crews.store import GRANTEE_GROUP, GRANTEE_MEMBER
 
@@ -50,6 +51,13 @@ GROUP_BODY: dict[str, Any] = {
             "description": "Offer one choice per OS and architecture when it has several.",
         },
         "everyone": {"type": "boolean"},
+        "max_idle_minutes": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": MAX_IDLE_MINUTES,
+            "description": "Release a lease this many minutes after work on it stops, at"
+            " most; 0 leaves it to each pool.",
+        },
         "members": {
             "type": "array",
             "maxItems": 500,
@@ -98,6 +106,7 @@ def group_view(ctx: ServerContext, group: ComputeGroup) -> dict[str, Any]:
         ],
         "split": group.split,
         "everyone": group.everyone,
+        "max_idle_minutes": group.max_idle_minutes,
         "members": [
             {
                 "type": m.grantee_type,
@@ -147,6 +156,7 @@ async def create_group(request: web.Request) -> web.Response:
         split=bool(body.get("split", True)),
         everyone=bool(body.get("everyone", True)),
         members=_members(body.get("members")),
+        max_idle_minutes=int(body.get("max_idle_minutes", 0)),
         created_by=actor.id,
     )
     await call(ctx, ctx.audit, actor, "compute_group.create", group.id, name=group.name)
@@ -168,6 +178,7 @@ async def update_group(request: web.Request) -> web.Response:
         split=body.get("split"),
         everyone=body.get("everyone"),
         members=_members(body["members"]) if "members" in body else None,
+        max_idle_minutes=body.get("max_idle_minutes"),
     )
     await call(ctx, ctx.audit, actor, "compute_group.update", group.id, keys=sorted(body))
     return json_ok({"group": await call(ctx, group_view, ctx, updated or group)})

@@ -8516,6 +8516,12 @@
       "feature_off": "需要 Session Environments：设置 > 开发者 > Feature Previews。",
       "signed_out": "重新连接以在此运行工作。",
       "failed": "服务器未接受这台电脑。几分钟后会重试。"
+    },
+    "privateServerIdle": {
+      "label": "工作停止后释放运行器（分钟）",
+      "hint": "工作停止后更早地将运行器交还给此服务器。留空则使用服务器的上限。",
+      "server_after": "此服务器最多在 {{n}} 分钟后释放。",
+      "server_never": "此服务器会一直保留，直到你释放。"
     }
   },
   "hooks": {
@@ -23496,7 +23502,6 @@
       "source_file": "来自 server.json",
       "source_saved": "保存在此处",
       "unsaved": "你有未保存的更改。",
-      "default_value": "默认：{{value}}",
       "source_default_hint": "此部分尚未保存任何内容，因此使用内置默认值。在此保存会替换它们。",
       "source_file_hint": "这些值来自 server.json。在此保存会覆盖该文件，直到你还原。",
       "source_saved_hint": "已在此保存。这些值替代内置默认值。",
@@ -23626,6 +23631,8 @@
       "scopes": "范围",
       "session_hours": "会话时长（小时）",
       "session_hours_hint": "一次登录的有效时长，1 到 168 小时。",
+      "session_never": "保持登录直到退出",
+      "session_never_hint": "关闭后，每次登录在设定的小时数后结束。",
       "source_file": "元数据文件",
       "source_inline": "手动输入",
       "source_url": "元数据 URL",
@@ -23772,6 +23779,9 @@
       "split": "按操作系统和架构拆分",
       "split_badge": "按系统拆分",
       "split_hint": "运行器有多种类型时，用户从中选一种，例如 Linux x86_64 或 macOS arm64。",
+      "idle": "工作停止后释放运行器（分钟）",
+      "idle_hint": "此组的运行器在工作停止后最多保留的时间。成员可在桌面端选择更短。留空则使用各池的设置。",
+      "idle_badge": "{{n}} 分钟后释放",
       "title": "共享算力"
     }
   }

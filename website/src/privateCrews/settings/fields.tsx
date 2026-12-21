@@ -290,7 +290,7 @@ export function NumberField({ doc, field, onEdit, label, description, min, max, 
     <SettingsInput
       label={label}
       description={description}
-      placeholder={fallback === undefined ? undefined : i18nT('privateCrews.settings.default_value', { value: fallback })}
+      placeholder={fallback === undefined ? undefined : String(fallback)}
       type="number"
       min={min}
       max={max}

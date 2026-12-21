@@ -204,6 +204,7 @@ export type {
   PrivateServerInfo,
   PrivateServerHarnessProfile,
   PrivateServerDesktopRunner,
+  PrivateServerIdle,
   HarnessRemoteLogin,
   RunnerAvailability,
   PrivateServerFolder,

@@ -127,7 +127,7 @@ async def test_a_bad_save_names_the_field_and_changes_nothing(tmp_path: Path) ->
     ctx = make_ctx(tmp_path, Clock())
     async with running(ctx) as client:
         browser = await admin(client)
-        status, body = await put(browser, "sign_in", {"session_hours": 0})
+        status, body = await put(browser, "sign_in", {"session_hours": 1000})
         assert status == 400 and body["error"]["code"] == "invalid_settings"
         assert "auth.session_hours" in body["error"]["message"]
         status, body = await put(browser, "sign_in", {"dev_login": False})

@@ -385,14 +385,14 @@ async def start_session(request: web.Request, member: Member) -> tuple[str, WebS
     old = request.cookies.get(session_cookie_name(ctx.config))
     if old:
         await call(ctx, ctx.store.end_web_session, old)
-    ttl = ctx.config.auth.session_hours * 3600
+    ttl = ctx.config.auth.session_seconds
     session_id, session = await call(ctx, ctx.store.create_web_session, member.id, ttl)
     return session_id, session
 
 
 def set_session_cookie(response: web.StreamResponse, config: ServerConfig, session_id: str) -> None:
     _set_cookie(
-        response, config, session_cookie_name(config), session_id, config.auth.session_hours * 3600
+        response, config, session_cookie_name(config), session_id, config.auth.session_seconds
     )
 
 

@@ -8838,6 +8838,12 @@
       "feature_off": "Richiede Session Environments: Impostazioni > Sviluppatore > Feature Previews.",
       "signed_out": "Riconnettiti per eseguire lavoro qui.",
       "failed": "Il server non ha accettato questo computer. Riprova tra qualche minuto."
+    },
+    "privateServerIdle": {
+      "label": "Rilascia un runner a lavoro finito (minuti)",
+      "hint": "Restituisci prima un runner a questo server quando il tuo lavoro finisce. Lascia vuoto per usare il limite del server.",
+      "server_after": "Questo server lo rilascia dopo al massimo {{n}} minuti.",
+      "server_never": "Questo server lo tiene finché non lo rilasci."
     }
   },
   "hooks": {
@@ -24550,7 +24556,6 @@
       "source_file": "Da server.json",
       "source_saved": "Salvato qui",
       "unsaved": "Hai modifiche non salvate.",
-      "default_value": "Predefinito: {{value}}",
       "source_default_hint": "Per questa sezione non è ancora salvato nulla, quindi valgono i valori predefiniti. Salvando qui li sostituisci.",
       "source_file_hint": "Questi valori vengono da server.json. Salvando qui sostituisci il file finché non ripristini.",
       "source_saved_hint": "Salvato qui. Questi valori sostituiscono quelli predefiniti.",
@@ -24680,6 +24685,8 @@
       "scopes": "Ambiti",
       "session_hours": "Durata della sessione (ore)",
       "session_hours_hint": "Quanto dura un accesso, da 1 a 168 ore.",
+      "session_never": "Mantieni l'accesso fino alla disconnessione",
+      "session_never_hint": "Disattiva per terminare ogni accesso dopo un numero fisso di ore.",
       "source_file": "File di metadati",
       "source_inline": "Inserisci a mano",
       "source_url": "URL dei metadati",
@@ -24826,6 +24833,9 @@
       "split": "Dividi per sistema operativo e architettura",
       "split_badge": "Diviso per SO",
       "split_hint": "Se i runner sono di più tipi, se ne sceglie uno, come Linux x86_64 o macOS arm64.",
+      "idle": "Rilascia un runner a lavoro finito (minuti)",
+      "idle_hint": "Il tempo massimo per cui un runner di questo gruppo resta una volta finito il lavoro. Ognuno può scegliere meno sul proprio computer. Lascia vuoto per usare l'impostazione di ogni pool.",
+      "idle_badge": "Rilascio dopo {{n}} min",
       "title": "Calcolo condiviso"
     }
   }

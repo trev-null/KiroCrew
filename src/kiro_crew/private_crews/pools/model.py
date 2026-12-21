@@ -32,6 +32,8 @@ POOL_ISOLATION = (ISOLATION_CONTAINER, ISOLATION_EPHEMERAL)
 DEFAULT_HOLD_MINUTES = 60
 DEFAULT_HOLD_MAX_MINUTES = 480
 MAX_HOLD_MINUTES = 7 * 24 * 60
+#: The longest a pool, group or person may let a lease idle before it is released.
+MAX_IDLE_MINUTES = 10080
 DEFAULT_HOLDS_PER_PERSON = 3
 DEFAULT_IDLE_MINUTES = 30
 DEFAULT_SNAPSHOT_RETENTION_DAYS = 14
@@ -486,7 +488,9 @@ def parse_settings(raw: object) -> PoolSettings:
         spill_at=_whole(raw, "spill_at", "spill_at", 100, 1, 100),
         requires=parse_requires(raw.get("requires")),
         hold=hold,
-        idle_minutes=_whole(raw, "idle_minutes", "idle_minutes", DEFAULT_IDLE_MINUTES, 0, 10080),
+        idle_minutes=_whole(
+            raw, "idle_minutes", "idle_minutes", DEFAULT_IDLE_MINUTES, 0, MAX_IDLE_MINUTES
+        ),
         per_person=_whole(raw, "per_person", "per_person", 0, 0, 1000),
         autoscale=autoscale,
         snapshots=_flag(snaps, "enabled", "snapshots.enabled", False),
@@ -570,6 +574,11 @@ def demand(
         protected_runners=tuple(sorted(set(protected))),
         protected_names=tuple(sorted(set(protected_names))),
     )
+
+
+def tightest_idle(*limits: int) -> int:
+    """The shortest of ``limits`` that sets one; 0 (never released for idling) when none does."""
+    return min((int(n) for n in limits if n and n > 0), default=0)
 
 
 def hold_minutes(settings: PoolSettings, asked: Optional[int]) -> int:

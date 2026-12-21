@@ -268,6 +268,14 @@ export interface PrivateServerDesktopRunner {
   name: string
 }
 
+/** `GET/PUT /api/private-servers/{id}/idle`: how soon the server hands back an idle runner of the person's. */
+export interface PrivateServerIdle {
+  /** What the person asked for, in minutes; 0 is the server's own. */
+  minutes: number
+  /** The server's own limit on the choices it offers; 0 is never, null when it could not be asked. */
+  server_minutes: number | null
+}
+
 export function createInstancesEndpoints({ get, post, put, del, patch, j, jfetch: fetch, jInstancesDisabled, jRelayViewer, jCrewPeerFolders, jInstanceChatSlots, sessionKeyHeader: _sk }: ClientTransport) {
   const registryAndTransfer = {
     // Instances (multi-instance management) — owner-only, gated by instances.enabled.
@@ -332,6 +340,10 @@ export function createInstancesEndpoints({ get, post, put, del, patch, j, jfetch
       get('/api/private-servers/' + encodeURIComponent(id) + '/desktop-runner').then(j) as Promise<PrivateServerDesktopRunner>,
     privateServerSetDesktopRunner: (id: string, on: boolean) =>
       put('/api/private-servers/' + encodeURIComponent(id) + '/desktop-runner', { on }).then(j) as Promise<PrivateServerDesktopRunner>,
+    privateServerIdle: (id: string) =>
+      get('/api/private-servers/' + encodeURIComponent(id) + '/idle').then(j) as Promise<PrivateServerIdle>,
+    privateServerSetIdle: (id: string, minutes: number) =>
+      put('/api/private-servers/' + encodeURIComponent(id) + '/idle', { minutes }).then(j) as Promise<PrivateServerIdle>,
     // Settings > Agent Harness: a harness's account sign-in for remote profiles, kept in this computer's vault.
     harnessRemoteLogins: () =>
       get('/api/harness-remote-login').then(j) as Promise<{ harnesses: Record<string, { env: string; signedIn: boolean }> }>,

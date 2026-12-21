@@ -236,11 +236,12 @@ class LeaseService:
     # -- requests --------------------------------------------------------------------------
     def expand(
         self, member: Member, asked: Sequence[str], need: model.Requires
-    ) -> tuple[tuple[str, ...], model.Requires, frozenset[str]]:
+    ) -> tuple[tuple[str, ...], model.Requires, frozenset[str], int]:
         """``asked`` with each compute group opened into its pools (runs under the store).
 
         Returns the pools, ``need`` tightened with the kind a split group's
-        choice asks for, and the pools only a group brought.
+        choice asks for, the pools only a group brought, and the tightest idle
+        release the groups named allow (0 when none sets one).
         """
         try:
             opened = compute_groups.expand(self.ctx.store, member, asked)
@@ -250,7 +251,7 @@ class LeaseService:
             need = need.tighten(opened.requires)
         except model.PoolError as exc:
             raise LeaseError(400, "invalid_requires", str(exc)) from None
-        return opened.pools, need, opened.from_groups
+        return opened.pools, need, opened.from_groups, opened.max_idle_minutes
 
     async def request(
         self,
@@ -260,6 +261,7 @@ class LeaseService:
         pools: Sequence[str],
         requires: object = None,
         hold_minutes: Optional[int] = None,
+        idle_minutes: Optional[int] = None,
         label: str = "",
         parent_id: str = "",
     ) -> Requested:
@@ -279,6 +281,7 @@ class LeaseService:
             tuple(pools),
             need,
             hold_minutes,
+            idle_minutes,
             label[:MAX_LABEL],
             parent_id,
         )
@@ -290,12 +293,13 @@ class LeaseService:
         pools: tuple[str, ...],
         need: model.Requires,
         hold_minutes: Optional[int],
+        idle_minutes: Optional[int],
         label: str,
         parent_id: str,
     ) -> Requested:
         store = self.ctx.store
         balance = any(compute_groups.is_target(p) for p in pools)
-        pools, need, from_groups = self.expand(member, pools, need)
+        pools, need, from_groups, idle_cap = self.expand(member, pools, need)
         found = [store.pool(p) for p in pools]
         missing = [p for p, pool in zip(pools, found) if pool is None]
         if missing:
@@ -375,7 +379,8 @@ class LeaseService:
             parent_id=parent_id if kind == LEASE_AUX else "",
             label=label,
             hold_minutes=model.hold_minutes(settings, hold_minutes),
-            idle_minutes=settings.idle_minutes,
+            # The pool's, a group's and the person's own: the shortest one set.
+            idle_minutes=model.tightest_idle(settings.idle_minutes, idle_cap, idle_minutes or 0),
             exec_secret=exec_secret,
             balance=balance,
         )

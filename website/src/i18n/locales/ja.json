@@ -8516,6 +8516,12 @@
       "feature_off": "Session Environments が必要です: 設定 > 開発者 > Feature Previews。",
       "signed_out": "ここで作業を実行するには再接続してください。",
       "failed": "サーバーがこのコンピューターを受け付けませんでした。数分後に再試行します。"
+    },
+    "privateServerIdle": {
+      "label": "作業が止まったらランナーを解放（分）",
+      "hint": "作業が止まったらランナーを早めにこのサーバーへ返します。空欄の場合はサーバーの上限を使います。",
+      "server_after": "このサーバーは最長 {{n}} 分後に解放します。",
+      "server_never": "このサーバーは解放するまで保持します。"
     }
   },
   "hooks": {
@@ -23496,7 +23502,6 @@
       "source_file": "server.json から",
       "source_saved": "ここで保存",
       "unsaved": "保存されていない変更があります。",
-      "default_value": "既定: {{value}}",
       "source_default_hint": "このセクションはまだ保存されていないため、組み込みの既定値が適用されています。ここで保存すると置き換わります。",
       "source_file_hint": "これらの値は server.json から読み込まれています。ここで保存すると、元に戻すまでファイルより優先されます。",
       "source_saved_hint": "ここで保存済み。これらの値が組み込みの既定値の代わりに使われます。",
@@ -23626,6 +23631,8 @@
       "scopes": "スコープ",
       "session_hours": "セッションの長さ（時間）",
       "session_hours_hint": "サインインの有効時間。1〜168 時間。",
+      "session_never": "サインアウトするまでサインインを維持",
+      "session_never_hint": "オフにすると、各サインインは決まった時間で終了します。",
       "source_file": "メタデータファイル",
       "source_inline": "手動で入力",
       "source_url": "メタデータ URL",
@@ -23772,6 +23779,9 @@
       "split": "OS とアーキテクチャで分ける",
       "split_badge": "OS 別",
       "split_hint": "ランナーが複数の種類の場合、Linux x86_64 や macOS arm64 のように 1 つを選びます。",
+      "idle": "作業が止まったらランナーを解放（分）",
+      "idle_hint": "このグループのランナーが作業停止後に保持される最大時間。各自のデスクトップでより短く設定できます。空欄の場合は各プールの設定を使います。",
+      "idle_badge": "{{n}} 分後に解放",
       "title": "共有コンピューティング"
     }
   }

@@ -11,7 +11,7 @@ import { AnimatePresence, motion } from 'framer-motion'
 import { Layers, Pencil, Plus, Trash2, Users, X } from 'lucide-react'
 import ErrorNotice from '../../components/ErrorNotice'
 import { useConfirm } from '../../components/ConfirmDialog'
-import { SettingsField, SettingsToggle } from '../../components/settings'
+import { SettingsField, SettingsInput, SettingsToggle } from '../../components/settings'
 import { Btn, Checkbox, IconButton, Input } from '../../components/ui'
 import { Badge } from '../Badge'
 import { fmtNumber } from '../../i18n/format'
@@ -33,7 +33,12 @@ interface GroupForm {
   split: boolean
   everyone: boolean
   members: Grantee[]
+  /** Minutes, as typed; empty leaves it to each pool. */
+  idle: string
 }
+
+/** The most a group may let a lease idle, as the server's MAX_IDLE_MINUTES. */
+const MAX_IDLE_MINUTES = 10080
 
 function formOf(group: ComputeGroup | null): GroupForm {
   return {
@@ -43,6 +48,7 @@ function formOf(group: ComputeGroup | null): GroupForm {
     split: group?.split ?? true,
     everyone: group?.everyone ?? true,
     members: group ? group.members.map(m => ({ ...m })) : [],
+    idle: group?.max_idle_minutes ? String(group.max_idle_minutes) : '',
   }
 }
 
@@ -55,7 +61,13 @@ function changeOf(form: GroupForm, order: string[]): ComputeGroupChange & { name
     split: form.split,
     everyone: form.everyone,
     members: form.everyone ? [] : form.members.map(({ type, id }) => ({ type, id })),
+    max_idle_minutes: idleOf(form.idle),
   }
+}
+
+function idleOf(typed: string): number {
+  const n = Number.parseInt(typed, 10)
+  return Number.isFinite(n) && n > 0 ? Math.min(n, MAX_IDLE_MINUTES) : 0
 }
 
 /** Search people and groups to add, and the ones added as chips to take away. */
@@ -186,6 +198,15 @@ function GroupEditor({ group, pools, onDone }: { group: ComputeGroup | null; poo
         onChange={set('split')}
         anchor={false}
       />
+      <SettingsInput /* no-config-key: a Private Crews server record, not a gateway config path */
+        label={i18nT('privateCrews.groups.idle')}
+        description={i18nT('privateCrews.groups.idle_hint')}
+        type="number"
+        min={0}
+        max={MAX_IDLE_MINUTES}
+        value={form.idle}
+        onChange={set('idle')}
+      />
       <SettingsToggle /* no-config-key: a Private Crews server record, not a gateway config path */
         label={i18nT('privateCrews.groups.everyone')}
         checked={form.everyone}
@@ -222,6 +243,7 @@ function GroupSummary({ group, onEdit, onDelete }: { group: ComputeGroup; onEdit
             <h3 className="truncate text-[14px] font-semibold text-text-strong">{group.name}</h3>
             <Badge variant={group.everyone ? 'aim' : 'muted'} data-testid="group-who">{who}</Badge>
             {group.split && <Badge variant="muted">{i18nT('privateCrews.groups.split_badge')}</Badge>}
+            {group.max_idle_minutes > 0 && <Badge variant="muted" data-testid="group-idle">{i18nT('privateCrews.groups.idle_badge', { n: fmtNumber(group.max_idle_minutes) })}</Badge>}
           </div>
           <div className="truncate text-[12px] text-muted" data-testid="group-pools-line">
             {group.all_pools ? i18nT('privateCrews.groups.all_pools') : group.pools.map(p => p.name).join(' · ')}
