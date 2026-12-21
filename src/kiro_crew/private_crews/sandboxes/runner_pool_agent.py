@@ -56,6 +56,7 @@ from kiro_crew.private_crews.sandboxes.lease_isolation import (
     TUN_DEVICE,
     nested_run_args,
 )
+from kiro_crew.private_crews.sandboxes.lease_mounts import mount_source
 
 LEASES_DIR = "leases"
 #: The tail of a lease command's output the runner keeps and reports.
@@ -221,12 +222,15 @@ def lease_command_argv(
     lease_id: str,
     isolation: str = ISOLATION_CONTAINER,
     nested: str = "",
+    source: str = "",
 ) -> list[str]:
     """The argv that runs ``command`` for a lease: in a container of ``image`` when given.
 
     ``container_nested`` swaps the dropped capabilities for the options its
     nested engine needs (:func:`.lease_isolation.nested_run_args`) and runs the
     command through the image's :data:`.lease_isolation.NESTED_ENTRYPOINT`.
+    ``source`` is the engine's path for ``folder`` where it differs
+    (:func:`.lease_mounts.mount_source`).
     """
     if image and engine and isolation != ISOLATION_PROCESS:
         name = f"{EXEC_CONTAINER_PREFIX}{lease_id[2:]}-{os.urandom(3).hex()}"
@@ -255,7 +259,7 @@ def lease_command_argv(
             "-e",
             f"KIROCREW_LEASE_ID={lease_id}",
             "-v",
-            f"{folder}:{CONTAINER_WORKDIR}",
+            f"{source or folder}:{CONTAINER_WORKDIR}",
             "-w",
             CONTAINER_WORKDIR,
             image,
@@ -284,6 +288,10 @@ async def run_lease_command(
 
     if not folder.is_dir():
         raise SandboxError("the lease has no workspace on this runner")
+    in_container = bool(image and engine) and isolation != ISOLATION_PROCESS
+    source = ""
+    if in_container:
+        source = await mount_source(str(engine), image, folder, folder.parent.parent)
     argv = lease_command_argv(
         command,
         folder,
@@ -292,8 +300,8 @@ async def run_lease_command(
         lease_id=lease_id,
         isolation=isolation,
         nested=nested,
+        source=source,
     )
-    in_container = bool(image and engine) and isolation != ISOLATION_PROCESS
     proc = await asyncio.create_subprocess_exec(
         *argv,
         cwd=str(folder),

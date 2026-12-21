@@ -20,7 +20,8 @@ from pathlib import Path
 from typing import Optional
 
 from kiro_crew.private_crews.sandboxes.base import SandboxError
-from kiro_crew.private_crews.sandboxes.runner_lease_shell import CONTAINER_PREFIX, engine_call
+from kiro_crew.private_crews.sandboxes.lease_mounts import engine_call, mount_source
+from kiro_crew.private_crews.sandboxes.runner_lease_shell import CONTAINER_PREFIX
 from kiro_crew.private_crews.sandboxes.runner_pool_agent import (
     EXEC_CONTAINER_PREFIX,
     WORK_DIR,
@@ -68,6 +69,7 @@ class LeasePurge:
         """Remove ``home``'s work folder as a container's root."""
         if not self.engine or not self.image:
             raise SandboxError("the workspace could not be removed")
+        source = await mount_source(self.engine, self.image, home, home.parent)
         code, out = await engine_call(
             self.engine,
             "run",
@@ -79,7 +81,7 @@ class LeasePurge:
             "--label",
             lease_label(self.lease_id),
             "-v",
-            f"{home}:{PURGE_MOUNT}",
+            f"{source}:{PURGE_MOUNT}",
             "--entrypoint",
             "rm",
             self.image,
