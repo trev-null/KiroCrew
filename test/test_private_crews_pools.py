@@ -272,6 +272,51 @@ async def test_a_waiting_lease_says_what_it_waits_on_and_its_place_in_line(
 
 
 @pytest.mark.asyncio
+async def test_a_waiting_lease_counts_only_the_runners_that_could_take_it(
+    tmp_path: Path,
+) -> None:
+    """A draining runner, or one of another OS, is no part of what a lease waits on."""
+    async with world(tmp_path) as w:
+        pool = await pool_of(w, everyone=True)
+        token = await enroll_token(w, pool["id"])
+        await w.enroll(token["secret"], "linux-1", LINUX)
+        await w.enroll(token["secret"], "mac-1", MAC)
+        ask = {"kind": "workspace", "pools": [pool["id"]], "requires": {"os": "linux"}}
+        for _ in range(2):
+            _s, body, _ = await w.ada.post("/api/v1/leases", ask)
+            assert body["lease"]["state"] == "starting"
+        _s, body, _ = await w.ada.post("/api/v1/leases", ask)
+        waiting = body["lease"]
+        late = await w.enroll(token["secret"], "linux-2", LINUX)
+        w.leases.sweep()
+        _s, body, _ = await w.ada.get(f"/api/v1/leases/{waiting['id']}")
+        assert body["lease"]["state"] == "starting"
+        await w.runner_call("/runner/v1/drain", late["runner_token"])
+        _s, body, _ = await w.ada.post("/api/v1/leases", ask)
+        found = body["lease"]["availability"]
+        assert found["runners_online"] == 1
+        assert found["in_use"] == found["capacity"] == 2 and found["free"] == 0
+        assert found["position"] == 1
+
+
+@pytest.mark.asyncio
+async def test_a_pools_free_slots_leave_out_a_draining_runners_work(tmp_path: Path) -> None:
+    async with world(tmp_path) as w:
+        pool = await pool_of(w, everyone=True)
+        token = await enroll_token(w, pool["id"])
+        draining = await w.enroll(token["secret"], "linux-1", LINUX)
+        _s, body, _ = await w.ada.post(
+            "/api/v1/leases", {"kind": "workspace", "pools": [pool["id"]]}
+        )
+        assert body["lease"]["state"] == "starting"
+        await w.runner_call("/runner/v1/drain", draining["runner_token"])
+        await w.enroll(token["secret"], "linux-2", LINUX)
+        _s, body, _ = await w.admin.get("/api/v1/admin/pools")
+        [view] = [p for p in body["pools"] if p["id"] == pool["id"]]
+        assert view["free"] == 2 and view["in_use"] == 1 and view["capacity"] == 4
+
+
+@pytest.mark.asyncio
 async def test_a_hold_past_the_persons_cap_ends_the_lease(tmp_path: Path) -> None:
     async with world(tmp_path) as w:
         pool = await pool_of(w, everyone=True, hold={"per_person": 1})

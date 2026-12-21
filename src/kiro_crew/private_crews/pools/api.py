@@ -249,7 +249,9 @@ def _load_view(
     now = ctx.clock()
     load = store.runner_lease_load()
     online = [r for r in runners if now - r.last_seen_at <= ONLINE_SECONDS]
-    capacity = sum(r.capacity for r in online if not r.draining)
+    # A draining runner still holds what it runs, so it counts on both sides;
+    # it takes nothing new, so it adds nothing to ``free``.
+    capacity = sum(r.capacity for r in online)
     used = sum(load.get(r.id, 0) for r in online)
     counts = store.lease_counts()
     targets: dict[str, dict[str, Any]] = {}
@@ -267,7 +269,7 @@ def _load_view(
         "runners_online": len(online),
         "capacity": capacity,
         "in_use": used,
-        "free": max(0, capacity - used),
+        "free": sum(int(t["free"]) for t in targets.values()),
         "waiting": store.waiting_on(wanted),
         "held": sum(counts.get(p, {}).get("held", 0) for p in wanted),
         "typical_wait_seconds": round(statistics.median(waits), 1) if waits else None,
@@ -364,31 +366,49 @@ def _lease_view(ctx: ServerContext, lease: RunnerLease) -> dict[str, Any]:
 def _availability(ctx: ServerContext, lease: RunnerLease) -> Optional[dict[str, Any]]:
     """What a waiting lease waits on, so its asker can say so (runs under the store).
 
-    The first pool it asked for, as its owner sees it: the runners online that
-    could take it, how many are free, whether the pool adds runners by itself, and
-    the lease's place among the leases waiting there, oldest first. ``None`` once
-    the lease is past waiting.
+    Every pool it asked for, as its owner sees it, counting only the runners that
+    could take it: not draining, and with the OS and architecture it requires.
+    Then how many are free, whether a pool adds runners by itself, and the lease's
+    place among the leases waiting on any of those pools, oldest first. ``None``
+    once the lease is past waiting.
     """
     store = ctx.store
     if lease.state != LEASE_WAITING or not lease.pools:
         return None
-    pool = store.pool(lease.pools[0])
-    if pool is None:
+    pools = [p for p in (store.pool(pid) for pid in lease.pools) if p is not None]
+    if not pools:
         return None
-    view = _pool_view(ctx, pool, admin=False, member=store.member(lease.owner_id))
+    try:
+        need: Optional[model.Requires] = model.parse_requires(lease.requires)
+    except model.PoolError:
+        need = None
+    owner = lease.owner_id
+    ids = {p.id for p in pools}
+    runners = [
+        r
+        for r in store.runners()
+        if r.pool_id in ids
+        and r.status == "active"
+        and not r.draining
+        and (not r.owner_id or r.owner_id == owner)
+        and (need is None or not need.missing(r.facts, r.labels))
+    ]
+    view = _load_view(ctx, tuple(ids), runners)
     mine = (lease.requested_at, lease.id)
     ahead = sum(
         1
         for other in store.runner_leases(states=(LEASE_WAITING,), limit=1000)
-        if other.id != lease.id and pool.id in other.pools and (other.requested_at, other.id) < mine
+        if other.id != lease.id
+        and ids.intersection(other.pools)
+        and (other.requested_at, other.id) < mine
     )
     return {
-        "pool": pool.name,
+        "pool": ", ".join(p.name for p in pools),
         "runners_online": view["runners_online"],
         "capacity": view["capacity"],
         "in_use": view["in_use"],
         "free": view["free"],
-        "autoscales": bool(pool_settings(pool).autoscale.max),
+        "autoscales": any(bool(pool_settings(p).autoscale.max) for p in pools),
         "position": ahead + 1,
         "typical_wait_seconds": view["typical_wait_seconds"],
     }

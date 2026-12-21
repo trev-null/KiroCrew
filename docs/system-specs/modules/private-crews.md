@@ -507,7 +507,13 @@ and the runner-side routes) and `api` (the HTTP routes).
   wait, never the settings; a group choice adds `group` (`{id, name}`) and
   `variant` (`{os, arch}`, or `null`) and takes its hold and borrowing rules from
   its first pool; `POST /api/v1/pools/preview` answers the plan a
-  request would get without placing it.
+  request would get without placing it. A draining runner counts in `capacity`
+  and `in_use` (it still holds what it runs) and adds nothing to `free`, which
+  is the sum of each taking runner's free slots, as its targets show. A waiting
+  lease's `availability` counts every pool it asked for (`pool` names them all)
+  and only the runners that could take it: active, not draining, the owner's
+  own or shared, and meeting its `requires`; its `position` is its place among
+  the leases waiting on any of those pools.
 
 ### Cloud sandbox pools (`pools.cloud_sandboxes`, `pools.cloud_runners`, `pools.cloud_e2b`, `pools.api_cloud`, `pools.store_cloud`)
 
