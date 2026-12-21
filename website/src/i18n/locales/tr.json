@@ -24069,6 +24069,7 @@
     },
     "setupSteps": {
       "done": "(tamamlandı)",
+      "mark_done": "Tamamlandı olarak işaretle",
       "progress": "{{total}} adımdan {{done}} tanesi tamamlandı",
       "runner": "Bir çalıştırıcı bağlayın",
       "runner_action": "Çalıştırıcı ekle",

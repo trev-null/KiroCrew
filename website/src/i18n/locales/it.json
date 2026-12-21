@@ -24596,6 +24596,7 @@
     },
     "setupSteps": {
       "done": "(fatto)",
+      "mark_done": "Segna come fatto",
       "progress": "{{done}} passaggi su {{total}} completati",
       "runner": "Collega un runner",
       "runner_action": "Aggiungi runner",

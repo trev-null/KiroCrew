@@ -51,7 +51,8 @@ describe('portal building blocks on a narrow screen', () => {
     expect(step.parentElement).toHaveClass('@container/steps')
     expect(step).toHaveClass('grid-cols-[auto_minmax(0,1fr)]', '@[30rem]/steps:grid-cols-[auto_minmax(0,1fr)_auto]')
     // Narrow: the action starts on the text's edge, in the text's column.
-    expect(screen.getByTestId('setup-go-runner')).toHaveClass('col-start-2', '@[30rem]/steps:col-start-3', 'whitespace-nowrap')
+    expect(screen.getByTestId('setup-actions-runner')).toHaveClass('col-start-2', '@[30rem]/steps:col-start-3', 'flex-wrap')
+    expect(screen.getByTestId('setup-go-runner')).toHaveClass('whitespace-nowrap')
     expect(screen.getByTestId('setup-dismiss')).toHaveClass('mc-touch-hit')
   })
 

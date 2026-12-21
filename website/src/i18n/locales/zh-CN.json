@@ -23542,6 +23542,7 @@
     },
     "setupSteps": {
       "done": "（已完成）",
+      "mark_done": "标记为已完成",
       "progress": "已完成 {{done}}/{{total}} 步",
       "runner": "连接运行器",
       "runner_action": "添加运行器",
