@@ -1249,7 +1249,9 @@ session has a message the choice is locked unless its remote workspace was
 never created (`GET` reports `locked`; a changing `PUT` answers 409
 `environment_locked`), and the composer chip (`SessionEnvironmentChip`) becomes
 a status. A changed choice arms the slot's deferred reset; only a choice back to
-this machine prewarms. `session_environments.default_profile` binds a new owner
+this machine prewarms. A started chat on a server runner is neither
+locked nor switched at once: see [Moving a started
+chat](#moving-a-started-chat-to-another-runner). `session_environments.default_profile` binds a new owner
 dashboard chat (`apply_default_environment`, only while it has no choice and no
 messages; any failure leaves it local); scheduled jobs, channels and peer chats
 are untouched. A bound session bypasses the warm pool, whose children are local
@@ -1294,6 +1296,27 @@ owner key resolved to the root session, and `prepare_for_session` reuses the
 owner's workspace. The child takes the dedicated-process arm with its own
 worker and fence; an unreadable choice or a malformed `parent` refuses the run.
 Its spawn owes only the local engine's reserve ([subagent](subagent.md)).
+
+### Moving a started chat to another runner
+
+A pick for a chat that has started on a Kiro Crew Server runner
+(`SERVER_RUNNER_PROVIDERS`) waits for the chat's next message, so the reply in
+progress and the chat's subagents finish where they are. The `PUT` stores the
+pick as `next` on the chat's own choice row
+(`SessionEnvironmentChoices.set_next`) and answers `applies: "next_message"`;
+nothing a runtime reads changes, and `GET` reports the pick as `next`
+(`{profile, name}`). Picking the current choice again drops it, and a start that
+records its lease keeps it.
+
+`_turn_admit` calls `environment_switch.apply_next_environment` for a turn a
+person sent, a queued message included, under the switch lock and before the turn
+claims a session. It makes the pick the choice (`take_next`), then ends the idle
+runtime, and the turn starts on the new runner with the conversation replayed.
+The pick keeps waiting while subagents are attached, and is put back
+(`put_back`) when another turn holds the session. A subagent's report or an
+automatic continuation never moves a chat. Files in the old runner's folder stay
+there: the new runner starts with its own folder, and the old lease ends when it
+idles out. Pinned by `test/test_environment_switch_next_message.py`.
 
 ### Start progress
 

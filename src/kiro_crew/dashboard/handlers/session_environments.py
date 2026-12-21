@@ -1,7 +1,8 @@
 """Choose which Session Environment a dashboard session runs on.
 
 Owner-only: the choice decides which machine runs the agent. It applies at the
-next runtime start; a running runtime never moves.
+next runtime start; a running runtime never moves. A chat already running on a
+server runner keeps its runner until its next message (``_keep_for_next_message``).
 """
 
 from __future__ import annotations
@@ -516,6 +517,41 @@ def _remote_workspace_created(session_key: str) -> bool:
     return binding is not None and bool(binding.workspace_uuid)
 
 
+async def _keep_for_next_message(
+    slot: object,
+    session_key: str,
+    profile: str | None,
+    provider: str,
+    placement: dict[str, str] | None,
+) -> bool:
+    """Keep a pick for the next message of a started chat on a server runner; True when kept.
+
+    Its runtime, a reply in progress and its sub-agents stay on the runner they are
+    on; the next message moves the chat (``dashboard.environment_switch``). Every
+    other chat answers False and switches at once, or is locked, as before.
+    """
+    from kiro_crew.coder.session_launch import PROVIDER_ID, SERVER_RUNNER_PROVIDERS
+    from kiro_crew.dashboard.state import load_window_off_loop
+
+    choices = _choices()
+    recorded = await asyncio.to_thread(choices.resolve_choice, session_key)
+    if recorded is None or recorded[2] not in SERVER_RUNNER_PROVIDERS:
+        return False
+    try:
+        await load_window_off_loop(slot)
+        started = _environment_locked(slot) or bool(getattr(slot, "running", False))
+    except Exception:  # noqa: BLE001 -- an unreadable transcript may have started
+        logger.warning("session environment: could not load a restored chat", exc_info=True)
+        started = True
+    if not started:
+        return False
+    return await asyncio.to_thread(
+        functools.partial(
+            choices.set_next, session_key, profile, provider or PROVIDER_ID, placement=placement
+        )
+    )
+
+
 async def _choice_locked(slot: object, session_key: str, profile: str | None) -> bool:
     """Whether ``profile`` is fixed: once messaged, unless remote and never created."""
     from kiro_crew.dashboard.state import load_window_off_loop
@@ -600,6 +636,7 @@ async def api_chat_slot_environment_get(request: web.Request) -> web.Response:
             if row.get("kind") != "session" or row["id"] == profile
         ]
     placement = await asyncio.to_thread(_choices().placement, key) if choice is not None else {}
+    waiting = await asyncio.to_thread(_choices().next_choice, key) if choice is not None else None
     return web.json_response(
         {
             "profile": profile,
@@ -610,6 +647,21 @@ async def api_chat_slot_environment_get(request: web.Request) -> web.Response:
                 else None
             ),
             "provider": choice[2] if choice else None,
+            # A pick that takes over with the chat's next message; null when none waits.
+            "next": (
+                {
+                    "profile": waiting.profile,
+                    "name": (
+                        await asyncio.to_thread(
+                            _profile_name, waiting.profile, profiles, {"label": waiting.label}
+                        )
+                        if waiting.profile
+                        else None
+                    ),
+                }
+                if waiting is not None
+                else None
+            ),
             # The pool and runner profile a placed chat was placed with.
             "placement": placement or None,
             "profiles": profiles,
@@ -958,6 +1010,12 @@ async def api_chat_slot_environment_put(request: web.Request) -> web.Response:
                 {"error": "slot session was rebound during the switch", "code": "session_rebound"},
                 status=409,
             )
+        # Before the switch lock: a first start holds that while it waits for a runner.
+        try:
+            if await _keep_for_next_message(slot, key, profile, provider, placement):
+                return web.json_response({"profile": profile, "applies": "next_message"})
+        except (ValueError, SessionEnvironmentUnavailable) as exc:
+            return web.json_response({"error": str(exc), "code": "choice_refused"}, status=400)
         # Then the per-session switch lock (the order the agent and model switches
         # use). Turn admission holds it across a cold start, which is when a remote
         # workspace is created, so an in-flight first start settles before the lock

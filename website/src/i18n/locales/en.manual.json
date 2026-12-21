@@ -12783,6 +12783,8 @@
       "unknownProfile": "That profile is no longer set up in Settings.",
       "environmentLocked": "A chat's environment is fixed once its first message is sent.",
       "appliesNext": "Fixed once you send the first message. To run somewhere else, start a new chat.",
+      "movesNext": "Moves to {{name}} with your next message, once any subagents finish",
+      "appliesNextMessage": "Switches with your next message.",
       "stage": {
         "checking": "Checking profile",
         "provisioning": "Starting workspace",

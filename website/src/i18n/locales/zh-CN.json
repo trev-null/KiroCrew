@@ -22061,6 +22061,8 @@
       "unknownProfile": "该配置方案已不在设置中。",
       "environmentLocked": "聊天发送第一条消息后，其环境即固定。",
       "appliesNext": "发送第一条消息后即固定。要在别处运行，请新建聊天。",
+      "movesNext": "子代理完成后，将随你的下一条消息切换到 {{name}}",
+      "appliesNextMessage": "将随你的下一条消息切换。",
       "stage": {
         "checking": "正在检查配置方案",
         "provisioning": "正在启动工作区",

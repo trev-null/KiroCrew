@@ -23097,6 +23097,8 @@
       "unknownProfile": "Ce profil n’est plus configuré dans les paramètres.",
       "environmentLocked": "L’environnement d’un chat est fixé dès l’envoi de son premier message.",
       "appliesNext": "Fixé dès l’envoi du premier message. Pour tourner ailleurs, lance un nouveau chat.",
+      "movesNext": "Passe sur {{name}} à ton prochain message, une fois les sous-agents terminés",
+      "appliesNextMessage": "Le changement se fait à ton prochain message.",
       "stage": {
         "checking": "Vérification du profil",
         "provisioning": "Démarrage de l’espace de travail",
