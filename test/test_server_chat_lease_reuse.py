@@ -59,7 +59,7 @@ async def test_a_prompt_on_an_attached_leg_takes_its_held_lease_back(
     monkeypatch.setattr(session_channel, "TOUCH_SECONDS", 0.0)
     async with world(tmp_path) as w:
         runner, lease = await _active_lease(w)
-        status, body, _ = await w.ada.post("/api/v1/tokens", {"name": "test"})
+        status, body, _ = await w.ada.post("/api/v1/me/tokens", {"name": "test"})
         assert status == 201, body
         token = str(body.get("secret") or body.get("token"))
         host = await w.client.ws_connect(
@@ -113,14 +113,12 @@ async def test_ending_a_chats_borrows_ends_only_its_own(monkeypatch: pytest.Monk
     monkeypatch.setattr(pool_client, "list_leases", AsyncMock(return_value=leases))
     ended: list[str] = []
 
-    async def change(url: str, token: str, lease_id: str, action: str, *a: Any) -> dict[str, Any]:
-        assert action == "end"
+    async def end(url: str, token: str, lease_id: str) -> None:
         if lease_id == "l-5":
             raise ServerRefused("gone", "already ended", status=409)
         ended.append(lease_id)
-        return {}
 
-    monkeypatch.setattr(pool_client, "change_lease", change)
+    monkeypatch.setattr(pool_client, "end_lease", end)
     count = await runner_run.end_chat_borrows("https://pcs.example", "pcs_pat_x", key)
     assert ended == ["l-1", "l-2"] and count == 2
 

@@ -16,15 +16,20 @@ from aiohttp import web
 
 from kiro_crew.private_crews import folders, ids
 from kiro_crew.private_crews.api_common import (
+    PAGE_QUERY,
     ApiError,
     Route,
     call,
     ctx_of,
     json_ok,
     member_of,
+    no_content,
     not_found,
+    paged,
     read_body,
+    read_page,
 )
+from kiro_crew.private_crews.api_openapi import paged_list_of, ref, wrap
 from kiro_crew.private_crews.pools import compute_groups
 from kiro_crew.private_crews.pools.api import leases_of
 from kiro_crew.private_crews.pools.leases import END_CANCELLED, LeaseError, admits, pool_settings
@@ -80,49 +85,6 @@ SESSION_BODY: dict[str, Any] = {
     "properties": {"title": _TITLE},
 }
 
-_PERSON = {
-    "type": "object",
-    "properties": {
-        "id": {"type": "string"},
-        "name": {"type": "string"},
-        "email": {"type": "string"},
-    },
-}
-_FOLDER = {
-    "type": "object",
-    "properties": {
-        "id": {"type": "string"},
-        "name": {"type": "string"},
-        "owner": _PERSON,
-        "mine": {"type": "boolean"},
-        "can_manage": {"type": "boolean"},
-        "can_open": {"type": "boolean"},
-        "pool_id": {"type": "string"},
-        "pool_name": {"type": ["string", "null"]},
-        "lease_id": {"type": ["string", "null"]},
-        "lease_state": {"type": ["string", "null"]},
-        "runner_name": {"type": ["string", "null"]},
-        "shares": {"type": "array", "items": {"type": "object"}},
-        "created_at": {"type": "number"},
-        "updated_at": {"type": "number"},
-    },
-    "required": ["id", "name", "owner", "pool_id"],
-}
-_SESSION = {
-    "type": "object",
-    "properties": {
-        "id": {"type": "string"},
-        "folder_id": {"type": "string"},
-        "title": {"type": "string"},
-        "created_by": _PERSON,
-        "created_at": {"type": "number"},
-        "last_sender": {"oneOf": [_PERSON, {"type": "null"}]},
-        "last_active_at": {"type": "number"},
-        "turns": {"type": "integer"},
-    },
-    "required": ["id", "folder_id", "title"],
-}
-
 
 def _from(exc: folders.FolderError | LeaseError) -> ApiError:
     return ApiError(exc.status, exc.code, str(exc))
@@ -160,8 +122,11 @@ async def _shown(request: web.Request, folder: Folder) -> dict[str, Any]:
 async def list_folders(request: web.Request) -> web.Response:
     ctx = ctx_of(request)
     member = member_of(request)
+    page = read_page(request)
     found = await call(ctx, ctx.store.folders_for, member)
-    return json_ok({"folders": [await call(ctx, folders.view, ctx, f, member) for f in found]})
+    shown, next_cursor = paged(found, lambda f: (f.name.lower(), f.id), page)
+    views = [await call(ctx, folders.view, ctx, f, member) for f in shown]
+    return json_ok({"folders": views, "next_cursor": next_cursor})
 
 
 def _check_pool(ctx: Any, pool_id: str, member: Member) -> None:
@@ -242,7 +207,7 @@ async def delete_folder(request: web.Request) -> web.Response:
             raise _from(exc) from None
     await call(ctx, ctx.store.delete_folder, folder.id)
     await call(ctx, ctx.audit, member, "folder.delete", folder.id, name=folder.name)
-    return json_ok({"deleted": True})
+    return no_content()
 
 
 async def open_folder(request: web.Request) -> web.Response:
@@ -290,10 +255,13 @@ async def list_sessions(request: web.Request) -> web.Response:
     member = member_of(request)
     folder = await _folder(request)
     await _opener(request, folder, member)
-    found = await call(ctx, ctx.store.folder_sessions, folder.id, folders.MAX_SESSIONS)
-    return json_ok(
-        {"sessions": [await call(ctx, folders.session_view, ctx.store, s) for s in found]}
+    page = read_page(request)
+    found = await call(ctx, ctx.store.folder_sessions, folder.id, -1)
+    shown, next_cursor = paged(
+        found, lambda s: (s.last_active_at or 0, s.id), page, descending=True
     )
+    views = [await call(ctx, folders.session_view, ctx.store, s) for s in shown]
+    return json_ok({"sessions": views, "next_cursor": next_cursor})
 
 
 async def create_session(request: web.Request) -> web.Response:
@@ -339,8 +307,8 @@ async def rename_session(request: web.Request) -> web.Response:
 
 _PATH = "/folders"
 _ONE = _PATH + "/{folder_id}"
-_FOLDER_ANSWER = {"type": "object", "properties": {"folder": _FOLDER}, "required": ["folder"]}
-_SESSION_ANSWER = {"type": "object", "properties": {"session": _SESSION}, "required": ["session"]}
+_FOLDER_ANSWER = wrap("folder", ref("Folder"))
+_SESSION_ANSWER = wrap("session", ref("FolderSession"))
 
 ROUTES: list[Route] = [
     Route(
@@ -350,10 +318,8 @@ ROUTES: list[Route] = [
         "listFolders",
         "The shared folders you own or that are shared with you",
         tag="folders",
-        response={
-            "type": "object",
-            "properties": {"folders": {"type": "array", "items": _FOLDER}},
-        },
+        query=PAGE_QUERY,
+        response=paged_list_of("folders", "Folder"),
     ),
     Route(
         "POST",
@@ -392,7 +358,7 @@ ROUTES: list[Route] = [
         "deleteFolder",
         "Delete a folder and end its lease (its owner or an admin)",
         tag="folders",
-        response={"type": "object", "properties": {"deleted": {"type": "boolean"}}},
+        status=204,
     ),
     Route(
         "POST",
@@ -420,10 +386,8 @@ ROUTES: list[Route] = [
         "listFolderSessions",
         "The folder's sessions, most recently active first",
         tag="folders",
-        response={
-            "type": "object",
-            "properties": {"sessions": {"type": "array", "items": _SESSION}},
-        },
+        query=PAGE_QUERY,
+        response=paged_list_of("sessions", "FolderSession"),
     ),
     Route(
         "POST",

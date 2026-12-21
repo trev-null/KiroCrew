@@ -20,6 +20,7 @@ from kiro_crew.private_servers.client import (
     SERVER_ERROR,
     USER_AGENT,
     ServerRefused,
+    _all_pages,
     _fetch,
     _refused,
     _request,
@@ -46,25 +47,26 @@ def _field(payload: Any, key: str, status: int, operation: str) -> dict[str, Any
     return value
 
 
-async def list_pools(url: str, token: str) -> list[dict[str, Any]]:
-    """``GET /api/v1/pools``: the pools the person may use, what is free and the typical wait."""
-    status, payload = await _request("GET", url + API_PREFIX + "/pools", token=token)
+async def list_compute(url: str, token: str) -> list[dict[str, Any]]:
+    """``GET /api/v1/compute``: where the person may run work, what is free, the typical wait."""
+    status, payload = await _request("GET", url + API_PREFIX + "/compute", token=token)
     if status != 200:
-        raise _refused(status, payload, "pools")
-    pools = payload.get("pools") if isinstance(payload, dict) else None
-    if not isinstance(pools, list):
-        raise ServerRefused(SERVER_ERROR, "the pool list is not a list", status=status)
-    return [p for p in pools if isinstance(p, dict)]
+        raise _refused(status, payload, "compute")
+    choices = payload.get("choices") if isinstance(payload, dict) else None
+    if not isinstance(choices, list):
+        raise ServerRefused(SERVER_ERROR, "the compute list is not a list", status=status)
+    return [p for p in choices if isinstance(p, dict)]
 
 
 async def list_leases(url: str, token: str, state: str = "") -> list[dict[str, Any]]:
     """``GET /api/v1/leases``: the person's live leases (or those in ``state``)."""
-    query = f"?state={quote(state, safe='')}" if state else ""
-    status, payload = await _request("GET", url + API_PREFIX + "/leases" + query, token=token)
-    if status != 200:
-        raise _refused(status, payload, "leases")
-    leases = payload.get("leases") if isinstance(payload, dict) else None
-    return [x for x in leases if isinstance(x, dict)] if isinstance(leases, list) else []
+    query = "?limit=500" + (f"&state={quote(state, safe='')}" if state else "")
+    return await _all_pages(
+        url + API_PREFIX + "/leases" + query,
+        token,
+        "leases",
+        lambda status, payload: _refused(status, payload, "leases"),
+    )
 
 
 async def request_lease(url: str, token: str, body: dict[str, Any]) -> dict[str, Any]:
@@ -85,16 +87,20 @@ async def get_lease(url: str, token: str, lease_id: str) -> dict[str, Any]:
 async def change_lease(
     url: str, token: str, lease_id: str, action: str, body: Optional[dict[str, Any]] = None
 ) -> dict[str, Any]:
-    """``release``, ``resume`` (``POST``) or ``end`` (``DELETE``) a lease; the lease after."""
-    if action == "end":
-        status, payload = await _request("DELETE", url + _lease_path(lease_id), token=token)
-    else:
-        status, payload = await _request(
-            "POST", url + _lease_path(lease_id) + "/" + action, token=token, body=body or {}
-        )
+    """``release`` or ``resume`` a lease (``POST``); the lease after."""
+    status, payload = await _request(
+        "POST", url + _lease_path(lease_id) + "/" + action, token=token, body=body or {}
+    )
     if status != 200:
         raise _refused_with_message(status, payload, action)
     return _field(payload, "lease", status, action)
+
+
+async def end_lease(url: str, token: str, lease_id: str) -> None:
+    """``DELETE /api/v1/leases/{id}``: end the lease now."""
+    status, payload = await _request("DELETE", url + _lease_path(lease_id), token=token)
+    if status != 204:
+        raise _refused_with_message(status, payload, "end")
 
 
 async def upload(url: str, token: str, lease_id: str, archive: bytes) -> str:
@@ -187,9 +193,10 @@ __all__ = [
     "MAX_ARCHIVE_BYTES",
     "change_lease",
     "collected",
+    "end_lease",
     "get_lease",
+    "list_compute",
     "list_leases",
-    "list_pools",
     "request_lease",
     "run",
     "upload",

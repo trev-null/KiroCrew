@@ -154,7 +154,7 @@ export interface StoredSecret { name: string; hint: string | null; updated_at: n
 export type SettingsDoc = Record<string, unknown>
 
 export interface SettingsView {
-  section: SettingsSectionInfo
+  definition: SettingsSectionInfo
   settings: SettingsDoc
   source: 'saved' | 'file' | 'default'
   file_sets: boolean

@@ -41,6 +41,7 @@ from kiro_crew.private_crews.api_common import (
     ctx_of,
     json_ok,
     member_of,
+    no_content,
     read_body,
 )
 from kiro_crew.private_crews.context import ServerContext
@@ -201,7 +202,7 @@ async def delete_profile(request: web.Request) -> web.Response:
     removed = await call(ctx, ctx.store.delete_harness_profile, member.id, harness)
     if removed:
         await call(ctx, ctx.audit, member, "harness_profile.remove", member.id, harness=harness)
-    return json_ok({"removed": bool(removed)})
+    return no_content()
 
 
 _PATH = "/me/harness-profile"
@@ -238,7 +239,7 @@ ROUTES: list[Route] = [
         "deleteHarnessProfile",
         "Forget one harness's sign-in",
         tag="account",
-        response={"type": "object", "properties": {"removed": {"type": "boolean"}}},
+        status=204,
     ),
 ]
 

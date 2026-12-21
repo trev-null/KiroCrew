@@ -27,8 +27,8 @@ async def _register(browser: Browser, name: str = "ada-pc", **extra: Any) -> dic
 
 
 async def _desktop_pool(w: World, browser: Browser) -> dict[str, Any]:
-    _s, listed, _ = await browser.get("/api/v1/pools")
-    return next(p for p in listed["pools"] if p["desktop"])
+    _s, listed, _ = await browser.get("/api/v1/compute")
+    return next(p for p in listed["choices"] if p["desktop"])
 
 
 async def test_a_desktop_serves_only_its_own_members_leases(tmp_path: Path) -> None:
@@ -43,8 +43,8 @@ async def test_a_desktop_serves_only_its_own_members_leases(tmp_path: Path) -> N
         assert pool["id"] == mine["pool_id"]
         assert [t["label"] for t in pool["targets"]] == ["ada-pc"]
         # Bob has no desktop: the pool is not his to see, and he cannot reach Ada's.
-        _s, listed, _ = await bob.get("/api/v1/pools")
-        assert pool["id"] not in [p["id"] for p in listed["pools"]]
+        _s, listed, _ = await bob.get("/api/v1/compute")
+        assert pool["id"] not in [p["id"] for p in listed["choices"]]
         status, body, _ = await bob.post(
             "/api/v1/leases", {"kind": "workspace", "pools": [pool["id"]]}
         )
@@ -69,7 +69,7 @@ async def test_turning_a_desktop_off_ends_its_leases(tmp_path: Path) -> None:
         status, _b, _ = await w.ada.request(
             "DELETE", f"/api/v1/me/desktops/{mine['desktop']['id']}"
         )
-        assert status == 200
+        assert status == 204
         w.leases.sweep()
         _s, body, _ = await w.ada.get(f"/api/v1/leases/{lease_id}")
         assert body["lease"]["state"] == "failed"

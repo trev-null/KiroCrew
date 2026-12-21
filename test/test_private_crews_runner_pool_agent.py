@@ -207,9 +207,9 @@ async def test_a_drain_an_admin_set_outlives_a_restart(tmp_path: Path) -> None:
             await first.register(http)
             await first.cycle(http, wait=0)
             status, _b, _h = await w.admin.post(
-                f"/api/v1/admin/runners/{first.runner_id}/drain", {"draining": True}
+                f"/api/v1/admin/runners/{first.runner_id}/drain", {}
             )
-            assert status == 200
+            assert status == 204
             again = _agent(w, tmp_path / "state", token["secret"])
             await again.register(http)
             await again.cycle(http, wait=0)

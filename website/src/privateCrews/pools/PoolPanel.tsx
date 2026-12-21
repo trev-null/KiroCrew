@@ -104,10 +104,10 @@ export function PoolPanel({ pool, index, onEdit, onAddRunners, onDelete }: {
   const { confirm, confirmDialog } = useConfirm()
   const drain = useMutation({
     mutationFn: (runner: PoolRunner) => portalApi.drainRunner(runner.id, !runner.draining),
-    onSuccess: (answer, runner) => {
+    onSuccess: (_v, runner) => {
       void client.invalidateQueries({ queryKey: QK.pools })
       void client.invalidateQueries({ queryKey: QK.runners })
-      notify(answer.draining ? i18nT('privateCrews.pools.drained', { name: runner.name }) : i18nT('privateCrews.pools.undrained', { name: runner.name }))
+      notify(!runner.draining ? i18nT('privateCrews.pools.drained', { name: runner.name }) : i18nT('privateCrews.pools.undrained', { name: runner.name }))
     },
   })
   const revoke = useMutation({

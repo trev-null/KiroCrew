@@ -104,7 +104,8 @@ async def test_saml_sign_in_end_to_end(tmp_path: Path) -> None:
         assert status == 303 and headers["Location"] == "/crews?tab=mine"
         assert "pcs_session" in browser.cookies and "pcs_login" not in browser.cookies
         status, me, _ = await browser.get("/api/v1/me")
-        _, info, _ = await browser.get("/api/v1/info")
+        _, answer, _ = await browser.get("/api/v1/info")
+        info = answer["server"]
     assert status == 200
     assert me["member"]["email"] == "ada@corp.example"
     assert me["member"]["provider"] == PROVIDER_ID

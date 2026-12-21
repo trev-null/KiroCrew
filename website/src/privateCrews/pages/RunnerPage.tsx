@@ -176,10 +176,10 @@ export function RunnerPage() {
   const runner = useQuery({ queryKey: QK.runner(id), queryFn: () => portalApi.getRunner(id), refetchInterval: 15_000 })
   const drain = useMutation({
     mutationFn: (r: Runner) => portalApi.drainRunner(r.id, !r.draining),
-    onSuccess: (answer, r) => {
+    onSuccess: (_v, r) => {
       void client.invalidateQueries({ queryKey: QK.runners })
       void client.invalidateQueries({ queryKey: QK.pools })
-      notify(answer.draining ? i18nT('privateCrews.pools.drained', { name: r.name }) : i18nT('privateCrews.pools.undrained', { name: r.name }))
+      notify(!r.draining ? i18nT('privateCrews.pools.drained', { name: r.name }) : i18nT('privateCrews.pools.undrained', { name: r.name }))
     },
   })
   const remove = useMutation({

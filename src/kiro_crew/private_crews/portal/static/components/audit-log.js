@@ -43,7 +43,7 @@ export class KcAuditLog extends KcElement {
     try {
       const page = await this.api.audit({ limit: this.limit });
       this._entries = page.entries;
-      this._next = page.next_before;
+      this._next = page.next_cursor;
       this._error = null;
     } catch (err) {
       this._error = err;
@@ -57,9 +57,9 @@ export class KcAuditLog extends KcElement {
     this._loadingMore = true;
     trigger.disabled = true;
     try {
-      const page = await this.api.audit({ before: this._next, limit: this.limit });
+      const page = await this.api.audit({ cursor: this._next, limit: this.limit });
       this._entries = [...this._entries, ...page.entries];
-      this._next = page.next_before;
+      this._next = page.next_cursor;
     } catch (err) {
       this.fail(err, 'load');
     } finally {

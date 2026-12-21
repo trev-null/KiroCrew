@@ -13,6 +13,9 @@
 // 401, so a shell can show sign-in from wherever the request came from.
 
 const CSRF_HEADER = 'X-PCS-CSRF';
+/** The page size a list asks for (the server's most), and the most pages one list walks. */
+const PAGE = 500;
+const MAX_PAGES = 20;
 const WRITE_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 
 export class ApiError extends Error {
@@ -129,11 +132,24 @@ export class ApiClient extends EventTarget {
     return payload || {};
   }
 
+  /** Every row of a paged list, following `next_cursor` until it is null. */
+  async all(path, key, query = {}) {
+    const rows = [];
+    let cursor = query.cursor || null;
+    for (let n = 0; n < MAX_PAGES; n += 1) {
+      const page = await this.request('GET', path, { query: { ...query, limit: PAGE, cursor } });
+      rows.push(...(page[key] || []));
+      cursor = page.next_cursor || null;
+      if (!cursor) break;
+    }
+    return rows;
+  }
+
   // -- the server and the signed-in member ---------------------------------
 
   /** `{product_name, providers, dev_login, local_login, hosted_ui}`, cached. */
   async info({ refresh = false } = {}) {
-    if (!this._info || refresh) this._info = this.request('GET', '/api/v1/info');
+    if (!this._info || refresh) this._info = this.request('GET', '/api/v1/info').then((answer) => answer.server);
     try {
       return await this._info;
     } catch (err) {
@@ -197,7 +213,7 @@ export class ApiClient extends EventTarget {
 
   /** `{required, code_required, password_min_length}`. */
   async setupState() {
-    return this.request('GET', '/api/v1/setup');
+    return (await this.request('GET', '/api/v1/setup')).setup;
   }
 
   /** Create the first administrator and sign them in; `{member, csrf}`. */
@@ -229,22 +245,22 @@ export class ApiClient extends EventTarget {
   // -- API tokens -------------------------------------------------------------
 
   async listTokens() {
-    return (await this.request('GET', '/api/v1/tokens')).tokens || [];
+    return this.all('/api/v1/me/tokens', 'tokens');
   }
 
   /** `{token, secret}`; the secret is shown once. */
   async createToken(name) {
-    return this.request('POST', '/api/v1/tokens', { body: { name } });
+    return this.request('POST', '/api/v1/me/tokens', { body: { name } });
   }
 
   async revokeToken(id) {
-    await this.request('DELETE', `/api/v1/tokens/${enc(id)}`);
+    await this.request('DELETE', `/api/v1/me/tokens/${enc(id)}`);
   }
 
   // -- administration ---------------------------------------------------------
 
   async listMembers() {
-    return (await this.request('GET', '/api/v1/admin/members')).members || [];
+    return this.all('/api/v1/admin/members', 'members');
   }
 
   async updateMember(id, changes) {
@@ -253,7 +269,7 @@ export class ApiClient extends EventTarget {
   }
 
   async listRunners() {
-    return (await this.request('GET', '/api/v1/admin/runners')).runners || [];
+    return this.all('/api/v1/admin/runners', 'runners');
   }
 
   /** `{token, command, expires_at}`. */
@@ -273,21 +289,22 @@ export class ApiClient extends EventTarget {
     return this.request('GET', '/api/v1/admin/settings');
   }
 
-  /** `{section, settings, source, file_sets, secrets, ...}` for one section. */
+  /** `{definition, settings, source, file_sets, secrets, ...}` for one section. */
   async getSettings(id) {
-    return this.request('GET', `/api/v1/admin/settings/${enc(id)}`);
+    return (await this.request('GET', `/api/v1/admin/settings/${enc(id)}`)).section;
   }
 
   async saveSettings(id, settings) {
     const answer = await this.request('PUT', `/api/v1/admin/settings/${enc(id)}`, { body: { settings } });
     this._info = null;
-    return answer;
+    return answer.section;
   }
 
+  /** Drop the saved section so server.json applies again; the section as it now reads. */
   async revertSettings(id) {
-    const answer = await this.request('DELETE', `/api/v1/admin/settings/${enc(id)}`);
+    await this.request('DELETE', `/api/v1/admin/settings/${enc(id)}`);
     this._info = null;
-    return answer;
+    return this.getSettings(id);
   }
 
   /** Fetch a provider's discovery or metadata without saving it; `{ok, type, detail}`. */
@@ -295,8 +312,14 @@ export class ApiClient extends EventTarget {
     return this.request('POST', '/api/v1/admin/settings/sign_in/test', { body: { provider } });
   }
 
+  /** `{accounts, local_login}`: every local account, all pages. */
   async listAccounts() {
-    return this.request('GET', '/api/v1/admin/settings/users');
+    const first = await this.request('GET', '/api/v1/admin/settings/users', { query: { limit: PAGE } });
+    const accounts = first.accounts || [];
+    if (first.next_cursor) {
+      accounts.push(...(await this.all('/api/v1/admin/settings/users', 'accounts', { cursor: first.next_cursor })));
+    }
+    return { accounts, local_login: first.local_login };
   }
 
   /** `{account, link, expires_at}`: the link sets the new account's password, once. */
@@ -309,10 +332,10 @@ export class ApiClient extends EventTarget {
     return this.request('POST', `/api/v1/admin/settings/users/${enc(memberId)}/reset`);
   }
 
-  /** `{entries, next_before}`; pass `next_before` back as `before` for the next page. */
-  async audit({ before, limit } = {}) {
-    const answer = await this.request('GET', '/api/v1/admin/audit', { query: { before, limit } });
-    return { entries: answer.entries || [], next_before: answer.next_before ?? null };
+  /** `{entries, next_cursor}`; pass `next_cursor` back as `cursor` for the next page. */
+  async audit({ cursor, limit } = {}) {
+    const answer = await this.request('GET', '/api/v1/admin/audit', { query: { cursor, limit } });
+    return { entries: answer.entries || [], next_cursor: answer.next_cursor ?? null };
   }
 }
 

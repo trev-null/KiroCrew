@@ -18,18 +18,22 @@ from aiohttp import web
 from kiro_crew.private_crews import ids
 from kiro_crew.private_crews.api_common import (
     ACCESS_ADMIN,
+    PAGE_QUERY,
     ApiError,
     Route,
     call,
     ctx_of,
     json_ok,
     member_of,
+    no_content,
     not_found,
+    paged,
     query_int,
     query_text,
     read_body,
+    read_page,
 )
-from kiro_crew.private_crews.api_openapi import list_of, ref, wrap
+from kiro_crew.private_crews.api_openapi import list_of, paged_list_of, ref, wrap
 from kiro_crew.private_crews.context import ServerContext
 from kiro_crew.private_crews.pools import (
     api_cloud,
@@ -119,12 +123,6 @@ TOKEN_BODY: dict[str, Any] = {
         "expires_in_days": {"type": "integer", "minimum": 1, "maximum": MAX_TOKEN_DAYS},
     },
 }
-DRAIN_BODY: dict[str, Any] = {
-    "type": "object",
-    "additionalProperties": False,
-    "required": ["draining"],
-    "properties": {"draining": {"type": "boolean"}},
-}
 _REQUIRES = {
     "type": "object",
     "additionalProperties": True,
@@ -202,12 +200,18 @@ EXEC_BODY: dict[str, Any] = {
         },
     },
 }
-HOLD_BODY: dict[str, Any] = {
+LEASE_PATCH_BODY: dict[str, Any] = {
     "type": "object",
     "additionalProperties": False,
-    "required": ["hold_minutes"],
     "properties": {
-        "hold_minutes": {"type": "integer", "minimum": 0, "maximum": model.MAX_HOLD_MINUTES}
+        "hold_minutes": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": model.MAX_HOLD_MINUTES,
+            "description": "How long the lease keeps its runner once released, within the"
+            " pool's maximum; from now when it is held.",
+        },
+        "label": {"type": "string", "maxLength": 120, "x-trim": True},
     },
 }
 
@@ -419,8 +423,11 @@ def _availability(ctx: ServerContext, lease: RunnerLease) -> Optional[dict[str, 
 
 async def list_pools_admin(request: web.Request) -> web.Response:
     ctx = ctx_of(request)
+    page = read_page(request)
     pools = await call(ctx, ctx.store.pools)
-    return json_ok({"pools": [await call(ctx, _pool_view, ctx, p, admin=True) for p in pools]})
+    shown, cursor = paged(pools, lambda p: (p.name.lower(), p.id), page)
+    views = [await call(ctx, _pool_view, ctx, p, admin=True) for p in shown]
+    return json_ok({"pools": views, "next_cursor": cursor})
 
 
 async def create_pool(request: web.Request) -> web.Response:
@@ -471,7 +478,7 @@ async def delete_pool(request: web.Request) -> web.Response:
     pool = await _pool(request)
     await call(ctx, ctx.store.delete_pool, pool.id)
     await call(ctx, ctx.audit, actor, "pool.delete", pool.id, name=pool.name)
-    return web.Response(status=204)
+    return no_content()
 
 
 def enroll_command(public_url: str, token: str, pool: Pool) -> str:
@@ -556,33 +563,37 @@ async def revoke_token(request: web.Request) -> web.Response:
     if token is None or token.pool_id != pool.id:
         raise not_found("token")
     runners = query_text(request, "runners") in ("1", "true")
-    cut = await call(ctx, ctx.store.revoke_pool_token, token.id, runners=runners)
+    await call(ctx, ctx.store.revoke_pool_token, token.id, runners=runners)
     await call(
         ctx, ctx.audit, actor, "pool.token_revoke", pool.id, token=token.id, runners=bool(runners)
     )
     if runners:
         leases_of(ctx).wake()
-    return json_ok({"revoked": True, "runners_revoked": cut if runners else 0})
+    return no_content()
 
 
-async def drain_runner(request: web.Request) -> web.Response:
+async def _set_draining(request: web.Request, draining: bool) -> web.Response:
     ctx = ctx_of(request)
     actor = member_of(request)
     runner_id = request.match_info["runner_id"]
-    body = await read_body(request, DRAIN_BODY)
     found = (
-        await call(ctx, ctx.store.set_runner_draining, runner_id, body["draining"])
+        await call(ctx, ctx.store.set_runner_draining, runner_id, draining)
         if ids.RUNNER_ID_RE.fullmatch(runner_id)
         else False
     )
     if not found:
         raise not_found("runner")
-    if body["draining"]:
-        await call(ctx, ctx.audit, actor, "runner.drain", runner_id)
-    else:
-        await call(ctx, ctx.audit, actor, "runner.undrain", runner_id)
+    await call(ctx, ctx.audit, actor, "runner.drain" if draining else "runner.undrain", runner_id)
     leases_of(ctx).wake()
-    return json_ok({"draining": body["draining"]})
+    return no_content()
+
+
+async def drain_runner(request: web.Request) -> web.Response:
+    return await _set_draining(request, True)
+
+
+async def undrain_runner(request: web.Request) -> web.Response:
+    return await _set_draining(request, False)
 
 
 # -- members ------------------------------------------------------------------------------
@@ -638,10 +649,10 @@ def _member_pools(ctx: ServerContext, member: Member) -> list[dict[str, Any]]:
     return out
 
 
-async def list_pools(request: web.Request) -> web.Response:
+async def list_compute(request: web.Request) -> web.Response:
     ctx = ctx_of(request)
     member = member_of(request)
-    return json_ok({"pools": await call(ctx, _member_pools, ctx, member)})
+    return json_ok({"choices": await call(ctx, _member_pools, ctx, member)})
 
 
 async def preview(request: web.Request) -> web.Response:
@@ -674,11 +685,18 @@ async def list_leases(request: web.Request) -> web.Response:
     scope = query_text(request, "scope") or "mine"
     if scope == "all" and not member.is_admin:
         raise ApiError(403, "forbidden", "Only an administrator lists everyone's leases.")
+    if scope not in ("mine", "all"):
+        raise ApiError(400, "invalid_request", "scope is mine or all.")
     state = query_text(request, "state")
-    states = (state,) if state in LEASE_STATES else LEASE_LIVE
+    if state and state not in LEASE_STATES:
+        raise ApiError(400, "invalid_request", "state is not a lease state.")
+    states = (state,) if state else LEASE_LIVE
+    page = read_page(request)
     owner: Optional[str] = None if scope == "all" else member.id
-    leases = await call(ctx, ctx.store.runner_leases, owner_id=owner, states=states, limit=500)
-    return json_ok({"leases": [await call(ctx, _lease_view, ctx, lease) for lease in leases]})
+    leases = await call(ctx, ctx.store.runner_leases, owner_id=owner, states=states, limit=-1)
+    shown, cursor = paged(leases, lambda lease: (lease.requested_at, lease.id), page)
+    views = [await call(ctx, _lease_view, ctx, lease) for lease in shown]
+    return json_ok({"leases": views, "next_cursor": cursor})
 
 
 async def request_lease(request: web.Request) -> web.Response:
@@ -756,9 +774,15 @@ async def _change(request: web.Request, op: str) -> web.Response:
             lease = await service.release(lease, member, hold=body.get("hold", True))
         elif op == "resume":
             lease = await service.resume(lease, member)
-        elif op == "hold":
-            body = await read_body(request, HOLD_BODY)
-            lease = await service.set_hold(lease, body["hold_minutes"], member)
+        elif op == "update":
+            body = await read_body(request, LEASE_PATCH_BODY)
+            if not body:
+                raise ApiError(
+                    400, "invalid_request", "Change at least one of hold_minutes or label."
+                )
+            lease = await service.update(
+                lease, member, hold_minutes=body.get("hold_minutes"), label=body.get("label")
+            )
         else:
             lease = await service.end(lease, END_CANCELLED, member)
     except LeaseError as exc:
@@ -815,12 +839,13 @@ async def resume_lease(request: web.Request) -> web.Response:
     return await _change(request, "resume")
 
 
-async def hold_lease(request: web.Request) -> web.Response:
-    return await _change(request, "hold")
+async def update_lease(request: web.Request) -> web.Response:
+    return await _change(request, "update")
 
 
 async def end_lease(request: web.Request) -> web.Response:
-    return await _change(request, "end")
+    await _change(request, "end")
+    return no_content()
 
 
 _POOL = wrap("pool", ref("Pool"))
@@ -836,7 +861,8 @@ ROUTES: list[Route] = [
         "Every runner pool, with its runners, members, settings and demand",
         access=ACCESS_ADMIN,
         tag="pools",
-        response=list_of("pools", "Pool"),
+        query=PAGE_QUERY,
+        response=paged_list_of("pools", "Pool"),
     ),
     Route(
         "POST",
@@ -927,39 +953,45 @@ ROUTES: list[Route] = [
         session_only=True,
         tag="pools",
         query=(("runners", "string", "true to revoke the runners it enrolled too"),),
-        response={
-            "type": "object",
-            "properties": {
-                "revoked": {"type": "boolean"},
-                "runners_revoked": {"type": "integer"},
-            },
-        },
+        status=204,
     ),
     Route(
         "POST",
         "/admin/runners/{runner_id}/drain",
         drain_runner,
         "drainRunner",
-        "Stop placing leases on a runner (its live ones finish), or take it back",
+        "Stop placing leases on a runner; the ones it holds finish",
         access=ACCESS_ADMIN,
         session_only=True,
         tag="pools",
-        body=DRAIN_BODY,
-        response={"type": "object", "properties": {"draining": {"type": "boolean"}}},
-    ),
-    Route(
-        "GET",
-        "/pools",
-        list_pools,
-        "listPools",
-        "The compute groups (one choice per kind of runner when split) and own desktops the"
-        " caller may use: what their runners are, what is free and the typical wait",
-        tag="pools",
-        response=list_of("pools", "Pool"),
+        status=204,
     ),
     Route(
         "POST",
-        "/pools/preview",
+        "/admin/runners/{runner_id}/undrain",
+        undrain_runner,
+        "undrainRunner",
+        "Take a draining runner back: leases are placed on it again",
+        access=ACCESS_ADMIN,
+        session_only=True,
+        tag="pools",
+        status=204,
+    ),
+    Route(
+        "GET",
+        "/compute",
+        list_compute,
+        "listCompute",
+        "The compute choices the caller may use (each compute group, one per kind of runner"
+        " when split, then their own desktops): what their runners are, what is free and"
+        " the typical wait",
+        description="Bounded by the groups an administrator made, so it is never paged.",
+        tag="pools",
+        response=list_of("choices", "ComputeChoice"),
+    ),
+    Route(
+        "POST",
+        "/compute/preview",
         preview,
         "previewPlacement",
         "Where a lease with these requirements would go now, pool by pool",
@@ -979,13 +1011,14 @@ ROUTES: list[Route] = [
         "/leases",
         list_leases,
         "listLeases",
-        "The caller's live leases (scope=all, for an administrator, everyone's)",
+        "The caller's live leases, oldest first (scope=all, for an administrator, everyone's)",
         tag="pools",
         query=(
             ("scope", "string", "mine (default) or all"),
-            ("state", "string", "Only leases in this state"),
+            ("state", "string", "Only leases in this state; live ones when left out"),
+            *PAGE_QUERY,
         ),
-        response=list_of("leases", "Lease"),
+        response=paged_list_of("leases", "Lease"),
     ),
     Route(
         "POST",
@@ -1014,11 +1047,11 @@ ROUTES: list[Route] = [
     Route(
         "PATCH",
         _LEASE_PATH,
-        hold_lease,
-        "setLeaseHold",
-        "How long the lease keeps its runner once released (within the pool's maximum)",
+        update_lease,
+        "updateLease",
+        "Change a live lease: how long it keeps its runner once released, or its label",
         tag="pools",
-        body=HOLD_BODY,
+        body=LEASE_PATCH_BODY,
         response=_LEASE,
     ),
     Route(
@@ -1068,7 +1101,7 @@ ROUTES: list[Route] = [
         "endLease",
         "End the lease now; its runner forgets the workspace",
         tag="pools",
-        response=_LEASE,
+        status=204,
     ),
     *api_transfers.ROUTES,
     Route(

@@ -15,15 +15,19 @@ from aiohttp import web
 from kiro_crew.private_crews import ids
 from kiro_crew.private_crews.api_common import (
     ACCESS_ADMIN,
+    PAGE_QUERY,
     Route,
     call,
     ctx_of,
     json_ok,
     member_of,
+    no_content,
     not_found,
+    paged,
     read_body,
+    read_page,
 )
-from kiro_crew.private_crews.api_openapi import list_of, ref, wrap
+from kiro_crew.private_crews.api_openapi import paged_list_of, ref, wrap
 from kiro_crew.private_crews.context import ServerContext
 from kiro_crew.private_crews.pools import compute_groups
 from kiro_crew.private_crews.pools.model import MAX_IDLE_MINUTES
@@ -139,8 +143,11 @@ async def _group(request: web.Request) -> ComputeGroup:
 
 async def list_groups(request: web.Request) -> web.Response:
     ctx = ctx_of(request)
+    page = read_page(request)
     groups = await call(ctx, ctx.store.compute_groups)
-    return json_ok({"groups": [await call(ctx, group_view, ctx, g) for g in groups]})
+    shown, next_cursor = paged(groups, lambda g: (g.name.lower(), g.id), page)
+    views = [await call(ctx, group_view, ctx, g) for g in shown]
+    return json_ok({"groups": views, "next_cursor": next_cursor})
 
 
 async def create_group(request: web.Request) -> web.Response:
@@ -190,7 +197,7 @@ async def delete_group(request: web.Request) -> web.Response:
     group = await _group(request)
     await call(ctx, ctx.store.delete_compute_group, group.id)
     await call(ctx, ctx.audit, actor, "compute_group.delete", group.id, name=group.name)
-    return web.Response(status=204)
+    return no_content()
 
 
 ROUTES: list[Route] = [
@@ -202,7 +209,8 @@ ROUTES: list[Route] = [
         "Every compute group: its pools, who may use it and the choices it offers now",
         access=ACCESS_ADMIN,
         tag="pools",
-        response=list_of("groups", "ComputeGroup"),
+        query=PAGE_QUERY,
+        response=paged_list_of("groups", "ComputeGroup"),
     ),
     Route(
         "POST",

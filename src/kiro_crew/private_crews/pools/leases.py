@@ -471,28 +471,49 @@ class LeaseService:
         self.wake()
         return moved or lease
 
-    async def set_hold(self, lease: RunnerLease, minutes: int, actor: Member | str) -> RunnerLease:
-        return await self.ctx.store.call(self._set_hold, lease.id, minutes, actor)
+    async def update(
+        self,
+        lease: RunnerLease,
+        actor: Member | str,
+        *,
+        hold_minutes: Optional[int] = None,
+        label: Optional[str] = None,
+    ) -> RunnerLease:
+        return await self.ctx.store.call(self._update, lease.id, actor, hold_minutes, label)
 
-    def _set_hold(self, lease_id: str, minutes: int, actor: Member | str) -> RunnerLease:
-        """Change how long the lease is held once released (or, if held, from now)."""
+    def _update(
+        self,
+        lease_id: str,
+        actor: Member | str,
+        hold_minutes: Optional[int],
+        label: Optional[str],
+    ) -> RunnerLease:
+        """Change what a live lease's owner may change: how long it is held once
+        released (or, if held, from now) and its label."""
         store = self.ctx.store
         lease = store.runner_lease(lease_id)
         if lease is None or not lease.live:
             raise LeaseError(404, "not_found", "No such live lease.")
-        pool = store.pool(lease.pool_id or lease.pools[0])
-        settings = pool_settings(pool) if pool else model.PoolSettings()
-        if not 0 <= minutes <= settings.hold.max_minutes:
-            raise LeaseError(
-                400,
-                "invalid_hold",
-                f"A hold here is 0 to {settings.hold.max_minutes} minutes.",
-            )
-        fields: dict[str, Any] = {"hold_minutes": minutes}
-        if lease.state == LEASE_HELD:
-            fields["hold_until"] = self.ctx.clock() + minutes * 60
+        fields: dict[str, Any] = {}
+        if hold_minutes is not None:
+            pool = store.pool(lease.pool_id or lease.pools[0])
+            settings = pool_settings(pool) if pool else model.PoolSettings()
+            if not 0 <= hold_minutes <= settings.hold.max_minutes:
+                raise LeaseError(
+                    400,
+                    "invalid_hold",
+                    f"A hold here is 0 to {settings.hold.max_minutes} minutes.",
+                )
+            fields["hold_minutes"] = hold_minutes
+            if lease.state == LEASE_HELD:
+                fields["hold_until"] = self.ctx.clock() + hold_minutes * 60
+        if label is not None:
+            fields["label"] = label[:MAX_LABEL]
+        if not fields:
+            return lease
         updated = store.update_lease(lease.id, expect=LEASE_LIVE, **fields)
-        self.ctx.audit(actor, "lease.hold_set", lease.id, minutes=minutes)
+        if hold_minutes is not None:
+            self.ctx.audit(actor, "lease.hold_set", lease.id, minutes=hold_minutes)
         return updated or lease
 
     async def resume(self, lease: RunnerLease, actor: Member | str) -> RunnerLease:

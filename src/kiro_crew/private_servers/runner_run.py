@@ -133,7 +133,7 @@ def _pool_row(pool: dict[str, Any]) -> dict[str, Any]:
 
 async def targets(url: str, token: str) -> list[dict[str, Any]]:
     """Every pool the person may use, as the agent reads it."""
-    return [_pool_row(p) for p in await pool_client.list_pools(url, token)]
+    return [_pool_row(p) for p in await pool_client.list_compute(url, token)]
 
 
 Clock = Callable[[], float]
@@ -158,7 +158,7 @@ class _Run:
         return self.deadline - self.clock()
 
     async def _pools(self) -> list[str]:
-        pools = await pool_client.list_pools(self.url, self.token)
+        pools = await pool_client.list_compute(self.url, self.token)
         wanted = self.request.pool.strip()
         if wanted:
             match = [p for p in pools if wanted in (p.get("id"), p.get("name"))]
@@ -303,7 +303,7 @@ async def run(
             after = await pool_client.change_lease(url, token, lease_id, "release", {"hold": True})
             out["held_until"] = after.get("hold_until")
         else:
-            await pool_client.change_lease(url, token, lease_id, "end")
+            await pool_client.end_lease(url, token, lease_id)
     except ServerRefused:
         # The command's outcome stands. The lease stays as it is: the next call
         # with the same requirement takes it back, or the person releases it.
@@ -324,7 +324,7 @@ async def end_chat_borrows(url: str, token: str, session_key: str) -> int:
         if lease.get("kind") != "aux" or not label.startswith(prefix):
             continue
         try:
-            await pool_client.change_lease(url, token, str(lease.get("id") or ""), "end")
+            await pool_client.end_lease(url, token, str(lease.get("id") or ""))
         except ServerRefused:
             continue
         ended += 1

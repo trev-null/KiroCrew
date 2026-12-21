@@ -69,12 +69,11 @@ async def set_profile(url: str, token: str, harness: str, env: dict[str, str]) -
     return stored
 
 
-async def remove_profile(url: str, token: str, harness: str) -> bool:
-    """``DELETE /api/v1/me/harness-profile/{harness}``: whether the server held one."""
+async def remove_profile(url: str, token: str, harness: str) -> None:
+    """``DELETE /api/v1/me/harness-profile/{harness}``: the server keeps none after."""
     status, payload = await _request("DELETE", url + _profile_path(harness), token=token)
-    if status != 200:
+    if status != 204:
         raise _refused(status, payload, "harness profile")
-    return bool(payload.get("removed")) if isinstance(payload, dict) else False
 
 
 def _refused_with_message(status: int, payload: Any) -> ServerRefused:

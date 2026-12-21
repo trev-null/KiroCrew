@@ -38,7 +38,13 @@ from typing import Any, Awaitable, Callable, Optional
 from aiohttp import WSMsgType, web
 
 from kiro_crew.private_crews import ids
-from kiro_crew.private_crews.api_common import ApiError, ctx_of, member_of, not_found
+from kiro_crew.private_crews.api_common import (
+    ApiError,
+    ctx_of,
+    error_response,
+    member_of,
+    not_found,
+)
 from kiro_crew.private_crews.context import ServerContext
 from kiro_crew.private_crews.pools.store_pools import (
     LEASE_ACTIVE,
@@ -360,11 +366,7 @@ async def _close_with(ws: web.WebSocketResponse, code: str, message: str) -> Non
 
 
 def _plain(status: int, code: str, message: str) -> web.Response:
-    return web.json_response(
-        {"error": {"code": code, "message": message}, "code": code},
-        status=status,
-        headers={"Cache-Control": "no-store"},
-    )
+    return error_response(status, code, message)
 
 
 async def client_session(request: web.Request) -> web.StreamResponse:

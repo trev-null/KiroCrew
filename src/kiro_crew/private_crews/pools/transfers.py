@@ -33,6 +33,7 @@ from aiohttp import StreamReader, web
 
 from kiro_crew.owner_only_files import mkdirs_owner_only, owner_only_opener
 from kiro_crew.private_crews import ids
+from kiro_crew.private_crews.api_common import error_response
 from kiro_crew.private_crews.context import ServerContext
 from kiro_crew.private_crews.pools.store_execs import EXEC_QUEUED
 from kiro_crew.private_crews.pools.store_pools import LEASE_PLACED, RunnerLease
@@ -141,11 +142,7 @@ def remove_for_lease(ctx: ServerContext, lease_id: str) -> None:
 
 
 def _error(status: int, code: str, message: str) -> web.Response:
-    return web.json_response(
-        {"error": {"code": code, "message": message}, "code": code},
-        status=status,
-        headers={"Cache-Control": "no-store"},
-    )
+    return error_response(status, code, message)
 
 
 class TransferRunnerApi:
