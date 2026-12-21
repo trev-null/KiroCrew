@@ -16,8 +16,9 @@ and never run again here.
 * The chat's own agent did not run those turns, so its next turn starts with them
   as background context (:meth:`IncomingTurns.admitted`), once.
 
-The marks are on the chat's link: ``seen``, the newest entry looked at, and
-``told``, the newest its agent was handed.
+The marks are on the chat's link: ``seen``, the newest entry looked at, ``told``,
+the newest its agent was handed, and ``joined``, the newest there when the chat was
+opened on the session.
 """
 
 from __future__ import annotations
@@ -78,15 +79,6 @@ def answered(entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return entries[: last + 1]
 
 
-def _answered_here(rows: Iterable[dict[str, Any]]) -> bool:
-    """Whether the chat holds a reply of its own, not one copied from a session."""
-    return any(
-        row.get("role") == "assistant"
-        and mirror.SHARED_ENTRY_META_KEY not in (row.get("meta") or {})
-        for row in rows
-    )
-
-
 async def join(
     state: Any,
     slot: Any,
@@ -106,7 +98,8 @@ async def join(
     await asyncio.to_thread(shares.join_session, key, server_id, folder_id, session)
     newest = _newest_shared(rows, session)
     if newest:
-        await asyncio.to_thread(shares.note_mark, key, session, "seen", newest)
+        for mark in ("seen", "joined"):
+            await asyncio.to_thread(shares.note_mark, key, session, mark, newest)
 
 
 async def add_rows(state: Any, slot: Any, rows: list[dict[str, Any]]) -> None:
@@ -297,11 +290,14 @@ class IncomingTurns:
             return
         session_key = effective_session_key(slot)
         if await asyncio.to_thread(mirror.runner_target, session_key) is not None:
-            if not told and not _answered_here(slot.messages):
-                # Its first turn starts the runner's session, which is seeded with them.
-                return
+            # The runner's session is seeded with what was there when the chat joined.
+            # Later turns may have missed the seed: saying one twice beats losing it.
+            told = max(told, shares.mark_of(link, "joined"))
             rows = [
-                r for r in rows if r["meta"].get(mirror.SHARED_RAN_META_KEY) != mirror.RAN_RUNNER
+                r
+                for r in rows
+                if _shared_seq(r, session) > told
+                and r["meta"].get(mirror.SHARED_RAN_META_KEY) != mirror.RAN_RUNNER
             ]
         text = context_text(rows)
         if text and not slot.append_pending_context(

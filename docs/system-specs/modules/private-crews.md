@@ -911,7 +911,8 @@ A member whose status is not `active` can do neither.
   its next turn starts with them as earlier conversation, once (the `told` mark), framed as other
   people's words rather than instructions and free to speak of; a
   chat on the folder's runner is told only of turns run on a computer, and on its
-  first turn there of none, since the runner's session is seeded with them. Files a
+  first turn there only of those run since it was opened (the `joined` mark), since the
+  runner's session is seeded with the earlier ones. Files a
   runner turn changed stay on the runner, and skills and files on a person's
   computer never reach a runner chat.
 

@@ -147,7 +147,7 @@ def note_through(slot_key: str, session_id: str, ts: str) -> None:
 
 
 def note_mark(slot_key: str, session_id: str, mark: str, seq: int) -> None:
-    """Move the chat's ``seen`` or ``told`` mark on ``session_id`` forward to ``seq``."""
+    """Move the chat's ``seen``, ``told`` or ``joined`` mark on ``session_id`` forward to ``seq``."""
     with _LOCK:
         doc = _read()
         row = doc["sessions"].get(slot_key)
@@ -158,7 +158,7 @@ def note_mark(slot_key: str, session_id: str, mark: str, seq: int) -> None:
 
 
 def mark_of(link: dict[str, Any], mark: str) -> int:
-    """The ``seen`` or ``told`` mark a session link carries, 0 when it has none."""
+    """The ``seen``, ``told`` or ``joined`` mark a session link carries, 0 when it has none."""
     value = link.get(mark)
     return value if isinstance(value, int) and value > 0 else 0
 

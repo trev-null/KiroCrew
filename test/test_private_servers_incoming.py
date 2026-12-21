@@ -207,8 +207,9 @@ async def test_two_people_in_a_shared_chat_each_get_the_others_turns(
             "Ada owns it.",
         ]
 
-        # Bea's first turn starts the runner's session, which is seeded with all that.
-        assert await turn(beas, "Add a rollback step", "Added step 4.") == ""
+        # The runner's session is seeded with what Bea opened; Ada's turn since is told.
+        told = await turn(beas, "Add a rollback step", "Added step 4.")
+        assert "Name an owner" in told and "Plan the launch" not in told
         entries = await folder_client.list_all_entries(
             signed.url, signed.tokens["bea"], folder, session
         )
