@@ -37,6 +37,7 @@ from kiro_crew.private_servers import lease_secrets, pool_client, runner_crew
 from kiro_crew.private_servers import session_host_contract as contract
 from kiro_crew.private_servers import store
 from kiro_crew.private_servers.lease_secret_contract import LEASE_SECRET_HEADER
+from kiro_crew.testing.wait import await_until
 
 #: A harness that takes any conversation and asks permission when a prompt says so.
 _HARNESS = r"""
@@ -186,7 +187,9 @@ async def trial(tmp_path: Path, gateway: _Gateway) -> AsyncIterator[_Trial]:
 
 async def _until(ws: Any, test: Any) -> dict[str, Any]:
     while True:
-        frame = json.loads((await ws.receive(timeout=20)).data)
+        frame = json.loads(
+            (await await_until(asyncio.ensure_future(ws.receive()), what="a frame")).data
+        )
         if test(frame):
             return dict(frame)
 
