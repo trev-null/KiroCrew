@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import asyncio
 import os
+import shutil
 import sys
 from pathlib import Path
 from typing import Optional
@@ -112,7 +113,7 @@ class LeaseShell:
     def argv(self, argv: list[str], env: Optional[dict[str, str]] = None) -> list[str]:
         """``argv`` as it starts inside the lease, with ``env`` added to its environment."""
         if self.engine is None:
-            return list(argv)
+            return windows_launchable(argv, (self.env(env) or {}).get("PATH"))
         # Names only: the engine reads each value from its own environment
         # (:meth:`env`), so a credential never shows in a process listing.
         pairs: list[str] = []
@@ -152,4 +153,23 @@ class LeaseShell:
         await self._engine("rm", "-f", self.container)
 
 
-__all__ = ["CONTAINER_PREFIX", "LeaseShell"]
+def windows_launchable(argv: list[str], path: Optional[str]) -> list[str]:
+    """``argv`` as Windows can start it without a shell; unchanged elsewhere.
+
+    A process launch on Windows finds only ``.exe`` files by a bare name, and npm
+    installs a harness (``claude-agent-acp``, ``codex-acp``...) as a ``.cmd``
+    shim. The name is looked up on ``path`` with ``PATHEXT``, and a ``.cmd`` or
+    ``.bat`` runs through ``cmd /d /c``. A name not found stays as it is, so the
+    launch fails with "not found" as it would have.
+    """
+    if sys.platform != "win32" or not argv:
+        return list(argv)
+    found = shutil.which(argv[0], path=path)
+    if found is None:
+        return list(argv)
+    if os.path.splitext(found)[1].casefold() in (".cmd", ".bat"):
+        return [os.environ.get("COMSPEC") or "cmd.exe", "/d", "/c", found, *argv[1:]]
+    return [found, *argv[1:]]
+
+
+__all__ = ["CONTAINER_PREFIX", "LeaseShell", "windows_launchable"]
