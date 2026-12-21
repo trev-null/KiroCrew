@@ -145,6 +145,19 @@ export interface RunnerIsolations {
 /** A change to one runner; `isolations: null` goes back to its primary. */
 export interface RunnerChange { name?: string; capacity?: number; isolations?: RunnerIsolation[] | null }
 
+/** One way to add runners: its files and the command that deploys them (`GET /admin/deploy-templates`). */
+export type DeployTokenKind = 'registration' | 'enrollment' | 'scale'
+export interface DeployTarget {
+  id: string
+  kind: 'static' | 'pool'
+  platform: 'docker' | 'cli' | 'ec2' | 'ecs' | 'kubernetes'
+  tool: 'docker' | 'compose' | 'kirocrew' | 'cloudformation' | 'terraform' | 'helm'
+  command: string
+  tokens: DeployTokenKind[]
+  files: { path: string; content: string }[]
+}
+export interface DeployTemplates { targets: DeployTarget[]; placeholders: Record<DeployTokenKind, string> }
+
 export interface RegistrationToken { token: string; command: string; docker_command?: string; expires_at: number }
 
 export interface AuditEntry {

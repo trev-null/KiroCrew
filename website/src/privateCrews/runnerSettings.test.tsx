@@ -19,6 +19,24 @@ const INFO: ServerInfo = {
   public_url: 'https://crews.example.com', providers: [], dev_login: false, local_login: true,
   setup_required: false, hosted_ui: true,
 }
+const PLACEHOLDERS = { registration: '<REGISTRATION_TOKEN>', enrollment: '<ENROLLMENT_TOKEN>', scale: '<SCALE_TOKEN>' }
+function templates(pool = 'p-REPLACE-WITH-POOL-ID') {
+  return {
+    placeholders: PLACEHOLDERS,
+    targets: [
+      { id: 'static-docker', kind: 'static', platform: 'docker', tool: 'docker', tokens: ['registration'], files: [],
+        command: "docker run -d --name kirocrew-runner kirocrew-runner --token '<REGISTRATION_TOKEN>'" },
+      { id: 'static-compose', kind: 'static', platform: 'docker', tool: 'compose', tokens: ['registration'],
+        command: 'RUNNER_TOKEN=<REGISTRATION_TOKEN> docker compose up -d', files: [{ path: 'compose.yaml', content: 'services:\n  runner: {}\n' }] },
+      { id: 'pool-ecs-cloudformation', kind: 'pool', platform: 'ecs', tool: 'cloudformation', tokens: ['enrollment', 'scale'],
+        command: 'aws cloudformation deploy EnrollmentToken=<ENROLLMENT_TOKEN> ScaleToken=<SCALE_TOKEN>',
+        files: [{ path: 'runner-pool.yaml', content: `PoolId: ${pool}\n` }] },
+      { id: 'pool-eks-helm', kind: 'pool', platform: 'kubernetes', tool: 'helm', tokens: ['enrollment', 'scale'],
+        command: 'helm install r ./kirocrew-runner-pool --set enrollmentToken=<ENROLLMENT_TOKEN> --set scaleToken=<SCALE_TOKEN>',
+        files: [{ path: 'kirocrew-runner-pool/Chart.yaml', content: 'name: x\n' }, { path: 'kirocrew-runner-pool/values.yaml', content: `poolId: ${pool}\n` }] },
+    ],
+  }
+}
 const ADA = { id: 'm1', email: 'ada@example.com', name: 'Ada Lovelace', role: 'admin', status: 'active', provider: 'local', groups: [] }
 
 function runner(overrides: Partial<Runner> = {}): Runner {
@@ -63,6 +81,8 @@ describe('runner settings in the portal', () => {
     server.use(
       http.get('*/api/v1/info', () => HttpResponse.json(INFO)),
       http.get('*/api/v1/me', () => HttpResponse.json({ member: ADA, csrf: 'c' })),
+      http.get('*/api/v1/admin/deploy-templates', ({ request }) =>
+        HttpResponse.json(templates(new URL(request.url).searchParams.get('pool') || undefined))),
     )
   })
   afterEach(() => { vi.useRealTimers() })
@@ -81,13 +101,14 @@ describe('runner settings in the portal', () => {
     const panels = await screen.findAllByTestId('pool-panel')
     expect(panels).toHaveLength(1)
     expect(panels[0]).toHaveTextContent('Mac builders')
-    expect(screen.getByTestId('autoscale-guide')).toHaveTextContent('deploy/private-crews/runner-pools/ecs')
+    // The pool templates name the chosen pool.
+    expect(await within(screen.getByTestId('deploy-pool')).findByTestId('deploy-file')).toHaveTextContent('PoolId: p-mac')
     // Pools live on this page now: the rail has no Pools entry.
     expect(document.querySelector('[data-onboarding-nav="pools"]')).toBeNull()
     view.unmount()
   })
 
-  it('gives a Docker command and a CLI command to register a static runner', async () => {
+  it('fills a minted registration token into the static runner examples', async () => {
     let body: unknown = null
     server.use(
       http.get('*/api/v1/admin/runners', () => HttpResponse.json({ runners: [] })),
@@ -101,12 +122,41 @@ describe('runner settings in the portal', () => {
       }),
     )
     const view = renderPortal('/admin/runners')
-    fireEvent.click(await screen.findByTestId('add-runner'))
-    fireEvent.change(screen.getByLabelText('Labels'), { target: { value: 'linux, gpu' } })
-    fireEvent.click(screen.getByTestId('create-registration'))
-    expect(await screen.findByTestId('runner-docker-command')).toHaveTextContent('docker run -d')
-    expect(screen.getByTestId('runner-cli-command')).toHaveTextContent('kirocrew private-crews runner')
+    const panel = await screen.findByTestId('register-runner')
+    expect(await within(panel).findByTestId('deploy-command')).toHaveTextContent("--token '<REGISTRATION_TOKEN>'")
+    fireEvent.change(within(panel).getByLabelText('Labels'), { target: { value: 'linux, gpu' } })
+    fireEvent.click(within(panel).getByTestId('create-registration'))
+    await waitFor(() => expect(within(panel).getByTestId('deploy-command')).toHaveTextContent("--token 'pcreg_x'"))
     expect(body).toEqual({ labels: ['linux', 'gpu'] })
+    fireEvent.click(within(panel).getByRole('radio', { name: 'Docker Compose' }))
+    expect(within(panel).getByTestId('deploy-command')).toHaveTextContent('RUNNER_TOKEN=pcreg_x docker compose up -d')
+    expect(within(panel).getByTestId('deploy-file')).toHaveTextContent('services:')
+    view.unmount()
+  })
+
+  it('mints a pool\'s enrollment and scale tokens into its Helm install command', async () => {
+    const kinds: string[] = []
+    server.use(
+      http.get('*/api/v1/admin/runners', () => HttpResponse.json({ runners: [] })),
+      http.get('*/api/v1/admin/pools', () => HttpResponse.json({ pools: [pool({ id: 'p-static', name: 'Static runners', static: true }), pool()] })),
+      http.get('*/api/v1/admin/pools/:id/tokens', () => HttpResponse.json({ tokens: [] })),
+      http.post('*/api/v1/admin/pools/:id/tokens', async ({ request }) => {
+        const { kind } = await request.json() as { kind: string }
+        kinds.push(kind)
+        return HttpResponse.json({
+          secret: kind === 'enroll' ? 'pcs_pool_e' : 'pcs_scale_s',
+          token: { id: `t-${kind}`, pool_id: 'p-mac', kind, name: '', labels: [], created_at: NOW, expires_at: NOW + 86400, revoked_at: null, last_used_at: null, uses: 0, live: true },
+        }, { status: 201 })
+      }),
+    )
+    const view = renderPortal('/admin/runners')
+    const panel = await screen.findByTestId('deploy-pool')
+    fireEvent.click(within(panel).getByRole('radio', { name: 'Kubernetes' }))
+    expect(await within(panel).findByTestId('deploy-command')).toHaveTextContent('helm install')
+    expect(within(panel).getByTestId('deploy-download-all')).toBeInTheDocument()
+    fireEvent.click(within(panel).getByTestId('deploy-create-tokens'))
+    await waitFor(() => expect(within(panel).getByTestId('deploy-command')).toHaveTextContent('enrollmentToken=pcs_pool_e --set scaleToken=pcs_scale_s'))
+    expect(kinds).toEqual(['enroll', 'scale'])
     view.unmount()
   })
 
