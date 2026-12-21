@@ -362,7 +362,10 @@ and the runner-side routes) and `api` (the HTTP routes).
   every `mcpServers` entry of a `session/new` or `session/load` (array or an
   agent's map; a remote `http`/`sse` one is served on stdio there by
   `kas_http_bridge`, its headers kept there) and sends a placeholder naming its
-  id instead (`private_servers.runner_mcp_tunnel`); a local-only server
+  id instead (`private_servers.runner_mcp_tunnel`); the chat's session token and
+  key, which a shared claude runtime names in the request's harness environment,
+  are taken out there and given to the servers it runs, so their calls are
+  attested to the gateway and the runner never sees them; a local-only server
   (`session_environment.LOCAL_ONLY_SERVERS`: computer use, cron) is left out, and
   `kirocrew-core` refuses its local-only tools for the chat as for every remote
   session. The host swaps each placeholder for a bridge
