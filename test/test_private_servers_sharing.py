@@ -132,9 +132,9 @@ async def test_a_shared_folder_posts_its_chats_turns_for_the_people_it_is_shared
         folders = [{"id": "local-2", "parent_id": "local-1"}, {"id": "local-1"}]
         chain = mirror.folder_chain(folders, "local-2")
         assert chain == ["local-2", "local-1"]
-        assert await mirror.post_turns("dashboard:a", "Header", chain, window) == 2
+        assert await mirror.post_turns("dashboard:a", "dashboard:a", "Header", chain, window) == 2
         # The next turn posts only its own rows.
-        assert await mirror.post_turns("dashboard:a", "Header", chain, window) == 0
+        assert await mirror.post_turns("dashboard:a", "dashboard:a", "Header", chain, window) == 0
 
         # Bea sees the session and what was said in it.
         signed.who = "bea"
@@ -165,7 +165,7 @@ async def test_a_shared_folder_posts_its_chats_turns_for_the_people_it_is_shared
             _row("user", "And make it blue", "2026-12-21T10:01:00Z"),
             _row("assistant", "Blue now.", "2026-12-21T10:01:01Z"),
         ]
-        assert await mirror.post_turns("dashboard:b", "", [], bea_window) == 2
+        assert await mirror.post_turns("dashboard:b", "dashboard:b", "", [], bea_window) == 2
         entries = await folder_client.list_all_entries(
             signed.url, signed.tokens["bea"], shared["folderId"], session["id"]
         )

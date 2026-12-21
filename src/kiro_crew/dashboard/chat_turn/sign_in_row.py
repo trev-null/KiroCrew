@@ -11,10 +11,10 @@ the sign-in inline, read from the chat rather than from the error:
   machine, when it declares one
   (:attr:`~kiro_crew.agent_sdk.host_auth.AgentAuthDeclaration.terminal_sign_in`).
 * ``server`` and ``serverName``: set when the chat runs on a connected Private
-  Shared Crews server's runner (a pool or a shared folder). There the harness ran
+  Shared Crews server's runner (a pool or a shared folder). There the harness runs
   on the sign-in this computer shared with that server
-  (``private_servers.harness_profile``), so the fix is to sign in again here and
-  share it with the server again, whatever the harness: the row takes the
+  (``private_servers.harness_profile``), if any, so the fix is to sign in here and
+  share it with the server, whatever the harness: the row takes the
   ``sign_in_required`` kind, never the Kiro sign-in card or kiro-cli's commands,
   which would fix this computer's own sign-in and not the server's. Its prose
   says so in place of a remedy that names a terminal on this machine.
@@ -96,11 +96,15 @@ def runner_server(session_key: str) -> Optional[tuple[str, str]]:
 
 
 def runner_signed_out_text(harness_label: str, server_name: str) -> str:
-    """The row's prose for a harness that ran signed out on a server's runner."""
+    """The row's prose for a harness that ran signed out on a server's runner.
+
+    True whether the sign-in shared with the server stopped working or none ever was:
+    the harness reports both the same way.
+    """
     return (
-        f"{harness_label} is signed out on {server_name}: the sign-in this computer "
-        f"shared with {server_name} has expired or was revoked. Sign in again here, "
-        f"then share it with {server_name} again and resume."
+        f"{harness_label} is signed out on {server_name}: it has no working sign-in "
+        f"from you there. Sign in on this computer, share the sign-in with "
+        f"{server_name}, then resume."
     )
 
 
