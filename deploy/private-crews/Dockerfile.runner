@@ -25,6 +25,8 @@
 #   - the unprivileged user is kirocrew, uid/gid 1000, with subordinate ids in
 #     /etc/subuid and /etc/subgid for rootless Podman;
 #   - `kirocrew`, `kirocrew-nested-run`, `docker`, `dockerd` and `podman` are on PATH;
+#   - `python3 -I -c 'import kiro_crew'` works: a chat's agent reaches its tools
+#     (threads, subagents, the board...) through a bridge run that way in its lease;
 #   - the image starts as root, so the entrypoint can start dockerd; the runner
 #     itself and every lease command run as kirocrew.
 ARG KIROCREW_IMAGE=ghcr.io/kirodotdev/kirocrew:stable
