@@ -294,10 +294,21 @@ and the runner-side routes) and `api` (the HTTP routes).
   names. At most 8 variables of 4,096 characters; a name that changes how a
   process starts (`PATH`, `HOME`, `LD_*`, `DYLD_*`, `PYTHON*`, `NODE_*`,
   `KIROCREW_*`, `GIT_*`, `SSH_*`) is refused. `suggested` lists each harness's
-  declared `server_credential_env`. The person sets these from their own
-  computer (`dashboard/handlers/private_server_harness_profile.py`, which can
-  send this computer's vault secret or environment value of each name), and
-  the server hands them to the session host only inside a frame's `env`.
+  declared `server_credential_env`. The person shares these from their own
+  computer (`dashboard/handlers/private_server_harness_profile.py`), never by
+  typing them again: for each harness it sends what Settings > Agent Harness
+  keeps for it (`agent.strands_env`, `agent.deepseek_env`, resolved from the
+  vault) and this computer's vault secret or environment value of each
+  suggested name, and the server hands them to the session host only inside a
+  frame's `env`. Claude Code can be shared without an API key: Settings >
+  Agent Harness runs its account sign-in for remote servers (`claude
+  setup-token`, the declaration's `remote_login_*` fields,
+  `dashboard/handlers/harness_remote_login.py` and
+  `private_servers/remote_login.py`) on this computer, in a pseudo-terminal,
+  and keeps the one-year token it prints in the vault as
+  `CLAUDE_CODE_OAUTH_TOKEN`, which Claude Code on a runner reads. Kiro has no
+  such token: kiro-cli's device-flow login is kept on the machine that ran it,
+  so a runner signs Kiro in with `KIRO_API_KEY`.
 - **The runner agent in a pool** (`sandboxes.runner_agent`,
   `sandboxes.runner_pool_agent`). `--enrollment-token` enrolls it; it sends its
   facts with every poll, rotates when a poll says `rotate`, keeps one owner-only
@@ -353,6 +364,29 @@ and the runner-side routes) and `api` (the HTTP routes).
   adopts any runner with no pool. It cannot be deleted (`static_pool`), shows
   `static: true` to an admin, and stays out of a member's list until a runner
   serves it.
+- **Desktops** (`pools.desktop_pool`, `pools.desktop_runners`, schema step 7).
+  A member's own connected desktop client runs that member's own work: a
+  chat (`workspace` lease) or a thread's step (`aux` lease) that asked for the
+  pool named *Desktops*, which the server makes at the first desktop
+  registration (its id in `meta.desktop_pool_id`, `everyone` on). The client
+  registers with the member's API token (`POST /api/v1/me/desktops`
+  `{name, capacity?, facts?, info?}`, a name it already holds replacing that
+  registration, at most `MAX_DESKTOPS` (4) per member, `desktop_limit`
+  otherwise) and gets a runner token once, then polls like any pool runner;
+  `GET /api/v1/me/desktops` lists them and `DELETE .../{id}` removes one, its
+  leases failing `runner_lost` at the next sweep. Audits
+  `runner.desktop_register` / `runner.desktop_remove`. Such a runner carries
+  `owner_id`, and only its owner's leases reach it: placement's view leaves
+  out every other member's desktop (`LeaseService.views`), `_place` refuses one
+  as a backstop, a member's pool list shows the pool only once they have a
+  desktop and counts only their own (each a target of its own name, the pool
+  marked `desktop: true`), and its runner token stops working while its owner
+  is not active. A shared folder may not live there (`400 desktop_pool`): its
+  other members' turns would run on the owner's computer. The pool cannot be
+  deleted (`desktop_pool`); an admin narrows who may use it like any pool's.
+  Its leases run as the person on their own machine (`process` isolation):
+  the pool admits no one else to that runner, which is what the agent's rule
+  against an unisolated pool runner guards.
 - **The runner image** (`deploy/private-crews/Dockerfile.runner`, entry point
   `runner-entrypoint.sh`). The Kiro Crew image plus Docker, Podman,
   fuse-overlayfs, slirp4netns and pasta, with subordinate ids for `kirocrew`,
@@ -821,7 +855,7 @@ phone, a remote browser) `redirect_uri` is the paste-a-code value and the
 person types the code into `POST /api/private-servers/connect/finish`.
 `GET /api/private-servers` lists the connected servers from config and whether
 each holds a sign-in. Disconnect (`DELETE /api/private-servers/{server_id}`)
-revokes the token (`DELETE /api/v1/tokens/{id}`, best effort) and forgets the
+stops running the server's work here (below), revokes the token (`DELETE /api/v1/tokens/{id}`, best effort) and forgets the
 server. A server holds no token the gateway forgot: connecting a server again
 revokes the token it replaces (best effort), and a token the gateway cannot keep
 is revoked at once, settling the connect `failed` with `TOO_MANY_SERVERS`
@@ -834,7 +868,14 @@ case: a refusal the server answered with its own lower-case code is mapped
 **Harness sign-ins from the client.** `GET /api/private-servers/{server_id}/harness-profile`
 and `PUT`/`DELETE .../{harness}` (`dashboard/handlers/private_server_harness_profile.py`)
 read and set the member's harness profile on that server (section 4, "Harness
-sign-ins"), as the person who connected it.
+sign-ins"), as the person who connected it. The read's `suggested` is the
+server's list merged with this build's, and `onThisComputer` names, per harness,
+the variables this computer would send. The UI is one *Share my agent sign-ins*
+switch per server (`PrivateServerHarnessSignIns`): on sends `fromThisComputer`
+for every harness set up here, off deletes every one the server keeps, and
+*Sync* sends them again. `/api/harness-remote-login` (status, start, read, code,
+cancel, forget; owner-only behind the same gate) runs a harness's account
+sign-in for remote servers on this computer and keeps the token in the vault.
 
 **A thread borrows a pool runner.** The same stored sign-in reaches the server's
 runner pools for a chat's agent, through `runner_targets` and `runner_run`
@@ -854,6 +895,28 @@ for it to be placed; upload the archive the tool packed; run the command with
 pick up the same lease and command. Each run is a SEL row
 (`private_servers.runner_run`: server, pool, the command's first 200
 characters). Archives each way are capped at 40 MiB compressed.
+
+**This computer runs its person's work** (`private_servers.desktop_runner`,
+`dashboard/handlers/private_server_desktop_runner.py`). For each connected
+server, unless its id is in `private_servers.desktop_runner_off`, the gateway
+registers this computer on the server's desktops' pool (section 4, "Desktops")
+as the person who connected it, named for the machine (plus a mark of the data
+home when it is not the default one), keeps the runner token in the vault
+(`private-server-desktop.<id>`, rotated there through the agent's `keep_token`,
+never in a file), and runs the pool runner agent in the gateway process with
+`process` isolation and its lease folders under
+`<data home>/private-servers/<id>/desktop`. A service on the app reconciles
+every `RECONCILE_SECONDS` (60) and when the switch moves: off stops the agent
+and removes the desktop on the server; Session Environments being off stops it
+and keeps the registration; a refused registration or a runner token the server
+no longer takes waits `RETRY_SECONDS` before registering afresh.
+`GET`/`PUT /api/private-servers/{server_id}/desktop-runner` (`{on}`) read and
+move the switch, answering `{on, state, detail, name}` (`state`: `off`,
+`starting`, `ready`, `failed`, `feature_off`, `signed_out`); the server's card
+in Settings shows it as one inline switch. Disconnecting a server stops the
+agent and removes the desktop there first. `runner_run` never picks the
+desktops' pool unless the call names it, since a step sent there runs on the
+person's computer, which may be this one.
 
 ### Embedding (`server.json`)
 
@@ -924,6 +987,12 @@ the lease transfers under `/runner/v1/leases/{id}/`; the session host's
 * A secret typed into the portal is sealed (AES-256-GCM, `secret_box`) under a
   key kept beside the database, bound to its vault name, and never answered
   back; a password is kept as a salted scrypt hash only (section 8).
+* A member's desktop runs only that member's leases (section 4, "Desktops"),
+  as that person, outside the gateway's own sandbox. What reaches it is what
+  that member, or an agent acting as them, sent to their desktop; the
+  server's operator controls placement, so a person who does not trust the
+  server with their computer turns the switch off on the server's card. It is
+  on by default because the person connected the server themselves.
 
 ## 7. Running it
 
@@ -1118,7 +1187,9 @@ sign-ins (`store_harness_profiles.HARNESS_PROFILES_SCHEMA`). Step 5 is shared
 folders, their shares and their sessions (`store_folders.FOLDERS_SCHEMA`). Step 6
 (`store.API_TOKEN_SOURCE_SCHEMA`) adds each API token's `source` (`key`, made on
 *Keys*, or `connect`) and `platform`, marking a token made by a connect before it
-by that token's `token.create` audit row with `via: connect`. A new table or
+by that token's `token.create` audit row with `via: connect`. Step 7
+(`store_runners.DESKTOP_RUNNERS_SCHEMA`) adds the runner's `owner_id`, the member
+a desktop runner belongs to (section 4, "Desktops"). A new table or
 column is a new step at the end, never an edit to a released one. A database
 from a newer server (more steps than this one knows) is refused.
 

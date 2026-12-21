@@ -196,6 +196,7 @@ class RunnerAgent:
         lease_isolations: Sequence[str] = (),
         nested: str = "",
         lease_engine: str = "",
+        keep_token: Optional[Callable[[str, str], None]] = None,
     ) -> None:
         problem = server_url_problem(server)
         if problem:
@@ -232,6 +233,9 @@ class RunnerAgent:
         self.nested = nested
         #: The container engine binary lease containers run on, when there is one.
         self.lease_engine = lease_engine
+        #: Where a rotated runner token goes instead of the state file: a desktop
+        #: client keeps it in its secrets vault (``private_servers.desktop_runner``).
+        self.keep_token = keep_token
         #: Lease commands running in the background, by work id, with their lease.
         self._running: dict[int, tuple[str, asyncio.Task[dict[str, Any]]]] = {}
         #: Each workspace lease's long-lived processes (its container) and agents.
@@ -324,7 +328,9 @@ class RunnerAgent:
 
     def _keep(self, runner_id: str, token: str) -> None:
         """Hold the runner's identity; only a runner that outlives its lease writes it down."""
-        if not self.ephemeral:
+        if self.keep_token is not None:
+            self.keep_token(runner_id, token)
+        elif not self.ephemeral:
             self.state.save(self.server, runner_id, token)
         self.runner_id, self._runner_token = runner_id, token
 

@@ -9,6 +9,12 @@ in the gateway's secrets vault under ``private-server.<id>``
 Remote Crew > Private servers (connect, disconnect) and read on every request,
 so a change needs no restart.
 
+``private_servers.desktop_runner_off`` lists the ids of connected servers this
+computer does **not** run work for. A connected server may send a chat or a
+thread's step to its person's own desktop (the server's desktops' pool,
+:mod:`kiro_crew.private_servers.desktop_runner`); that is on for every server
+until its id is listed here, from that server's card in Settings.
+
 An entry that breaks the shape below is left out with a warning, never fatal: a
 hand-edited file still loads.
 
@@ -50,6 +56,18 @@ class PrivateServersConfig:
             "disconnect in Settings > Remote Crew > Private servers, which keeps each "
             "connection's sign-in in the secrets vault, never here; an entry without "
             "one asks you to connect again. Read on every request; no restart.",
+        ),
+    )
+    desktop_runner_off: list[str] = field(
+        default_factory=list,
+        metadata=_meta(
+            "Servers that may not run work here",
+            "Ids (ps-...) of connected servers this computer does not run work for. "
+            "A connected server may send your own chats and your threads' steps to "
+            "run on this computer when you or your agent ask for your desktop; that "
+            "is on for each server until its id is listed here. Set from the "
+            "server's card in Settings > Private servers. Read within a minute; no "
+            "restart.",
         ),
     )
 
@@ -131,7 +149,18 @@ def private_server_rows(raw: object) -> list[dict[str, str]]:
     return rows
 
 
+def desktop_runner_off_ids(raw: object) -> list[str]:
+    """The usable server ids of a raw ``private_servers.desktop_runner_off``."""
+    if not isinstance(raw, list):
+        return []
+    ids = [x for x in raw if isinstance(x, str) and SERVER_ID_RE.fullmatch(x)]
+    return list(dict.fromkeys(ids))[:MAX_PRIVATE_SERVERS]
+
+
 def private_servers_config_from(raw: object) -> PrivateServersConfig:
     """Build :class:`PrivateServersConfig` from a raw ``private_servers`` section."""
     data = raw if isinstance(raw, dict) else {}
-    return PrivateServersConfig(servers=private_server_rows(data.get("servers")))
+    return PrivateServersConfig(
+        servers=private_server_rows(data.get("servers")),
+        desktop_runner_off=desktop_runner_off_ids(data.get("desktop_runner_off")),
+    )

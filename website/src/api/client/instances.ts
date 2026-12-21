@@ -244,10 +244,28 @@ export interface PrivateServerFolderSession {
 export interface PrivateServerFolderShare { type: 'member' | 'group' | 'email'; id: string }
 
 /** `GET /api/private-servers/{id}/harness-profile`. `suggested` and `onThisComputer` map a harness id to variable names. */
+/** A harness's account sign-in for remote profiles, run on this computer. */
+export interface HarnessRemoteLogin {
+  id: string
+  harness: string
+  state: 'starting' | 'waiting' | 'done' | 'failed' | 'cancelled'
+  url?: string
+  error?: string
+}
+
 export interface PrivateServerHarnessProfile {
   harnesses: PrivateServerHarnessSignIn[]
   suggested: Record<string, string[]>
   onThisComputer: Record<string, string[]>
+}
+
+/** `GET/PUT /api/private-servers/{id}/desktop-runner`: whether the server may run the person's own work on this computer. */
+export interface PrivateServerDesktopRunner {
+  on: boolean
+  state: 'off' | 'starting' | 'ready' | 'failed' | 'feature_off' | 'signed_out'
+  detail: string
+  /** What the server and the person's other clients call this computer. */
+  name: string
 }
 
 export function createInstancesEndpoints({ get, post, put, del, patch, j, jfetch: fetch, jInstancesDisabled, jRelayViewer, jCrewPeerFolders, jInstanceChatSlots, sessionKeyHeader: _sk }: ClientTransport) {
@@ -309,6 +327,24 @@ export function createInstancesEndpoints({ get, post, put, del, patch, j, jfetch
       get('/api/private-servers/' + encodeURIComponent(id) + '/folders/' + encodeURIComponent(folderId) + '/sessions').then(j) as Promise<{ sessions: PrivateServerFolderSession[] }>,
     privateServerRemoveHarnessSignIn: (id: string, harness: string) =>
       del('/api/private-servers/' + encodeURIComponent(id) + '/harness-profile/' + encodeURIComponent(harness)).then(j) as Promise<{ removed: boolean }>,
+    // Whether the server may run this person's own work on this computer (on by default).
+    privateServerDesktopRunner: (id: string) =>
+      get('/api/private-servers/' + encodeURIComponent(id) + '/desktop-runner').then(j) as Promise<PrivateServerDesktopRunner>,
+    privateServerSetDesktopRunner: (id: string, on: boolean) =>
+      put('/api/private-servers/' + encodeURIComponent(id) + '/desktop-runner', { on }).then(j) as Promise<PrivateServerDesktopRunner>,
+    // Settings > Agent Harness: a harness's account sign-in for remote profiles, kept in this computer's vault.
+    harnessRemoteLogins: () =>
+      get('/api/harness-remote-login').then(j) as Promise<{ harnesses: Record<string, { env: string; signedIn: boolean }> }>,
+    harnessRemoteLoginStart: (harness: string) =>
+      post('/api/harness-remote-login/' + encodeURIComponent(harness), {}).then(j) as Promise<{ login: HarnessRemoteLogin }>,
+    harnessRemoteLoginRead: (harness: string, loginId: string) =>
+      get('/api/harness-remote-login/' + encodeURIComponent(harness) + '/' + encodeURIComponent(loginId)).then(j) as Promise<{ login: HarnessRemoteLogin }>,
+    harnessRemoteLoginCode: (harness: string, loginId: string, code: string) =>
+      post('/api/harness-remote-login/' + encodeURIComponent(harness) + '/' + encodeURIComponent(loginId) + '/code', { code }).then(j) as Promise<{ login: HarnessRemoteLogin }>,
+    harnessRemoteLoginCancel: (harness: string, loginId: string) =>
+      del('/api/harness-remote-login/' + encodeURIComponent(harness) + '/' + encodeURIComponent(loginId)).then(j) as Promise<{ stopped: boolean }>,
+    harnessRemoteLoginForget: (harness: string) =>
+      del('/api/harness-remote-login/' + encodeURIComponent(harness)).then(j) as Promise<{ removed: boolean }>,
     // The server's runner pools this person may use; `off` while runner pools (Session Environments) are off.
     privateServerPools: (id: string) =>
       get('/api/private-servers/' + encodeURIComponent(id) + '/pools').then(j) as Promise<{ pools: SessionEnvironmentProfile[]; off: boolean }>,

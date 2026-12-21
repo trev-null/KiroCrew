@@ -40,7 +40,9 @@ def schemas() -> list[dict[str, Any]]:
                 "List the machines you can borrow from the runner pools of the connected "
                 "Private Shared Crews server: per pool, each kind of machine (arch, OS, "
                 "CPUs), how many are free, how many requests wait and the typical wait. "
-                "Call it before runner_run to pick a requirement that something can meet."
+                "Call it before runner_run to pick a requirement that something can meet. "
+                "A pool with desktop: true is the person's own connected desktops: a step "
+                "sent there runs on their computer, as them."
             ),
             "inputSchema": {"type": "object", "properties": {"server": _SERVER}},
         },
@@ -69,7 +71,8 @@ def schemas() -> list[dict[str, Any]]:
                     "pool": {
                         "type": "string",
                         "maxLength": 80,
-                        "description": "A pool's name from runner_targets. Default: any.",
+                        "description": "A pool's name from runner_targets. Default: any "
+                        "pool but the person's desktops; name that pool to run there.",
                     },
                     "workdir": {
                         "type": "string",

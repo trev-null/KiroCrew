@@ -860,6 +860,14 @@ ROUTES: Final[dict[tuple[str, str], RouteAccess]] = {
     ("DELETE", "/api/private-servers/{server_id}"): RouteAccess(
         "private_servers.disconnect", UNSTABLE
     ),
+    # Whether a connected server may run this person's own work on this computer
+    # (handlers/private_server_desktop_runner.py).
+    ("GET", "/api/private-servers/{server_id}/desktop-runner"): RouteAccess(
+        "private_servers.desktop_runner.read", UNSTABLE
+    ),
+    ("PUT", "/api/private-servers/{server_id}/desktop-runner"): RouteAccess(
+        "private_servers.desktop_runner.write", UNSTABLE
+    ),
     # The harness sign-ins a connected server keeps for this member
     # (handlers/private_server_harness_profile.py): names only on the read.
     ("GET", "/api/private-servers/{server_id}/harness-profile"): RouteAccess(
@@ -873,6 +881,24 @@ ROUTES: Final[dict[tuple[str, str], RouteAccess]] = {
     ),
     ("GET", "/api/private-servers/{server_id}/pools"): RouteAccess(
         "private_servers.pools.read", UNSTABLE
+    ),
+    # Settings > Agent Harness: a harness's account sign-in for remote profiles
+    # (handlers/harness_remote_login.py), kept in this computer's vault.
+    ("GET", "/api/harness-remote-login"): RouteAccess("harness_remote_login.read", UNSTABLE),
+    ("POST", "/api/harness-remote-login/{harness}"): RouteAccess(
+        "harness_remote_login.start", UNSTABLE
+    ),
+    ("DELETE", "/api/harness-remote-login/{harness}"): RouteAccess(
+        "harness_remote_login.forget", UNSTABLE
+    ),
+    ("GET", "/api/harness-remote-login/{harness}/{login_id}"): RouteAccess(
+        "harness_remote_login.read", UNSTABLE
+    ),
+    ("DELETE", "/api/harness-remote-login/{harness}/{login_id}"): RouteAccess(
+        "harness_remote_login.start", UNSTABLE
+    ),
+    ("POST", "/api/harness-remote-login/{harness}/{login_id}/code"): RouteAccess(
+        "harness_remote_login.start", UNSTABLE
     ),
     # The shared folders on a connected server (handlers/private_server_folders.py).
     ("GET", "/api/private-servers/{server_id}/folders"): RouteAccess(

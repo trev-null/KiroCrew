@@ -5,8 +5,10 @@ with the sign-in the person keeps on that server for the chat's harness
 (``private_crews.harness_profiles``). The person sets it up from this computer,
 when they connect the server or later from Settings: these are the calls this
 gateway makes for that, with the same transport and refusals as :mod:`.client`,
-plus what this computer could send for a harness (a vault secret of the
-variable's name, else the gateway's environment).
+plus what this computer could send for a harness: what Settings > Agent Harness
+keeps for it (``agent.strands_env``, ``agent.deepseek_env``), and a vault secret
+of each variable's name (the Claude Code remote sign-in is kept so), else the
+gateway's environment.
 
 No value is ever logged or answered back; :func:`read_profile` returns names and
 hints only, as the server does.
@@ -103,22 +105,85 @@ def local_value(name: str) -> Optional[str]:
     return os.environ.get(name) or None
 
 
-def local_names(suggested: dict[str, list[str]]) -> dict[str, list[str]]:
-    """For each harness, the variables this computer has a value for."""
+def _agent_env_maps() -> dict[str, str]:
+    """Stored harness id -> the Settings > Agent Harness env map that holds its keys."""
+    from kiro_crew.agent_sdk.backends import (
+        ACP_BACKEND_DEEPSEEK,
+        ACP_BACKEND_STRANDS,
+        backend_to_stored,
+    )
+
     return {
-        harness: [n for n in names if local_value(n) is not None]
-        for harness, names in suggested.items()
+        backend_to_stored(ACP_BACKEND_STRANDS): "strands_env",
+        backend_to_stored(ACP_BACKEND_DEEPSEEK): "deepseek_env",
     }
 
 
-def local_env(names: list[str]) -> dict[str, str]:
-    """The values this computer has for ``names``."""
+def agent_harness_env(harness: str) -> dict[str, str]:
+    """What Settings > Agent Harness keeps for ``harness``, resolved to values.
+
+    The harness's env map (``agent.strands_env``, ``agent.deepseek_env``): each
+    ``secret://`` reference read from the vault, a plain value (a base URL) as it
+    is. An entry whose secret is gone is left out.
+    """
+    from kiro_crew.config.loader import KiroCrewConfig
+    from kiro_crew.config.paths import config_dir
+    from kiro_crew.mcp_gateway.secret_uri import resolve_secret_uris
+
+    field = _agent_env_maps().get(harness)
+    if field is None:
+        return {}
+    try:
+        mapping = dict(getattr(KiroCrewConfig.load().agent, field) or {})
+    except Exception:  # noqa: BLE001 -- an unreadable config offers nothing
+        return {}
     out: dict[str, str] = {}
-    for name in names:
-        value = local_value(name)
-        if value is not None:
-            out[name] = value
+    for name, ref in mapping.items():
+        if not isinstance(name, str) or not isinstance(ref, str):
+            continue
+        try:
+            resolved, _ = resolve_secret_uris({name: ref}, config_dir(), subject="Agent Harness")
+        except (OSError, ValueError):
+            continue
+        if resolved.get(name):
+            out[name] = resolved[name]
     return out
+
+
+def local_env(harness: str, names: list[str]) -> dict[str, str]:
+    """The sign-in this computer has for ``harness``.
+
+    What Settings > Agent Harness keeps for it, plus a value for each of ``names``
+    (the variables it signs in with) from the vault or the environment.
+    """
+    out = agent_harness_env(harness)
+    for name in names:
+        if name not in out:
+            value = local_value(name)
+            if value is not None:
+                out[name] = value
+    return out
+
+
+def sign_in_names(suggested: dict[str, list[str]]) -> dict[str, list[str]]:
+    """Every harness either side knows a sign-in for: the server's, then this build's."""
+    from kiro_crew.agent_sdk.host_auth import server_sign_in_env
+
+    out = {harness: list(names) for harness, names in suggested.items()}
+    for harness, names in server_sign_in_env().items():
+        merged = out.setdefault(harness, [])
+        merged.extend(n for n in names if n not in merged)
+    for harness in _agent_env_maps():
+        out.setdefault(harness, [])
+    return out
+
+
+def local_names(suggested: dict[str, list[str]]) -> dict[str, list[str]]:
+    """For each harness, the variables this computer has a value for (names only)."""
+    return {
+        harness: sorted(local_env(harness, names))
+        for harness, names in sign_in_names(suggested).items()
+    }
 
 
 __all__ = [
@@ -126,6 +191,8 @@ __all__ = [
     "local_env",
     "local_names",
     "local_value",
+    "agent_harness_env",
+    "sign_in_names",
     "read_profile",
     "remove_profile",
     "set_profile",

@@ -29,8 +29,9 @@ token, a code or the verifier.
 * ``GET /api/private-servers/connect/status`` ``?state``: how a connect ended
   (``pending``, ``connected``, ``failed``, ``expired``), which the dialog that
   started it polls while the person signs in elsewhere.
-* ``DELETE /api/private-servers/{server_id}``: revoke the token on the server
-  (best effort) and forget the server here.
+* ``DELETE /api/private-servers/{server_id}``: stop running the server's work
+  on this computer (:mod:`.private_server_desktop_runner`), revoke the token on
+  the server (best effort) and forget the server here.
 
 A server lends this gateway its runner pools (:mod:`.private_server_runners`) and
 signs the person in; it hosts no Kiro, so nothing here lists or opens one.
@@ -429,6 +430,12 @@ async def api_private_server_delete(request: web.Request) -> web.Response:
     if row is None:
         return _error("No such server.", "NOT_FOUND")
     conn = await _off_loop(store.connection, server_id)
+    # This computer stops running the server's work first, while the token still works.
+    from kiro_crew.dashboard.handlers import private_server_desktop_runner
+
+    await private_server_desktop_runner.leave(
+        request.app, server_id, row["url"], conn.token if conn else ""
+    )
     revoked = conn is not None and await _revoke_quietly(row["url"], conn.token, conn.token_id)
     await _off_loop(store.remove, server_id)
     logger.info("private servers: disconnected %s (revoked: %s)", server_id, revoked)

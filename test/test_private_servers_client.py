@@ -517,9 +517,10 @@ async def test_a_harness_sign_in_is_sent_from_this_computer_and_read_back_by_nam
     server = await env.connect()
     base = f"/api/private-servers/{server['id']}/harness-profile"
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    monkeypatch.delenv("CLAUDE_CODE_OAUTH_TOKEN", raising=False)
     status, body = await env.call("GET", base)
     assert status == 200, body
-    assert body["suggested"]["claude"] == ["ANTHROPIC_API_KEY"]
+    assert body["suggested"]["claude"] == ["ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN"]
     assert body["onThisComputer"]["claude"] == [] and body["harnesses"] == []
     status, body = await env.call("PUT", base + "/claude", {"fromThisComputer": True})
     assert status == 409 and body["code"] == "NOTHING_LOCAL"

@@ -227,12 +227,25 @@ def _members(raw: object) -> list[tuple[str, str]]:
 # -- views --------------------------------------------------------------------------------
 
 
-def _pool_view(ctx: ServerContext, pool: Pool, *, admin: bool) -> dict[str, Any]:
-    """A pool for the portal (runs under the store)."""
+def _pool_view(
+    ctx: ServerContext, pool: Pool, *, admin: bool, member: Optional[Member] = None
+) -> dict[str, Any]:
+    """A pool for the portal (runs under the store).
+
+    A member's view counts only the runners that could take their lease: in the
+    desktops' pool, their own desktops, each a target of its own name.
+    """
     store = ctx.store
     settings = pool_settings(pool)
     now = ctx.clock()
-    runners = [r for r in store.runners() if r.pool_id == pool.id and r.status == "active"]
+    desktops = pool.id == store.desktop_pool_id()
+    runners = [
+        r
+        for r in store.runners()
+        if r.pool_id == pool.id
+        and r.status == "active"
+        and (admin or not r.owner_id or (member is not None and r.owner_id == member.id))
+    ]
     load = store.runner_lease_load()
     online = [r for r in runners if now - r.last_seen_at <= ONLINE_SECONDS]
     capacity = sum(r.capacity for r in online if not r.draining)
@@ -240,7 +253,7 @@ def _pool_view(ctx: ServerContext, pool: Pool, *, admin: bool) -> dict[str, Any]
     counts = store.lease_counts().get(pool.id, {})
     targets: dict[str, dict[str, Any]] = {}
     for runner in online:
-        label = model.facts_label(runner.facts) or "unknown"
+        label = (runner.name if desktops else model.facts_label(runner.facts)) or "unknown"
         slot = targets.setdefault(
             label, {"label": label, "facts": runner.facts, "runners": 0, "free": 0}
         )
@@ -253,6 +266,9 @@ def _pool_view(ctx: ServerContext, pool: Pool, *, admin: bool) -> dict[str, Any]
         "name": pool.name,
         # The pool every hand-registered runner serves (``static_pool``).
         "static": pool.id == store.static_pool_id(),
+        # The pool members' own desktops serve (``desktop_pool``): work placed
+        # here runs on the asking person's own computer.
+        "desktop": desktops,
         "runners_online": len(online),
         "capacity": capacity,
         "in_use": used,
@@ -471,14 +487,20 @@ async def drain_runner(request: web.Request) -> web.Response:
 
 
 def _usable(ctx: ServerContext, member: Member) -> list[Pool]:
-    """The pools ``member`` may use; the static runners' pool only once it has a runner."""
+    """The pools ``member`` may use; the static runners' pool only once it has a runner,
+    the desktops' pool only once one of their own desktops serves it."""
     store = ctx.store
     static = store.static_pool_id()
-    has_runners = {r.pool_id for r in store.runners() if r.status == "active"}
+    desktops = store.desktop_pool_id()
+    active = [r for r in store.runners() if r.status == "active"]
+    has_runners = {r.pool_id for r in active if not r.owner_id}
+    has_desktop = any(r.owner_id == member.id for r in active)
     return [
         p
         for p in store.pools()
-        if admits(store, p, pool_settings(p), member) and (p.id != static or p.id in has_runners)
+        if admits(store, p, pool_settings(p), member)
+        and (p.id != static or p.id in has_runners)
+        and (p.id != desktops or has_desktop)
     ]
 
 
@@ -486,7 +508,9 @@ async def list_pools(request: web.Request) -> web.Response:
     ctx = ctx_of(request)
     member = member_of(request)
     pools = await call(ctx, _usable, ctx, member)
-    return json_ok({"pools": [await call(ctx, _pool_view, ctx, p, admin=False) for p in pools]})
+    return json_ok(
+        {"pools": [await call(ctx, _pool_view, ctx, p, admin=False, member=member) for p in pools]}
+    )
 
 
 async def preview(request: web.Request) -> web.Response:
