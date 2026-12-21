@@ -12,15 +12,14 @@ from typing import TYPE_CHECKING
 
 from aiohttp import web
 
-from kiro_crew.dashboard.runner_crew_rows import RunnerCrewRows
-from kiro_crew.instances.registry import RUNNER_METHOD
-
 if TYPE_CHECKING:
     from kiro_crew.dashboard.server import (
+        RUNNER_METHOD,
         DashboardState,
         InstanceDisabledError,
         InstancesRegistry,
         KiroCrewConfig,
+        RunnerCrewRows,
         SshTunnelManager,
         TunnelState,
         _sweep_remote_closes,

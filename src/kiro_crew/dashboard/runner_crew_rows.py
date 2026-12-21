@@ -100,7 +100,7 @@ class RunnerCrewRows:
                 changed, added = False, row is None
                 if row is None:
                     lease = ref.partition("/")[2]
-                    row = await asyncio.to_thread(
+                    new = await asyncio.to_thread(
                         reg.add,
                         name=name or lease,
                         connection_method=RUNNER_METHOD,
@@ -109,7 +109,7 @@ class RunnerCrewRows:
                     )
                     # Shown until the person disconnects it, also when this first
                     # connect fails.
-                    row = await asyncio.to_thread(reg.update, row.id, was_connected=True)
+                    row = await asyncio.to_thread(reg.update, new.id, was_connected=True)
                     changed = True
                 elif name and row.name != name:
                     row = await asyncio.to_thread(reg.update, row.id, name=name)

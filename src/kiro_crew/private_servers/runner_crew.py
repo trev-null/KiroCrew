@@ -149,11 +149,12 @@ class CrewChannel:
         secret = await asyncio.to_thread(lease_secrets.recall, row["url"], self.lease_id)
         self._http = aiohttp.ClientSession(trust_env=False)
         try:
-            self._ws = await client_leg(self._http, row["url"], conn.token, self.lease_id, secret)
+            ws = await client_leg(self._http, row["url"], conn.token, self.lease_id, secret)
         except (aiohttp.ClientError, asyncio.TimeoutError, OSError) as exc:
             await self._http.close()
             raise ConnectionError(f"could not reach {row['name']}") from exc
-        self._reader = asyncio.ensure_future(self._read_forever(self._ws))
+        self._ws = ws
+        self._reader = asyncio.ensure_future(self._read_forever(ws))
 
     async def close(self) -> None:
         if self._reader is not None:
