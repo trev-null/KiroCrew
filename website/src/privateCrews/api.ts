@@ -13,7 +13,7 @@
  */
 import { apiTransport } from '../api/apiTransport'
 import type {
-  ApiToken, AuditEntry, ComputeGroup, ComputeGroupChange, DeployTemplates, Directory, LocalAccount, Me, Member,
+  ApiToken, AuditEntry, ComputeGroup, ComputeGroupChange, DeployTemplates, Directory, LocalAccount, Me, Member, MemberGroup,
   MetricsSnapshot, MetricsToken, NewPoolToken, PasswordLink, Pool, PoolCloudAnswer, PoolCloudChange, PoolSettings, PoolToken, PoolTokenKind,
   RegistrationToken, Runner, RunnerChange, RunnerLease, ServerInfo, SettingsDoc, SettingsList, SettingsView,
   SetupState, SharedFolder,
@@ -192,6 +192,12 @@ export class PrivateCrewsApi {
     const answer = await this.request<{ member?: Member } & Member>('PATCH', `/api/v1/admin/members/${enc(id)}`, { body: changes })
     return answer.member ?? answer
   }
+  listMemberGroups = () => this.all<MemberGroup>('/api/v1/admin/groups', 'groups')
+  createMemberGroup = async (body: { name: string; members?: string[] }) =>
+    (await this.request<{ group: MemberGroup }>('POST', '/api/v1/admin/groups', { body })).group
+  updateMemberGroup = async (id: string, body: { name?: string; members?: string[] }) =>
+    (await this.request<{ group: MemberGroup }>('PATCH', `/api/v1/admin/groups/${enc(id)}`, { body })).group
+  deleteMemberGroup = (id: string) => this.request<void>('DELETE', `/api/v1/admin/groups/${enc(id)}`)
   listRunners = () => this.all<Runner>('/api/v1/admin/runners', 'runners')
   createRegistrationToken = (labels: string[]) =>
     this.request<RegistrationToken>('POST', '/api/v1/admin/runners/registration-tokens', { body: labels.length ? { labels } : {} })

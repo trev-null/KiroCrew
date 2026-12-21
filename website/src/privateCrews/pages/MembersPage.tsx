@@ -1,6 +1,6 @@
 /**
  * Members (administrators only): everyone who has signed in, their role, and
- * whether they may sign in at all.
+ * whether they may sign in at all; then the groups admins keep on the server.
  */
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -21,6 +21,7 @@ import { MemberInitials } from '../shell/AccountMenu'
 import { ago, ms, when } from '../time'
 import type { Member, ProviderInfo } from '../types'
 import { providerLabel } from './auditDetail'
+import { MemberGroups } from './MemberGroups'
 
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000
 
@@ -28,6 +29,11 @@ const WEEK_MS = 7 * 24 * 60 * 60 * 1000
 function recent(seconds: number | null | undefined): boolean {
   const at = ms(seconds)
   return at !== null && Date.now() - at < WEEK_MS
+}
+
+/** A member's groups: the identity provider's (without its id), then the server's own. */
+function groupNames(member: Member): string[] {
+  return [...member.groups, ...(member.local_groups ?? [])]
 }
 
 function MemberRow({ member, self, providers, onChange }: { member: Member; self: boolean; providers: readonly ProviderInfo[]; onChange: (changes: Partial<Pick<Member, 'role' | 'status'>>) => void }) {
@@ -46,8 +52,8 @@ function MemberRow({ member, self, providers, onChange }: { member: Member; self
         </div>
         <div className="truncate text-[12px] text-muted">
           {member.name ? member.email : ''}
-          {member.name && member.groups.length > 0 && ' · '}
-          {member.groups.length > 0 && member.groups.join(', ')}
+          {member.name && groupNames(member).length > 0 && ' · '}
+          {groupNames(member).join(', ')}
         </div>
         <div className="truncate text-[12px] text-muted sm:hidden" title={when(member.last_seen_at)}>
           {member.last_seen_at ? i18nT('privateCrews.members.seen', { when: ago(member.last_seen_at) }) : i18nT('privateCrews.members.never_seen')}
@@ -104,7 +110,7 @@ export function MembersPage({ self }: { self: Member }) {
   }
   const needle = filter.trim().toLowerCase()
   const all = members.data ?? []
-  const shown = needle ? all.filter(m => `${m.name} ${m.email} ${m.groups.join(' ')}`.toLowerCase().includes(needle)) : all
+  const shown = needle ? all.filter(m => `${m.name} ${m.email} ${groupNames(m).join(' ')}`.toLowerCase().includes(needle)) : all
   const admins = shown.filter(m => m.role === 'admin')
   const others = shown.filter(m => m.role !== 'admin')
 
@@ -142,6 +148,7 @@ export function MembersPage({ self }: { self: Member }) {
             {others.length > 0 && <><PanelSectionHeader label={i18nT('privateCrews.members.group_members')} count={others.length} />{list(others)}</>}
           </>
         )}
+        {members.isSuccess && <MemberGroups members={all} />}
       </div>
       {confirmDialog}
     </div>
