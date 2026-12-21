@@ -176,7 +176,7 @@ and the runner-side routes) and `api` (the HTTP routes).
   keeps working for `ROTATE_OVERLAP_SECONDS` (60) so a request in flight lands.
   A poll answers `rotate: true` once the token is `ROTATE_AFTER_SECONDS` (24 h) old.
 - **Drain.** `POST /runner/v1/drain` (the runner, on SIGTERM) or
-  `POST /api/v1/admin/runners/{id}/drain` stops new placements on a runner; its
+  `POST /api/v1/admin/runners/{id}/drain` (`.../undrain` puts it back) stops new placements on a runner; its
   leases stay. A poll answers `draining`. Audit `runner.drain` / `runner.undrain`.
   A runner that drained itself writes `drained.json` in its state directory,
   and its next start sends `{"draining": false}` and removes it, so a service
@@ -199,7 +199,7 @@ and the runner-side routes) and `api` (the HTTP routes).
   `SWEEP_SECONDS` and on every change) ends expired holds, holds leases idle past
   `idle_minutes`, fails leases whose runner is revoked or unseen for
   `RUNNER_LOST_SECONDS` (`runner_lost`), and places waiting leases, recording
-  each wait for the typical-wait figure `GET /api/v1/pools` shows.
+  each wait for the typical-wait figure `GET /api/v1/compute` shows.
 - **First come, first served** (`LeaseService._place_in_turn`). Waiting leases
   are placed oldest `requested_at` first (then id), the line `availability.position`
   reports. A new request, or a parked lease resumed, that finds a runner free
@@ -522,13 +522,13 @@ and the runner-side routes) and `api` (the HTTP routes).
   the capacity, and off for the idle ones after, and terminates each instance the
   answer's `retired_names` lists (a runner its pool retired after a lease). Without either it prints each
   answer as a JSON line.
-- **What a member sees.** `GET /api/v1/pools` lists the compute group choices
+- **What a member sees.** `GET /api/v1/compute` lists the compute group choices
   they may use (below), then the desktops' pool once one of their own desktops
   serves it, each with its targets (distinct fact sets online), free slots,
   waiting count (`waiting_on`, each waiting lease counted once) and typical
   wait, never the settings; a group choice adds `group` (`{id, name}`) and
   `variant` (`{os, arch}`, or `null`) and takes its hold and borrowing rules from
-  its first pool; `POST /api/v1/pools/preview` answers the plan a
+  its first pool; `POST /api/v1/compute/preview` answers the plan a
   request would get without placing it. A draining runner counts in `capacity`
   and `in_use` (it still holds what it runs) and adds nothing to `free`, which
   is the sum of each taking runner's free slots, as its targets show. A waiting
@@ -617,7 +617,7 @@ use every pool.
   one kind, or unsplit, is one choice, `g-<id>`. A group with no active runner
   is offered only when it holds a pool other than the static runners' (one that
   may scale up from none).
-- **Placing.** `POST /api/v1/leases`, `POST /api/v1/pools/preview` and a
+- **Placing.** `POST /api/v1/leases`, `POST /api/v1/compute/preview` and a
   folder's lease name targets where they name pools (`compute_groups.expand`):
   a target opens into its group's pools, kept in order, and a lease whose every
   target is one kind needs one of those kinds (`os`/`arch` added to `requires`;
@@ -642,7 +642,7 @@ use every pool.
   (the person's choice, from their client). The lease gets the shortest of the
   pool's `idle_minutes`, the tightest group cap among the targets it names and
   the asked minutes, any of them 0 meaning no limit from it
-  (`model.tightest_idle`). A member's choice in `GET /api/v1/pools` carries the
+  (`model.tightest_idle`). A member's choice in `GET /api/v1/compute` carries the
   `idle_minutes` that apply to it.
 - **Routes** (admin, session only for writes): `GET/POST
   /api/v1/admin/compute-groups`, `PATCH/DELETE .../{id}`; a view lists its
@@ -775,27 +775,54 @@ console build on, under `/api/v1`, described at `/api/v1/openapi.json`. A
 browser authenticates with the session cookie `__Host-pcs_session` (and sends
 `X-PCS-CSRF` on every write, the value `GET /api/v1/me` returns); a program
 authenticates with `Authorization: Bearer pcs_pat_...`, a member API token.
-Errors are `{"error": {"code", "message"}, "code"}`; the top-level `code`
-repeats the nested one for clients written to the dashboard's error contract.
+The API keeps one set of shapes, pinned by `test_private_crews_api.py`:
+
+- **Errors** are `{"error": {"code", "message"}}`, nothing else at the top
+  level, from every route including `/runner/v1` (`api_common.error_response`).
+- **One object** answers wrapped under its name: `{"server": Info}`,
+  `{"setup": SetupState}`, `{"section": SettingsSection}`, `{"metrics": Metrics}`,
+  `{"lease": Lease}`, never bare. Each is a named schema in the OpenAPI document.
+- **A list that can grow** answers one page: `?limit=` (1-500, default 100) and
+  `?cursor=` (the previous page's `next_cursor`) → `{<items>, next_cursor}`, the
+  cursor `null` on the last page (`api_common.read_page`, `paged`). A cursor is
+  opaque: the base64url JSON of the last row's sort key, so a page boundary
+  survives rows being added or removed before it. A bounded list (a member's
+  desktops, a pool's tokens, the compute choices, the metrics tokens) answers
+  whole, and the directory is a type-ahead search with `limit` only. A shared
+  folder session's entries are a log the client tails by `after=<seq>`, not a
+  paged list.
+- **`DELETE`** answers `204` with no body, and ending something that is
+  already gone answers `404`.
+- **Times** are epoch seconds (UTC) as JSON numbers.
+- **Every query parameter a handler reads is documented** on its route row, and
+  nothing else is (`test_every_query_parameter_a_handler_reads_is_documented`).
+
+`/api/v1` is the person-facing API (portal, Kiro Crew client, member tokens) and
+the only part OpenAPI describes. `/runner/v1` is the runner protocol, on runner
+tokens, versioned apart because runners upgrade on their own schedule; its
+frames live in the `*_contract.py` modules. `/auth/*` holds the sign-in flows,
+whose callback addresses an identity provider registers, plus the local
+password sign-in the portal posts to; `/connect` the client approval page;
+`/metrics` and `/healthz` the scrape and health paths tools expect at the root.
 
 | Route | Who | What |
 |---|---|---|
-| `GET /api/v1/info` | anyone | product name, sign-in providers, `hosted_ui` |
+| `GET /api/v1/info` | anyone | `{server}`: product name, sign-in providers, `hosted_ui` |
 | `GET /api/v1/openapi.json` | anyone | the API description |
 | `GET/POST /api/v1/setup` | anyone, only before the first admin | first boot (section 8) |
 | `GET /api/v1/me` | member | the member, how they signed in, and the CSRF value |
 | `GET /api/v1/directory?q=` | member | people and groups |
-| `GET/POST /api/v1/tokens`, `DELETE .../{token_id}` | member (create: session only) | their API tokens |
+| `GET/POST /api/v1/me/tokens`, `DELETE .../{token_id}` | member (create: session only) | their API tokens |
 | `POST /api/v1/connect/token` | anyone holding a connect code and its PKCE verifier | a member API token for a Kiro Crew client (below) |
 | `GET /api/v1/me/harness-profile`, `PUT`/`DELETE .../{harness}` | member | their harness sign-ins (section 4) |
 | `POST /api/v1/me/password` | local member, session | change their own password |
-| `GET /api/v1/pools`, `POST /api/v1/pools/preview` | member | the pools they may use; where a lease would go |
-| `GET/POST /api/v1/leases`, `GET/PATCH/DELETE .../{lease_id}`, `POST .../release`, `.../resume`, `.../exec`, `GET .../exec/{exec_id}` | member (their own leases; `scope=all` for an admin) | runner leases (section 4) |
+| `GET /api/v1/compute`, `POST /api/v1/compute/preview` | member | `{choices}`: where they may run work; where a lease would go |
+| `GET/POST /api/v1/leases`, `GET/PATCH/DELETE .../{lease_id}` (`PATCH` sets `hold_minutes` and `label`), `POST .../release`, `.../resume`, `.../exec`, `GET .../exec/{exec_id}` | member (their own leases; `scope=all` for an admin) | runner leases (section 4) |
 | `POST /api/v1/leases/{id}/uploads`, `GET .../exec/{exec_id}/collected` | the lease's owner | files around a command |
 | `GET /api/v1/leases/{id}/session`, `GET .../stream` | the lease's owner (session: also whoever may open the lease's shared folder) | a chat's session channel; one command's stdio |
 | `GET/POST /api/v1/folders`, `GET/PATCH/DELETE .../{folder_id}`, `POST .../open`, `PUT .../shares`, `GET/POST .../sessions`, `PATCH .../sessions/{session_id}`, `GET/POST .../sessions/{session_id}/entries` | member (open, sessions and entries: who it is shared with; rename, shares, delete: the owner or an admin) | shared folders (section 4) |
 | `GET/PATCH /api/v1/admin/members` | admin | list, change role or status |
-| `GET /api/v1/admin/runners`, `GET/PATCH/DELETE .../{runner_id}`, `POST .../{runner_id}/drain`, `POST /api/v1/admin/runners/registration-tokens` | admin | runners (a row's `load` counts its leases; `pool_name` names its pool) |
+| `GET /api/v1/admin/runners`, `GET/PATCH/DELETE .../{runner_id}`, `POST .../{runner_id}/drain`, `.../undrain`, `POST /api/v1/admin/runners/registration-tokens` | admin | runners (a row's `load` counts its leases; `pool_name` names its pool) |
 | `GET/POST /api/v1/admin/pools`, `GET/PATCH/DELETE .../{pool_id}`, `GET/POST .../tokens`, `DELETE .../tokens/{token_id}` | admin | runner pools and their tokens |
 | `GET /api/v1/admin/deploy-templates?pool=` | admin | runner and pool deploy templates with this server's values filled in (section 7) |
 | `GET /api/v1/metrics`, `GET/POST /api/v1/admin/metrics-tokens`, `DELETE .../{token_id}` | admin | pool numbers as JSON; scrape tokens |
@@ -1063,8 +1090,8 @@ that both registers the routes and generates `openapi.json`):
   with `{name?, capacity?, isolations?}` → `{runner}`. A runner's view adds
   `load`, `online`, `pool_name`, `isolations` (`supported`, `offered`, `chosen`,
   `nested`) and `recommended_capacity` to the record.
-* `GET /api/v1/admin/audit?before=&limit=&target=&actor=&action=&since=&until=` →
-  `{entries, next_before, labels}`, `action` a prefix such as `runner.`, `since`
+* `GET /api/v1/admin/audit?cursor=&limit=&target=&actor=&action=&since=&until=` →
+  `{entries, next_cursor, labels}`, newest first, `action` a prefix such as `runner.`, `since`
   and `until` epoch seconds bounding `since <= at < until` (0 leaves an end
   open), and `labels` the names of the members, runners, pools and leases the page's ids
   name, keyed by id.
@@ -1144,7 +1171,7 @@ phone, a remote browser) `redirect_uri` is the paste-a-code value and the
 person types the code into `POST /api/private-servers/connect/finish`.
 `GET /api/private-servers` lists the connected servers from config and whether
 each holds a sign-in. Disconnect (`DELETE /api/private-servers/{server_id}`)
-stops running the server's work here (below), revokes the token (`DELETE /api/v1/tokens/{id}`, best effort) and forgets the
+stops running the server's work here (below), revokes the token (`DELETE /api/v1/me/tokens/{id}`, best effort) and forgets the
 server. A server holds no token the gateway forgot: connecting a server again
 revokes the token it replaces (best effort), and a token the gateway cannot keep
 is revoked at once, settling the connect `failed` with `TOO_MANY_SERVERS`
@@ -1175,7 +1202,7 @@ runner pools for a chat's agent, through `runner_targets` and `runner_run`
 (`dashboard/handlers/private_server_runners.py`), are strict internal paths for
 an attested session, answer `feature_off` while runner pools (Session Environments) are
 off, and act as the person who connected the server (`private_servers.pool_client`,
-`private_servers.runner_run`): list the pools (`GET /api/v1/pools`); take back
+`private_servers.runner_run`): list the compute choices (`GET /api/v1/compute`); take back
 a held `aux` lease whose `label` names this chat and requirement
 (`Borrowed by a chat <chat hash>.<requirement hash>`), else borrow one
 (`POST /api/v1/leases`, every pool that lends runners or the one named); wait
@@ -1561,7 +1588,7 @@ waiting lease says why in words, by pool name (its `detail`, `<pool id>:
 drawn when the server answers 404; *Your desktops*, the person's tokens whose
 `source` is `connect`, each with its platform and when it was last used, and
 *Disconnect* (confirmed), which revokes the token; and *Machines you can use*,
-one cell per pool `GET /api/v1/pools` lists with its free slots, its machine
+one cell per pool `GET /api/v1/compute` lists with its free slots, its machine
 kinds (`targets`) and, when nothing is free, its typical wait. A pool's own
 settings stay on *Runners*. *Runners* (`/admin/runners`) has two views.
 *Runners* lists the static runners first (each opens its own page, its row
@@ -1613,7 +1640,7 @@ responsive, not how many runners or people one process serves.
 | Runner reports (`/runner/v1/report`) | one per finished work item | the lease or command row written, the lease service woken |
 | The lease sweep | every `SWEEP_SECONDS` and on every change, on the leader only | holds, idle leases, lost runners and waiting leases, in indexed reads |
 | Session channels and command streams | one host leg per workspace lease with a chat on it, one leg per attached client; one pair per command stream | frames spliced between two WebSockets, no store call per frame |
-| Members' pool and lease reads | per client and portal page | `GET /api/v1/pools`, `GET /api/v1/leases` |
+| Members' pool and lease reads | per client and portal page | `GET /api/v1/compute`, `GET /api/v1/leases` |
 | Transfers and snapshots | per command upload or collect (64 MiB each at most), per saved hold | bytes streamed to and from disk under the server's home |
 | Sign-ins | per person | a provider round trip, or a scrypt hash off the loop |
 | Metrics | per scrape | gauges read from the store, counters from `pool_counters` |

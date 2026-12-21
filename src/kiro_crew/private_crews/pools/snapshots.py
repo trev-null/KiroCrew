@@ -31,6 +31,7 @@ from aiohttp import web
 
 from kiro_crew.owner_only_files import mkdirs_owner_only, owner_only_opener
 from kiro_crew.private_crews import ids
+from kiro_crew.private_crews.api_common import error_response
 from kiro_crew.private_crews.context import ServerContext
 from kiro_crew.private_crews.pools.store_pools import LEASE_SAVING, LEASE_STARTING, RunnerLease
 from kiro_crew.private_crews.pools.store_snapshots import (
@@ -113,11 +114,7 @@ def ready(ctx: ServerContext, snapshot_id: str) -> bool:
 
 
 def _error(status: int, code: str, message: str) -> web.Response:
-    return web.json_response(
-        {"error": {"code": code, "message": message}, "code": code},
-        status=status,
-        headers={"Cache-Control": "no-store"},
-    )
+    return error_response(status, code, message)
 
 
 class SnapshotRunnerApi:

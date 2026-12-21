@@ -36,9 +36,11 @@ from kiro_crew.private_crews.api_common import (
     ctx_of,
     json_ok,
     member_of,
+    no_content,
     not_found,
     read_body,
 )
+from kiro_crew.private_crews.api_openapi import list_of, ref
 from kiro_crew.private_crews.context import ServerContext
 from kiro_crew.private_crews.pools import model
 from kiro_crew.private_crews.pools.api import leases_of
@@ -62,18 +64,6 @@ REGISTER_BODY: dict[str, Any] = {
         "capacity": {"type": "integer", "minimum": 1, "maximum": MAX_CAPACITY},
         "facts": {"type": "object", "additionalProperties": True},
         "info": {"type": "object", "additionalProperties": True},
-    },
-}
-_DESKTOP: dict[str, Any] = {
-    "type": "object",
-    "properties": {
-        "id": {"type": "string"},
-        "name": {"type": "string"},
-        "capacity": {"type": "integer"},
-        "online": {"type": "boolean"},
-        "facts": {"type": "object"},
-        "created_at": {"type": "number"},
-        "last_seen_at": {"type": ["number", "null"]},
     },
 }
 
@@ -159,7 +149,7 @@ async def remove_desktop(request: web.Request) -> web.Response:
     await call(ctx, ctx.audit, member, "runner.desktop_remove", runner.id, name=runner.name)
     # Its leases end now rather than after the runner-lost wait.
     leases_of(ctx).wake()
-    return json_ok({"removed": True})
+    return no_content()
 
 
 _PATH = "/me/desktops"
@@ -171,10 +161,7 @@ ROUTES: list[Route] = [
         "listDesktops",
         "Your desktops that run your work from this server",
         tag="pools",
-        response={
-            "type": "object",
-            "properties": {"desktops": {"type": "array", "items": _DESKTOP}},
-        },
+        response=list_of("desktops", "Desktop"),
     ),
     Route(
         "POST",
@@ -188,7 +175,7 @@ ROUTES: list[Route] = [
         response={
             "type": "object",
             "properties": {
-                "desktop": _DESKTOP,
+                "desktop": ref("Desktop"),
                 "runner_token": {"type": "string"},
                 "pool_id": {"type": "string"},
             },
@@ -201,7 +188,7 @@ ROUTES: list[Route] = [
         "removeDesktop",
         "Stop running your work on this desktop; its leases end",
         tag="pools",
-        response={"type": "object", "properties": {"removed": {"type": "boolean"}}},
+        status=204,
     ),
 ]
 

@@ -6,6 +6,8 @@ through the developer sign-in the portal uses.
 
 from __future__ import annotations
 
+import inspect
+import re
 import sqlite3
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
@@ -79,7 +81,8 @@ async def env(tmp_path: Path, **over: Any) -> AsyncIterator[Env]:
 @pytest.mark.asyncio
 async def test_info_is_public_and_names_the_providers(tmp_path: Path) -> None:
     async with env(tmp_path) as e:
-        status, body, headers = await Browser(e.client).get("/api/v1/info")
+        status, answer, headers = await Browser(e.client).get("/api/v1/info")
+    body = answer["server"]
     assert status == 200
     assert body["providers"] == [{"id": "corp", "name": "Corp SSO"}]
     assert body["dev_login"] is True and body["hosted_ui"] is True
@@ -93,15 +96,12 @@ async def test_member_routes_need_a_sign_in(tmp_path: Path) -> None:
         stranger = Browser(e.client)
         for method, path in [
             ("GET", "/api/v1/me"),
-            ("GET", "/api/v1/tokens"),
-            ("POST", "/api/v1/tokens"),
+            ("GET", "/api/v1/me/tokens"),
+            ("POST", "/api/v1/me/tokens"),
         ]:
             status, body, _ = await stranger.request(method, path)
             assert status == 401
-            assert body == {
-                "error": {"code": "unauthenticated", "message": "Sign in first."},
-                "code": "unauthenticated",
-            }
+            assert body == {"error": {"code": "unauthenticated", "message": "Sign in first."}}
 
 
 @pytest.mark.asyncio
@@ -110,7 +110,7 @@ async def test_unknown_paths_and_methods_answer_the_uniform_error(tmp_path: Path
         ada = await e.person("ada@corp.example")
         status, body, _ = await ada.get("/api/v1/nothing-here")
         assert status == 404 and body["error"]["code"] == "not_found"
-        status, body, _ = await ada.request("PUT", "/api/v1/tokens")
+        status, body, _ = await ada.request("PUT", "/api/v1/me/tokens")
     assert status == 405 and body["error"]["code"] == "method_not_allowed"
 
 
@@ -152,20 +152,20 @@ async def test_directory_finds_active_people_and_groups(tmp_path: Path) -> None:
 async def test_tokens_show_their_secret_once_and_work_without_csrf(tmp_path: Path) -> None:
     async with env(tmp_path) as e:
         ada = await e.person("ada@corp.example")
-        status, body, _ = await ada.post("/api/v1/tokens", {"name": "ci", "expires_in_days": 30})
+        status, body, _ = await ada.post("/api/v1/me/tokens", {"name": "ci", "expires_in_days": 30})
         assert status == 201 and body["secret"].startswith("pcs_pat_")
         secret, token_id = body["secret"], body["token"]["id"]
-        _s, listed, _h = await ada.get("/api/v1/tokens")
+        _s, listed, _h = await ada.get("/api/v1/me/tokens")
         assert listed["tokens"][0]["id"] == token_id and "secret" not in listed["tokens"][0]
         robot = Browser(e.client, origin="")
         robot.token = secret
         status, me, _ = await robot.get("/api/v1/me")
         assert status == 200 and me["auth"] == "api_token" and me["csrf"] is None
-        status, _listed, _ = await robot.get("/api/v1/tokens")
+        status, _listed, _ = await robot.get("/api/v1/me/tokens")
         assert status == 200
-        status, refused, _ = await robot.post("/api/v1/tokens", {"name": "more"})
+        status, refused, _ = await robot.post("/api/v1/me/tokens", {"name": "more"})
         assert status == 403 and refused["error"]["code"] == "session_required"
-        status, _b, _h = await ada.request("DELETE", f"/api/v1/tokens/{token_id}")
+        status, _b, _h = await ada.request("DELETE", f"/api/v1/me/tokens/{token_id}")
         assert status == 204
         status, gone, _ = await robot.get("/api/v1/me")
     assert status == 401 and gone["error"]["code"] == "invalid_token"
@@ -175,14 +175,14 @@ async def test_tokens_show_their_secret_once_and_work_without_csrf(tmp_path: Pat
 async def test_an_expired_or_foreign_bearer_is_refused(tmp_path: Path) -> None:
     async with env(tmp_path) as e:
         ada = await e.person("ada@corp.example")
-        _s, body, _h = await ada.post("/api/v1/tokens", {"name": "short", "expires_in_days": 1})
+        _s, body, _h = await ada.post("/api/v1/me/tokens", {"name": "short", "expires_in_days": 1})
         robot = Browser(e.client)
         robot.token = body["secret"]
         e.clock.now += 86401
-        status, refused, _ = await robot.get("/api/v1/tokens")
+        status, refused, _ = await robot.get("/api/v1/me/tokens")
         assert status == 401 and refused["error"]["code"] == "invalid_token"
         robot.token = "pcr_not-a-member-token"
-        status, refused, _ = await robot.get("/api/v1/tokens")
+        status, refused, _ = await robot.get("/api/v1/me/tokens")
     assert status == 401 and refused["error"]["code"] == "invalid_token"
 
 
@@ -200,8 +200,8 @@ async def test_token_deletion_is_scoped_to_its_owner(tmp_path: Path) -> None:
     async with env(tmp_path) as e:
         ada = await e.person("ada@corp.example")
         bob = await e.person("bob@corp.example")
-        _s, body, _h = await ada.post("/api/v1/tokens", {"name": "mine"})
-        status, answer, _ = await bob.request("DELETE", f"/api/v1/tokens/{body['token']['id']}")
+        _s, body, _h = await ada.post("/api/v1/me/tokens", {"name": "mine"})
+        status, answer, _ = await bob.request("DELETE", f"/api/v1/me/tokens/{body['token']['id']}")
     assert status == 404 and answer["error"]["code"] == "not_found"
 
 
@@ -224,9 +224,9 @@ async def test_session_writes_need_the_csrf_header_and_our_origin(
         if csrf is not None:
             ada.csrf = csrf
         ada.origin = origin
-        status, body, _ = await ada.post("/api/v1/tokens", {"name": "x"})
+        status, body, _ = await ada.post("/api/v1/me/tokens", {"name": "x"})
         assert status == 403 and body["error"]["code"] == code
-        status, _b, _h = await ada.get("/api/v1/tokens")
+        status, _b, _h = await ada.get("/api/v1/me/tokens")
     assert status == 200
     assert e.ctx.store.api_tokens(e.member("ada@corp.example").id) == []
 
@@ -235,13 +235,13 @@ async def test_session_writes_need_the_csrf_header_and_our_origin(
 async def test_a_disabled_member_is_refused_everywhere(tmp_path: Path) -> None:
     async with env(tmp_path) as e:
         ada = await e.person("ada@corp.example")
-        _s, body, _h = await ada.post("/api/v1/tokens", {"name": "ci"})
+        _s, body, _h = await ada.post("/api/v1/me/tokens", {"name": "ci"})
         robot = Browser(e.client)
         robot.token = body["secret"]
         e.ctx.store.set_member_status(e.member("ada@corp.example").id, "disabled")
-        status, answer, _ = await robot.get("/api/v1/tokens")
+        status, answer, _ = await robot.get("/api/v1/me/tokens")
         assert status == 403 and answer["error"]["code"] == "member_disabled"
-        status, answer, _ = await ada.get("/api/v1/tokens")
+        status, answer, _ = await ada.get("/api/v1/me/tokens")
         assert status == 401
         status, _b, _h = await robot.get("/api/v1/info")
     assert status == 200
@@ -353,16 +353,18 @@ async def test_the_audit_log_pages_newest_first_with_labels(tmp_path: Path) -> N
         admin = await e.person(ADMIN_EMAIL)
         ada = await e.person("ada@corp.example")
         for n in range(3):
-            await ada.post("/api/v1/tokens", {"name": f"t{n}"})
+            await ada.post("/api/v1/me/tokens", {"name": f"t{n}"})
         _s, page, _h = await admin.get("/api/v1/admin/audit", params={"limit": "2"})
         assert [x["action"] for x in page["entries"]] == ["token.create", "token.create"]
         assert page["entries"][0]["actor_label"] == "ada"
-        assert page["next_before"] == page["entries"][-1]["id"]
+        assert page["next_cursor"]
         _s, rest, _h = await admin.get(
-            "/api/v1/admin/audit", params={"before": str(page["next_before"]), "limit": "500"}
+            "/api/v1/admin/audit", params={"cursor": page["next_cursor"], "limit": "500"}
         )
-        assert rest["next_before"] is None
-        assert all(x["id"] < page["next_before"] for x in rest["entries"])
+        assert rest["next_cursor"] is None
+        assert all(x["id"] < page["entries"][-1]["id"] for x in rest["entries"])
+        status, bad, _h = await admin.get("/api/v1/admin/audit", params={"cursor": "nope"})
+        assert status == 400 and bad["error"]["code"] == "invalid_cursor"
         ada_id = e.member("ada@corp.example").id
         await admin.request("PATCH", f"/api/v1/admin/members/{ada_id}", json_body={"role": "admin"})
         _s, only, _h = await admin.get("/api/v1/admin/audit", params={"target": ada_id})
@@ -465,6 +467,43 @@ def test_every_body_schema_rejects_unknown_fields() -> None:
             assert route.body.get("additionalProperties") is False, route.operation_id
 
 
+_READS_QUERY = re.compile(
+    r'(?:query_int|query_text)\(\s*request,\s*"([a-z_]+)"'
+    r'|request\.query(?:\.get\(|\[)"([a-z_]+)"'
+)
+
+
+def _query_names_read(handler: Any) -> set[str]:
+    """The query parameters ``handler``'s own body reads, by name."""
+    source = inspect.getsource(handler)
+    names = {a or b for a, b in _READS_QUERY.findall(source)}
+    if "read_page(request" in source:
+        names |= {"limit", "cursor"}
+    return names
+
+
+def test_every_query_parameter_a_handler_reads_is_documented() -> None:
+    for route in api.ROUTES:
+        documented = {name for name, _kind, _text in route.query}
+        assert _query_names_read(route.handler) == documented, route.operation_id
+
+
+def test_every_delete_answers_no_content() -> None:
+    deletes = [r for r in api.ROUTES if r.method == "DELETE"]
+    assert deletes
+    for route in deletes:
+        assert route.status == 204 and route.response is None, route.operation_id
+
+
+def test_every_paged_list_takes_the_one_cursor_pair() -> None:
+    from kiro_crew.private_crews.api_common import PAGE_QUERY
+
+    paged = [r for r in api.ROUTES if "next_cursor" in (r.response or {}).get("properties", {})]
+    assert paged
+    for route in paged:
+        assert set(PAGE_QUERY) <= set(route.query), route.operation_id
+
+
 # -- failures the handlers did not expect ------------------------------------------------
 
 
@@ -484,8 +523,7 @@ async def test_an_unexpected_failure_answers_the_uniform_error_body() -> None:
     status, body = await _answer_of(broken)
     assert status == 500
     assert body == {
-        "error": {"code": "internal_error", "message": "Something went wrong on the server."},
-        "code": "internal_error",
+        "error": {"code": "internal_error", "message": "Something went wrong on the server."}
     }
 
 
@@ -506,7 +544,7 @@ async def test_a_write_another_connection_holds_up_answers_busy(tmp_path: Path) 
             ctx.store.audit("test", "probe")
 
         status, body = await _answer_of(writes)
-        assert status == 503 and body["code"] == "busy"
+        assert status == 503 and body["error"]["code"] == "busy"
     finally:
         other.close()
         ctx.store.close()

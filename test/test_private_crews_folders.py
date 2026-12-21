@@ -51,7 +51,7 @@ async def _bea(w: World) -> Browser:
 
 
 async def _token(browser: Browser) -> str:
-    status, body, _ = await browser.post("/api/v1/tokens", {"name": "test"})
+    status, body, _ = await browser.post("/api/v1/me/tokens", {"name": "test"})
     assert status == 201, body
     return str(body.get("secret") or body.get("token"))
 
@@ -284,7 +284,7 @@ async def test_opening_a_folder_whose_lease_ended_starts_a_new_one(tmp_path: Pat
         folder = body["folder"]
         await _start(w, runner)
         status, _b, _ = await w.ada.request("DELETE", f"/api/v1/leases/{folder['lease_id']}")
-        assert status == 200
+        assert status == 204
         status, body, _ = await w.ada.post(f"/api/v1/folders/{folder['id']}/open", {})
         assert status == 200, body
         new_lease = body["folder"]["lease_id"]
@@ -292,7 +292,7 @@ async def test_opening_a_folder_whose_lease_ended_starts_a_new_one(tmp_path: Pat
 
         # Deleting the folder ends its lease with it.
         status, body, _ = await w.ada.request("DELETE", f"/api/v1/folders/{folder['id']}")
-        assert status == 200 and body["deleted"] is True
+        assert status == 204
         lease = w.ctx.store.runner_lease(new_lease)
         assert lease is not None and not lease.live
         _s, listed, _ = await w.ada.get("/api/v1/folders")

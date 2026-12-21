@@ -42,7 +42,7 @@ async def api_folders_get(request: web.Request) -> web.Response:
         return refused or _error("No such server.", "NOT_FOUND")
     try:
         folders = await folder_client.list_folders(row["url"], token)
-        pools = await pool_client.list_pools(row["url"], token)
+        pools = await pool_client.list_compute(row["url"], token)
     except client.ServerRefused as exc:
         return _refused(exc)
     return _ok(

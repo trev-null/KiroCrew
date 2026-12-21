@@ -12,7 +12,13 @@ from __future__ import annotations
 from typing import Any, Optional
 from urllib.parse import quote
 
-from kiro_crew.private_servers.client import API_PREFIX, SERVER_ERROR, ServerRefused, _request
+from kiro_crew.private_servers.client import (
+    API_PREFIX,
+    SERVER_ERROR,
+    ServerRefused,
+    _all_pages,
+    _request,
+)
 from kiro_crew.private_servers.pool_client import _field, _refused_with_message
 
 #: The most entries one read returns (``api_folder_entries.MAX_READ``).
@@ -48,10 +54,12 @@ async def directory(url: str, token: str, query: str, limit: int = 8) -> dict[st
 
 
 async def list_folders(url: str, token: str) -> list[dict[str, Any]]:
-    status, payload = await _request("GET", url + _path(), token=token)
-    if status != 200:
-        raise _refused_with_message(status, payload, "folders")
-    return _rows(payload, "folders", status)
+    return await _all_pages(
+        url + _path() + "?limit=500",
+        token,
+        "folders",
+        lambda status, payload: _refused_with_message(status, payload, "folders"),
+    )
 
 
 async def get_folder(url: str, token: str, folder_id: str) -> dict[str, Any]:
@@ -82,11 +90,10 @@ async def rename_folder(url: str, token: str, folder_id: str, name: str) -> dict
     return _field(payload, "folder", status, "rename folder")
 
 
-async def delete_folder(url: str, token: str, folder_id: str) -> bool:
+async def delete_folder(url: str, token: str, folder_id: str) -> None:
     status, payload = await _request("DELETE", url + _path(folder_id), token=token)
-    if status != 200:
+    if status != 204:
         raise _refused_with_message(status, payload, "delete folder")
-    return bool(isinstance(payload, dict) and payload.get("deleted"))
 
 
 async def open_folder(url: str, token: str, folder_id: str) -> dict[str, Any]:
@@ -109,10 +116,12 @@ async def set_shares(
 
 
 async def list_sessions(url: str, token: str, folder_id: str) -> list[dict[str, Any]]:
-    status, payload = await _request("GET", url + _path(folder_id, "/sessions"), token=token)
-    if status != 200:
-        raise _refused_with_message(status, payload, "folder sessions")
-    return _rows(payload, "sessions", status)
+    return await _all_pages(
+        url + _path(folder_id, "/sessions") + "?limit=500",
+        token,
+        "sessions",
+        lambda status, payload: _refused_with_message(status, payload, "folder sessions"),
+    )
 
 
 async def create_session(url: str, token: str, folder_id: str, title: str = "") -> dict[str, Any]:

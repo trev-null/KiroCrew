@@ -56,7 +56,7 @@ async def _server_minutes(row: dict[str, Any]) -> Optional[int]:
     if conn is None:
         return None
     try:
-        pools = await pool_client.list_pools(row["url"], conn.token)
+        pools = await pool_client.list_compute(row["url"], conn.token)
     except Exception as exc:  # noqa: BLE001 - the field still works without the server's figure
         logger.info("private servers: idle limit unread for %s: %s", row["id"], exc)
         return None

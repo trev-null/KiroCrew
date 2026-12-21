@@ -21,8 +21,10 @@ from kiro_crew.private_crews.api_common import (
     json_ok,
     member_of,
     not_found,
+    paged,
     query_text,
     read_body,
+    read_page,
 )
 from kiro_crew.private_crews.context import ServerContext
 from kiro_crew.private_crews.pools import api as pools_api
@@ -144,7 +146,10 @@ def _detail_sync(ctx: ServerContext, store: Store, runner_id: str) -> Optional[d
 
 async def list_runners(request: web.Request) -> web.Response:
     ctx = ctx_of(request)
-    return json_ok({"runners": await call(ctx, _views_sync, ctx, ctx.store)})
+    page = read_page(request)
+    views = await call(ctx, _views_sync, ctx, ctx.store)
+    shown, cursor = paged(views, lambda r: (str(r["name"]).lower(), str(r["id"])), page)
+    return json_ok({"runners": shown, "next_cursor": cursor})
 
 
 def _runner_id(request: web.Request) -> str:

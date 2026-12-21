@@ -48,8 +48,6 @@ logger = logging.getLogger(__name__)
 #: The longest folder name and session title.
 MAX_NAME = 64
 MAX_TITLE = 120
-#: The most sessions one folder lists.
-MAX_SESSIONS = 200
 #: How many shares one folder keeps.
 MAX_SHARES = 200
 LEASE_LABEL_PREFIX = "Folder "
@@ -283,7 +281,6 @@ __all__ = [
     "FolderError",
     "LEASE_LABEL_PREFIX",
     "MAX_NAME",
-    "MAX_SESSIONS",
     "MAX_SHARES",
     "MAX_TITLE",
     "admit_for",

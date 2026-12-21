@@ -23,6 +23,7 @@ from kiro_crew.private_crews.api_common import (
     ctx_of,
     json_ok,
     member_of,
+    no_content,
     not_found,
     read_body,
 )
@@ -184,7 +185,7 @@ async def delete_cloud(request: web.Request) -> web.Response:
     service = service_of(ctx)
     if service is not None:
         service.wake()
-    return web.Response(status=204)
+    return no_content()
 
 
 ROUTES: list[Route] = [

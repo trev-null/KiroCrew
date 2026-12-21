@@ -60,7 +60,7 @@ function AddressChip({ address }: { address: string }) {
 
 export function HomePage({ member }: { member: Member }) {
   const info = useServerInfo()
-  const pools = useQuery({ queryKey: QK.myPools, queryFn: portalApi.listPools, refetchInterval: 15_000 })
+  const pools = useQuery({ queryKey: QK.myPools, queryFn: portalApi.listCompute, refetchInterval: 15_000 })
   const leases = useQuery({ queryKey: QK.leases, queryFn: portalApi.listLeases, refetchInterval: 5_000 })
   const tokens = useQuery({ queryKey: QK.tokens, queryFn: portalApi.listTokens })
   const folders = useQuery({ queryKey: QK.folders, queryFn: portalApi.listFolders, refetchInterval: 15_000 })

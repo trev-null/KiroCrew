@@ -35,13 +35,14 @@ from kiro_crew.private_crews import (
 from kiro_crew.private_crews.api_common import (
     ACCESS_ADMIN,
     ACCESS_PUBLIC,
+    PAGE_QUERY,
     Route,
     api_errors,
     ctx_of,
     json_ok,
     register,
 )
-from kiro_crew.private_crews.api_openapi import document, list_of, ref, wrap
+from kiro_crew.private_crews.api_openapi import document, paged_list_of, ref, wrap
 from kiro_crew.private_crews.context import ServerContext
 from kiro_crew.private_crews.pools import api as pools_api
 from kiro_crew.private_crews.pools import desktop_runners
@@ -58,9 +59,10 @@ ROUTES: list[Route] = [
         "/info",
         api_account.info,
         "getInfo",
-        "The server's name, look and sign-in providers",
+        "The server's name, its sign-in providers and whether it still needs setting up",
         access=ACCESS_PUBLIC,
         tag="server",
+        response=wrap("server", ref("Info")),
     ),
     Route(
         "GET",
@@ -79,14 +81,7 @@ ROUTES: list[Route] = [
         "Whether the server still needs its first administrator, and whether a setup code is asked",
         access=ACCESS_PUBLIC,
         tag="server",
-        response={
-            "type": "object",
-            "properties": {
-                "required": {"type": "boolean"},
-                "code_required": {"type": "boolean"},
-                "password_min_length": {"type": "integer"},
-            },
-        },
+        response=wrap("setup", ref("SetupState")),
     ),
     Route(
         "POST",
@@ -128,6 +123,10 @@ ROUTES: list[Route] = [
         api_account.directory,
         "searchDirectory",
         "People and groups, by name, email or group",
+        description=(
+            "A type-ahead search, not a list: it answers the best limit matches of each"
+            " kind and has no further pages."
+        ),
         tag="account",
         query=(("q", "string", "Text in a name, email or group"), ("limit", "integer", "1-100")),
         response={
@@ -141,16 +140,17 @@ ROUTES: list[Route] = [
     # -- tokens --------------------------------------------------------------------------
     Route(
         "GET",
-        "/tokens",
+        "/me/tokens",
         api_account.list_tokens,
         "listTokens",
-        "The caller's API tokens",
+        "The caller's API tokens, newest first",
         tag="account",
-        response=list_of("tokens", "Token"),
+        query=PAGE_QUERY,
+        response=paged_list_of("tokens", "Token"),
     ),
     Route(
         "POST",
-        "/tokens",
+        "/me/tokens",
         api_account.create_token,
         "createToken",
         "Make an API token; its secret is in this answer only",
@@ -165,7 +165,7 @@ ROUTES: list[Route] = [
     ),
     Route(
         "DELETE",
-        "/tokens/{token_id}",
+        "/me/tokens/{token_id}",
         api_account.delete_token,
         "deleteToken",
         "Revoke one of the caller's API tokens",
@@ -178,11 +178,11 @@ ROUTES: list[Route] = [
         "/admin/members",
         api_admin.list_members,
         "listMembers",
-        "Every member",
+        "Every member, by name",
         access=ACCESS_ADMIN,
         tag="admin",
-        query=(("q", "string", "Text in a name or email"), ("limit", "integer", "1-1000")),
-        response=list_of("members", "Member"),
+        query=(("q", "string", "Text in a name or email"), *PAGE_QUERY),
+        response=paged_list_of("members", "Member"),
     ),
     Route(
         "PATCH",
@@ -201,17 +201,18 @@ ROUTES: list[Route] = [
         "/admin/runners",
         api_runners.list_runners,
         "listRunners",
-        "Registered runners, their load and whether they are online",
+        "Registered runners, their load and whether they are online, by name",
         access=ACCESS_ADMIN,
         tag="admin",
-        response=list_of("runners", "Runner"),
+        query=PAGE_QUERY,
+        response=paged_list_of("runners", "Runner"),
     ),
     Route(
         "GET",
         "/admin/runners/{runner_id}",
         api_runners.get_runner,
         "getRunner",
-        "One runner: its settings, what it supports, its Crews and leases",
+        "One runner: its settings, what it supports and its live leases",
         access=ACCESS_ADMIN,
         tag="admin",
         response=wrap("runner", ref("Runner")),
@@ -274,6 +275,7 @@ ROUTES: list[Route] = [
                 "labels": {"type": "array", "items": {"type": "string"}},
                 "expires_at": {"type": "number"},
                 "command": {"type": "string"},
+                "docker_command": {"type": "string"},
             },
         },
         status=201,
@@ -287,17 +289,22 @@ ROUTES: list[Route] = [
         access=ACCESS_ADMIN,
         tag="admin",
         query=(
-            ("before", "integer", "Entries older than this id (the previous page's next_before)"),
-            ("limit", "integer", "1-500"),
+            *PAGE_QUERY,
             ("target", "string", "Only entries about this id"),
+            ("actor", "string", "Only entries this member (or runner) did"),
+            ("action", "string", "Only actions starting with this, such as runner."),
+            ("since", "integer", "Only entries at or after this time (epoch seconds)"),
+            ("until", "integer", "Only entries before this time (epoch seconds)"),
         ),
-        response={
-            "type": "object",
-            "properties": {
-                "entries": {"type": "array", "items": ref("AuditEntry")},
-                "next_before": {"type": ["integer", "null"]},
+        response=paged_list_of(
+            "entries",
+            "AuditEntry",
+            labels={
+                "type": "object",
+                "description": "Names of the members, runners, pools and leases the page's ids"
+                " name, keyed by id.",
             },
-        },
+        ),
     ),
 ]
 

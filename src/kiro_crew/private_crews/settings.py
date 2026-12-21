@@ -370,7 +370,7 @@ class Settings:
             if name in entries
         }
         return {
-            "section": section.to_public(),
+            "definition": section.to_public(),
             "settings": doc,
             "source": source,
             "file_sets": from_file is not None,

@@ -21,6 +21,7 @@ from typing import Any, Optional
 
 from aiohttp import web
 
+from kiro_crew.private_crews.api_common import error_response
 from kiro_crew.private_crews.context import ServerContext
 from kiro_crew.private_crews.pools import lease_cleanup, model
 from kiro_crew.private_crews.pools import runner_routes as pool_routes
@@ -105,9 +106,7 @@ def _exec_outcome(payload: dict[str, Any], result: dict[str, Any]) -> dict[str, 
 
 
 def _error(status: int, code: str, message: str) -> web.Response:
-    return web.json_response(
-        {"error": {"code": code, "message": message}, "code": code}, status=status
-    )
+    return error_response(status, code, message)
 
 
 class _Refused(Exception):

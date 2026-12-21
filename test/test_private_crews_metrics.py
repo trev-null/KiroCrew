@@ -75,7 +75,7 @@ async def test_a_scraper_with_a_metrics_token_reads_waits_and_pool_state(
         status, data, _ = await w.admin.get("/api/v1/metrics")
         assert status == 200
         # The static runners' pool is listed too; this test's pool is "Build".
-        [row] = [p for p in data["pools"] if p["id"] == pool["id"]]
+        [row] = [p for p in data["metrics"]["pools"] if p["id"] == pool["id"]]
         assert row["wait_p50_seconds"] == 40 and row["waits_last_hour"] == 1
         status, _b, _ = await w.ada.get("/api/v1/metrics")
         assert status == 403

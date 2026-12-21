@@ -80,7 +80,7 @@ def test_the_first_prompt_on_the_runner_carries_the_shared_context_once() -> Non
 
 
 async def _token(browser: Browser) -> str:
-    status, body, _ = await browser.post("/api/v1/tokens", {"name": "test"})
+    status, body, _ = await browser.post("/api/v1/me/tokens", {"name": "test"})
     assert status == 201, body
     return str(body.get("secret") or body.get("token"))
 

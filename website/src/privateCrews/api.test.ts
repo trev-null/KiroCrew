@@ -13,7 +13,7 @@ describe('PrivateCrewsApi', () => {
     const seen: (string | null)[] = []
     server.use(
       http.get('*/api/v1/me', () => HttpResponse.json({ member: MEMBER, csrf: 'csrf-1' })),
-      http.post('*/api/v1/tokens', ({ request }) => {
+      http.post('*/api/v1/me/tokens', ({ request }) => {
         seen.push(request.headers.get('X-PCS-CSRF'))
         return HttpResponse.json({ token: { id: 't1', name: 'laptop', created_at: 1, expires_at: null, last_used_at: null }, secret: 's' })
       }),
@@ -35,7 +35,7 @@ describe('PrivateCrewsApi', () => {
   })
 
   it('surfaces the server error code and message', async () => {
-    server.use(http.get('*/api/v1/tokens', () => HttpResponse.json(
+    server.use(http.get('*/api/v1/me/tokens', () => HttpResponse.json(
       { error: { code: 'token_limit', message: 'You have too many tokens.' } }, { status: 409 },
     )))
     const err = await api.listTokens().catch((e: unknown) => e)
@@ -54,9 +54,9 @@ describe('PrivateCrewsApi', () => {
     api.rememberCsrf('old')
     let meCalls = 0
     server.use(
-      http.get('*/api/v1/tokens', () => HttpResponse.json({ error: { code: 'unauthorized', message: '' } }, { status: 401 })),
+      http.get('*/api/v1/me/tokens', () => HttpResponse.json({ error: { code: 'unauthorized', message: '' } }, { status: 401 })),
       http.get('*/api/v1/me', () => { meCalls += 1; return HttpResponse.json({ member: MEMBER, csrf: 'fresh' }) }),
-      http.delete('*/api/v1/tokens/t1', ({ request }) => {
+      http.delete('*/api/v1/me/tokens/t1', ({ request }) => {
         expect(request.headers.get('X-PCS-CSRF')).toBe('fresh')
         return new HttpResponse(null, { status: 204 })
       }),

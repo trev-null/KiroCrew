@@ -60,9 +60,9 @@ function renderPortal(route = '/') {
 function serve({ member = BOB, tokens = [] as ApiToken[], leases = [] as RunnerLease[], folders = null as SharedFolder[] | null } = {}) {
   server.use(
     http.get('*/api/v1/me', () => HttpResponse.json({ member, csrf: 'c' })),
-    http.get('*/api/v1/pools', () => HttpResponse.json({ pools: [POOL] })),
+    http.get('*/api/v1/compute', () => HttpResponse.json({ choices: [POOL] })),
     http.get('*/api/v1/leases', () => HttpResponse.json({ leases })),
-    http.get('*/api/v1/tokens', () => HttpResponse.json({ tokens })),
+    http.get('*/api/v1/me/tokens', () => HttpResponse.json({ tokens })),
     http.get('*/api/v1/folders', () => (folders === null
       ? HttpResponse.json({ error: { code: 'not_found', message: '' } }, { status: 404 })
       : HttpResponse.json({ folders }))),
@@ -74,7 +74,7 @@ describe('the portal home page', () => {
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(NOW * 1000)
     portalApi.rememberCsrf('')
-    server.use(http.get('*/api/v1/info', () => HttpResponse.json(INFO)))
+    server.use(http.get('*/api/v1/info', () => HttpResponse.json({ server: INFO })))
   })
   afterEach(() => { vi.useRealTimers() })
 
@@ -94,7 +94,7 @@ describe('the portal home page', () => {
   it('lists connected desktops instead, and disconnects one after asking', async () => {
     let revoked = ''
     serve({ tokens: [DESKTOP, SCRIPT] })
-    server.use(http.delete('*/api/v1/tokens/:id', ({ params }) => {
+    server.use(http.delete('*/api/v1/me/tokens/:id', ({ params }) => {
       revoked = String(params.id)
       return new HttpResponse(null, { status: 204 })
     }))
@@ -144,7 +144,7 @@ describe('the portal home page', () => {
       http.get('*/api/v1/admin/pools', () => HttpResponse.json({ pools: [{ ...POOL, static: true, waiting: 2 }] })),
       http.get('*/api/v1/admin/members', () => HttpResponse.json({ members: [ADA, BOB, { ...BOB, id: 'm3', status: 'disabled' }] })),
       http.get('*/api/v1/admin/runners', () => HttpResponse.json({ runners: [] })),
-      http.get('*/api/v1/setup', () => HttpResponse.json({})),
+      http.get('*/api/v1/setup', () => HttpResponse.json({ setup: {} })),
     )
     const view = renderPortal()
     const line = await screen.findByTestId('home-server-line')

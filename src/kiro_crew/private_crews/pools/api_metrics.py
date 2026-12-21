@@ -19,10 +19,11 @@ from kiro_crew.private_crews.api_common import (
     ctx_of,
     json_ok,
     member_of,
+    no_content,
     not_found,
     read_body,
 )
-from kiro_crew.private_crews.api_openapi import list_of, ref
+from kiro_crew.private_crews.api_openapi import list_of, ref, wrap
 from kiro_crew.private_crews.pools.metrics import snapshot
 from kiro_crew.private_crews.store import StoreError
 
@@ -37,7 +38,7 @@ TOKEN_BODY = {
 
 async def get_metrics(request: web.Request) -> web.Response:
     ctx = ctx_of(request)
-    return json_ok(await call(ctx, snapshot, ctx))
+    return json_ok({"metrics": await call(ctx, snapshot, ctx)})
 
 
 async def list_tokens(request: web.Request) -> web.Response:
@@ -67,7 +68,7 @@ async def revoke_token(request: web.Request) -> web.Response:
     if not await call(ctx, ctx.store.revoke_metrics_token, token_id):
         raise not_found("metrics token")
     await call(ctx, ctx.audit, member, "metrics_token.revoke", token_id)
-    return web.Response(status=204, headers={"Cache-Control": "no-store"})
+    return no_content()
 
 
 ROUTES: list[Route] = [
@@ -79,7 +80,7 @@ ROUTES: list[Route] = [
         "Runner-pool numbers as JSON: per pool, leases, runners, slots and recent waits",
         access=ACCESS_ADMIN,
         tag="pools",
-        response={"type": "object"},
+        response=wrap("metrics", ref("Metrics")),
     ),
     Route(
         "GET",
