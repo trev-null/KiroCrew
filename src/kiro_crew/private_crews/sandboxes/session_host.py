@@ -438,7 +438,11 @@ class SessionHost:
                             "msg": {
                                 "jsonrpc": "2.0",
                                 "id": client_id,
-                                "error": {"code": -32000, "message": _EXITED},
+                                "error": {
+                                    "code": -32000,
+                                    "message": "The agent on this runner stopped before it answered.",
+                                    "data": SESSION_HOST_REFUSAL_DATA,
+                                },
                             },
                             "to": client,
                         }

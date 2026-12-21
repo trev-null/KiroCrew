@@ -94,7 +94,7 @@ from kiro_crew.private_crews.sandboxes.runners import (
     REGISTER_PATH,
     REPORT_PATH,
 )
-from kiro_crew.private_crews.sandboxes.session_host import SessionHost, host_url
+from kiro_crew.private_crews.sandboxes.session_host import HOST_DIR, SessionHost, host_url
 from kiro_crew.relay_client.protocol import is_loopback_host
 
 logger = logging.getLogger(__name__)
@@ -282,6 +282,7 @@ class RunnerAgent:
         #: Each workspace lease's long-lived processes (its container) and agents.
         self._shells: dict[str, LeaseShell] = {}
         self._hosts: dict[str, SessionHost] = {}
+        self._hosts_resumed = False
 
     def __repr__(self) -> str:
         return f"RunnerAgent(server={self.server!r}, name={self.name!r})"
@@ -403,6 +404,8 @@ class RunnerAgent:
             # A command finishing is reported within a second, not at the next long poll.
             long_poll = min(long_poll, EXEC_POLL_SECONDS)
         self._harvest()
+        if not self._hosts_resumed:
+            self._resume_hosts(http)
         if self._results:
             await self._post(
                 http, REPORT_PATH, {"results": self._results}, bearer=self._runner_token
@@ -499,6 +502,20 @@ class RunnerAgent:
             )
         )
         self._running[work_id] = (str(payload.get("lease_id", "")), task)
+
+    def _resume_hosts(self, http: aiohttp.ClientSession) -> None:
+        """Serve again the chats this runner held when it last stopped.
+
+        A chat lease outlives a restart of its runner, and its agent is reached
+        only through the lease's session host, which a lease start begins; with no
+        new start coming, a held chat's folder (one a host already wrote to) gets
+        its host back here, once per process.
+        """
+        self._hosts_resumed = True
+        for lease_id in sorted(self.workspaces.live() - set(self._hosts)):
+            with contextlib.suppress(SandboxError):
+                if (self.workspaces.path(lease_id) / HOST_DIR).is_dir():
+                    self._start_host(lease_id, http)
 
     def _start_host(self, lease_id: str, http: Optional[aiohttp.ClientSession]) -> None:
         if http is None or lease_id in self._hosts:

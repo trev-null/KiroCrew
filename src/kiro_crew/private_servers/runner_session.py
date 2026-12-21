@@ -38,6 +38,7 @@ from typing import Any, Optional
 
 import aiohttp
 
+from kiro_crew.acp.structured_error_data import SESSION_HOST_REFUSAL_DATA
 from kiro_crew.private_servers import pool_client
 from kiro_crew.private_servers import session_host_contract as contract
 from kiro_crew.private_servers.client import USER_AGENT, ServerRefused
@@ -559,7 +560,8 @@ class RunnerSessionRelay:
             answer = {
                 "jsonrpc": "2.0",
                 "id": msg.get("id"),
-                "error": {"code": -32000, "message": reason},
+                # A sentence for the person: the runtime shows it as it is.
+                "error": {"code": -32000, "message": reason, "data": SESSION_HOST_REFUSAL_DATA},
             }
             with contextlib.suppress(ConnectionError, RuntimeError):
                 writer.write(json.dumps(answer).encode("utf-8") + b"\n")

@@ -15,6 +15,7 @@ import aiohttp
 import pytest
 from private_crews_pool_helpers import LINUX, World, enroll_token, pool_of, world
 
+from kiro_crew.private_crews.ids import new_lease_id
 from kiro_crew.private_crews.pools.leases import PARKED_LOST_DETAIL
 from kiro_crew.private_crews.pools.scaler import Scaler, ScalerError
 from kiro_crew.private_crews.pools.scaler import main as scaler_main
@@ -36,6 +37,7 @@ from kiro_crew.private_crews.sandboxes.runner_pool_agent import (
     protection_for,
     run_lease_command,
 )
+from kiro_crew.private_crews.sandboxes.session_host import HOST_DIR
 
 
 class RecordingProtection:
@@ -212,6 +214,28 @@ async def test_a_drain_an_admin_set_outlives_a_restart(tmp_path: Path) -> None:
             await again.register(http)
             await again.cycle(http, wait=0)
             assert w.ctx.store.runner(first.runner_id).draining
+
+
+@pytest.mark.asyncio
+async def test_a_restarted_runner_serves_its_held_chats_again(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A chat lease outlives its runner's restart; its session host comes back with it."""
+    async with world(tmp_path) as w:
+        pool = await pool_of(w, everyone=True)
+        token = await enroll_token(w, pool["id"])
+        agent = _agent(w, tmp_path / "state", token["secret"])
+        chat, step = new_lease_id(), new_lease_id()
+        # What the runner left: the chat's folder holds its host's records, a step's does not.
+        (agent.workspaces.path(chat) / HOST_DIR).mkdir(parents=True)
+        agent.workspaces.path(step).mkdir(parents=True)
+        started: list[str] = []
+        monkeypatch.setattr(RunnerAgent, "_start_host", lambda self, lid, http: started.append(lid))
+        async with aiohttp.ClientSession() as http:
+            await agent.register(http)
+            await agent.cycle(http, wait=0)
+            await agent.cycle(http, wait=0)
+        assert started == [chat]
 
 
 def test_a_lease_folder_is_named_by_a_lease_id_only(tmp_path: Path) -> None:
