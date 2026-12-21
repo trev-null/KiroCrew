@@ -1,8 +1,7 @@
-// <kc-token-list>: the caller's keys page: their own Kiro API key (<kc-kiro-key>,
-// left out with the `no-kiro-key` attribute) and their API tokens. Creating a
-// token shows its secret once; revoking asks first. Fires `kc-token-create` /
-// `kc-token-revoke` (cancelable), `kc-token-created` (with the token, never the
-// secret) and `kc-token-revoked`. Attributes: `no-header`, `no-kiro-key`.
+// <kc-token-list>: the caller's API tokens. Creating a token shows its secret
+// once; revoking asks first. Fires `kc-token-create` / `kc-token-revoke`
+// (cancelable), `kc-token-created` (with the token, never the secret) and
+// `kc-token-revoked`. Attribute: `no-header`.
 
 import { KcElement, button, confirmDialog, copyText, errorMessage, h, iconButton, modal, timeEl, withBusy } from './base.js';
 import { t } from '../strings.js';
@@ -42,7 +41,7 @@ export class KcTokenList extends KcElement {
     const header = h(
       'header',
       { class: 'page-head', part: 'header' },
-      h('div', null, h('h1', { part: 'title', text: t('tokens.title') }), h('p', { part: 'subtitle', text: this.hasAttribute('no-kiro-key') ? t('tokens.subtitle') : t('tokens.page_subtitle') })),
+      h('div', null, h('h1', { part: 'title', text: t('tokens.title') }), h('p', { part: 'subtitle', text: t('tokens.subtitle') })),
       h('div', { class: 'actions' }, button(t('tokens.new'), { kind: 'primary', iconName: 'plus', part: 'create-button', onClick: () => this.create(), attrs: { 'data-focus-key': 'create' } })),
     );
     let content;
@@ -107,18 +106,7 @@ export class KcTokenList extends KcElement {
         ),
       );
     }
-    if (this.hasAttribute('no-kiro-key')) {
-      this.paint(header, content);
-      return;
-    }
-    if (!this._kiroKey) {
-      // One element for the page's life, so a re-render does not fetch it again.
-      this._kiroKey = document.createElement('kc-kiro-key');
-      this._kiroKey.api = this._client;
-      this._kiroKey.setAttribute('part', 'kiro-key');
-    }
-    const tokensHead = h('div', { class: 'sub-head' }, h('div', null, h('h2', { text: t('tokens.section_title') }), h('p', { text: t('tokens.subtitle') })));
-    this.paint(header, h('div', { class: 'stack' }, this._kiroKey, h('div', null, tokensHead, content)));
+    this.paint(header, content);
   }
 
   create() {

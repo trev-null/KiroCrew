@@ -12,10 +12,9 @@
  */
 import { apiTransport } from '../api/apiTransport'
 import type {
-  ApiToken, AuditEntry, Crew, DeployTemplates, CrewCredentials, Directory, KiroKey, LocalAccount, Me, Member, MetricsSnapshot,
-  MetricsToken, NewPoolToken, PasswordLink, Pool, PoolSettings, PoolToken, PoolTokenKind, Profile,
-  RegistrationToken, RunAsChoices, Runner, RunnerChange, RunnerLease, ServerInfo, SettingsDoc, SettingsList, SettingsView,
-  SetupState, Share,
+  ApiToken, AuditEntry, DeployTemplates, Directory, LocalAccount, Me, Member, MetricsSnapshot, MetricsToken,
+  NewPoolToken, PasswordLink, Pool, PoolSettings, PoolToken, PoolTokenKind, RegistrationToken, Runner, RunnerChange,
+  RunnerLease, ServerInfo, SettingsDoc, SettingsList, SettingsView, SetupState,
 } from './types'
 
 const WRITES = new Set(['POST', 'PUT', 'PATCH', 'DELETE'])
@@ -23,7 +22,7 @@ const WRITES = new Set(['POST', 'PUT', 'PATCH', 'DELETE'])
 export class PortalApiError extends Error {
   readonly status: number
   readonly code: string
-  /** The error object's other fields, such as the credentials a refused share lists. */
+  /** The error object's other fields, beyond its code and message. */
   readonly detail: Record<string, unknown>
   constructor(status: number, code: string, message: string, detail: Record<string, unknown> = {}) {
     super(message || code)
@@ -154,61 +153,13 @@ export class PrivateCrewsApi {
     return answer
   }
 
-  // -- Crews ----------------------------------------------------------------
-  listCrews = async () => (await this.request<{ crews?: Crew[] }>('GET', '/api/v1/crews')).crews ?? []
-  getCrew = async (id: string) => unwrap(await this.request<{ crew?: Crew } & Crew>('GET', `/api/v1/crews/${enc(id)}`))
-  createCrew = async (body: { name: string; profile_id?: string; run_as?: string; folder?: string }) =>
-    unwrap(await this.request<{ crew?: Crew } & Crew>('POST', '/api/v1/crews', { body }))
-  renameCrew = async (id: string, name: string) =>
-    unwrap(await this.request<{ crew?: Crew } & Crew>('PATCH', `/api/v1/crews/${enc(id)}`, { body: { name } }))
-  setCrewRunAs = async (id: string, runAs: string) => {
-    const answer = await this.request<{ crew?: Crew; restart_needed?: boolean } & Crew>('PATCH', `/api/v1/crews/${enc(id)}`, { body: { run_as: runAs } })
-    return { crew: unwrap(answer), restartNeeded: Boolean(answer.restart_needed) }
-  }
-  moveCrew = async (id: string, profileId: string) =>
-    unwrap(await this.request<{ crew?: Crew } & Crew>('PATCH', `/api/v1/crews/${enc(id)}`, { body: { profile_id: profileId } }))
-  deleteCrew = (id: string) => this.request<void>('DELETE', `/api/v1/crews/${enc(id)}`)
-  startCrew = async (id: string) => unwrap(await this.request<{ crew?: Crew } & Crew>('POST', `/api/v1/crews/${enc(id)}/start`))
-  stopCrew = async (id: string) => unwrap(await this.request<{ crew?: Crew } & Crew>('POST', `/api/v1/crews/${enc(id)}/stop`))
-  restartCrew = async (id: string) => unwrap(await this.request<{ crew?: Crew } & Crew>('POST', `/api/v1/crews/${enc(id)}/restart`))
-  /** `{url}`: the one-time link that signs this browser in to the Crew. */
-  openCrew = (id: string, path?: string) =>
-    this.request<{ url: string; expires_in: number; crew?: Crew }>('POST', `/api/v1/crews/${enc(id)}/open`, { body: path ? { path } : {} })
-
-  listShares = async (crewId: string) => (await this.request<{ shares?: Share[] }>('GET', `/api/v1/crews/${enc(crewId)}/shares`)).shares ?? []
-  /** A Crew holding its owner's own credentials is shared only with `confirmCredentials`;
-   *  without it the server answers 409 `personal_credentials_unconfirmed` listing them. */
-  addShare = (crewId: string, grantee: { member_id: string } | { email: string } | { group: string }, confirmCredentials = false) =>
-    this.request<{ share?: Share }>('POST', `/api/v1/crews/${enc(crewId)}/shares`, {
-      body: confirmCredentials ? { ...grantee, confirm_personal_credentials: true } : grantee,
-    })
-  crewCredentials = async (crewId: string): Promise<CrewCredentials> => {
-    const answer = await this.request<Partial<CrewCredentials>>('GET', `/api/v1/crews/${enc(crewId)}/credentials`)
-    return { credentials: answer.credentials ?? [], reported_at: answer.reported_at ?? null }
-  }
-  removeShare = (crewId: string, shareId: string) => this.request<void>('DELETE', `/api/v1/crews/${enc(crewId)}/shares/${enc(shareId)}`)
+  // -- people --------------------------------------------------------------
   directory = async (q: string, signal?: AbortSignal): Promise<Directory> => {
     const answer = await this.request<Partial<Directory>>('GET', '/api/v1/directory', { query: { q }, signal })
     return { members: answer.members ?? [], groups: answer.groups ?? [] }
   }
-  profiles = async () => {
-    const answer = await this.request<{ profiles?: Profile[]; default_profile?: string }>('GET', '/api/v1/profiles')
-    return { profiles: answer.profiles ?? [], defaultProfile: answer.default_profile ?? '' }
-  }
-  runAsChoices = async (): Promise<RunAsChoices> => {
-    const answer = await this.request<Partial<RunAsChoices>>('GET', '/api/v1/run-as')
-    return {
-      default: answer.default ?? '',
-      choices: (answer.choices ?? []).map(c => ({ ...c, harnesses: c.harnesses ?? [] })),
-      kiro_key: answer.kiro_key ?? { set: false, hint: null, updated_at: null },
-      harness_credentials: answer.harness_credentials ?? [],
-    }
-  }
 
-  // -- the member's own keys ------------------------------------------------
-  kiroKey = () => this.request<KiroKey>('GET', '/api/v1/me/kiro-key')
-  setKiroKey = (key: string) => this.request<KiroKey>('PUT', '/api/v1/me/kiro-key', { body: { key } })
-  removeKiroKey = () => this.request<void>('DELETE', '/api/v1/me/kiro-key')
+  // -- the member's API tokens ----------------------------------------------
   listTokens = async () => (await this.request<{ tokens?: ApiToken[] }>('GET', '/api/v1/tokens')).tokens ?? []
   createToken = (name: string) => this.request<{ token: ApiToken; secret: string }>('POST', '/api/v1/tokens', { body: { name } })
   revokeToken = (id: string) => this.request<void>('DELETE', `/api/v1/tokens/${enc(id)}`)
@@ -276,10 +227,6 @@ export class PrivateCrewsApi {
 }
 
 type DeepPartial<T> = { [K in keyof T]?: T[K] extends object ? DeepPartial<T[K]> : T[K] }
-
-function unwrap(answer: { crew?: Crew } & Crew): Crew {
-  return answer.crew ?? answer
-}
 
 /** The one client the portal's screens use. */
 export const portalApi = new PrivateCrewsApi()

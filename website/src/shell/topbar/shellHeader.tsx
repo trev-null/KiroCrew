@@ -41,7 +41,6 @@ import { useExplorePreview } from '../../hooks/usePreviewFlag'
 import { isEmbeddedPane } from '../../lib/embedded'
 import { useAppSelector } from '../../store'
 import { relayHeaderInFront } from '../../store/instancesSlice'
-import { useCrewContext, type CrewContext } from '../../hooks/useCrewContext'
 
 // Lazy, like App.tsx's update-found popup: the pill renders nothing without an update,
 // so its code rides the on-demand chunk instead of the app core.
@@ -51,8 +50,6 @@ const RemoteCrewsWindow = lazy(() => import('../../components/remoteCrewsWindow'
 // The switcher with its Team Crews group, lazy so the relay list's code stays
 // out of the app core. The group renders nothing while the relay viewer is off.
 const TeamCrewsSwitcher = lazy(() => import('../../components/TeamCrewsGroup'))
-// The Crew pill, lazy too: it renders only with a private server to switch to.
-const CrewContextPill = lazy(() => import('../../components/CrewContextPill'))
 
 /** The Crew switcher with Team Crews (the plain one until its code loads); an SSH
  *  pane's own bar lists the Remote Crews its window relays (lib/paneRelayCrews.ts).
@@ -63,11 +60,6 @@ function CrewSwitcher({ compact = false }: { compact?: boolean }) {
       <TeamCrewsSwitcher variant="inline" compact={compact} />
     </Suspense>
   ) : <InstanceTabBar variant="inline" />
-}
-
-/** The Crew pill in its `bar` or `phone` form; nothing until its code loads. */
-function CrewPill({ ctx, form }: { ctx: CrewContext; form: 'bar' | 'phone' }) {
-  return <Suspense fallback={null}><CrewContextPill ctx={ctx} form={form} /></Suspense>
 }
 
 // Corner radius, in px, of the top bar's Liquid Glass pills (the search
@@ -240,7 +232,7 @@ export function ShellHeader({ shell }: { shell: AppShell }) {
     setKiroUsageOpen, kiroUsageState, usageSegmentHidden, kiroSignInPrompt, openKiroSignIn, metrics, capsuleCollapsed, setCapsuleCollapsed,
     capsuleLayoutPulse, pulseCapsuleLayout, sysMetrics, metricsProbeRef, metricsGroupRef, capsuleFold, setReportProblemOpen,
     requestFeature, toggleNav, mobileSingle, membersRoute, membersBarPending, mobileNavOpen, topbarSearch,
-    relayPaneHeader, offlineCause,
+    relayPaneHeader,
   } = shell
   // The two forms a relay Crew tab gives this bar (#42922). Each is decided
   // here and read below, so what either row holds changes in one place.
@@ -279,14 +271,6 @@ export function ShellHeader({ shell }: { shell: AppShell }) {
     : searchShortcut
       ? i18nT('app.search_everywhere_k', { shortcut: searchShortcut })
       : i18nT('components.commandPalette.search_everywhere')
-  // The Crew pill (components/CrewContextPill.tsx): null unless this dashboard is
-  // a hosted Crew or is connected to a private server, and never in a pane's or a
-  // tab strip's form, whose Crew is the window's tab strip's to name.
-  const crewContextRead = useCrewContext()
-  const crewContext = paneForm || tabStripOnly ? null : crewContextRead
-  // Inside a hosted Crew the pill names the Crew and is its switcher, and the
-  // Crew has no tabs of its own, so the Crew switcher is not drawn beside it.
-  const hostedPill = crewContext?.kind === 'hosted'
   // The search trigger, one element whether or not the Crew pill lies over its
   // left end (below). The trigger IS a Liquid Glass pane (components/Glass.tsx,
   // chip recipe) rendered as the button, the same material as the sidebar's
@@ -477,9 +461,7 @@ export function ShellHeader({ shell }: { shell: AppShell }) {
           )}
           {/* Desktop app only: the same switcher, plus Team Crews while the relay
               viewer is on. Until its code loads, the plain switcher stands in. */}
-          {!paneForm && !hostedPill && <CrewSwitcher />}
-          {/* A phone has no search field in its bar, so the pill sits here. */}
-          {isMobile && crewContext && <CrewPill ctx={crewContext} form="phone" />}
+          {!paneForm && <CrewSwitcher />}
           </div>
         </div>
         )}
@@ -500,9 +482,7 @@ export function ShellHeader({ shell }: { shell: AppShell }) {
                 (`?relay_crew=`) is read at every width. On the Bots page its chips
                 are icon-only: that bar also holds the Bot's centred identity stack,
                 and a named chip pushes the drawer toggle under it. */}
-            {!paneForm && !hostedPill && <CrewSwitcher compact={membersRoute} />}
-            {/* The phone form of the top bar's Crew pill: no search field here. */}
-            {crewContext && <CrewPill ctx={crewContext} form="phone" />}
+            {!paneForm && <CrewSwitcher compact={membersRoute} />}
             {!tabStripOnly && getTopBarWidgets().map(w => (
               <ErrorBoundary key={w.id} scope={`topbar-widget:${w.id}`} fallback={null}>
                 <w.component />
@@ -535,23 +515,7 @@ export function ShellHeader({ shell }: { shell: AppShell }) {
             search, or the owning app's launcher. */}
         {!isMobile && !tabStripOnly && (
           <div data-topbar-overlay className="flex items-center gap-1.5 min-w-0">
-          {/* With a Crew pill to show (components/CrewContextPill.tsx), the
-              field holds it at its top left: the pill is laid over the
-              trigger's left end, not inside the button, so it opens its own
-              menu and never the search, and the trigger's label starts after
-              the width the pill reports (`--tb-pill-w`). The trigger is the
-              same element either way. With the search hidden the pill stands
-              alone in this cell. */}
-          {searchHidden && crewContext && <CrewPill ctx={crewContext} form="bar" />}
-          {!searchHidden && !crewContext && searchTrigger}
-          {!searchHidden && crewContext && (
-          <div data-testid="topbar-search-group" className="tb-search-group relative flex flex-1 min-w-0">
-            {searchTrigger}
-            <div className="absolute left-0.5 top-0.5 bottom-0.5 flex items-center max-w-[60%]">
-              <CrewPill ctx={crewContext} form="bar" />
-            </div>
-          </div>
-          )}
+          {!searchHidden && searchTrigger}
           {/* Focus mode. `aria-pressed` rather than a second label, so a screen
               reader gets the state from the control instead of from copy that
               would have to be kept in step with the icon. Not drawn on a touch
@@ -960,11 +924,8 @@ export function ShellHeader({ shell }: { shell: AppShell }) {
             desktop notice, announced: nothing else on the phone speaks it.
             `pointer-events-none`: the strip hangs over the top 24px of
             whatever <main> paints; a readout must not swallow the taps and
-            scroll starts that land there while the socket is down.
-            A hosted Crew's restart is the exception: the shell's restart
-            banner (CrewRestartBanner, role="status") already says it in the
-            very 24px this strip hangs over, so the strip would cover it. */}
-        {isMobile && !tabStripOnly && !connected && !gatewayConnecting && !authRequired && !relayRetrying && offlineCause !== 'restarting' && (
+            scroll starts that land there while the socket is down. */}
+        {isMobile && !tabStripOnly && !connected && !gatewayConnecting && !authRequired && !relayRetrying && (
           <ErrorNotice
             variant="inline"
             noHandoffReason="The gateway is offline, so a hand-off to the agent cannot be delivered."

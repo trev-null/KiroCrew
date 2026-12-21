@@ -5,11 +5,9 @@ admin minted or a pool's reusable enrollment token, and keeps the runner token
 it gets back in an owner-only file in its state directory, so a restart never
 needs a new registration (an ``--ephemeral`` runner keeps it in memory only and
 exits after its one lease). Then it
-long-polls the server for work, does each item with its engine
-(:mod:`~kiro_crew.private_crews.sandboxes.runner_engines`), and reports the
-outcome together with what it observes of every Crew it holds. While the server
-cannot be reached it backs off, up to :data:`BACKOFF_MAX` seconds, and the Crews
-it runs keep running.
+long-polls the server for its leases' work and reports each outcome. While the
+server cannot be reached it backs off, up to :data:`BACKOFF_MAX` seconds, and its
+leases' commands keep running.
 
 A pool runner also reports its facts with every poll, rotates its token when a
 poll asks, holds a folder per lease (:mod:`.runner_pool_agent`), keeps its
@@ -18,7 +16,7 @@ SIGTERM drains: nothing new is placed on it, and it exits once its leases end.
 A second SIGTERM exits at once.
 
 The server URL must be ``https://`` unless it names this machine's loopback: the
-runner token and every crew key travel on that connection.
+runner token and every snapshot key travel on that connection.
 """
 
 from __future__ import annotations
@@ -76,19 +74,10 @@ from kiro_crew.private_crews.sandboxes.lease_isolation import (
     supported_isolations,
     sysbox_in,
 )
-from kiro_crew.private_crews.sandboxes.runner_engines import (
-    ContainerEngine,
-    Engine,
-    Launch,
-    ProcessEngine,
-    check_env,
-    crew_id_of,
-)
 from kiro_crew.private_crews.sandboxes.runner_lease_shell import LeaseShell
 from kiro_crew.private_crews.sandboxes.runner_pool_agent import (
     LEASES_ONLY_ENGINE,
     PROTECTIONS,
-    LeasesOnlyEngine,
     LeaseWorkspaces,
     Protection,
     detect_facts,
@@ -98,9 +87,6 @@ from kiro_crew.private_crews.sandboxes.runner_pool_agent import (
     unpack_upload,
 )
 from kiro_crew.private_crews.sandboxes.runners import (
-    ACTION_DELETE,
-    ACTION_START,
-    ACTION_STOP,
     LONG_POLL_SECONDS,
     POLL_PATH,
     REGISTER_PATH,
@@ -120,7 +106,7 @@ SNAPSHOT_SCRATCH = "snapshots"
 EXEC_POLL_SECONDS = 1.0
 #: The longest one snapshot upload or download may take.
 SNAPSHOT_TRANSFER_SECONDS = 3600.0
-#: Crews a container runner runs at once unless ``--capacity`` says otherwise.
+#: Leases a runner holds at once unless ``--capacity`` says otherwise.
 DEFAULT_CAPACITY = 4
 BACKOFF_MIN = 1.0
 BACKOFF_MAX = 60.0
@@ -200,8 +186,7 @@ class RunnerAgent:
         labels: Sequence[str],
         capacity: int,
         state_dir: Path,
-        isolation: str,
-        engine: Engine,
+        engine: str,
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
         long_poll: float = LONG_POLL_SECONDS,
         ephemeral: bool = False,
@@ -221,7 +206,7 @@ class RunnerAgent:
         self.labels = list(labels)
         self.capacity = capacity
         self.state = RunnerState(state_dir)
-        self.isolation = isolation
+        #: ``docker`` or ``podman``, or :data:`LEASES_ONLY_ENGINE` for none.
         self.engine = engine
         self.sleep = sleep
         self.long_poll = long_poll
@@ -230,7 +215,7 @@ class RunnerAgent:
         self._results: list[dict[str, Any]] = []
         self._stopping = asyncio.Event()
         self.ephemeral = ephemeral
-        self.facts = dict(facts) if facts is not None else detect_facts(engine.name)
+        self.facts = dict(facts) if facts is not None else detect_facts(engine)
         self.protection = protection
         self.workspaces = LeaseWorkspaces(state_dir)
         self.pooled = False
@@ -245,7 +230,7 @@ class RunnerAgent:
             ISOLATION_CONTAINER if lease_image else ISOLATION_PROCESS,
         )
         self.nested = nested
-        #: The container engine lease containers run on when Crews use none.
+        #: The container engine binary lease containers run on, when there is one.
         self.lease_engine = lease_engine
         #: Lease commands running in the background, by work id, with their lease.
         self._running: dict[int, tuple[str, asyncio.Task[dict[str, Any]]]] = {}
@@ -263,8 +248,7 @@ class RunnerAgent:
             "version": __version__,
             "platform": sys.platform,
             "machine": platform.machine(),
-            "engine": self.engine.name,
-            "isolation": self.isolation,
+            "engine": self.engine,
             # What an admin may offer this runner's leases (``pools.runner_settings``).
             "isolations": list(self.lease_isolations),
             "nested": self.nested or None,
@@ -369,10 +353,7 @@ class RunnerAgent:
         self._harvest()
         if self._results:
             await self._post(
-                http,
-                REPORT_PATH,
-                {"results": self._results, "crews": await self._observe()},
-                bearer=self._runner_token,
+                http, REPORT_PATH, {"results": self._results}, bearer=self._runner_token
             )
             self._results = []
         if self.draining and not self._drain_told:
@@ -382,7 +363,6 @@ class RunnerAgent:
             POLL_PATH,
             {
                 "wait": long_poll,
-                "crews": await self._observe(),
                 "info": self.info(),
                 "facts": self.facts,
                 "working": sorted(self._running),
@@ -408,20 +388,10 @@ class RunnerAgent:
             self._results.append(await self.do(item, http))
         if self._results:
             await self._post(
-                http,
-                REPORT_PATH,
-                {"results": self._results, "crews": await self._observe()},
-                bearer=self._runner_token,
+                http, REPORT_PATH, {"results": self._results}, bearer=self._runner_token
             )
             self._results = []
         return len(items)
-
-    async def _observe(self) -> dict[str, dict[str, str]]:
-        try:
-            return await self.engine.observe()
-        except SandboxError as exc:
-            logger.warning("could not list this runner's Crews: %s", exc)
-            return {}
 
     async def do(
         self, item: dict[str, Any], http: Optional[aiohttp.ClientSession] = None
@@ -433,28 +403,14 @@ class RunnerAgent:
         payload: dict[str, Any] = raw_payload if isinstance(raw_payload, dict) else {}
         if action in LEASE_ACTIONS:
             return await self._lease_work(work_id, str(action), item, payload, http)
-        try:
-            name = str(payload.get("name", ""))
-            if crew_id_of(name) != item.get("crew_id"):
-                raise SandboxError("the work names another Crew's sandbox")
-            if action == ACTION_START:
-                detail = await self.engine.start(self._launch(item, payload, name))
-            elif action == ACTION_STOP:
-                detail = await self.engine.stop(name)
-            elif action == ACTION_DELETE:
-                detail = await self.engine.delete(name)
-            else:
-                raise SandboxError(f"unknown work {action!r}")
-        except SandboxError as exc:
-            logger.warning("work %s (%s) failed: %s", work_id, action, exc)
-            return {"id": work_id, "ok": False, "detail": short_detail(exc)}
-        return {"id": work_id, "ok": True, "detail": short_detail(detail)}
+        logger.warning("work %s asks for %r, which this runner does not do", work_id, action)
+        return {"id": work_id, "ok": False, "detail": f"unknown work {action!r}"}
 
     # -- lease streams and session hosts ----------------------------------------------------
     def shell_for(self, lease_id: str) -> LeaseShell:
         shell = self._shells.get(lease_id)
         if shell is None:
-            engine = getattr(self.engine, "binary", None)
+            engine = self.lease_engine or None
             shell = self._shells[lease_id] = LeaseShell(
                 lease_id,
                 self.workspaces.path(lease_id),
@@ -529,7 +485,7 @@ class RunnerAgent:
             folder = self.workspaces.path(lease_id)
             if upload_id:
                 await self._fetch_upload(http, lease_id, upload_id, folder)
-            engine = getattr(self.engine, "binary", None) or self.lease_engine or None
+            engine = self.lease_engine or None
             isolation = self.workspaces.isolation(lease_id) or self.lease_isolations[0]
             code, output, detail = await run_lease_command(
                 command,
@@ -758,27 +714,6 @@ class RunnerAgent:
             sealed.unlink(missing_ok=True)
         return "workspace restored"
 
-    def _launch(self, item: dict[str, Any], payload: dict[str, Any], name: str) -> Launch:
-        isolation = payload.get("isolation") or "container"
-        if isolation != self.isolation:
-            raise SandboxError(f"this runner runs {self.isolation} isolation, not {isolation}")
-        env_raw = payload.get("env")
-        secrets_raw = item.get("secrets")
-        if not isinstance(env_raw, dict) or not isinstance(secrets_raw, dict):
-            raise SandboxError("the start work carries no launch environment")
-        env = check_env(env_raw)
-        env.update(check_env(secrets_raw))
-        raw_resources = payload.get("resources")
-        resources: dict[str, Any] = raw_resources if isinstance(raw_resources, dict) else {}
-        return Launch(
-            crew_id=crew_id_of(name),
-            name=name,
-            image=str(payload.get("image", "")),
-            env=env,
-            cpu=str(resources.get("cpu") or ""),
-            memory=str(resources.get("memory") or ""),
-        )
-
     # -- the loop --------------------------------------------------------------------
     def stop(self) -> None:
         """The first stop of a pool runner holding leases drains; any other stop is now."""
@@ -851,7 +786,6 @@ class RunnerAgent:
                 await self._hosts.pop(lease_id).stop()
             if owned:
                 await session.close()
-            await self.engine.close()
 
     async def _pause(self, seconds: float) -> None:
         stopping = asyncio.ensure_future(self._stopping.wait())
@@ -870,7 +804,7 @@ class RunnerAgent:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="kirocrew private-crews runner",
-        description="Run Private Shared Crews sandboxes on this machine for a server.",
+        description="Hold a Private Shared Crews server's runner leases on this machine.",
     )
     parser.add_argument("--server", required=True, help="the server's public URL")
     parser.add_argument(
@@ -912,14 +846,14 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--labels",
         default="",
-        help="comma-separated labels profiles can ask for, each one the registration token grants",
+        help="comma-separated labels, each one the registration token grants",
     )
     parser.add_argument(
         "--capacity",
         type=int,
         default=None,
-        help="the most Crews or leases it holds at once (default: what its CPU and memory"
-        f" recommend, else {DEFAULT_CAPACITY}; a process runner holds one). An admin can"
+        help="the most leases it holds at once (default: what its CPU and memory"
+        f" recommend, else {DEFAULT_CAPACITY}. An admin can"
         " change it on the runner's page",
     )
     parser.add_argument(
@@ -938,12 +872,11 @@ def build_parser() -> argparse.ArgumentParser:
         " or off",
     )
     parser.add_argument("--state-dir", default=str(DEFAULT_STATE_DIR), help="where it keeps state")
-    parser.add_argument("--isolation", choices=("container", "process"), default="container")
     parser.add_argument(
         "--engine",
         choices=("docker", "podman", LEASES_ONLY_ENGINE),
         default="docker",
-        help=f"what runs Crews; {LEASES_ONLY_ENGINE} for a pool runner that holds leases only",
+        help=f"the container engine --lease-image runs on; {LEASES_ONLY_ENGINE} for none",
     )
     return parser
 
@@ -960,25 +893,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     state_dir = Path(args.state_dir).expanduser().resolve()
     labels = [label.strip().lower() for label in args.labels.split(",") if label.strip()]
     capacity = args.capacity
-    if args.isolation == "process":
-        if capacity not in (None, 1):
-            print(
-                "kirocrew private-crews runner: a process runner holds one Crew, since its"
-                " Crews would share one operating system user; use --capacity 1 or containers",
-                file=sys.stderr,
-            )
-            return EXIT_USAGE
-        capacity = 1
     try:
         mkdirs_owner_only(state_dir)
-        engine: Engine
-        if args.isolation == "process":
-            engine = ProcessEngine(state_dir)
-        elif args.engine == LEASES_ONLY_ENGINE:
-            engine = LeasesOnlyEngine()
-        else:
-            engine = ContainerEngine(args.engine, state_dir)
-        facts = detect_facts(engine.name, gpu=args.gpu)
+        facts = detect_facts(args.engine, gpu=args.gpu)
         if not token and RunnerState(state_dir).load(_origin(args.server)) is None:
             raise AgentError(
                 f"--token or --enrollment-token (or {TOKEN_ENV}) is required to register"
@@ -1011,7 +928,6 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             ephemeral=args.ephemeral,
             lease_image=args.lease_image,
             engine=args.engine,
-            isolation=args.isolation,
             unisolated=args.unisolated_leases,
         )
         if problem:
@@ -1023,8 +939,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             labels=labels,
             capacity=capacity,
             state_dir=state_dir,
-            isolation=args.isolation,
-            engine=engine,
+            engine=args.engine,
             ephemeral=args.ephemeral,
             facts=facts,
             protection=protection_for(args.protect),
@@ -1064,7 +979,6 @@ def lease_isolation_problem(
     ephemeral: bool,
     lease_image: str,
     engine: str,
-    isolation: str,
     unisolated: bool,
 ) -> str:
     """Why this runner may not hold leases as set up; ``""`` when it may.
@@ -1074,7 +988,7 @@ def lease_isolation_problem(
     The second needs a runner that keeps no token on disk (``--ephemeral``), or the
     operator's ``--unisolated-leases``.
     """
-    if lease_image and (engine == LEASES_ONLY_ENGINE or isolation == "process"):
+    if lease_image and engine == LEASES_ONLY_ENGINE:
         return "--lease-image needs a container engine (--engine docker or podman)"
     if pooled and not (lease_image or ephemeral or unisolated):
         return (

@@ -55,7 +55,6 @@ import { catchupSlots, createChunkWatch, type ChunkWatch } from './websocket/chu
 import { spawnApprovalParts } from '../utils/spawnApprovalText'
 import { SilenceWatchdog, type SilenceWatchdogHost } from '../utils/socketSilenceWatchdog'
 import { decodeFrame } from './websocket/frames'
-import { applyCrewRestartFrame } from '../utils/crewRestart'
 import { useStreamBuffers } from './websocket/streamBuffers'
 import { useVoicePlayback } from './websocket/voicePlayback'
 import { useRowDeliveryWatchdog } from './websocket/rowDeliveryWatchdog'
@@ -354,10 +353,6 @@ export function useWebSocket() {
             slotList.onSlotsDiff(data, e.data as string, () => {
               if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'slots_resync' }))
             })
-            break
-          case 'crew_restart':
-            // A hosted Crew draining before its sandbox stops (shell banner).
-            applyCrewRestartFrame(data)
             break
           case 'credential_redaction_changed':
             handleCredentialRedactionChanged(queryClient, msg.data as { enabled?: unknown; changed_at?: unknown } | undefined)

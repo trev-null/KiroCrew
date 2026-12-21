@@ -1,11 +1,10 @@
-"""The caller and the server: ``/info``, ``/me``, ``/profiles``, ``/directory``, ``/tokens``.
+"""The caller and the server: ``/info``, ``/me``, ``/directory``, ``/tokens``.
 
 ``GET /api/v1/info`` is the public call a sign-in page or an embedding console
 needs before anyone signs in: the product's name and look, the sign-in
 providers, whether password, developer sign-in and the hosted portal are on,
 and whether the server still needs its first administrator. Every branding
-field in it is cosmetic; ``kirocrew private-crews join`` seeds each hosted
-Crew's ``dashboard.white_label`` from the same answer. Nothing that decides
+field in it is cosmetic. Nothing that decides
 access (the embedding origins among them) is ever part of it.
 
 A member API token (``pcs_pat_...``) is shown once, when it is made, and stored
@@ -15,7 +14,7 @@ tokens would turn one leak into a permanent one.
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Optional
 
 from aiohttp import web
 
@@ -31,14 +30,21 @@ from kiro_crew.private_crews.api_common import (
     query_text,
     read_body,
 )
-from kiro_crew.private_crews.api_crews import NAME_SCHEMA, person
 from kiro_crew.private_crews.config import ServerConfig
-from kiro_crew.private_crews.store import WebSession
+from kiro_crew.private_crews.store import Member, WebSession
 from kiro_crew.private_crews.web_auth import SESSION_KEY
 
 API_VERSION = 1
 MAX_TOKEN_DAYS = 365
 DIRECTORY_LIMIT = 20
+
+NAME_SCHEMA: dict[str, Any] = {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 64,
+    "x-trim": True,
+    "description": "1 to 64 characters, no control characters.",
+}
 
 CREATE_TOKEN_BODY: dict[str, Any] = {
     "type": "object",
@@ -100,28 +106,15 @@ async def me(request: web.Request) -> web.Response:
     )
 
 
-async def profiles(request: web.Request) -> web.Response:
-    config = ctx_of(request).config
-    return json_ok(
-        {
-            "profiles": [
-                {
-                    "id": p.id,
-                    "name": p.name,
-                    "backend": p.backend,
-                    "cpu": p.cpu or None,
-                    "memory": p.memory or None,
-                    "disk": p.disk or None,
-                    "idle_stop_minutes": p.idle_stop_minutes,
-                    "default": p.id == config.default_profile,
-                }
-                # A retired profile takes no new Crew, so no picker offers it.
-                for p in config.profiles
-                if not p.retired
-            ],
-            "default_profile": config.default_profile or None,
-        }
-    )
+def person(member: Optional[Member], member_id: str = "") -> dict[str, Any]:
+    """The public label of a member: never their provider, subject or groups.
+
+    The email only when it is verified, so no one shows as a colleague by an
+    address they only claimed.
+    """
+    if member is None:
+        return {"id": member_id, "name": "", "email": ""}
+    return {"id": member.id, "name": member.name, "email": member.verified_email}
 
 
 async def directory(request: web.Request) -> web.Response:

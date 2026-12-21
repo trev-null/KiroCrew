@@ -14,7 +14,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Plus, RefreshCw, Server, Unplug } from 'lucide-react'
 import { api, type PrivateServer } from '../../api/client'
 import {
-  PRIVATE_SERVERS_KEY, PRIVATE_SERVER_CREWS_KEY, privateServerErrorCode, privateServerRefusalText, usePrivateServers,
+  PRIVATE_SERVERS_KEY, privateServerErrorCode, privateServerRefusalText, usePrivateServers,
 } from '../../hooks/usePrivateServers'
 import { fmtNumber } from '../../i18n/format'
 import ConnectPrivateServerDialog, { ServerMark } from '../../components/ConnectPrivateServerDialog'
@@ -65,7 +65,6 @@ function ServerRow({ server, onReconnect }: { server: PrivateServer; onReconnect
     mutationFn: () => api.privateServerDisconnect(server.id),
     onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: PRIVATE_SERVERS_KEY })
-      void queryClient.invalidateQueries({ queryKey: PRIVATE_SERVER_CREWS_KEY })
     },
   })
   const askDisconnect = async () => {

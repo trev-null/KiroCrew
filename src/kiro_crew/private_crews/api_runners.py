@@ -80,8 +80,7 @@ def runner_view(
 
 
 def _views_sync(ctx: ServerContext, store: Store) -> list[dict[str, Any]]:
-    # A runner's slots hold Crews and, for a pool's runner, leases: both are its load.
-    crews = store.runner_load()
+    # A runner's slots hold leases: they are its load.
     leases = store.runner_lease_load()
     pools = {p.id: p.name for p in store.pools()}
     now = ctx.clock()
@@ -89,7 +88,7 @@ def _views_sync(ctx: ServerContext, store: Store) -> list[dict[str, Any]]:
         runner_view(
             r,
             now=now,
-            load=crews.get(r.id, 0) + leases.get(r.id, 0),
+            load=leases.get(r.id, 0),
             pool_name=pools.get(r.pool_id or ""),
         )
         for r in store.runners()
@@ -105,7 +104,7 @@ def _detail_sync(ctx: ServerContext, store: Store, runner_id: str) -> Optional[d
     view = runner_view(
         runner,
         now=ctx.clock(),
-        load=store.runner_load().get(runner.id, 0) + store.runner_lease_load().get(runner.id, 0),
+        load=store.runner_lease_load().get(runner.id, 0),
         pool_name=pool.name if pool else None,
     )
     owners: dict[str, Optional[str]] = {}

@@ -111,8 +111,6 @@ export const ACTION_KEYS: Readonly<Record<string, string>> = {
 const CATEGORIES: { prefix: string; key: string }[] = [
   { prefix: '', key: 'privateCrews.audit.cat_all' },
   { prefix: 'auth.', key: 'privateCrews.audit.cat_auth' },
-  { prefix: 'crew.', key: 'privateCrews.audit.cat_crew' },
-  { prefix: 'share.', key: 'privateCrews.audit.cat_share' },
   { prefix: 'member.', key: 'privateCrews.audit.cat_member' },
   { prefix: 'pool.', key: 'privateCrews.audit.cat_pool' },
   { prefix: 'lease.', key: 'privateCrews.audit.cat_lease' },

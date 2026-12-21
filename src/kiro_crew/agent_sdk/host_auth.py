@@ -80,23 +80,15 @@ from kiro_crew.agent_sdk.backends import (
     ACP_BACKEND_STRANDS,
     ACP_BACKENDS_KNOWN,
 )
-from kiro_crew.agent_sdk.host_auth_sign_in import (
-    ANTHROPIC_API_KEY_ENV,
-    KIRO_API_KEY_ENV,
-    REMOTE_SIGN_IN_HARNESS_KEY,
-    REMOTE_SIGN_IN_KIRO_DEVICE,
-    REMOTE_SIGN_IN_LIMITED_TOKEN,
-    REMOTE_SIGN_IN_METHODS,
-    REMOTE_SIGN_IN_SERVER_KEY,
-    REMOTE_SIGN_IN_TERMINAL,
-    LimitedTokenSignIn,
-    check_remote_sign_in,
-)
 from kiro_crew.kiro_cli_bundle import (
     KIRO_CLI_LOGIN_COMMAND,
     powershell_single_quoted,
     spawn_login_command,
 )
+
+#: The variables a harness reads as its model credential (``server_credential_env``).
+KIRO_API_KEY_ENV = "KIRO_API_KEY"
+ANTHROPIC_API_KEY_ENV = "ANTHROPIC_API_KEY"
 
 # ── Where a harness's entitlement comes from ──
 # Named sources rather than a free string: the doctor row, the panel and the
@@ -297,27 +289,13 @@ class AgentAuthDeclaration:
     #: (or have not been captured yet).
     signed_out_signature: str = ""
 
-    #: The sign-ins of this harness a person can complete from a browser that is
-    #: not on the Crew's machine, each one of :data:`REMOTE_SIGN_IN_METHODS`, in the
-    #: order a person is pointed at them. Empty, the default, means none can: a
-    #: hosted Crew shows the harness as not available rather than offering a
-    #: switch whose sign-in cannot finish. Opt-in, like every capability here, so
-    #: a harness added later is unavailable on a hosted Crew until someone has
-    #: checked how it signs in.
-    remote_sign_in: Tuple[str, ...] = ()
-
-    #: The environment variables a host may deliver to sign this harness in
-    #: (:data:`REMOTE_SIGN_IN_SERVER_KEY`), each one the harness itself reads as its
-    #: model credential when it is in the environment it is spawned with. Declared
-    #: here, beside the sign-ins, so a host that delivers credentials (a Private
-    #: Shared Crews service account) learns which names sign which harness in from
-    #: the harness rather than from a list of its own. Non-empty exactly when
-    #: :attr:`remote_sign_in` names :data:`REMOTE_SIGN_IN_SERVER_KEY`.
+    #: The environment variables that sign this harness in when they are in the
+    #: environment it is spawned with, each one the harness itself reads as its
+    #: model credential. Declared here, beside the sign-ins, so a Private Shared
+    #: Crews server suggests which sign-ins a member keeps for chats on its runner
+    #: pools (``private_crews.harness_profiles``) from the harness rather than from
+    #: a list of its own.
     server_credential_env: Tuple[str, ...] = ()
-
-    #: How the harness takes a :data:`REMOTE_SIGN_IN_LIMITED_TOKEN` sign-in, set
-    #: exactly when :attr:`remote_sign_in` names it.
-    limited_token: Optional[LimitedTokenSignIn] = None
 
     # There is deliberately NO field for re-exposing a file the mask hides.
     #
@@ -349,9 +327,6 @@ class AgentAuthDeclaration:
             raise ValueError(f"{self.backend!r} declares no sign-in remedy")
         if not self.signed_out_message.strip():
             raise ValueError(f"{self.backend!r} declares no signed-out message")
-        check_remote_sign_in(
-            self.backend, self.remote_sign_in, self.server_credential_env, self.limited_token
-        )
         if self.signed_out_signature and not self.signed_out_signature.strip():
             # A blank phrase is a substring of every error, so it would make every
             # failure of this harness terminal and hide its real cause.
@@ -501,10 +476,6 @@ AGENT_AUTH_DECLARATIONS: Tuple[AgentAuthDeclaration, ...] = (
         signed_out_message=_KIRO_SIGNED_OUT,
         host_logout_retires_children=True,
         entitlement_source=ENTITLEMENT_HOST_IDENTITY_STORE,
-        # kiro-cli reads ``KIRO_API_KEY`` itself, and ``kiro-cli login --use-device-flow``
-        # in the Terminal ends on a device code; its default browser login waits on a
-        # loopback callback and cannot.
-        remote_sign_in=(REMOTE_SIGN_IN_SERVER_KEY, REMOTE_SIGN_IN_TERMINAL),
         server_credential_env=(KIRO_API_KEY_ENV,),
     ),
     AgentAuthDeclaration(
@@ -528,11 +499,6 @@ AGENT_AUTH_DECLARATIONS: Tuple[AgentAuthDeclaration, ...] = (
         signed_out_message=_KAS_SIGNED_OUT,
         host_logout_retires_children=True,
         entitlement_source=ENTITLEMENT_HOST_IDENTITY_STORE,
-        # The Kiro sign-in card's device-code transport for every provider it offers
-        # (Builder ID, company SSO, Google, GitHub), which a relayed request always gets
-        # (``auth.shape.transport_for_request``), and ``KIRO_API_KEY`` under
-        # ``agent.kas_api_key_sign_in``.
-        remote_sign_in=(REMOTE_SIGN_IN_KIRO_DEVICE, REMOTE_SIGN_IN_SERVER_KEY),
         server_credential_env=(KIRO_API_KEY_ENV,),
     ),
     AgentAuthDeclaration(
@@ -570,8 +536,6 @@ AGENT_AUTH_DECLARATIONS: Tuple[AgentAuthDeclaration, ...] = (
         # Its credential is not the host's: a kiro-cli logout cannot bear on it.
         host_logout_retires_children=False,
         entitlement_source=ENTITLEMENT_HOST_VAULT,
-        # Every provider setting it needs is typed into its Model provider card.
-        remote_sign_in=(REMOTE_SIGN_IN_HARNESS_KEY,),
     ),
     AgentAuthDeclaration(
         backend=ACP_BACKEND_CODEX,
@@ -600,10 +564,6 @@ AGENT_AUTH_DECLARATIONS: Tuple[AgentAuthDeclaration, ...] = (
         # is still authenticated.
         host_logout_retires_children=False,
         entitlement_source=ENTITLEMENT_OWN_CREDENTIAL_FILE,
-        # ``codex login --device-auth`` ends on a device code and ``codex login
-        # --with-api-key`` reads the key from its input; plain ``codex login`` waits on a
-        # loopback callback and cannot.
-        remote_sign_in=(REMOTE_SIGN_IN_TERMINAL,),
     ),
     AgentAuthDeclaration(
         backend=ACP_BACKEND_CLAUDE,
@@ -626,30 +586,7 @@ AGENT_AUTH_DECLARATIONS: Tuple[AgentAuthDeclaration, ...] = (
         ),
         host_logout_retires_children=False,
         entitlement_source=ENTITLEMENT_OWN_CREDENTIAL_FILE,
-        # ``ANTHROPIC_API_KEY`` in the gateway's environment reaches the adapter (the
-        # spawn scrub leaves the ``ANTHROPIC_*`` namespace alone), and Claude Code run
-        # through its Agent SDK uses that key whenever it is present, ahead of any
-        # stored ``/login``, with no approval prompt (its authentication docs:
-        # "In non-interactive mode (-p), the key is always used when present").
-        # ``claude``'s ``/login`` prints the sign-in address and takes the code the page
-        # shows pasted back when no browser opens on its machine.
-        # ``claude setup-token`` runs the same browser authorization as ``/login``,
-        # takes the code pasted back, prints a one-year token limited to inference
-        # (no claude.ai connectors, no Remote Control) and saves it nowhere; Claude
-        # Code reads it from ``CLAUDE_CODE_OAUTH_TOKEN``, below the two variables
-        # named here and ``apiKeyHelper``, above any stored ``/login``.
-        remote_sign_in=(
-            REMOTE_SIGN_IN_SERVER_KEY,
-            REMOTE_SIGN_IN_LIMITED_TOKEN,
-            REMOTE_SIGN_IN_TERMINAL,
-        ),
         server_credential_env=(ANTHROPIC_API_KEY_ENV,),
-        limited_token=LimitedTokenSignIn(
-            env="CLAUDE_CODE_OAUTH_TOKEN",
-            command=("claude", "setup-token"),
-            token_prefix="sk-ant-oat",
-            outranked_by=("ANTHROPIC_AUTH_TOKEN", ANTHROPIC_API_KEY_ENV),
-        ),
     ),
     AgentAuthDeclaration(
         backend=ACP_BACKEND_OPENCODE,
@@ -692,9 +629,6 @@ AGENT_AUTH_DECLARATIONS: Tuple[AgentAuthDeclaration, ...] = (
         # is still authenticated.
         host_logout_retires_children=False,
         entitlement_source=ENTITLEMENT_OWN_CREDENTIAL_FILE,
-        # ``opencode auth login`` takes a provider key at its prompt, or a pasted code
-        # or device code for the providers that sign in with an account.
-        remote_sign_in=(REMOTE_SIGN_IN_TERMINAL,),
         # opencode 1.19.1, driven live against a provider that answers 401, drops
         # the status and answers ``session/prompt`` with -32603 ``Internal error:
         # Incorrect API key provided.`` (data ``errorName: "APIError"``, which it
@@ -775,8 +709,6 @@ AGENT_AUTH_DECLARATIONS: Tuple[AgentAuthDeclaration, ...] = (
         # still reach its model.
         host_logout_retires_children=False,
         entitlement_source=ENTITLEMENT_OWN_CREDENTIAL_FILE,
-        # ``goose configure`` takes the provider key at its prompt.
-        remote_sign_in=(REMOTE_SIGN_IN_TERMINAL,),
         # goose 1.62.0, driven live with no provider configured, answers
         # ``session/new`` with -32603 and ``Failed to resolve provider and model:
         # Configuration value not found: GOOSE_PROVIDER`` (1.50.1 and 1.52.0 say
@@ -820,9 +752,6 @@ AGENT_AUTH_DECLARATIONS: Tuple[AgentAuthDeclaration, ...] = (
         # still authenticated.
         host_logout_retires_children=False,
         entitlement_source=ENTITLEMENT_OWN_CREDENTIAL_FILE,
-        # pi's ``/login`` takes a pasted code or a device code for the account providers
-        # that offer one, and a key at its prompt otherwise.
-        remote_sign_in=(REMOTE_SIGN_IN_TERMINAL,),
         # pi-acp 0.0.34, driven live with an empty pi home, answers ``session/new``
         # with -32000 ``Authentication required: Configure an API key or log in
         # with an OAuth provider.`` It raises that same text when pi lists no
@@ -922,8 +851,6 @@ AGENT_AUTH_DECLARATIONS: Tuple[AgentAuthDeclaration, ...] = (
         # logout does not touch either.
         host_logout_retires_children=False,
         entitlement_source=ENTITLEMENT_HOST_VAULT,
-        # Its provider key is typed into its Provider key card.
-        remote_sign_in=(REMOTE_SIGN_IN_HARNESS_KEY,),
         # dsh 0.1.5-rc.3, driven live with no key in its environment and an empty
         # ``DSH_HOME``, opens the session and then answers the first
         # ``session/prompt`` with -32603 ``... no API key for provider route
@@ -971,9 +898,6 @@ AGENT_AUTH_DECLARATIONS: Tuple[AgentAuthDeclaration, ...] = (
         # reach its model.
         host_logout_retires_children=False,
         entitlement_source=ENTITLEMENT_OWN_CREDENTIAL_FILE,
-        # ``copilot login`` (and ``gh auth login``, which it falls back to) is GitHub's
-        # device flow.
-        remote_sign_in=(REMOTE_SIGN_IN_TERMINAL,),
         # Copilot CLI 1.0.100, driven live with an empty home (no stored token and no
         # GitHub CLI to fall back to), answers ``session/new`` with -32000
         # ``Authentication required`` and creates no session.
@@ -1018,9 +942,6 @@ AGENT_AUTH_DECLARATIONS: Tuple[AgentAuthDeclaration, ...] = (
         # still authenticated.
         host_logout_retires_children=False,
         entitlement_source=ENTITLEMENT_OWN_CREDENTIAL_FILE,
-        # ``mimo providers login`` is OpenCode's prompt: a key, a pasted code or a
-        # device code.
-        remote_sign_in=(REMOTE_SIGN_IN_TERMINAL,),
     ),
     AgentAuthDeclaration(
         backend=ACP_BACKEND_ANTIGRAVITY,
@@ -1550,15 +1471,6 @@ __all__ = [
     "ENTITLEMENT_OWN_CREDENTIAL_FILE",
     "ENTITLEMENT_SOURCES",
     "UNKNOWN_AGENT_AUTH",
-    "ANTHROPIC_API_KEY_ENV",
-    "KIRO_API_KEY_ENV",
-    "LimitedTokenSignIn",
-    "REMOTE_SIGN_IN_HARNESS_KEY",
-    "REMOTE_SIGN_IN_KIRO_DEVICE",
-    "REMOTE_SIGN_IN_LIMITED_TOKEN",
-    "REMOTE_SIGN_IN_METHODS",
-    "REMOTE_SIGN_IN_SERVER_KEY",
-    "REMOTE_SIGN_IN_TERMINAL",
     "backends_retired_by_host_logout",
     "credential_leaves",
     "declaration_for",

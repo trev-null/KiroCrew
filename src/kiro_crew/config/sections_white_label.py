@@ -15,11 +15,11 @@ cannot accept, so a 400 writes nothing.
 ``hidden_surfaces`` is cosmetic. It hides nav entries; it is not a security
 control, and who may do what stays with the governance profiles.
 
-``managed_fields`` names the fields an organization manages for a Crew it hosts
-(``kirocrew private-crews join`` writes them, and this list, from the Private
-Shared Crews server on every start). The organization's value wins: the owner
-routes refuse a change to a managed field (409 ``white_label_managed``), and
-Settings > Branding shows it read-only. Only ``join`` writes the list.
+``managed_fields`` names the fields an organization manages for this install,
+set in ``config.json`` by whoever provisions it. The organization's value wins:
+the owner routes refuse a change to a managed field (409
+``white_label_managed``), and Settings > Branding shows it read-only. No owner
+route writes the list.
 
 An owner of the :mod:`kiro_crew.config.sections` facade; it never imports the facade.
 """
@@ -57,7 +57,7 @@ WHITE_LABEL_ASSET_KINDS: tuple[str, ...] = ("logo", "favicon")
 #: writes it, so the name doubles as the asset's cache version.
 ASSET_FILE_RE = _re.compile(r"^(logo|favicon)-([0-9a-f]{12})\.(png|jpg|webp|ico)$")
 
-#: The fields an organization may manage for a hosted Crew (``managed_fields``).
+#: The fields an organization may manage for this install (``managed_fields``).
 WHITE_LABEL_MANAGEABLE_FIELDS: tuple[str, ...] = (
     "product_name",
     "short_name",
@@ -178,9 +178,8 @@ class WhiteLabelConfig:
         default_factory=list,
         metadata=_meta(
             "Managed Fields",
-            "The fields your organization manages for this hosted Crew. Written by "
-            "kirocrew private-crews join from the Private Shared Crews server on every "
-            "start; a managed field is read-only in Settings > Branding.",
+            "The fields your organization manages for this install. Set by whoever "
+            "provisions it; a managed field is read-only in Settings > Branding.",
         ),
     )
 
@@ -312,8 +311,8 @@ def _check_field(name: str, value: object) -> Any:
 def check_white_label_field(name: str, value: object) -> Any:
     """The accepted, normalised *value* of any ``dashboard.white_label`` field *name*.
 
-    For a writer outside the owner route (``kirocrew private-crews join``), which may
-    set every field. Raises :class:`WhiteLabelFieldError` naming the field.
+    For a writer outside the owner route, such as provisioning, which may set every
+    field. Raises :class:`WhiteLabelFieldError` naming the field.
     """
     return _check_field(name, value)
 

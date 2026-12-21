@@ -3,8 +3,8 @@
 Covers what sits around the API: the front middleware (``/healthz``, the Host
 check, trusted proxies), the order the parts' middlewares run in, the response
 headers of the public host, the session cookie's attributes on an https server
-and on a loopback trial, developer sign-in and sign-out end to end, the key set,
-the upkeep loop and the access log.
+and on a loopback trial, developer sign-in and sign-out end to end, the upkeep
+loop and the access log.
 """
 
 from __future__ import annotations
@@ -27,19 +27,15 @@ from private_crews_helpers import (
     running,
 )
 
-from kiro_crew.private_crews import relay, server
-from kiro_crew.private_crews.context import MEMBER_KEY, ServerContext
+from kiro_crew.private_crews import server
 from kiro_crew.private_crews.server import (
-    HOST_CREW,
-    HOST_PUBLIC,
     AccessLogger,
-    classify_host,
     content_security_policy,
     forwarded_client,
+    is_public_host,
 )
 
 HTTPS_URL = "https://crews.example.com"
-ENDPOINT = "a" * 26
 
 
 def https_over(**more: Any) -> dict[str, Any]:
@@ -56,21 +52,19 @@ def https_over(**more: Any) -> dict[str, Any]:
 @pytest.mark.parametrize(
     "host, expected",
     [
-        ("crews.example.com", (HOST_PUBLIC, "")),
-        ("Crews.Example.Com:443", (HOST_PUBLIC, "")),
-        ("crews.example.com.", (HOST_PUBLIC, "")),
-        (f"{ENDPOINT}.crews.example.com", (HOST_CREW, ENDPOINT)),
-        (f"{ENDPOINT}.crews.example.com:8443", (HOST_CREW, ENDPOINT)),
-        (f"x.{ENDPOINT}.crews.example.com", (None, "")),
-        ("short.crews.example.com", (None, "")),
-        ("evil.example.com", (None, "")),
-        ("crews.example.com.evil.test", (None, "")),
-        ("", (None, "")),
+        ("crews.example.com", True),
+        ("Crews.Example.Com:443", True),
+        ("crews.example.com.", True),
+        # A name under the public host is not this server's.
+        ("aaaaaaaaaaaaaaaaaaaaaaaaaa.crews.example.com", False),
+        ("evil.example.com", False),
+        ("crews.example.com.evil.test", False),
+        ("", False),
     ],
 )
-def test_classify_host(tmp_path: Path, host: str, expected: tuple[Any, str]) -> None:
+def test_only_the_public_host_is_served(tmp_path: Path, host: str, expected: bool) -> None:
     config = make_ctx(tmp_path, **https_over()).config
-    assert classify_host(config, host) == expected
+    assert is_public_host(config, host) is expected
 
 
 @pytest.mark.asyncio
@@ -82,47 +76,6 @@ async def test_an_unknown_host_is_misdirected_and_health_answers_anywhere(tmp_pa
         assert status == 421 and body == "Unknown host."
         status, body, _ = await browser.get("/healthz")
     assert status == 200 and body == "ok"
-
-
-@pytest.mark.asyncio
-async def test_a_crew_host_never_reaches_the_portal(tmp_path: Path) -> None:
-    ctx = make_ctx(tmp_path)
-    async with running(ctx) as client:
-        crew_host = Browser(client, host=f"{ENDPOINT}.crews.localhost:8443")
-        for path in ("/api/v1/info", "/auth/login", "/.well-known/jwks.json"):
-            status, body, headers = await crew_host.get(path)
-            # The viewer leg answers for an endpoint no Crew holds.
-            assert status == 404 and body["error"]["code"] == "crew_not_found"
-            assert "Content-Security-Policy" not in headers
-
-
-@pytest.mark.asyncio
-async def test_a_relay_middleware_runs_before_sign_in(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    seen: list[tuple[str, bool]] = []
-
-    @web.middleware
-    async def viewer(request: web.Request, handler: Any) -> web.StreamResponse:
-        seen.append((request[server.HOST_KIND_KEY], MEMBER_KEY in request))
-        if request[server.HOST_KIND_KEY] == HOST_CREW:
-            return web.Response(text=f"relayed {request[server.CREW_ENDPOINT_KEY]}")
-        return await handler(request)
-
-    def install(app: web.Application, ctx: ServerContext) -> None:
-        app.middlewares.append(viewer)
-
-    monkeypatch.setattr(relay, "install", install)
-    ctx = make_ctx(tmp_path)
-    async with running(ctx) as client:
-        status, body, _ = await Browser(client, host=f"{ENDPOINT}.crews.localhost").get("/x")
-        assert (status, body) == (200, f"relayed {ENDPOINT}")
-        ada = Browser(client)
-        await ada.dev_login("ada@corp.example")
-        status, _b, _h = await ada.get("/api/v1/me")
-    assert status == 200
-    assert seen[0] == (HOST_CREW, False)
-    assert all(has_member is False for _kind, has_member in seen)
 
 
 # -- trusted proxies -------------------------------------------------------------------
@@ -197,11 +150,11 @@ async def test_a_loopback_trial_sends_no_hsts(tmp_path: Path) -> None:
 
 
 @pytest.mark.asyncio
-async def test_the_key_set_is_published(tmp_path: Path) -> None:
+async def test_no_key_set_is_published(tmp_path: Path) -> None:
     ctx = make_ctx(tmp_path)
     async with running(ctx) as client:
-        status, body, _ = await Browser(client).get("/.well-known/jwks.json")
-    assert status == 200 and body == ctx.signer.key_set()
+        status, _body, _ = await Browser(client).get("/.well-known/jwks.json")
+    assert status == 404
 
 
 # -- cookies ---------------------------------------------------------------------------
@@ -229,7 +182,7 @@ async def test_an_https_server_uses_host_prefixed_secure_cookies(tmp_path: Path)
         status, me, _ = await browser.get("/api/v1/me")
         assert status == 200
         browser.csrf = me["csrf"]
-        status, _b, _h = await browser.post("/api/v1/crews", {"name": "x"})
+        status, _b, _h = await browser.post("/api/v1/tokens", {"name": "x"})
     assert status == 201
 
 
@@ -317,16 +270,12 @@ async def test_dev_login_needs_our_origin_and_is_absent_when_off(tmp_path: Path)
 
 
 @pytest.mark.asyncio
-async def test_logout_ends_the_session_and_viewer_sessions(tmp_path: Path) -> None:
+async def test_logout_ends_the_session(tmp_path: Path) -> None:
     ctx = make_ctx(tmp_path)
     async with running(ctx) as client:
         browser = Browser(client)
         body = await browser.dev_login("ada@corp.example")
-        member_id = body["member"]["id"]
-        crew = ctx.store.create_crew(
-            name="c", owner_id=member_id, profile_id="std", max_per_owner=5
-        )
-        viewer = ctx.store.create_viewer_session(member_id, crew.id, 3600)
+        assert body["member"]["id"]
         session_id = browser.cookies["pcs_session"]
         status, _b, _h = await Browser(client, origin="https://evil.test").request(
             "POST", "/auth/logout", headers={"Cookie": f"pcs_session={session_id}"}
@@ -337,7 +286,6 @@ async def test_logout_ends_the_session_and_viewer_sessions(tmp_path: Path) -> No
         assert "pcs_session" not in browser.cookies
         status, _b, _h = await browser.get("/api/v1/me")
     assert status == 401
-    assert ctx.store.viewer_session(viewer, crew.id) is None
     assert "auth.sign_out" in [e.action for e in ctx.store.audit_entries()]
 
 

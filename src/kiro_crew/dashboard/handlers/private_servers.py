@@ -31,21 +31,14 @@ token, a code or the verifier.
   started it polls while the person signs in elsewhere.
 * ``DELETE /api/private-servers/{server_id}``: revoke the token on the server
   (best effort) and forget the server here.
-* ``GET /api/private-servers/crews``: per server, its Crews, or why not
-  (``SIGNED_OUT``: connect again; ``UNREACHABLE``; ``SERVER_ERROR``).
-* ``POST /api/private-servers/{server_id}/open`` ``{crewId}``: a URL that opens
-  the Crew in a new tab. In a browser on this machine, for a Crew at an
-  ``https://`` address, it is the relay viewer's own origin for this open
-  (``relay_viewer.browser_origin``), its access token minted by the server's
-  ``POST /api/v1/crews/{id}/access-token``. Anywhere else (a phone, a
-  remote browser, a loopback trial server) it is the server's one-time link
-  (``POST /api/v1/crews/{id}/open``), which signs that browser in to that Crew.
+
+A server lends this gateway its runner pools (:mod:`.private_server_runners`) and
+signs the person in; it hosts no Kiro, so nothing here lists or opens one.
 """
 
 from __future__ import annotations
 
 import asyncio
-import hashlib
 import logging
 import re
 from contextvars import copy_context
@@ -66,7 +59,6 @@ OOB_REDIRECT_URI = "urn:ietf:wg:oauth:2.0:oob"
 #: What the server's consent page calls this gateway.
 CLIENT_NAME_MAX_CHARS = 64
 _NO_STORE = {"Cache-Control": "no-store"}
-_CREW_ID_RE = re.compile(r"c-[a-z2-7]{20}")
 _SERVER_ID_RE = re.compile(r"ps-[0-9a-f]{12}")
 _STATUS = {
     "INVALID_URL": 400,
@@ -85,7 +77,6 @@ _STATUS = {
 #: other server code is upper-cased as it is.
 _SERVER_CODES = {
     "invalid_grant": "INVALID_CODE",
-    "not_found": "CREW_NOT_FOUND",
 }
 _T = TypeVar("_T")
 #: This dashboard's connects in progress. They live on the app, so no module
@@ -428,195 +419,3 @@ async def api_private_server_delete(request: web.Request) -> web.Response:
     await _off_loop(store.remove, server_id)
     logger.info("private servers: disconnected %s (revoked: %s)", server_id, revoked)
     return _ok({"ok": True, "revoked": revoked})
-
-
-def _crew_entry(raw: dict[str, Any]) -> Optional[dict[str, Any]]:
-    from kiro_crew.relay_client.protocol import ENDPOINT_ID_RE, is_display_name
-
-    crew_id, endpoint, name = raw.get("id"), raw.get("endpoint_id"), raw.get("name")
-    if not (
-        isinstance(crew_id, str)
-        and _CREW_ID_RE.fullmatch(crew_id)
-        and isinstance(endpoint, str)
-        and ENDPOINT_ID_RE.match(endpoint)
-        and is_display_name(name)
-    ):
-        return None
-    owner_raw = raw.get("owner")
-    owner: dict[str, Any] = owner_raw if isinstance(owner_raw, dict) else {}
-    access = raw.get("access") if raw.get("access") in ("owner", "teammate", "admin") else ""
-    share_count = raw.get("share_count")
-    # Someone else's Crew reached us through a share; our own is shared once it has one.
-    shared = access == "teammate" or (
-        isinstance(share_count, int) and not isinstance(share_count, bool) and share_count > 0
-    )
-    state_raw = raw.get("state")
-    state = state_raw if isinstance(state_raw, str) else ""
-    activity = raw.get("last_activity_at")
-    return {
-        "id": crew_id,
-        "endpointId": endpoint,
-        "name": name,
-        "shared": shared,
-        "access": access,
-        "ownerName": str(owner.get("name") or owner.get("email") or "")[:128],
-        "state": state[:32],
-        "connected": raw.get("connected") is True,
-        "lastActivityAt": (
-            int(activity) if isinstance(activity, (int, float)) and activity > 0 else None
-        ),
-    }
-
-
-async def _server_crews(row: dict[str, str]) -> dict[str, Any]:
-    from kiro_crew.private_servers import client, store
-
-    entry: dict[str, Any] = {"id": row["id"], "name": row["name"], "url": row["url"]}
-    conn = await _off_loop(store.connection, row["id"])
-    if conn is None:
-        return {**entry, "status": "SIGNED_OUT", "crews": []}
-    try:
-        raw = await client.list_crews(row["url"], conn.token)
-    except client.ServerRefused as exc:
-        code = exc.code if exc.code in ("SIGNED_OUT", "UNREACHABLE") else "SERVER_ERROR"
-        logger.info("private servers: crews %s -> %s", row["id"], code)
-        return {**entry, "status": code, "crews": []}
-    crews = [c for c in (_crew_entry(r) for r in raw) if c is not None]
-    return {**entry, "status": "OK", "crews": crews}
-
-
-async def api_private_servers_crews(request: web.Request) -> web.Response:
-    """GET /api/private-servers/crews: every connected server's Crews, or why not."""
-    denied = await _gate(request, "private_servers.crews.read")
-    if denied is not None:
-        return denied
-    from kiro_crew.private_servers import store
-
-    rows = await _off_loop(store.servers)
-    listed = await asyncio.gather(*(_server_crews(row) for row in rows))
-    return _ok({"servers": list(listed)})
-
-
-def _marker(server_id: str, token_id: str) -> str:
-    """Names one stored connection, so a relayed open ends when it is replaced or removed."""
-    seed = f"private-server\n{server_id}\n{token_id}".encode()
-    return hashlib.sha256(seed).hexdigest()[:16]
-
-
-def _relay_port(request: web.Request) -> Optional[str]:
-    """The dashboard port this browser on this machine came in on, or ``None``.
-
-    ``None`` means the relay viewer's own origin cannot serve this browser
-    (``relay_viewer.browser_origin``): it is not on this machine, or not on a
-    dashboard port.
-    """
-    from kiro_crew.apps.app_web_origin import dashboard_loopback_origins, served_ports
-    from kiro_crew.dashboard.origin import is_direct_local_request, split_authority
-
-    if not is_direct_local_request(request):
-        return None
-    parts = split_authority(request.headers.get("Host", ""))
-    port = parts[1] if parts is not None else ""
-    served = served_ports(dashboard_loopback_origins(request.app.get("allowed_origins") or ()))
-    return port if (port[1:] or "80") in served else None
-
-
-#: The relay viewer's refusal code for each of the server's (``relay_viewer.browser_origin``
-#: renews on a passing one and closes on a sign-out); any other is a plain refusal.
-_VIEWER_CODES = {
-    "SIGNED_OUT": "SIGNED_OUT",
-    "UNREACHABLE": "UNREACHABLE",
-    "SERVER_ERROR": "SERVICE_ERROR",
-    "rate_limited": "THROTTLED",
-    "crew_not_connected": "CREW_OFFLINE",
-}
-
-
-async def _relay_open(
-    request: web.Request, row: dict[str, str], crew: dict[str, Any], crew_url: str, port: str
-) -> Optional[str]:
-    """Open *crew* on the relay viewer's own origin; its URL, or ``None`` to use a link."""
-    from kiro_crew.private_servers import client, store
-    from kiro_crew.relay_viewer import browser_origin, cps
-
-    endpoint = crew["endpoint_id"]
-    crew_id = str(crew["id"])
-    at = browser_origin.epoch()
-
-    async def current() -> tuple[str, str]:
-        conn = await _off_loop(store.connection, row["id"])
-        if conn is None:
-            raise cps.CpsRefused(cps.SIGNED_OUT, "the private server was disconnected")
-        return conn.token, _marker(row["id"], conn.token_id)
-
-    async def mint(expected: Optional[str]) -> tuple[str, float, float, Optional[str]]:
-        token, marker = await current()
-        if expected and marker != expected:
-            raise cps.CpsRefused(cps.SIGNED_OUT, "the private server was connected again")
-        try:
-            grant = await client.create_access_token(row["url"], token, crew_id)
-        except client.ServerRefused as exc:
-            code = _VIEWER_CODES.get(exc.code, cps.ACCESS_DENIED)
-            raise cps.CpsRefused(code, str(exc), status=exc.status) from None
-        return grant.access_token, grant.renew_in, grant.expires_in, marker
-
-    async def marker_now() -> Optional[str]:
-        try:
-            return (await current())[1]
-        except cps.CpsRefused:
-            return None
-
-    try:
-        token, renew_in, expires_in, marker = await mint(None)
-    except cps.CpsRefused as exc:
-        logger.info("private servers: relay mint %s -> %s; using a link", endpoint, exc.code)
-        return None
-    sid = browser_origin.register(
-        at, endpoint, crew_url, token, renew_in, expires_in, marker, mint, marker_now
-    )
-    if sid is None:
-        return None
-    return f"http://{browser_origin.relay_host(sid)}{port}/"
-
-
-async def api_private_server_open(request: web.Request) -> web.Response:
-    """POST /api/private-servers/{server_id}/open: a URL that opens one Crew in a new tab."""
-    denied = await _gate(request, "private_servers.crews.open")
-    if denied is not None:
-        return denied
-    from kiro_crew.private_servers import client, store
-    from kiro_crew.relay_client.protocol import crew_url_problem
-
-    server_id = request.match_info.get("server_id", "")
-    row = await _off_loop(store.server, server_id) if _SERVER_ID_RE.fullmatch(server_id) else None
-    if row is None:
-        return _error("No such server.", "NOT_FOUND")
-    crew_id = (await _body(request)).get("crewId")
-    if not isinstance(crew_id, str) or not _CREW_ID_RE.fullmatch(crew_id):
-        return _error("Not a Crew id.", "INVALID_REQUEST")
-    conn = await _off_loop(store.connection, server_id)
-    if conn is None:
-        return _error("Connect to this server again.", "SIGNED_OUT")
-    port = _relay_port(request)
-    try:
-        if port is not None:
-            listed = await client.list_crews(row["url"], conn.token)
-            crew = next((c for c in listed if c.get("id") == crew_id), None)
-            crew_url = crew.get("url") if crew else None
-            if (
-                crew is not None
-                and crew.get("connected") is True
-                and isinstance(crew_url, str)
-                and crew_url_problem(crew_url) is None
-                and urlsplit(crew_url).port is None
-            ):
-                url = await _relay_open(request, row, crew, crew_url, port)
-                if url is not None:
-                    logger.info("private servers: open %s -> relay", crew_id)
-                    return _ok({"url": url, "via": "relay"})
-        url = await client.open_crew(row["url"], conn.token, crew_id)
-    except client.ServerRefused as exc:
-        logger.info("private servers: open %s -> %s", crew_id, exc.code)
-        return _refused(exc)
-    logger.info("private servers: open %s -> link", crew_id)
-    return _ok({"url": url, "via": "link"})

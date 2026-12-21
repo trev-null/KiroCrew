@@ -2,8 +2,7 @@
 
 Some credentials reach the server through its own UI or API rather than through
 ``server.json``: an identity provider's client secret an admin types into the
-settings screen, a member's own Kiro API key for a Crew that runs on their
-sign-in. Those are kept in the database sealed with AES-256-GCM under a key that
+settings screen, or a snapshot's key. Those are kept in the database sealed with AES-256-GCM under a key that
 lives beside the database, never in it, so a copied ``state.db`` alone reveals
 no credential.
 

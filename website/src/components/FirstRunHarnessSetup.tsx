@@ -8,8 +8,7 @@ import { outsideAppSaveFailureText } from '../api/apiError'
 import RevealOnShow from './RevealOnShow'
 import { api, type AcpBackendProbe, type KasBundleStatus } from '../api/client'
 import type { KiroPrerequisiteStatus } from '../api/client/onboarding'
-import { ACP_BACKEND_KAS, configuredAcpBackend, DEFAULT_ACP_BACKEND, hostedUnavailable, hostedUnavailableLabel, hostedUnavailableLine, offersLimitedLogin, setupMarkerErrorMessage, type AcpBackendConfig } from '../api/acpBackend'
-import { LimitedLoginCard } from '../pages/developer/LimitedLoginCard'
+import { ACP_BACKEND_KAS, configuredAcpBackend, DEFAULT_ACP_BACKEND, setupMarkerErrorMessage, type AcpBackendConfig } from '../api/acpBackend'
 import { useKasLoginStatus } from '../hooks/useKasLogin'
 import { rereadModelsAfterSwitch } from '../providers/adapters/acp'
 import { KIRO_PREREQUISITE_KEY } from '../hooks/useKiroPrerequisite'
@@ -22,8 +21,6 @@ import { FirstRunConfetti } from './FirstRunConfetti'
 import ErrorNotice from './ErrorNotice'
 import { OutsideAppExit } from './InAppLinks'
 import { SignInBackContext, type SignInBackSlot } from './KasLoginGate'
-import HostedSignInNote from './HostedSignInNote'
-import { useHostedSignInBlock } from '../hooks/useHostedSignIn'
 import SignInCommands, { KiroCliCheckAgain } from './KiroCliSignInCommands'
 import { SetupShell } from './KiroPrerequisiteSetupShell'
 import {
@@ -118,10 +115,8 @@ export default function FirstRunHarnessSetup({ status, onDone, onAnswer }: {
   const [savedId, setSavedId] = useState('')
 
   const otherProbe: AcpBackendProbe | undefined = others.find(b => b.id === pick)
-  // On a hosted Crew whose people cannot sign Kiro CLI in, it is listed as not available.
-  const kiroCliHostedOff = hostedUnavailable(list.probe(KIRO_CLI))
   const usable = pick === KIRO_CLI
-    ? cliInstalled && kiroCliAllowed && !kiroCliHostedOff
+    ? cliInstalled && kiroCliAllowed
     : !!otherProbe && configuredBackendCanStart(status, otherProbe)
   const nameOf = (id: string) => (id === BUILT_IN
     ? i18nT('pages.developer.kasBundleCard.engine_builtin')
@@ -249,11 +244,6 @@ export default function FirstRunHarnessSetup({ status, onDone, onAnswer }: {
   // then does the first screen offer "Continue with Kiro" instead of the choices,
   // so a sign-in made here never unmounts the flow before it reports.
   const crewStatusKnown = crewSignIn.data !== undefined || crewSignIn.isError
-  // Who may sign in comes with the harness list, which probes every harness and
-  // can answer seconds after the sign-in status: the choices wait for it, so a
-  // teammate is never offered one the gateway refuses after the click.
-  const hostedBlock = useHostedSignInBlock()
-  const hostedKnown = backendsQ.data !== undefined || backendsQ.isError
   const [signedInAtStart, setSignedInAtStart] = useState<boolean | null>(null)
   if (signedInAtStart === null && crewStatusKnown) setSignedInAtStart(crewSignedIn)
   // A sign-in that lands here saves the built-in harness once. From then on the
@@ -422,11 +412,7 @@ export default function FirstRunHarnessSetup({ status, onDone, onAnswer }: {
               {i18nT('components.firstRunHarnessSetup.continue_with_kiro')}
             </SendBtn>
             </>
-          ) : hostedBlock ? (
-            // A teammate, or anyone on a Crew the server signs in: no choices the
-            // gateway would refuse after the click.
-            <HostedSignInNote reason={hostedBlock} />
-          ) : crewStatusKnown && hostedKnown ? (
+          ) : crewStatusKnown ? (
             <div data-testid="harness-setup-sign-in">
               <SignInBackContext.Provider value={backSlot}>
                 <KiroSignInFlow onSignedIn={onKiroSignedIn} />
@@ -568,16 +554,12 @@ export default function FirstRunHarnessSetup({ status, onDone, onAnswer }: {
           if (id === KIRO_CLI) {
             return {
               icon: <HarnessLogo id={KIRO_CLI} size={16} />,
-              status: kiroCliHostedOff
-                ? <Badge variant="muted" className="!font-body">{hostedUnavailableLabel(kiroProbe)}</Badge>
-                : !cliInstalled
+              status: !cliInstalled
                 ? <Badge variant="muted">{i18nT('components.kiroPrerequisiteGate.agent_not_installed')}</Badge>
                 : cliSignedIn
                   ? <Badge variant="ok">{i18nT('components.firstRunHarnessSetup.signed_in')}</Badge>
                   : <Badge variant="muted">{i18nT('components.firstRunHarnessSetup.not_signed_in')}</Badge>,
-              detail: kiroCliHostedOff
-                ? <p className="text-[13px] leading-relaxed text-text">{hostedUnavailableLine(kiroProbe)}</p>
-                : !cliInstalled
+              detail: !cliInstalled
                 ? (
                   <>
                     <HarnessInstallDetail
@@ -606,14 +588,10 @@ export default function FirstRunHarnessSetup({ status, onDone, onAnswer }: {
               />
             ),
             // Only a blocking state gets a detail; the harness's own sign-in
-            // sentence waits for the ready screen, where it is the next step. A
-            // hosted Crew's limited sign-in is the exception: on a team Crew it is
-            // the only way in, so its owner signs in right here.
+            // sentence waits for the ready screen, where it is the next step.
             detail: reason
               ? <><AgentNotReadyDetail reason={reason} name={list.nameOf(id)} probe={b} sandboxRemedy={status?.sandbox_remedy} />{checkAgain}</>
-              : offersLimitedLogin(b)
-                ? <LimitedLoginCard backend={id} name={list.nameOf(id)} />
-                : undefined,
+              : undefined,
           }
         }}
       />

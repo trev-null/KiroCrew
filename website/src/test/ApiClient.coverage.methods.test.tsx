@@ -739,10 +739,9 @@ describe('every api method issues one well-formed /api request', () => {
     expect(fetchMock, `${name} issued the wrong request count`).toHaveBeenCalledTimes(expectedRequests)
     const { url, init } = call(expectedRequests - 1)
     expect(typeof url, `${name} did not pass a string URL`).toBe('string')
-    // The other gateway prefixes: the Crew API Owner routes (`/v1/crew/owner/...`)
-    // and the Private Shared Crews relay a hosted Crew is served behind (`/_kiro/relay/`).
+    // The other gateway prefix: the Crew API Owner routes (`/v1/crew/owner/...`).
     expect(
-      url.startsWith('/api/') || url.startsWith('/v1/crew/owner/') || url.startsWith('/_kiro/relay/'),
+      url.startsWith('/api/') || url.startsWith('/v1/crew/owner/'),
       `${name} escaped the /api prefix: ${url}`,
     ).toBe(true)
     for (const junk of ['undefined', '[object Object]', 'NaN', '/null']) {

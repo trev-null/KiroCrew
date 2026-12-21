@@ -21,7 +21,7 @@ export class ApiError extends Error {
     this.name = 'ApiError';
     this.status = status;
     this.code = code || (status ? `http_${status}` : 'network');
-    /** The error object's other fields, such as the credentials a share would expose. */
+    /** The error object's other fields, beyond its code and message. */
     this.detail = detail;
   }
 }
@@ -218,114 +218,12 @@ export class ApiClient extends EventTarget {
     }
   }
 
-  // -- Crews ------------------------------------------------------------------
-
-  async listCrews() {
-    return (await this.request('GET', '/api/v1/crews')).crews || [];
-  }
-
-  async getCrew(id) {
-    return unwrapCrew(await this.request('GET', `/api/v1/crews/${enc(id)}`));
-  }
-
-  async createCrew({ name, profile_id, run_as }) {
-    const body = { name };
-    if (profile_id) body.profile_id = profile_id;
-    if (run_as) body.run_as = run_as;
-    return unwrapCrew(await this.request('POST', '/api/v1/crews', { body }));
-  }
-
-  async renameCrew(id, name) {
-    return unwrapCrew(await this.request('PATCH', `/api/v1/crews/${enc(id)}`, { body: { name } }));
-  }
-
-  /** `{crew, restart_needed}`: the change applies at the Crew's next start. */
-  async setCrewRunAs(id, runAs) {
-    const answer = await this.request('PATCH', `/api/v1/crews/${enc(id)}`, { body: { run_as: runAs } });
-    return { crew: unwrapCrew(answer), restart_needed: Boolean(answer.restart_needed) };
-  }
-
-  async restartCrew(id) {
-    return unwrapCrew(await this.request('POST', `/api/v1/crews/${enc(id)}/restart`));
-  }
-
-  /** `{default, choices, kiro_key: {set, hint}}`. */
-  async runAsChoices() {
-    const answer = await this.request('GET', '/api/v1/run-as');
-    return { default: answer.default || '', choices: answer.choices || [], kiro_key: answer.kiro_key || { set: false } };
-  }
-
-  // -- the caller's own Kiro API key ------------------------------------------
-
-  /** `{set, hint, updated_at}`; the key itself is never answered back. */
-  async kiroKey() {
-    return this.request('GET', '/api/v1/me/kiro-key');
-  }
-
-  async setKiroKey(key) {
-    return this.request('PUT', '/api/v1/me/kiro-key', { body: { key } });
-  }
-
-  async removeKiroKey() {
-    await this.request('DELETE', '/api/v1/me/kiro-key');
-  }
-
-  async deleteCrew(id) {
-    await this.request('DELETE', `/api/v1/crews/${enc(id)}`);
-  }
-
-  async startCrew(id) {
-    return unwrapCrew(await this.request('POST', `/api/v1/crews/${enc(id)}/start`));
-  }
-
-  async stopCrew(id) {
-    return unwrapCrew(await this.request('POST', `/api/v1/crews/${enc(id)}/stop`));
-  }
-
-  /** `{url, crew}`: a one-time link that signs the browser in to the Crew. */
-  async openCrew(id, path) {
-    const body = path ? { path } : {};
-    return this.request('POST', `/api/v1/crews/${enc(id)}/open`, { body });
-  }
-
-  // -- shares -----------------------------------------------------------------
-
-  async listShares(crewId) {
-    return (await this.request('GET', `/api/v1/crews/${enc(crewId)}/shares`)).shares || [];
-  }
-
-  /** `grantee` is `{member_id}`, `{email}` or `{group}`. */
-  /**
-   * Share the Crew. A Crew holding its owner's own credentials is shared only with
-   * `confirmCredentials`; without it the server answers 409
-   * `personal_credentials_unconfirmed`, whose `detail.credentials` lists them.
-   */
-  async addShare(crewId, grantee, { confirmCredentials = false } = {}) {
-    const body = confirmCredentials ? { ...grantee, confirm_personal_credentials: true } : grantee;
-    const answer = await this.request('POST', `/api/v1/crews/${enc(crewId)}/shares`, { body });
-    return answer.share || answer;
-  }
-
-  /** `{credentials: [{id, harness?}], reported_at}`: what teammates' agents could reach. */
-  async crewCredentials(crewId) {
-    const answer = await this.request('GET', `/api/v1/crews/${enc(crewId)}/credentials`);
-    return { credentials: answer.credentials || [], reported_at: answer.reported_at || null };
-  }
-
-  async removeShare(crewId, shareId) {
-    await this.request('DELETE', `/api/v1/crews/${enc(crewId)}/shares/${enc(shareId)}`);
-  }
+  // -- people -----------------------------------------------------------------
 
   /** `{members: [{id,name,email}], groups: [string]}`. */
   async directory(q, { signal } = {}) {
     const answer = await this.request('GET', '/api/v1/directory', { query: { q }, signal });
     return { members: answer.members || [], groups: answer.groups || [] };
-  }
-
-  /** `{profiles: [{id,name,backend}], default_profile}`. */
-  async profiles() {
-    const answer = await this.request('GET', '/api/v1/profiles');
-    return { profiles: answer.profiles || [], default_profile: answer.default_profile || '' };
   }
 
   // -- API tokens -------------------------------------------------------------
@@ -416,10 +314,6 @@ export class ApiClient extends EventTarget {
     const answer = await this.request('GET', '/api/v1/admin/audit', { query: { before, limit } });
     return { entries: answer.entries || [], next_before: answer.next_before ?? null };
   }
-}
-
-function unwrapCrew(answer) {
-  return answer && answer.crew ? answer.crew : answer;
 }
 
 /** The shared client every component uses unless it is handed its own. */

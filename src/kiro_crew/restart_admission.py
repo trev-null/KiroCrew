@@ -151,10 +151,6 @@ def wire(state: Any, orchestrator: Any) -> None:
     )
     state._cron_claims = lambda: cron_claims(orchestrator)
     state._hold_cron_claims = lambda held: hold_cron_claims(orchestrator, held)
-    # A hosted Crew's drain holds this same pause (``hosted_drain``).
-    from kiro_crew import hosted_drain
-
-    hosted_drain.wire(state, orchestrator)
 
 
 def hold_cron_claims(orchestrator: Any, held: bool) -> None:

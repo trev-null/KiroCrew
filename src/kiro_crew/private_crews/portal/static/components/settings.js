@@ -11,9 +11,9 @@ import { t } from '../strings.js';
 import { icon } from '../icons.js';
 import { settingsStyles } from './settings-common.js';
 
-const ICONS = { sign_in: 'shield', users: 'users', branding: 'image', sandboxes: 'terminal', limits: 'gauge', run_as: 'key', server: 'server' };
+const ICONS = { sign_in: 'shield', users: 'users', branding: 'image', server: 'server' };
 const SERVER = 'server';
-const BOOTSTRAP_KEYS = ['public_url', 'crew_domain', 'region', 'listen', 'tls', 'trusted_proxies', 'hosted_ui', 'dev_login'];
+const BOOTSTRAP_KEYS = ['public_url', 'region', 'listen', 'tls', 'trusted_proxies', 'hosted_ui', 'dev_login'];
 
 /** A section's label: the catalog's, else its id made readable. */
 export function sectionTitle(id) {

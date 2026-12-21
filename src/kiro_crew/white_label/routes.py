@@ -12,10 +12,10 @@ Every write goes through ``update_config_locked`` under both config locks
 (``run_config_write``) and runs one live-config cycle before answering, so the
 branding read and the served shell reflect it at once.
 
-A field the organization manages for a hosted Crew (``managed_fields``, written by
-``kirocrew private-crews join``) is refused whole, before anything is written:
-409 ``{"error", "field", "code": "white_label_managed"}``. The organization's value
-would win again at the next start, so a local edit is never silently undone.
+A field the organization manages (``managed_fields``, set by whoever provisions
+the install) is refused whole, before anything is written: 409
+``{"error", "field", "code": "white_label_managed"}``, so a local edit never
+quietly diverges from what the organization set.
 """
 
 from __future__ import annotations

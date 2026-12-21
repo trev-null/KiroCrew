@@ -1,5 +1,5 @@
 // The settings sections that are a handful of fields: <kc-settings-branding>,
-// <kc-settings-limits>, and <kc-settings-json>, the editor any section without
+// and <kc-settings-json>, the editor any section without
 // a page of its own gets (the whole document as JSON, validated by the server).
 
 import { h } from './base.js';
@@ -58,20 +58,6 @@ export class KcSettingsBranding extends SettingsSection {
         field(t('settings.branding.logo_url'), textInput(doc, 'logo_url', { placeholder: 'https://…/logo.svg', type: 'url' }), { hint: t('settings.branding.logo_hint') }),
         switchRow(doc, 'mascot', t('ghosts.setting_label'), t('ghosts.setting_hint'), true, refresh),
         h('div', { class: 'preview', part: 'preview', attrs: { 'aria-label': t('settings.branding.preview') } }, mark, name),
-      ),
-    ];
-  }
-}
-
-export class KcSettingsLimits extends SettingsSection {
-  static section = 'limits';
-
-  form() {
-    return [
-      h(
-        'div',
-        { class: 'panel card' },
-        field(t('settings.limits.crews_per_member'), numberInput(this.doc, 'crews_per_member', { min: 1, max: 500, placeholder: '5' }), { hint: t('settings.limits.crews_per_member_hint') }),
       ),
     ];
   }

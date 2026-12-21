@@ -16,7 +16,7 @@ from kiro_crew.private_crews.pools.transfers import collect_paths
 from kiro_crew.private_crews.sandboxes.base import SandboxError
 from kiro_crew.private_crews.sandboxes.runner_agent import RunnerAgent
 from kiro_crew.private_crews.sandboxes.runner_pool_agent import (
-    LeasesOnlyEngine,
+    LEASES_ONLY_ENGINE,
     pack_collected,
     unpack_upload,
 )
@@ -30,8 +30,7 @@ def _agent(w: World, state_dir: Path, token: str) -> RunnerAgent:
         labels=[],
         capacity=2,
         state_dir=state_dir,
-        isolation="container",
-        engine=LeasesOnlyEngine(),
+        engine=LEASES_ONLY_ENGINE,
         facts=LINUX,
     )
 

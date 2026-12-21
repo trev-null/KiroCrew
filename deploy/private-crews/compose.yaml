@@ -8,9 +8,8 @@
 #   (an admin mints a runner registration token in the portal)
 #   RUNNER_TOKEN=pcreg_... docker compose -f deploy/private-crews/compose.yaml up -d runner
 #
-# DNS: crews.example.com and *.crews.example.com must both reach the server, and
-# its certificate must cover both (docs/system-specs/modules/private-crews.md
-# section 7). The runner talks to the server at its public https:// URL: a
+# DNS: crews.example.com must reach the server, and its certificate must cover
+# it (docs/system-specs/modules/private-crews.md section 7). The runner talks to the server at its public https:// URL: a
 # runner refuses plain http to anything but loopback, because its token rides
 # every request.
 
@@ -26,16 +25,14 @@ services:
       - crews-server:/home/kirocrew
 
   runner:
-    # The runner runs its Crew as a child process with its own data home under
-    # the runner's state directory (`--isolation process`), so this service
-    # needs nothing but the Kiro Crew image. A process runner serves one Crew:
-    # the Crew runs as the runner's user and could read the runner token. For
-    # more Crews, add a runner per Crew, or for one container per Crew, run the
-    # runner on a host with docker or podman instead (`--isolation container`):
-    # handing a container the engine's socket gives it root on the host.
+    # The runner image brings its own container engine (Dockerfile.runner):
+    # privileged, its entrypoint starts Docker in Docker, so leases run in
+    # containers of this same image. Without --privileged it falls back to
+    # rootless Podman, then to running lease commands as plain processes.
     build:
       context: ../..
-      dockerfile: deploy/private-crews/Dockerfile.crew
+      dockerfile: deploy/private-crews/Dockerfile.runner
+    privileged: true
     restart: unless-stopped
     depends_on:
       - server
@@ -44,14 +41,10 @@ services:
       # token, owner-only, in its state directory, and ignores this.
       KIROCREW_PRIVATE_CREWS_RUNNER_TOKEN: ${RUNNER_TOKEN:-}
     command:
-      - private-crews
-      - runner
       - --server
       - ${CREWS_PUBLIC_URL:-https://crews.example.com}
       - --name
       - compose-runner
-      - --isolation
-      - process
       - --capacity
       - "1"
       - --state-dir

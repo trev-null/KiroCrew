@@ -1,13 +1,8 @@
 /**
- * One Crew row in the Crew switcher's "Remote Crews" list: a live dot, the name,
- * and a second line reading "<type> · <status>" on the relay's rows, the type
- * Shared (group icon) or Private (lock icon), or just the status on a Private
- * Shared Crews server's rows, where every Crew can be shared and the status
- * names the person's role instead. The relay's rows (`TeamCrewsGroup`), a hosted
- * Crew's own server's rows (`HostedCrewsGroup`) and a connected private server's
- * rows (`PrivateServerCrewsGroup`) all draw it, so the same Crew reads the same
- * in each list. What a row does when chosen, and the mark at its end, are the
- * caller's.
+ * One Crew row in the Crew switcher's "Remote Crews" list (`TeamCrewsGroup`): a
+ * live dot, the name, and a second line reading "<type> · <status>", the type
+ * Shared (group icon) or Private (lock icon). What a row does when chosen, and
+ * the mark at its end, are the caller's.
  */
 import type { ComponentProps, ReactNode } from 'react'
 import { Lock, Users } from 'lucide-react'
@@ -36,7 +31,7 @@ export function RemoteCrewMenuRow({
 }: Omit<ComponentProps<typeof DropdownMenuItem>, 'children'> & {
   name: string
   /** The relay's `TEAM`, `PERSONAL` (either case), or a type this build does not
-   *  know. Left out on a private server's row, which has no type. */
+   *  know. Left out, the row shows no type. */
   kind?: string
   /** The second line's words after the type. */
   status: string

@@ -98,16 +98,6 @@ class ObservedPeople:
             while len(self._entries) > self._max:
                 self._entries.popitem(last=False)
 
-    def principal(self, principal_id: str) -> Principal | None:
-        """The newest sighting's principal of *principal_id*, with its subject, or ``None``.
-
-        In memory only: a sighting is the person's own authorized request, so a
-        principal named here made one since this gateway started.
-        """
-        with self._lock:
-            entry = self._entries.get(principal_id)
-            return entry.principal if entry is not None else None
-
     def snapshot(self) -> list[_Observation]:
         with self._lock:
             return [

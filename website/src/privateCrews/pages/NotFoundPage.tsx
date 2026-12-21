@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { Compass } from 'lucide-react'
 import { Btn, EmptyState } from '../../components/ui'
 import { i18nT } from '../../i18n/t'
-import { ROUTES } from '../routes'
+import { HOME } from '../routes'
 
 export function NotFoundPage() {
   const navigate = useNavigate()
@@ -13,7 +13,7 @@ export function NotFoundPage() {
         icon={<Compass size={28} />}
         title={i18nT('privateCrews.notFound.title')}
         subtitle={i18nT('privateCrews.notFound.body')}
-        action={<Btn primary onClick={() => navigate(ROUTES.crews)}>{i18nT('privateCrews.open.back')}</Btn>}
+        action={<Btn primary onClick={() => navigate(HOME)}>{i18nT('privateCrews.notFound.back')}</Btn>}
       />
     </div>
   )

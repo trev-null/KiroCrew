@@ -1,15 +1,17 @@
 """Settings admins edit in the portal, merged over ``server.json``.
 
 Precedence. ``server.json`` holds what the server needs before anyone can sign
-in, and only it: ``public_url``, ``crew_domain``, ``region``, ``listen``, ``tls``,
-``trusted_proxies``, ``hosted_ui`` and ``auth.dev_login``. Everything else is a
+in, and only it: ``public_url``, ``listen``, ``tls``, ``trusted_proxies``,
+``hosted_ui`` and ``auth.dev_login``. Everything else is a
 *section* (:data:`SECTIONS`) the portal edits and the database keeps. Until a
 section is first saved in the portal it reads from ``server.json``, so a file an
 operator wrote keeps working; once saved, the saved document replaces the
 file's value for that section's keys, and the portal says the file also sets
 them. Reverting a section (``DELETE``) drops the saved document and the file
 applies again. One rule, no field-by-field mixing: a section comes wholly from
-one place.
+one place. A retired section (the hosted Crews' ``sandboxes``, ``limits`` and
+``run_as``) is never merged, so a document saved for one is kept
+in the database and ignored.
 
 Validation. The effective config is the file's document with each saved
 section put in its place, read by the very
@@ -27,15 +29,14 @@ four characters. A saved document may otherwise hold only a ``vault:`` reference
 the section's own stored secrets, or the very ``env:``/``file:`` reference
 ``server.json`` sets at that field (:func:`check_references`): an ``env:`` or
 ``file:`` reference resolves to whatever the server process can read, and the
-resolved value goes to a token endpoint or a Crew's environment the
-admin chose, so only the operator who writes ``server.json`` names one. A portal
+resolved value goes to a token endpoint the admin chose, so only the operator who writes ``server.json`` names one. A portal
 admin is less trusted than that operator, as the bootstrap keys being file-only
 already says.
 
 Applying. A save computes the new effective config and hands it to
 :meth:`~kiro_crew.private_crews.context.ServerContext.apply_config`, which swaps
 ``ctx.config`` in one assignment and tells the parts that keep their own copy
-(sign-in clients, sandbox backends) through ``ctx.config_listeners``.
+(sign-in clients) through ``ctx.config_listeners``.
 
 Never locked out. A save that would leave no active admin able to sign in (no
 admin of a configured provider, and no local admin with a password while local
@@ -53,8 +54,6 @@ import dataclasses
 import threading
 from dataclasses import dataclass
 from typing import Any, Mapping, Optional
-
-from aiohttp import web
 
 from kiro_crew.private_crews.config import (
     _SECRET_REF_RE,
@@ -113,19 +112,6 @@ SECTIONS: tuple[SettingsSection, ...] = (
     ),
     SettingsSection("users", component="kc-settings-users"),
     SettingsSection("branding", root="branding", component="kc-settings-branding"),
-    SettingsSection(
-        "sandboxes",
-        root="sandboxes",
-        secret_paths=(("profiles", "*", "env", "*"),),
-        component="kc-settings-sandboxes",
-    ),
-    SettingsSection("limits", root="limits", component="kc-settings-limits"),
-    SettingsSection(
-        "run_as",
-        root="run_as",
-        secret_paths=(("service_accounts", "*", "env", "*"),),
-        component="kc-settings-run-as",
-    ),
 )
 SECTIONS_BY_ID = {s.id: s for s in SECTIONS}
 
@@ -426,7 +412,6 @@ class Settings:
                 raise SettingsError("invalid_settings", str(exc)) from None
             if not an_admin_can_sign_in(self.store, trial):
                 raise SettingsError("lockout", LOCKOUT_MESSAGE, 409)
-            _refuse_new_retired(self.effective(), trial)
             keep = vault_names(section, doc)
             stale = tuple(
                 name
@@ -465,24 +450,6 @@ class Settings:
             return self.effective()
 
 
-def _refuse_new_retired(current: ServerConfig, trial: ServerConfig) -> None:
-    """Refuse a save that adds a profile on a removed backend.
-
-    A retired profile already in the settings may stay, so its Crews keep their
-    record until they are moved; a new one, or one switched onto a removed
-    backend, is refused.
-    """
-    kept = {(p.id, p.backend) for p in current.profiles if p.retired}
-    added = [p for p in trial.profiles if p.retired and (p.id, p.backend) not in kept]
-    if added:
-        names = ", ".join(sorted(p.name for p in added))
-        raise SettingsError(
-            "backend_removed",
-            f"Kubernetes and E2B hosting were removed from this server, so {names} can't be"
-            " added. Use a runner profile instead.",
-        )
-
-
 LOCKOUT_MESSAGE = (
     "With these settings no administrator could sign in. Keep local sign-in on, or have an"
     " administrator sign in once through the identity provider first."
@@ -499,32 +466,3 @@ def build(ctx: ServerContext, file_config: ServerConfig) -> ServerConfig:
     settings = Settings(file_config, ctx.store, SecretBox.for_home(file_config.home))
     ctx.extras[EXTRA_KEY] = settings
     return settings.effective()
-
-
-def install(app: web.Application, ctx: ServerContext) -> None:
-    """Keep the sandbox backends in step with the profiles a save adds."""
-    from kiro_crew.private_crews import sandboxes
-
-    def refresh_backends(old: ServerConfig, new: ServerConfig) -> None:
-        del old, new  # build_backends reads ctx.config, which is already the new one
-        state = ctx.extras.get(sandboxes.__name__)
-        if not isinstance(state, dict):
-            return
-        backends = state.get("backends")
-        if not isinstance(backends, dict):
-            return
-        added = {
-            kind: backend
-            for kind, backend in sandboxes.build_backends(ctx, state["queue"]).items()
-            if kind not in backends
-        }
-        backends.update(added)
-        live = getattr(ctx.orchestrator, "backends", None)
-        if isinstance(live, dict):
-            for kind, backend in added.items():
-                live.setdefault(kind, backend)
-        if ctx.orchestrator is not None:
-            ctx.orchestrator.wake()
-
-    del app
-    ctx.config_listeners.append(refresh_backends)

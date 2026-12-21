@@ -991,12 +991,6 @@ async def _turn_admit(turn: _ChatTurn) -> _Flow | None:
         # An app-owned kiro-cli turn asks kiro-cli for the app's launch copy;
         # the session keeps the agent's own name as its identity.
         _allocation_kwargs["app_launch_agent"] = _app_launch_agent
-    # A Crew hosted on each person runs this turn on its sender's own Kiro account.
-    from kiro_crew.hosted_person import apply_turn_identity
-
-    await apply_turn_identity(
-        state.sessions, session_key, getattr(turn, "_current_message", None), _allocation_kwargs
-    )
     turn._allocation_kwargs = _allocation_kwargs
 
     # The switch lock is held for the COLD START only: the window it

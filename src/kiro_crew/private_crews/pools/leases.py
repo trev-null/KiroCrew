@@ -5,8 +5,8 @@ is placed at once when a runner is free (:mod:`.placement`), else it waits and
 every pass of :class:`LeaseService` tries again; a lease no runner of any pool
 could ever meet is refused as ``unsatisfiable`` instead of waiting forever.
 
-Placed, the server queues ``lease_start`` for the runner (the same work queue a
-Crew's ``start`` uses) and the lease is ``starting`` until the runner reports it
+Placed, the server queues ``lease_start`` for the runner (the runner work
+queue) and the lease is ``starting`` until the runner reports it
 up, then ``active``. Released, a lease is ``held`` for its hold (the pool's
 ``hold.minutes`` unless the request asked for less or more, within
 ``hold.max_minutes``): its runner and disk stay, so the same thread resumes
@@ -24,8 +24,8 @@ snapshot (:mod:`.snapshots`), then ``parked`` on no runner for the pool's
 snapshot restored; a lease that had been restored and loses its runner parks
 from that snapshot instead of failing.
 
-The loop runs as the database's leader (one server process of several), like the
-Crews' reconciler. Contract: ``docs/system-specs/modules/private-crews.md``
+The loop runs as the database's leader (one server process of several).
+Contract: ``docs/system-specs/modules/private-crews.md``
 section 4, Runner pools.
 """
 
@@ -174,7 +174,6 @@ class LeaseService:
         store = self.ctx.store
         runners = [r for r in store.runners() if r.pool_id]
         lease_load = store.runner_lease_load()
-        crew_load = store.runner_load()
         person = store.person_lease_load(member.id)
         out: list[PoolView] = []
         for pool_id in pool_ids:
@@ -185,7 +184,7 @@ class LeaseService:
             members = tuple(
                 _candidate(
                     r,
-                    used=lease_load.get(r.id, 0) + crew_load.get(r.id, 0),
+                    used=lease_load.get(r.id, 0),
                     online=self._online(r),
                 )
                 for r in runners

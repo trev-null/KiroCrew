@@ -12,13 +12,13 @@ also gets the sender's harness sign-in, ``env``, from their profile
 client's own ``env`` is dropped.
 
 Who may attach and which frames go through is :attr:`SessionChannel.admit`: by
-default only the lease's owner, every frame. A shared folder's rules (its share
-list, one sender at a time) replace it.
+default only the lease's owner, every frame. A caller that lets more people in
+passes its own rule.
 
 The host leg counts as activity: while the host reports a session running, the
 lease's last activity is refreshed, so a turn that runs while every client is
-offline is not held or saved under it. Pairing is in memory, like the relay's
-host connections (private-crews.md, "One node per database").
+offline is not held or saved under it. Pairing is in memory, so one server
+process holds every pair (private-crews.md, "One node per database").
 """
 
 from __future__ import annotations

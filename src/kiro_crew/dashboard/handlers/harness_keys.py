@@ -11,16 +11,12 @@ stores the key in the secret vault and maps it into the harness's env map
 * ``POST /api/harness-keys`` ``{"name", "value"}``: store *value* under a
   harness-owned *name*. Nothing is ever read back.
 
-These routes, not ``/api/secrets``, because the relay refuses the vault's routes to
-every relayed caller (``kiro_relay.limits``): a Crew hosted by a Private Shared
-Crews server is reached only through the relay, and its owner must still be able to
-type the key a harness signs in with. The vault's listing, reading and arbitrary
+These routes, not ``/api/secrets``: the vault's listing, reading and arbitrary
 names stay where they are; what crosses here is one key, inbound, under a name only
 a harness card uses.
 
-Who may: the machine owner, or a hosted Crew's owner through the relay
-(:func:`kiro_crew.hosted_sign_in.may_manage_sign_in`). A Shared Crew teammate is
-refused, as the vault refuses them.
+Who may: the machine owner (``is_host_owner_dashboard_request``). A Shared Crew
+teammate is refused, as the vault refuses them.
 """
 
 from __future__ import annotations
@@ -75,9 +71,9 @@ async def audit_request(
 
 
 async def _refuse(request: web.Request, operation: str) -> web.Response | None:
-    from kiro_crew.hosted_sign_in import may_manage_sign_in
+    from kiro_crew.dashboard.handlers.source_providers import is_host_owner_dashboard_request
 
-    if may_manage_sign_in(request):
+    if is_host_owner_dashboard_request(request):
         return None
     await audit_request(request, operation, "denied", CODE_NOT_ALLOWED)
     return web.json_response(

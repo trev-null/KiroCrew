@@ -212,25 +212,4 @@ describe('runner pools in the portal', () => {
     expect(await screen.findByText(/\/metrics refuses every request/)).toBeVisible()
     view.unmount()
   })
-
-  it('sends the shared folder when a Crew is created with one', async () => {
-    let body: unknown = null
-    server.use(
-      http.get('*/api/v1/me', () => HttpResponse.json({ member: ADA, csrf: 'c' })),
-      http.get('*/api/v1/crews', () => HttpResponse.json({ crews: [] })),
-      http.get('*/api/v1/profiles', () => HttpResponse.json({ profiles: [{ id: 'default', name: 'Default', backend: 'runner' }], default_profile: 'default' })),
-      http.get('*/api/v1/run-as', () => HttpResponse.json({ default: 'owner', choices: [{ value: 'owner', label: 'You', mode: 'owner' }], kiro_key: { set: true, hint: 'abcd', updated_at: null } })),
-      http.post('*/api/v1/crews', async ({ request }) => {
-        body = await request.json()
-        return HttpResponse.json({ error: { code: 'invalid_folder', message: 'nope' } }, { status: 400 })
-      }),
-    )
-    const view = renderPortal('/crews')
-    fireEvent.click((await screen.findAllByRole('button', { name: /New Crew/ }))[0])
-    fireEvent.change(await screen.findByLabelText('Name'), { target: { value: 'Pairing' } })
-    fireEvent.change(screen.getByTestId('create-crew-folder'), { target: { value: 'web-app' } })
-    fireEvent.click(screen.getByTestId('create-crew-submit'))
-    await waitFor(() => expect(body).toMatchObject({ name: 'Pairing', folder: 'web-app' }))
-    view.unmount()
-  })
 })

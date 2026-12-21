@@ -14,6 +14,19 @@ superseded-by: []
 
 # RFC: Private Shared Crews
 
+**Hosting withdrawn.** Hosting Crews on the server was withdrawn in this release
+(2026-12-21). The server no longer hosts or runs a Kiro Crew for anyone: it
+serves desktop Kiro Crew clients only, with sign-in, members, branding, runner
+registration, runner pools, harness profiles, the audit log, settings, first
+boot, local accounts and the connect page. Multiplayer and shared folders live
+in the desktop client, which talks to the server. Every part of this document
+about a hosted Crew (the relay server side and the crew-host API, the owner
+binding, shares, sandboxes, profiles and the reconciler, `run_as`, `join`, the
+in-Crew Crew switcher and the load-test capacity figures) is kept below as
+history and marked superseded; the server as built is
+[private-crews](../system-specs/modules/private-crews.md), whose section 3 says
+what an upgraded server keeps of it.
+
 - Status: `draft`. Acceptance requested from a maintainer. Nothing of it is on
   main at `cb92d48181`. A reference implementation exists on a fork
   (`trev-null/KiroCrew` at `d22a597e6`); this document proposes how it would land
@@ -119,11 +132,11 @@ operate.
 |---|---|
 | Server | The Private Shared Crews process, `kirocrew private-crews serve`. |
 | Member | A person the server knows, keyed by `(provider id, issuer, subject)`. |
-| Crew | A Kiro Crew the server launched for one owner, with its own endpoint and volume. |
-| Share | A grant of one Crew to a member, a group or a pending email. |
-| Runner | A process the organization deploys that registers with the server and starts Crews (`kirocrew private-crews runner`). |
-| Profile | An admin's named recipe for a Crew's sandbox: image, resources, runner labels, environment references. |
-| `run_as` | Whose Kiro identity a Crew runs on: `person` (the default), `owner` or `service:<id>`. |
+| Crew | *(Superseded: hosting withdrawn.)* A Kiro Crew the server launched for one owner, with its own endpoint and volume. |
+| Share | *(Superseded: hosting withdrawn.)* A grant of one Crew to a member, a group or a pending email. |
+| Runner | A process the organization deploys that registers with the server (`kirocrew private-crews runner`). It now serves runner pool leases only. |
+| Profile | *(Superseded: hosting withdrawn.)* An admin's named recipe for a Crew's sandbox: image, resources, runner labels, environment references. |
+| `run_as` | *(Superseded: hosting withdrawn; a retired config key.)* Whose Kiro identity a Crew runs on: `person` (the default), `owner` or `service:<id>`. |
 | Portal | The server's own web pages, shown only while `hosted_ui` is on. |
 
 ## 6. Design
@@ -132,6 +145,8 @@ The fork's spec, `docs/system-specs/modules/private-crews.md`, is the full
 contract. This section names the decisions a reviewer needs to judge.
 
 ### 6.1 One package, one command, no change to a Crew that is not hosted
+
+*Superseded: hosting withdrawn (see the note at the top). Kept as history.*
 
 Everything server side lives under `kiro_crew.private_crews` and runs only from
 `kirocrew private-crews serve` (`cli_private_crews.py`). A gateway never imports it.
@@ -160,6 +175,8 @@ variable only `join` sets, so a Crew started any other way behaves as on main.
 
 ### 6.3 The relay, server side
 
+*Superseded: hosting withdrawn (see the note at the top). Kept as history.*
+
 The server implements protocol v1 against the same fixtures the relay client is
 tested against (`test/fixtures/relay_protocol_v1/`):
 
@@ -185,6 +202,8 @@ tested against (`test/fixtures/relay_protocol_v1/`):
 
 ### 6.4 How a hosted Crew tells its owner apart
 
+*Superseded: hosting withdrawn (see the note at the top). Kept as history.*
+
 On the Kiro relay, every relayed person on a team Crew is a teammate. A hosted
 Crew needs one owner, the person who created it, with the Terminal and the owner
 surfaces. The launch names that person (`KIROCREW_PRIVATE_CREWS_OWNER`), and the
@@ -195,6 +214,8 @@ owner gates Shared Crew already has.
 
 ### 6.5 Shares
 
+*Superseded: hosting withdrawn (see the note at the top). Kept as history.*
+
 A share grants a Crew to a member, to a group (always `<provider>:<group>`, so two
 providers' `eng` groups never merge), or to a pending email. Removing a share ends
 that person's access at their next request. Sharing a session is sharing its Crew
@@ -202,6 +223,8 @@ plus a link that opens the session's path. A shared folder is a Crew created wit
 `folder`, whose workspace is a named folder on its volume.
 
 ### 6.6 Sandboxes and runners
+
+*Superseded: hosting withdrawn (see the note at the top). Kept as history.*
 
 A Crew runs on a profile. Every backend starts the same thing, a container or
 process running `join`, with the launch contract in the spec's section 4: the
@@ -213,6 +236,8 @@ is rotated on every launch so a stopped sandbox's copy stops working. A reconcil
 holds a leader lease and moves each Crew toward the state its owner asked for.
 
 ### 6.7 Whose identity a Crew runs on
+
+*Superseded: hosting withdrawn (see the note at the top). Kept as history.*
 
 | `run_as` | What the launch delivers | Who may choose it |
 |---|---|---|
@@ -256,6 +281,8 @@ server, and the gateway's bundle does not include it.
 
 ## 7. What changes in core Kiro Crew
 
+*Superseded: hosting withdrawn (see the note at the top). Kept as history.*
+
 Each item is inert unless `join` started the gateway. Measured at `d22a597e6`
 against `cb92d48181`.
 
@@ -271,6 +298,8 @@ against `cb92d48181`.
 
 ## 8. Backward compatibility
 
+*Superseded: hosting withdrawn (see the note at the top). Kept as history.*
+
 Compatible. A gateway started by `kirocrew gateway` imports nothing from
 `kiro_crew.private_crews` and reads none of its variables. The relay wire is
 unchanged for the Kiro relay: `crew-drain` is negotiated, and a Crew that did not
@@ -278,6 +307,10 @@ agree it is stopped at once, as today. No route, config key or default of an
 existing Crew changes. Removes nothing.
 
 ## 9. Migration plan
+
+*Phases 1 to 3, 5 and 7 described hosted Crews and are superseded: the server
+that shipped carries the server core, sign-in, runners, the portal, connecting
+clients and runner pools without the hosting.*
 
 Each phase is one PR, independently shippable and independently abandonable.
 
@@ -297,6 +330,11 @@ Phases 2 to 8 each depend on Phase 1 only, except 8, which depends on 2.
 
 ## 10. Capacity
 
+*Superseded: these figures measured hosted Crews with a load harness that was
+removed with the hosting. The server's load is now its runner pools' control
+plane ([private-crews](../system-specs/modules/private-crews.md) section 9),
+for which no figures are published.*
+
 The fork measured one server process with `scripts/private_crews_loadtest/run.py`
 on 4 vCPU: at 3000 Crews with 3000 active people, relayed HTTP p50 6 ms and p99
 187 ms, no errors, about one core. The store is one SQLite file, so one server
@@ -306,6 +344,10 @@ pins the properties the numbers depend on (indexed hot lookups, coalesced writes
 the checkpointer thread).
 
 ## 11. Security considerations
+
+*The bullets about hosted Crews (the access authority, Crew gates, crew keys,
+tickets, the viewer leg, the Crew switcher, a member's Kiro key) are superseded
+with the hosting.*
 
 - **The server is the access authority for its Crews.** A compromised server can
   admit anyone to any Crew it hosts. That is the same trust a team Crew places in
@@ -330,6 +372,9 @@ the checkpointer thread).
   member.
 
 ## 12. Open questions
+
+*Questions 2 to 5 are about hosted Crews and are moot now that hosting is
+withdrawn.*
 
 1. **Where does the server ship?** In the core package as `kiro_crew.private_crews`
    (the fork's shape), or as a separate distribution built from this repository
