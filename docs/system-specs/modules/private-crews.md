@@ -540,7 +540,9 @@ its token in the fragment, out of the server's and a proxy's logs.
 An administrator whose server is not ready yet sees a setup card on *Machines*
 (`SetupChecklist`): sign-in providers, a runner pool and an online runner in
 one, each ticked from the server's own state and linking to where it is done;
-it leaves once every step is done or it is dismissed on that browser. The audit log reads each entry as a
+sign-in also ticks once a second member exists, and the administrator can mark
+it done on that browser (a server with only local accounts has no provider to
+connect); it leaves once every step is done or it is dismissed on that browser. The audit log reads each entry as a
 sentence with the names from the response's `labels`, keeps the raw action and
 ids on hover, and filters by actor and action category. Every action the server
 writes has a sentence (`AuditPage.ACTION_KEYS`, pinned against the server's

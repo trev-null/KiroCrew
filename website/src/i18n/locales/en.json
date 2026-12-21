@@ -11104,6 +11104,7 @@
     },
     "setupSteps": {
       "done": "(done)",
+      "mark_done": "Mark as done",
       "progress": "{{done}} of {{total}} steps done",
       "runner": "Connect a runner",
       "runner_action": "Add a runner",
@@ -11302,21 +11303,5 @@
       "other": "{{label}}: {{value}}"
     }
   },
-  "sessionEnvironments": {
-    "runners": {
-      "strategyHint": {
-        "least_loaded": "Most free room first",
-        "first_free": "Fills runners in order",
-        "round_robin": "Takes turns",
-        "weighted": "Shares by each runner's weight"
-      },
-      "chain": {
-        "else_refuse": "Refuse the start",
-        "else_wait": "Wait up to {{time}}",
-        "empty": "No groups yet.",
-        "step_until": "{{group}} until {{percent}}% full",
-        "label": "Fallback order"
-      }
-    }
-  }
+  "sessionEnvironments": {}
 }

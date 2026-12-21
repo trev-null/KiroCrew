@@ -184,16 +184,18 @@ running there and holds no lease while Session Environments is off.
   and the default), `PUT`/`DELETE /api/runners/profiles/{profile}` (a personal
   profile only by its author), `POST /api/runners/plan` (a preview that takes
   nothing). Each write is audited in the SEL under its action name.
-- **UI**: Settings > Session Environments shows an *Environment groups* card
-  (`RunnerPoolsCard.tsx`; "groups" on screen, so the word "pool" stays with a
-  Private Shared Crews server's runner pools) beside the environments card while
-  both the Session Environments and the Environment groups Feature Previews are
-  on; that switch sits under Settings > Developer > Feature Previews, beside
-  Session Environments. Groups and profiles show read-only (a group's live load,
-  environments and who may use it; a profile's fallback order as steps, "Team
-  until 75% full › Burst › Wait up to 2 min") and each edits in its own dialog;
-  an ID follows the name and sits under *Advanced*. The default profile for new
-  chats writes as soon as it is picked.
+- **UI**: Settings has no editor for pools or runner profiles; they are written
+  through the routes above (and the agent's runner-pool tools). Which people and
+  shared folders may use a server's runners is decided with the shared folder.
+  Settings > Session Environments instead shows *Remote profiles*
+  (`RemoteServerEnvironments.tsx`): one profile per Private Shared Crews server
+  you signed in to, named by the server's address with who you are signed in as
+  under it, holding that server's harness sign-ins and a read-only list of the
+  runners it lends you (`GET /api/private-servers/{server_id}/pools`). With no
+  server yet the section shows a *Default* profile open on the sign-in steps, so
+  there is nothing to add first; the first server is marked *Default*. Sign-in,
+  *Connect again* and *New profile* open in place
+  (`ConnectPrivateServerDialog` with `inline`), never in a modal.
 
 ### Placement and the tool fence
 

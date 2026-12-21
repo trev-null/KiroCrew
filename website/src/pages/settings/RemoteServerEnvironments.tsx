@@ -1,15 +1,18 @@
 /**
- * Settings → Session Environments → Remote server: run chats on a Private Shared
- * Crews server's runner pools.
+ * Settings → Session Environments → Remote profiles: run chats on a Private
+ * Shared Crews server.
  *
- * Sign in to a server here (`ConnectPrivateServerDialog`), set the harness
- * sign-ins its runners use for your chats (`PrivateServerHarnessSignIns`), and
- * see the runner pools it lends you, which the composer's run-location picker
- * then offers beside "This machine", and the shared folders on those pools
- * (`PrivateServerFolders`). Runner pools are part of Session
- * Environments, so this shows wherever that tab does.
+ * A remote profile is one server you signed in to, shown by its address with who
+ * you are signed in as under it, and the harness sign-ins its
+ * runners use for your chats (`PrivateServerHarnessSignIns`), so a chat on that
+ * server needs nothing else from you. There is always a Default profile: with no
+ * server yet it opens on the sign-in steps, in place, so there is nothing to add
+ * first. Sign-in, Connect again and New profile all open in the page
+ * (`ConnectPrivateServerDialog` inline), never over it. Which people and shared
+ * folders may use a server's runners is decided with the shared folder, not here:
+ * the profile lists the server's shared folders (`PrivateServerFolders`).
  */
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Plus, RefreshCw, Server, Unplug } from 'lucide-react'
@@ -23,12 +26,18 @@ import PrivateServerHarnessSignIns from '../../components/PrivateServerHarnessSi
 import PrivateServerFolders from '../../components/PrivateServerFolders'
 import { useConfirm } from '../../components/ConfirmDialog'
 import ErrorNotice from '../../components/ErrorNotice'
-import StatusNotice from '../../components/StatusNotice'
-import { Btn, PanelSectionHeader } from '../../components/ui'
+import { Badge, Btn, PanelSectionHeader } from '../../components/ui'
+
+/** A profile is named by its server's address (`localhost:8443`), not by what
+ *  the server calls itself: two servers may share a product name. */
+function serverHost(server: PrivateServer): string {
+  try { return new URL(server.url).host } catch { return server.url }
+}
 
 const poolsKey = (serverId: string) => ['private-servers', serverId, 'pools'] as const
 
-function ServerPools({ server }: { server: PrivateServer }) {
+/** What the server lends you, read-only: its runners and how many are free. */
+function ServerRunners({ server }: { server: PrivateServer }) {
   const { t } = useTranslation()
   const pools = useQuery({ queryKey: poolsKey(server.id), queryFn: () => api.privateServerPools(server.id) })
   if (pools.isLoading) return null
@@ -41,7 +50,7 @@ function ServerPools({ server }: { server: PrivateServer }) {
     <section aria-label={t('sessionEnvironments.remoteServer.pools')} data-testid="remote-server-pools">
       <PanelSectionHeader label={t('sessionEnvironments.remoteServer.pools')} count={list.length} />
       {list.length === 0
-        ? <p className="text-[13px] text-muted py-1">{t('sessionEnvironments.remoteServer.noPools', { name: server.name })}</p>
+        ? <p className="text-[13px] text-muted py-1">{t('sessionEnvironments.remoteServer.noPools', { name: serverHost(server) })}</p>
         : (
           <ul className="divide-y divide-border">
             {list.map(pool => (
@@ -59,10 +68,21 @@ function ServerPools({ server }: { server: PrivateServer }) {
   )
 }
 
-function ServerRow({ server, onReconnect }: { server: PrivateServer; onReconnect: (url: string) => void }) {
+function ProfileTitle({ isDefault, children }: { isDefault: boolean; children?: ReactNode }) {
+  const { t } = useTranslation()
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      {children}
+      {isDefault && <Badge variant="muted" className="!font-body" data-testid="remote-profile-default">{t('sessionEnvironments.remoteServer.default')}</Badge>}
+    </div>
+  )
+}
+
+function ServerProfile({ server, isDefault }: { server: PrivateServer; isDefault: boolean }) {
   const { t } = useTranslation()
   const queryClient = useQueryClient()
   const { confirm, confirmDialog } = useConfirm()
+  const [reconnecting, setReconnecting] = useState(false)
   const disconnect = useMutation({
     mutationFn: () => api.privateServerDisconnect(server.id),
     onSettled: () => {
@@ -78,21 +98,21 @@ function ServerRow({ server, onReconnect }: { server: PrivateServer; onReconnect
     })
     if (ok) disconnect.mutate()
   }
-  const host = (() => {
-    try { return new URL(server.url).host } catch { return server.url }
-  })()
+  const host = serverHost(server)
   const who = server.member ? (server.member.name || server.member.email) : ''
   return (
     <div className="space-y-3 rounded-lg border border-border p-3" data-testid="remote-server" data-server={server.id}>
       <div className="flex flex-wrap items-center gap-3">
-        <ServerMark name={server.name} />
+        <ServerMark name={host} />
         <div className="min-w-0 flex-1 basis-[12rem]">
-          <div className="text-sm font-medium text-text-strong break-words">{server.name}</div>
-          <div className="text-[12px] text-muted truncate">{who ? t('components.privateServers.signed_in_as', { who, host }) : host}</div>
+          <ProfileTitle isDefault={isDefault}>
+            <span className="text-sm font-medium text-text-strong break-words" data-testid="remote-server-address">{host}</span>
+          </ProfileTitle>
+          {who && <div className="text-[12px] text-muted truncate">{t('components.privateServers.signed_in_as_who', { who })}</div>}
         </div>
         <div className="flex items-center gap-2 ml-auto">
-          {!server.signedIn && (
-            <Btn primary onClick={() => onReconnect(server.url)} data-testid="remote-server-reconnect">
+          {!server.signedIn && !reconnecting && (
+            <Btn primary onClick={() => setReconnecting(true)} data-testid="remote-server-reconnect">
               <RefreshCw className="lucide-inline" /> {t('components.privateServers.connect_again')}
             </Btn>
           )}
@@ -104,15 +124,19 @@ function ServerRow({ server, onReconnect }: { server: PrivateServer; onReconnect
       {disconnect.isError && (
         <ErrorNotice variant="inline" message={privateServerRefusalText(privateServerErrorCode(disconnect.error))} askAgent />
       )}
-      {server.signedIn
-        ? (
-          <>
-            <ServerPools server={server} />
-            <PrivateServerHarnessSignIns serverId={server.id} serverName={server.name} />
-            <PrivateServerFolders serverId={server.id} serverName={server.name} />
-          </>
-        )
-        : <StatusNotice tone="info" message={t('components.privateServers.signed_out', { name: server.name })} />}
+      {server.signedIn && (
+        <>
+          <PrivateServerHarnessSignIns serverId={server.id} serverName={host} />
+          <ServerRunners server={server} />
+          <PrivateServerFolders serverId={server.id} serverName={host} />
+        </>
+      )}
+      {!server.signedIn && !reconnecting && (
+        <p className="text-[13px] text-muted" data-testid="remote-server-signed-out">{t('components.privateServers.signed_out', { name: host })}</p>
+      )}
+      {!server.signedIn && reconnecting && (
+        <ConnectPrivateServerDialog inline initialUrl={server.url} onClose={() => setReconnecting(false)} />
+      )}
       {confirmDialog}
     </div>
   )
@@ -121,19 +145,30 @@ function ServerRow({ server, onReconnect }: { server: PrivateServer; onReconnect
 export default function RemoteServerEnvironments() {
   const { t } = useTranslation()
   const { hidden, loading, servers, error } = usePrivateServers(true)
-  const [connecting, setConnecting] = useState<{ url: string } | null>(null)
+  const [adding, setAdding] = useState(false)
   if (hidden || loading) return null
-  const connectButton = (
-    <Btn onClick={() => setConnecting({ url: '' })} data-testid="remote-server-add">
-      <Plus className="lucide-inline" /> {t('components.privateServers.connect_button')}
+  const empty = servers.length === 0 && !error
+  const newButton = !empty && !adding && (
+    <Btn onClick={() => setAdding(true)} data-testid="remote-server-add">
+      <Plus className="lucide-inline" /> {t('sessionEnvironments.remoteServer.newProfile')}
     </Btn>
   )
   return (
     <section aria-label={t('sessionEnvironments.remoteServer.title')} className="space-y-3" data-testid="remote-server-environments">
-      <PanelSectionHeader label={t('sessionEnvironments.remoteServer.title')} count={servers.length} trailing={connectButton} />
+      <PanelSectionHeader label={t('sessionEnvironments.remoteServer.title')} count={Math.max(servers.length, 1)} trailing={newButton || undefined} />
       {error ? <ErrorNotice variant="inline" message={t('components.privateServers.list_failed')} askAgent /> : null}
-      {servers.map(s => <ServerRow key={s.id} server={s} onReconnect={url => setConnecting({ url })} />)}
-      {connecting && <ConnectPrivateServerDialog initialUrl={connecting.url} onClose={() => setConnecting(null)} />}
+      {empty && (
+        <div className="space-y-3 rounded-lg border border-border p-3" data-testid="remote-profile-empty">
+          <span className="text-sm font-medium text-text-strong">{t('sessionEnvironments.remoteServer.default')}</span>
+          <ConnectPrivateServerDialog inline hideCancel onClose={() => {}} />
+        </div>
+      )}
+      {servers.map((s, i) => <ServerProfile key={s.id} server={s} isDefault={i === 0} />)}
+      {adding && (
+        <div className="space-y-3 rounded-lg border border-border p-3" data-testid="remote-profile-new">
+          <ConnectPrivateServerDialog inline onClose={() => setAdding(false)} />
+        </div>
+      )}
     </section>
   )
 }

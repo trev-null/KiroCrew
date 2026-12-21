@@ -1,7 +1,7 @@
 /**
  * Connect to a private server: Settings → Remote Crew → Private servers.
  *
- * Three steps in one modal. The person types the server's address and the
+ * Three steps, in a modal or in place (`inline`). The person types the server's address and the
  * gateway reads what the server calls itself (name, logo). *Sign in* opens the
  * server's own sign-in and consent page in a new tab. Then either the server
  * sends that tab back to this gateway, which finishes by itself while this
@@ -56,10 +56,15 @@ export function ServerMark({ name, logoUrl, size = 32 }: { name: string; logoUrl
 
 type Flow = { state: string; pasteCode: boolean }
 
-export default function ConnectPrivateServerDialog({ onClose, initialUrl = '' }: {
+export default function ConnectPrivateServerDialog({ onClose, initialUrl = '', inline = false, hideCancel = false }: {
   onClose: () => void
   /** Connect again to a server already listed: its address, read at once. */
   initialUrl?: string
+  /** Render the steps in place, in the page that opened them, instead of in a
+   *  modal (Settings → Session Environments → Remote profiles). */
+  inline?: boolean
+  /** In place with nothing to go back to (no profile yet): no Cancel. */
+  hideCancel?: boolean
 }) {
   const { t } = useTranslation()
   const queryClient = useQueryClient()
@@ -91,6 +96,8 @@ export default function ConnectPrivateServerDialog({ onClose, initialUrl = '' }:
   const done = (row: PrivateServer) => {
     setConnected(row)
     void queryClient.invalidateQueries({ queryKey: PRIVATE_SERVERS_KEY })
+    // In place, the page lists the new server with its harness sign-ins at once.
+    if (inline) onClose()
   }
 
   // While the person signs in in the other tab, ask how the connect ended.
@@ -156,15 +163,7 @@ export default function ConnectPrivateServerDialog({ onClose, initialUrl = '' }:
   }
   const busy = probe.isPending || finish.isPending || signingIn
 
-  return (
-    <Modal
-      open
-      onClose={onClose}
-      title={t('components.privateServers.connect_title')}
-      maxWidth={480}
-      // The address and the code are typed values; a stray click must not drop them.
-      guardAccidentalDismiss={step !== 'done'}
-      footer={(
+  const footer = (
         // Three buttons do not fit a phone's dialog in one row: Back keeps its
         // name for a screen reader but shows only its arrow there, the labels
         // never break inside a button, and a row still too long (a longer
@@ -176,7 +175,7 @@ export default function ConnectPrivateServerDialog({ onClose, initialUrl = '' }:
             </Btn>
           ) : <span />}
           <div className="ml-auto flex items-center gap-2">
-            {step !== 'done' && <Btn onClick={onClose}>{t('components.privateServers.cancel')}</Btn>}
+            {step !== 'done' && !hideCancel && <Btn onClick={onClose}>{t('components.privateServers.cancel')}</Btn>}
             {/* The step's one primary action sits on the right, as in every dashboard dialog. */}
             {step === 'address' && (
               <Btn primary type="submit" form={addressFormId} busy={probe.isPending} disabled={!url.trim() || probe.isPending} data-testid="private-server-continue">
@@ -199,8 +198,8 @@ export default function ConnectPrivateServerDialog({ onClose, initialUrl = '' }:
             )}
           </div>
         </div>
-      )}
-    >
+  )
+  const body = (
       <div className="space-y-3" data-testid="private-server-connect" data-step={step}>
         {step === 'address' && (
           <form id={addressFormId} onSubmit={submitAddress} className="space-y-3">
@@ -219,7 +218,8 @@ export default function ConnectPrivateServerDialog({ onClose, initialUrl = '' }:
                 onChange={e => setUrl(e.target.value)}
                 data-testid="private-server-url"
                 className="w-full"
-                autoFocus
+                // In place, the form can be on screen when the page opens; focus stays put there.
+                autoFocus={!inline}
               />
             </div>
           </form>
@@ -277,6 +277,26 @@ export default function ConnectPrivateServerDialog({ onClose, initialUrl = '' }:
         {/* No hand-off: the typed address or code is an unsaved draft the hand-off would leave. */}
         {error && <ErrorNotice variant="inline" message={error} testId="private-server-connect-error" />}
       </div>
+  )
+  if (inline) {
+    return (
+      <section className="space-y-3" aria-label={t('components.privateServers.connect_title')} data-testid="private-server-connect-inline">
+        {body}
+        {footer}
+      </section>
+    )
+  }
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      title={t('components.privateServers.connect_title')}
+      maxWidth={480}
+      // The address and the code are typed values; a stray click must not drop them.
+      guardAccidentalDismiss={step !== 'done'}
+      footer={footer}
+    >
+      {body}
     </Modal>
   )
 }
