@@ -457,6 +457,8 @@ def _run_session_create(args: dict[str, Any], ctx: ToolContext) -> str:
             " (your Bot profile's worker model is not usable here, so the "
             "session starts on the default model; fix the profile or pass `model`)"
         )
+    if resp.get("environment"):
+        on_model += f", running on `{resp['environment']}` like this session"
     if resp.get("autocompact_pct") is not None:
         on_model += f", auto-compacting at {resp['autocompact_pct']:g}%"
     if resp.get("skills"):
