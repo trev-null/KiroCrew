@@ -394,7 +394,15 @@ and the runner-side routes) and `api` (the HTTP routes).
   prompting client, else any client of the sender, else the turn's `mode`
   (`trust` picks the first allowing option, `ask` holds it until the sender
   comes back). A prompt whose `env` differs from the running harness's restarts
-  it and loads the session back. A request the host cannot serve (a harness
+  it and loads the session back. A client that comes back sends `session/load`: a
+  harness that still holds the conversation is not asked again, and the host
+  answers with what it said when it opened it (`modes`, `models`,
+  `configOptions`, with later changes: `sandboxes.session_open_state`), since a
+  client reads an answer without `modes` as a failed load and starts a new
+  conversation. A harness started since then gets the client's own
+  `session/load`, tool servers included, and its answer, refusal or not, is
+  passed on. A load naming another conversation than the session's is refused.
+  A request the host cannot serve (a harness
   not installed on the runner, one that exits as it starts, whose stderr tail
   the answer quotes) gets a JSON-RPC error answer, never silence. Stdout lines
   that are no ACP frame join that tail, because `docker exec` prints a missing
