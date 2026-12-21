@@ -23098,6 +23098,8 @@
       "unknownProfile": "Quel profilo non è più configurato nelle Impostazioni.",
       "environmentLocked": "L'ambiente di una chat è fisso una volta inviato il primo messaggio.",
       "appliesNext": "Fissato con il primo messaggio. Per lavorare altrove, avvia una nuova chat.",
+      "movesNext": "Passa a {{name}} con il tuo prossimo messaggio, quando i subagenti hanno finito",
+      "appliesNextMessage": "Il cambio avviene con il tuo prossimo messaggio.",
       "stage": {
         "checking": "Verifica del profilo",
         "provisioning": "Avvio del workspace",

@@ -502,6 +502,10 @@ and the runner-side routes) and `api` (the HTTP routes).
     `"crew": true` on `state`; a shared folder's lease drops them
     (`folders.admit_for`). The computer lists the threads through a `runner`
     instance row (`instances.md` section 13).
+- **Picking another runner for a started chat** waits for the person's next
+  message, so the running reply and subagents finish on the runner they are on.
+  The conversation moves and the old folder's files do not
+  ([providers](providers.md#moving-a-started-chat-to-another-runner)).
 - **Harness sign-ins** (`private_crews.harness_profiles`,
   `store_harness_profiles`, schema step 4). Each member keeps, per harness, the
   environment variables that sign it in (`GET /api/v1/me/harness-profile`,

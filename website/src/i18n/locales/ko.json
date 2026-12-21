@@ -22062,6 +22062,8 @@
       "unknownProfile": "해당 프로필은 더 이상 설정에 없습니다.",
       "environmentLocked": "채팅의 환경은 첫 메시지를 보내면 고정됩니다.",
       "appliesNext": "첫 메시지를 보내면 고정됩니다. 다른 곳에서 실행하려면 새 채팅을 시작하세요.",
+      "movesNext": "하위 에이전트가 끝나면 다음 메시지부터 {{name}}(으)로 전환됩니다",
+      "appliesNextMessage": "다음 메시지부터 전환됩니다.",
       "stage": {
         "checking": "프로필 확인 중",
         "provisioning": "워크스페이스 시작 중",

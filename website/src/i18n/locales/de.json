@@ -22580,6 +22580,8 @@
       "unknownProfile": "Dieses Profil ist in den Einstellungen nicht mehr eingerichtet.",
       "environmentLocked": "Die Umgebung eines Chats steht fest, sobald seine erste Nachricht gesendet ist.",
       "appliesNext": "Wird mit der ersten Nachricht festgelegt. Um woanders zu arbeiten, starte einen neuen Chat.",
+      "movesNext": "Wechselt mit deiner nächsten Nachricht zu {{name}}, sobald alle Subagenten fertig sind",
+      "appliesNextMessage": "Der Wechsel erfolgt mit deiner nächsten Nachricht.",
       "stage": {
         "checking": "Profil wird geprüft",
         "provisioning": "Workspace wird gestartet",

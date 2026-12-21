@@ -25,6 +25,8 @@ import {
 const LOCAL_VALUE = '__local__'
 /** A connected Private Shared Crews server's runner pool. */
 const SERVER_POOL_PROVIDER = 'private_server_pool'
+/** A chat on one of these runs on a server runner: a pick waits for its next message. */
+const SERVER_RUNNER_PROVIDERS = [SERVER_POOL_PROVIDER, 'private_server_folder']
 
 /** Hover-to-open delays: long enough that crossing the shelf does not flash
  *  the card, short enough to feel like a tooltip. */
@@ -92,7 +94,7 @@ function LockedRemoteChip({ slot, name, provider, title, children }: {
 
 interface Props {
   slot: string
-  /** A running turn keeps its environment: switching applies at the next start. */
+  /** A turn is running: only a chat on a server runner can be switched, from its next message. */
   disabled?: boolean
   /** Narrow shelf: icon only, the name stays in the tooltip. */
   compact?: boolean
@@ -151,9 +153,12 @@ function SlotEnvironmentChip({ slot, disabled, compact }: Props) {
       // A placement read started before this switch (opening the menu refetches)
       // would land the old choice over this one: cancel it, publish, re-read.
       await queryClient.cancelQueries({ queryKey: key })
-      queryClient.setQueryData<SlotEnvironment>(key, (old) =>
-        old ? { ...old, profile: result.profile, provider: result.profile ? old.profiles.find(p => p.id === result.profile)?.provider : null } : old,
-      )
+      queryClient.setQueryData<SlotEnvironment>(key, (old) => {
+        if (old && result.applies === 'next_message') {
+          return { ...old, next: result.profile === old.profile ? null : { profile: result.profile } }
+        }
+        return old ? { ...old, profile: result.profile, provider: result.profile ? old.profiles.find(p => p.id === result.profile)?.provider : null } : old
+      })
       void queryClient.invalidateQueries({ queryKey: key })
     },
   })
@@ -192,16 +197,23 @@ function SlotEnvironmentChip({ slot, disabled, compact }: Props) {
   const pending = choose.isPending ? choose.variables : undefined
   // Once locked, a pick still in flight is refused: the chip names the bound
   // environment, never the target of a switch that will not happen.
-  const selected = pending !== undefined && !data.locked ? pending : data.profile
+  // The chat runs on `data.profile` until its next message; `chosen` is what it runs on then.
+  const waiting = data.next ?? null
+  const chosen = waiting ? waiting.profile : data.profile
+  const selected = pending !== undefined && !data.locked ? pending : chosen
   const profile = data.profiles.find((p) => p.id === selected)
+  // A reply in progress stays on its runner, so the picker stays open to it.
+  const switchesNext = data.profile !== null && SERVER_RUNNER_PROVIDERS.includes(data.provider ?? '')
+  const busy = !!disabled && !switchesNext
   // A removed profile still binds (fails closed at start): show its id.
   const name = profile?.name
+    ?? (waiting && selected === waiting.profile ? waiting.name : null)
     ?? (selected === data.profile && data.profile_name ? data.profile_name : selected)
     ?? t('sessionEnvironments.picker.thisMachine')
   const remote = selected !== null
   // Only a start for the environment the slot is bound to; the stage is
   // cleared by the backend when the start ends (ready, failed or stopped).
-  const starting = disabled && remote ? start : null
+  const starting = disabled && remote && !waiting ? start : null
   const stageLabel = starting ? starting.stage : ''
   const elapsed = starting ? starting.elapsed : ''
   // Picked once for the session's life: the backend reports `locked` once the
@@ -211,7 +223,9 @@ function SlotEnvironmentChip({ slot, disabled, compact }: Props) {
     ? t('sessionEnvironments.picker.startingTitle', { name, stage: stageLabel, elapsed })
     : locked
       ? t('sessionEnvironments.picker.lockedTitle', { name })
-      : disabled
+      : waiting
+        ? t('sessionEnvironments.picker.movesNext', { name })
+      : busy
         ? t('sessionEnvironments.picker.busy')
         : t('sessionEnvironments.picker.runsOn', { name })
   const mark = (v: string) => (v === (selected ?? LOCAL_VALUE)
@@ -283,7 +297,7 @@ function SlotEnvironmentChip({ slot, disabled, compact }: Props) {
             type="button"
             data-testid="composer-environment-chip"
             // A pending switch decides the placement; a second pick would race it.
-            disabled={disabled || choose.isPending}
+            disabled={busy || choose.isPending}
             title={title}
             aria-label={title}
             className={`inline-flex items-center gap-1.5 h-7 min-w-0 text-[12px] px-2.5 rounded-md bg-transparent hover:bg-[color-mix(in_srgb,var(--bg-elevated)_84%,var(--text))] transition-colors border-none cursor-pointer disabled:cursor-not-allowed disabled:hover:bg-transparent ${remote ? 'text-accent' : 'text-muted hover:text-text disabled:hover:text-muted'}`}
@@ -302,7 +316,7 @@ function SlotEnvironmentChip({ slot, disabled, compact }: Props) {
             onValueChange={(value: string) => {
               if (choose.isPending) return
               const next = value === LOCAL_VALUE ? null : value
-              if (next !== data.profile) choose.mutate(next)
+              if (next !== chosen) choose.mutate(next)
             }}
           >
             <DropdownMenuRadioItem value={LOCAL_VALUE} disabled={choose.isPending}>
@@ -348,7 +362,7 @@ function SlotEnvironmentChip({ slot, disabled, compact }: Props) {
           </DropdownMenuRadioGroup>
           <DropdownMenuSeparator />
           <p className="px-3 py-1.5 text-[11px] text-muted leading-snug">
-            {t('sessionEnvironments.picker.appliesNext')}
+            {switchesNext ? t('sessionEnvironments.picker.appliesNextMessage') : t('sessionEnvironments.picker.appliesNext')}
           </p>
         </DropdownMenuContent>
       </DropdownMenu>
