@@ -8652,7 +8652,26 @@
       "harness_remove": "हटाओ",
       "harness_remove_label": "{{name}} का साइन-इन हटाओ",
       "harness_save": "सेव करो",
-      "harness_kept_hint": "{{name}} …{{hint}}"
+      "harness_kept_hint": "{{name}} …{{hint}}",
+      "folders_heading": "{{name}} पर साझा फ़ोल्डर",
+      "folders_new": "नया फ़ोल्डर",
+      "folders_empty": "अभी कोई साझा फ़ोल्डर नहीं है।",
+      "folders_name": "नाम",
+      "folders_pool": "रनर पूल",
+      "folders_share_with": "इनके साथ साझा करें (ईमेल)",
+      "folders_email_placeholder": "name@example.com",
+      "folders_create": "बनाएँ",
+      "folders_share": "साझा करें",
+      "folders_new_chat": "नई चैट",
+      "folders_open": "खोलें",
+      "folders_owner": "{{name}} का",
+      "folders_no_sessions": "इस फ़ोल्डर में अभी कोई चैट नहीं है।",
+      "folders_session_last": "{{name}} · {{when}}",
+      "folders_session_started": "{{name}} ने शुरू की",
+      "folders_delete": "हटाएँ",
+      "folders_delete_label": "फ़ोल्डर {{name}} हटाएँ",
+      "folders_delete_title": "{{name}} हटाएँ?",
+      "folders_delete_body": "रनर पर इसकी फ़ाइलें और चैट उन सभी के लिए हट जाती हैं जिनके साथ यह साझा है। इसे पूर्ववत नहीं किया जा सकता।"
     }
   },
   "hooks": {
@@ -22669,101 +22688,13 @@
     "managementHintBoxd": "हर चैट को अपनी boxd मशीन मिलती है, जो उसकी फ़ाइलें रखती है और निष्क्रिय होने पर हाइबरनेट होती है। अगर तुम चैट संग्रहित करते हो, तो मशीन हाइबरनेट होती है, और 7 दिन बाद मशीन और उसकी फ़ाइलें हटा दी जाती हैं।",
     "computeSurvivesStopMicroVm": "पक्का नहीं? इसे चालू रहने दो, जब तक कि वर्कस्पेस रुकने पर इस टेम्पलेट की फ़ाइलें खो न जाती हों।",
     "checkCoderLogin": "साइन इन करने के लिए इस मशीन के टर्मिनल में <code>coder login</code> चलाओ।",
-    "runners": {
-      "title": "एनवायरनमेंट समूह",
-      "pools": "समूह",
-      "addPool": "समूह जोड़ें",
-      "poolId": "समूह ID",
-      "name": "नाम",
-      "maxPerPerson": "प्रति व्यक्ति सीमा",
-      "members": "सदस्य",
-      "everyone": "सभी",
-      "environment": "एनवायरनमेंट",
-      "capacity": "क्षमता",
-      "weight": "वज़न",
-      "addRunner": "रनर जोड़ें",
-      "defaultProfile": "नई चैट के लिए डिफ़ॉल्ट",
-      "none": "कोई नहीं",
-      "load": "{{capacity}} में से {{load}} उपयोग में",
-      "profiles": "रनर प्रोफ़ाइल",
-      "addProfile": "नई प्रोफ़ाइल",
-      "profileId": "प्रोफ़ाइल ID",
-      "shared": "सभी के साथ साझा",
-      "pool": "समूह",
-      "balancing": "संतुलन",
-      "strategy": {
-        "least_loaded": "सबसे कम लोड",
-        "first_free": "पहला खाली",
-        "round_robin": "बारी-बारी से",
-        "weighted": "भारित"
-      },
-      "spillAt": "% भरने पर आगे बढ़ें",
-      "addRule": "विकल्प जोड़ें",
-      "whenFull": "जब हर समूह व्यस्त हो",
-      "whenFullFail": "शुरू करने से मना करें",
-      "whenFullWait": "प्रतीक्षा करें",
-      "waitSecs": "अधिकतम प्रतीक्षा (सेकंड)",
-      "preview": "प्लेसमेंट पूर्वावलोकन",
-      "deleteProfile": "मिटाएँ",
-      "outcome": {
-        "placed": "नियम {{rule}}: {{pool}} में {{runner}} पर रखा गया",
-        "pool_missing": "नियम {{rule}}: समूह {{pool}} सेव नहीं है",
-        "not_member": "नियम {{rule}}: तुम {{pool}} के सदस्य नहीं हो",
-        "person_cap": "नियम {{rule}}: तुम {{pool}} में अपना हिस्सा पहले से उपयोग कर रहे हो",
-        "spill": "नियम {{rule}}: {{pool}} अपनी सीमा से आगे है",
-        "pool_full": "नियम {{rule}}: {{pool}} के सभी रनर व्यस्त हैं",
-        "no_environment": "नियम {{rule}}: {{pool}} का कोई रनर सहेजे गए एनवायरनमेंट की ओर इशारा नहीं करता",
-        "none": "अभी कोई रनर खाली नहीं है।"
-      },
-      "leases": "अभी उपयोग में",
-      "leasesNone": "कोई चैट रनर का उपयोग नहीं कर रही है।",
-      "leaseRow": "{{pool}} में {{runner}}, {{person}} के लिए",
-      "nobody": "कोई नहीं",
-      "loadError": "एनवायरनमेंट समूह लोड नहीं हो सके।",
-      "off": "एनवायरनमेंट समूह बंद हैं। इन्हें सेटिंग्स > डेवलपर > फ़ीचर प्रीव्यू में चालू करें।",
-      "removePool": "समूह हटाएं",
-      "removeRunner": "रनर हटाएँ",
-      "removeRule": "नियम हटाएँ",
-      "noLimit": "कोई सीमा नहीं",
-      "noEnvironments": "इसे रनर के रूप में जोड़ने के लिए ऊपर एक सेशन एनवायरनमेंट सेव करें।",
-      "noPools": "पहले ऊपर एक समूह जोड़ें।",
-      "deleteConfirm": "“{{name}}” हटाएँ?",
-      "cancel": "रद्द करें",
-      "offDeveloperFlag": "एनवायरनमेंट समूहों को इस गेटवे पर सेशन एनवायरनमेंट चाहिए: इसे KIROCREW_DEV_MODE=1 के साथ फिर से शुरू करें।",
-      "you": "तुम",
-      "ruleFirst": "उपयोग करें",
-      "ruleThen": "फिर",
-      "addFirstRule": "एक समूह जोड़ें",
-      "addMember": "व्यक्ति जोड़ें",
-      "removeMember": "{{name}} को हटाएँ",
-      "environments": "एनवायरनमेंट",
-      "edit": "संपादित करें",
-      "editNamed": "{{name}} संपादित करें",
-      "save": "सेव करें",
-      "advanced": "उन्नत",
-      "groupSummary": "{{members}} के लिए · प्रति व्यक्ति सीमा: {{limit}}",
-      "removeGroupTitle": "“{{name}}” हटाएं?",
-      "removeGroupBody": "जिन प्रोफ़ाइल में यह समूह है, वे अपने अगले नियम पर जाएंगी।",
-      "spillAtHint": "यह समूह इतना भर जाए तो नई चैट अगला समूह आज़माती हैं। 100 पर इसे तब तक इस्तेमाल किया जाता है जब तक हर रनर व्यस्त न हो।",
-      "strategyHint": {
-        "least_loaded": "सबसे ज़्यादा खाली जगह पहले",
-        "first_free": "रनर क्रम से भरता है",
-        "round_robin": "बारी-बारी से",
-        "weighted": "हर रनर के वज़न के अनुसार बाँटता है"
-      },
-      "chain": {
-        "else_refuse": "शुरुआत मना करें",
-        "else_wait": "{{time}} तक रुकें",
-        "empty": "अभी कोई समूह नहीं।",
-        "step_until": "{{group}}, {{percent}}% भरने तक",
-        "label": "फ़ॉलबैक क्रम"
-      }
-    },
     "remoteServer": {
-      "title": "रिमोट सर्वर",
-      "pools": "रनर पूल",
-      "noPools": "{{name}} पर ऐसा कोई रनर पूल नहीं है जिसे तुम इस्तेमाल कर सको।",
-      "free": "{{free}} खाली"
+      "title": "रिमोट प्रोफ़ाइल",
+      "pools": "रनर",
+      "noPools": "{{name}} पर आपके उपयोग के लिए कोई रनर नहीं है।",
+      "free": "{{free}} खाली",
+      "default": "डिफ़ॉल्ट",
+      "newProfile": "नई प्रोफ़ाइल"
     }
   },
   "crewEditorNext": {
@@ -23646,7 +23577,15 @@
       "token_create": "ने एक API टोकन बनाया",
       "token_delete": "ने एक API टोकन रद्द किया",
       "crew_member_key": "ने Crew को किसी सदस्य की Kiro कुंजी दी",
-      "runner_update": "ने एक रनर की सेटिंग बदलीं"
+      "runner_update": "ने एक रनर की सेटिंग बदलीं",
+      "folder_create": "एक साझा फ़ोल्डर बनाया",
+      "folder_rename": "एक साझा फ़ोल्डर का नाम बदला",
+      "folder_delete": "एक साझा फ़ोल्डर हटाया",
+      "folder_share": "एक फ़ोल्डर साझा किया",
+      "folder_unshare": "एक फ़ोल्डर साझा करना बंद किया",
+      "folder_lease": "एक साझा फ़ोल्डर का रनर शुरू किया",
+      "folder_session_start": "एक साझा फ़ोल्डर में चैट शुरू की",
+      "folder_turn": "एक साझा फ़ोल्डर में संदेश भेजा"
     },
     "branding": {
       "accent_color": "एक्सेंट रंग",
@@ -23960,8 +23899,6 @@
     },
     "runners": {
       "command_once": "यह कमांड एक बार काम करेगी, {{when}} तक।",
-      "labels": "लेबल",
-      "labels_hint": "कॉमा से अलग करो। वैकल्पिक।",
       "load": "{{capacity}} में से {{used}} इस्तेमाल में",
       "load_failed": "रनर लोड नहीं हो सके।",
       "never_seen": "कभी नहीं जुड़ा",
@@ -23977,7 +23914,7 @@
       "subtitle_leases": "वे मशीनें जो थ्रेड का काम चलाती हैं।",
       "stat_slots_online": "ऑनलाइन स्लॉट",
       "static_title": "स्थायी रनर",
-      "empty_body_static": "नीचे वह मशीन पंजीकृत करें जिसे आप खुद चलाते हैं, या एक पूल डिप्लॉय करें।",
+      "empty_body_static": "अपनी चलाई मशीन को रनर जोड़ें में पंजीकृत करें।",
       "open_named": "{{name}} खोलें",
       "docker_command": "Docker में",
       "docker_command_hint": "रनर इमेज शुरू करता है। इसमें अपना Docker है, और जहाँ Docker नहीं चलता वहाँ Podman।",
@@ -24280,7 +24217,8 @@
       "platform_kubernetes": "Kubernetes",
       "tool_cloudformation": "CloudFormation",
       "tool_terraform": "Terraform",
-      "tool_helm": "Helm"
+      "tool_helm": "Helm",
+      "tab": "रनर जोड़ें"
     },
     "auditDetail": {
       "provider_dev": "डेवलपमेंट साइन-इन",
@@ -24303,6 +24241,15 @@
       "seconds": "{{n}} सेकंड",
       "attempt": "प्रयास {{n}}",
       "other": "{{label}}: {{value}}"
+    },
+    "labels": {
+      "own": "लेबल",
+      "hint": "थ्रेड लेबल से रनर माँगते हैं। नीले टैग रनर की दी जानकारी से आते हैं, धूसर उसके पूल से।",
+      "tag_hint": "रनर की दी जानकारी से",
+      "pool_hint": "उसके पूल से",
+      "remove": "{{label}} हटाएँ",
+      "add": "जोड़ें",
+      "pool_field_hint": "इस पूल के हर रनर पर ये लेबल लगते हैं।"
     }
   }
 }

@@ -209,6 +209,40 @@ export interface PrivateServerHarnessSignIn {
   updated_at: number
 }
 
+/** A person on a private server, as a folder names them. */
+export interface PrivateServerPerson { id: string; name: string; email: string }
+
+/** A shared folder on a private server (`GET /api/private-servers/{id}/folders`). */
+export interface PrivateServerFolder {
+  id: string
+  name: string
+  owner: PrivateServerPerson
+  mine: boolean
+  can_manage: boolean
+  can_open: boolean
+  pool_id: string
+  pool_name: string | null
+  lease_id: string | null
+  lease_state: string | null
+  runner_name: string | null
+  /** Only for its owner or an admin. */
+  shares?: { type: 'member' | 'group'; id: string; name?: string; email?: string }[]
+}
+
+/** One of a shared folder's sessions: who started it and who last sent, never its messages. */
+export interface PrivateServerFolderSession {
+  id: string
+  folder_id: string
+  title: string
+  created_by: PrivateServerPerson
+  last_sender: PrivateServerPerson | null
+  last_active_at: number
+  turns: number
+}
+
+/** Who a folder is shared with, as it is sent: a member id, a provider:group key, or a verified email. */
+export interface PrivateServerFolderShare { type: 'member' | 'group' | 'email'; id: string }
+
 /** `GET /api/private-servers/{id}/harness-profile`. `suggested` and `onThisComputer` map a harness id to variable names. */
 export interface PrivateServerHarnessProfile {
   harnesses: PrivateServerHarnessSignIn[]
@@ -262,6 +296,17 @@ export function createInstancesEndpoints({ get, post, put, del, patch, j, jfetch
     // `env` sends typed values; `fromThisComputer` sends this computer's values for the harness's variables.
     privateServerSetHarnessSignIn: (id: string, harness: string, body: { env: Record<string, string> } | { fromThisComputer: true }) =>
       put('/api/private-servers/' + encodeURIComponent(id) + '/harness-profile/' + encodeURIComponent(harness), body).then(j) as Promise<{ harness: PrivateServerHarnessSignIn }>,
+    // The shared folders on a server: list (with the pools a folder may live on), make, share, delete.
+    privateServerFolders: (id: string) =>
+      get('/api/private-servers/' + encodeURIComponent(id) + '/folders').then(j) as Promise<{ folders: PrivateServerFolder[]; pools: { id: string; name: string }[] }>,
+    privateServerCreateFolder: (id: string, body: { name: string; poolId: string; shareWith?: PrivateServerFolderShare[] }) =>
+      post('/api/private-servers/' + encodeURIComponent(id) + '/folders', body).then(j) as Promise<{ folder: PrivateServerFolder }>,
+    privateServerShareFolder: (id: string, folderId: string, shares: PrivateServerFolderShare[]) =>
+      put('/api/private-servers/' + encodeURIComponent(id) + '/folders/' + encodeURIComponent(folderId) + '/shares', { shares }).then(j) as Promise<{ folder: PrivateServerFolder }>,
+    privateServerDeleteFolder: (id: string, folderId: string) =>
+      del('/api/private-servers/' + encodeURIComponent(id) + '/folders/' + encodeURIComponent(folderId)).then(j) as Promise<{ deleted: boolean }>,
+    privateServerFolderSessions: (id: string, folderId: string) =>
+      get('/api/private-servers/' + encodeURIComponent(id) + '/folders/' + encodeURIComponent(folderId) + '/sessions').then(j) as Promise<{ sessions: PrivateServerFolderSession[] }>,
     privateServerRemoveHarnessSignIn: (id: string, harness: string) =>
       del('/api/private-servers/' + encodeURIComponent(id) + '/harness-profile/' + encodeURIComponent(harness)).then(j) as Promise<{ removed: boolean }>,
     // The server's runner pools this person may use; `off` while runner pools (Session Environments) are off.

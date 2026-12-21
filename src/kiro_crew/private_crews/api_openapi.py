@@ -71,7 +71,21 @@ RUNNER = _obj(
     {
         "id": _STR,
         "name": _STR,
-        "labels": {"type": "array", "items": _STR},
+        "labels": {
+            "type": "array",
+            "items": _STR,
+            "description": "The labels an admin set on this runner.",
+        },
+        "pool_labels": {
+            "type": "array",
+            "items": _STR,
+            "description": "The labels its pool gives every runner in it.",
+        },
+        "tags": {
+            "type": "array",
+            "items": _STR,
+            "description": "The tags its facts give it: os=, arch= and gpu.",
+        },
         "capacity": _INT,
         "status": _STR,
         "info": {"type": "object"},

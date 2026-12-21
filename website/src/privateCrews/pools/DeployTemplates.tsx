@@ -22,7 +22,7 @@ import SegmentedControl from '../../components/SegmentedControl'
 import SimpleSelect from '../../components/SimpleSelect'
 import StatusNotice from '../../components/StatusNotice'
 import { SettingsField } from '../../components/settings'
-import { Btn, Input } from '../../components/ui'
+import { Btn } from '../../components/ui'
 import { i18nT } from '../../i18n/t'
 import { portalApi } from '../api'
 import { QK, errorText } from '../queries'
@@ -126,26 +126,19 @@ const STATIC_TABS: { id: string; labelKey: string }[] = [
 export function RegisterRunner({ onRegistered }: { onRegistered: () => void }) {
   const templates = useTemplates()
   const [tab, setTab] = useState(STATIC_TABS[0].id)
-  const [labels, setLabels] = useState('')
   const mint = useMutation({
-    mutationFn: () => portalApi.createRegistrationToken(labels.split(',').map(l => l.trim()).filter(Boolean)),
+    mutationFn: () => portalApi.createRegistrationToken([]),
     onSuccess: onRegistered,
   })
   const target = templates.data?.targets.find(t => t.id === tab)
   return (
     <Panel title={i18nT('privateCrews.deploy.register_title')} testId="register-runner">
-      <div className="flex flex-wrap items-end gap-2">
-        <div className="min-w-[12rem] flex-1">
-          <SettingsField /* no-config-key: a Private Crews server record, not a gateway config path */ label={i18nT('privateCrews.runners.labels')} hint={i18nT('privateCrews.runners.labels_hint')} controlId="pcs-register-labels">
-            <Input id="pcs-register-labels" value={labels} onChange={e => setLabels(e.target.value)} />
-          </SettingsField>
-        </div>
+      <div className="flex flex-wrap items-center gap-2">
         <Btn primary busy={mint.isPending} onClick={() => mint.mutate()} data-testid="create-registration">
           {mint.data ? i18nT('privateCrews.deploy.new_token') : i18nT('privateCrews.deploy.create_token')}
         </Btn>
       </div>
-      {/* No hand-off: the panel holds the labels being typed. */}
-      <ErrorNotice message={mint.isError ? errorText(mint.error, i18nT('privateCrews.runners.register_failed')) : null} noHandoffReason="unsaved runner labels" />
+      <ErrorNotice message={mint.isError ? errorText(mint.error, i18nT('privateCrews.runners.register_failed')) : null} noHandoffReason="the portal runs no agent" />
       {mint.data && <StatusNotice message={i18nT('privateCrews.runners.command_once', { when: when(mint.data.expires_at) })} />}
       <div className="flex">
         <SegmentedControl

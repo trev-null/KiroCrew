@@ -8652,7 +8652,26 @@
       "harness_remove": "সরাও",
       "harness_remove_label": "{{name}}-এর সাইন-ইন সরাও",
       "harness_save": "সেভ করো",
-      "harness_kept_hint": "{{name}} …{{hint}}"
+      "harness_kept_hint": "{{name}} …{{hint}}",
+      "folders_heading": "{{name}}-এ শেয়ার করা ফোল্ডার",
+      "folders_new": "নতুন ফোল্ডার",
+      "folders_empty": "এখনও কোনো শেয়ার করা ফোল্ডার নেই।",
+      "folders_name": "নাম",
+      "folders_pool": "রানার পুল",
+      "folders_share_with": "যাদের সঙ্গে শেয়ার করবেন (ইমেল)",
+      "folders_email_placeholder": "name@example.com",
+      "folders_create": "তৈরি করুন",
+      "folders_share": "শেয়ার করুন",
+      "folders_new_chat": "নতুন চ্যাট",
+      "folders_open": "খুলুন",
+      "folders_owner": "মালিক: {{name}}",
+      "folders_no_sessions": "এই ফোল্ডারে এখনও কোনো চ্যাট নেই।",
+      "folders_session_last": "{{name}} · {{when}}",
+      "folders_session_started": "{{name}} শুরু করেছেন",
+      "folders_delete": "মুছুন",
+      "folders_delete_label": "{{name}} ফোল্ডারটি মুছুন",
+      "folders_delete_title": "{{name}} মুছবেন?",
+      "folders_delete_body": "রানারে এর ফাইল ও চ্যাট যাদের সঙ্গে শেয়ার করা আছে সবার জন্য মুছে যাবে। এটি পূর্বাবস্থায় ফেরানো যাবে না।"
     }
   },
   "hooks": {
@@ -22669,101 +22688,13 @@
     "managementHintBoxd": "প্রতিটি চ্যাট নিজের boxd মেশিন পায়, যা তার ফাইল রাখে এবং নিষ্ক্রিয় হলে হাইবারনেট করে। চ্যাট আর্কাইভ করলে মেশিন হাইবারনেট করে, আর 7 দিন পরে মেশিন ও তার ফাইল সরানো হয়।",
     "computeSurvivesStopMicroVm": "নিশ্চিত নও? চালু রাখো, যদি না ওয়ার্কস্পেস থামলে এই টেমপ্লেটের ফাইল হারিয়ে যায়।",
     "checkCoderLogin": "সাইন ইন করতে এই মেশিনের টার্মিনালে <code>coder login</code> চালাও।",
-    "runners": {
-      "title": "এনভায়রনমেন্ট গ্রুপ",
-      "pools": "গ্রুপ",
-      "addPool": "গ্রুপ যোগ করুন",
-      "poolId": "গ্রুপ আইডি",
-      "name": "নাম",
-      "maxPerPerson": "প্রতি ব্যক্তির সীমা",
-      "members": "সদস্য",
-      "everyone": "সবাই",
-      "environment": "এনভায়রনমেন্ট",
-      "capacity": "ক্ষমতা",
-      "weight": "ওজন",
-      "addRunner": "রানার যোগ করুন",
-      "defaultProfile": "নতুন চ্যাটের ডিফল্ট",
-      "none": "কোনোটি নয়",
-      "load": "{{capacity}}-এর মধ্যে {{load}} ব্যবহৃত",
-      "profiles": "রানার প্রোফাইল",
-      "addProfile": "নতুন প্রোফাইল",
-      "profileId": "প্রোফাইল ID",
-      "shared": "সবার সাথে শেয়ার করা",
-      "pool": "গ্রুপ",
-      "balancing": "ভারসাম্য",
-      "strategy": {
-        "least_loaded": "সবচেয়ে কম লোড",
-        "first_free": "প্রথম খালি",
-        "round_robin": "পালাক্রমে",
-        "weighted": "ওজন অনুযায়ী"
-      },
-      "spillAt": "% ভরলে পরেরটিতে যান",
-      "addRule": "বিকল্প যোগ করুন",
-      "whenFull": "সব গ্রুপ ব্যস্ত থাকলে",
-      "whenFullFail": "শুরু প্রত্যাখ্যান করুন",
-      "whenFullWait": "অপেক্ষা করুন",
-      "waitSecs": "সর্বোচ্চ অপেক্ষা (সেকেন্ড)",
-      "preview": "স্থাপন পূর্বরূপ",
-      "deleteProfile": "মুছুন",
-      "outcome": {
-        "placed": "নিয়ম {{rule}}: {{pool}}-এ {{runner}}-এ রাখা হয়েছে",
-        "pool_missing": "নিয়ম {{rule}}: গ্রুপ {{pool}} সংরক্ষিত নয়",
-        "not_member": "নিয়ম {{rule}}: আপনি {{pool}}-এর সদস্য নন",
-        "person_cap": "নিয়ম {{rule}}: আপনি {{pool}}-এ আপনার অংশ ইতিমধ্যে ব্যবহার করছেন",
-        "spill": "নিয়ম {{rule}}: {{pool}} তার সীমা ছাড়িয়েছে",
-        "pool_full": "নিয়ম {{rule}}: {{pool}}-এর সব রানার ব্যস্ত",
-        "no_environment": "নিয়ম {{rule}}: {{pool}}-এর কোনো রানার সংরক্ষিত এনভায়রনমেন্ট নির্দেশ করে না",
-        "none": "এখন কোনো রানার খালি নেই।"
-      },
-      "leases": "এখন ব্যবহৃত",
-      "leasesNone": "কোনো চ্যাট রানার ব্যবহার করছে না।",
-      "leaseRow": "{{pool}}-এ {{runner}}, {{person}}-এর জন্য",
-      "nobody": "কেউ নয়",
-      "loadError": "এনভায়রনমেন্ট গ্রুপ লোড করা যায়নি।",
-      "off": "এনভায়রনমেন্ট গ্রুপ বন্ধ। সেটিংস > ডেভেলপার > ফিচার প্রিভিউ থেকে চালু করুন।",
-      "removePool": "গ্রুপ সরান",
-      "removeRunner": "রানার সরান",
-      "removeRule": "নিয়ম সরান",
-      "noLimit": "কোনো সীমা নেই",
-      "noEnvironments": "রানার হিসেবে যোগ করতে ওপরে একটি সেশন এনভায়রনমেন্ট সেভ করুন।",
-      "noPools": "আগে উপরে একটি গ্রুপ যোগ করুন।",
-      "deleteConfirm": "“{{name}}” মুছবেন?",
-      "cancel": "বাতিল",
-      "offDeveloperFlag": "এনভায়রনমেন্ট গ্রুপের জন্য এই গেটওয়েতে সেশন এনভায়রনমেন্ট লাগে: KIROCREW_DEV_MODE=1 দিয়ে আবার চালু করুন।",
-      "you": "আপনি",
-      "ruleFirst": "ব্যবহার করুন",
-      "ruleThen": "তারপর",
-      "addFirstRule": "একটি গ্রুপ যোগ করুন",
-      "addMember": "ব্যক্তি যোগ করুন",
-      "removeMember": "{{name}}-কে সরান",
-      "environments": "এনভায়রনমেন্ট",
-      "edit": "সম্পাদনা",
-      "editNamed": "{{name}} সম্পাদনা",
-      "save": "সংরক্ষণ",
-      "advanced": "উন্নত",
-      "groupSummary": "{{members}}-এর জন্য · প্রতি জনের সীমা: {{limit}}",
-      "removeGroupTitle": "“{{name}}” সরাবেন?",
-      "removeGroupBody": "যে প্রোফাইলে এই গ্রুপ আছে সেগুলো পরের নিয়মে যাবে।",
-      "spillAtHint": "এই গ্রুপ এতটা ভরে গেলে নতুন চ্যাট পরের গ্রুপ চেষ্টা করে। 100 হলে সব রানার ব্যস্ত না হওয়া পর্যন্ত এটি ব্যবহার হয়।",
-      "strategyHint": {
-        "least_loaded": "সবচেয়ে বেশি খালি জায়গা আগে",
-        "first_free": "ক্রম অনুযায়ী রানার ভরে",
-        "round_robin": "পালাক্রমে",
-        "weighted": "প্রতিটি রানারের ওজন অনুযায়ী ভাগ করে"
-      },
-      "chain": {
-        "else_refuse": "শুরু প্রত্যাখ্যান করুন",
-        "else_wait": "{{time}} পর্যন্ত অপেক্ষা করুন",
-        "empty": "এখনো কোনো গ্রুপ নেই।",
-        "step_until": "{{group}}, {{percent}}% পর্যন্ত",
-        "label": "ফলব্যাক ক্রম"
-      }
-    },
     "remoteServer": {
-      "title": "রিমোট সার্ভার",
-      "pools": "রানার পুল",
-      "noPools": "{{name}}-এ তুমি ব্যবহার করতে পারো এমন কোনো রানার পুল নেই।",
-      "free": "{{free}}টি খালি"
+      "title": "রিমোট প্রোফাইল",
+      "pools": "রানার",
+      "noPools": "{{name}}-এ আপনি ব্যবহার করতে পারেন এমন কোনো রানার নেই।",
+      "free": "{{free}}টি খালি",
+      "default": "ডিফল্ট",
+      "newProfile": "নতুন প্রোফাইল"
     }
   },
   "crewEditorNext": {
@@ -23646,7 +23577,15 @@
       "token_create": "একটি API টোকেন তৈরি করেছেন",
       "token_delete": "একটি API টোকেন বাতিল করেছেন",
       "crew_member_key": "একটি Crew-কে একজন সদস্যের Kiro কী দিয়েছেন",
-      "runner_update": "একটি রানারের সেটিং বদলেছে"
+      "runner_update": "একটি রানারের সেটিং বদলেছে",
+      "folder_create": "একটি শেয়ার করা ফোল্ডার তৈরি করেছেন",
+      "folder_rename": "একটি শেয়ার করা ফোল্ডারের নাম বদলেছেন",
+      "folder_delete": "একটি শেয়ার করা ফোল্ডার মুছেছেন",
+      "folder_share": "একটি ফোল্ডার শেয়ার করেছেন",
+      "folder_unshare": "একটি ফোল্ডার শেয়ার করা বন্ধ করেছেন",
+      "folder_lease": "একটি শেয়ার করা ফোল্ডারের রানার চালু করেছেন",
+      "folder_session_start": "একটি শেয়ার করা ফোল্ডারে চ্যাট শুরু করেছেন",
+      "folder_turn": "একটি শেয়ার করা ফোল্ডারে বার্তা পাঠিয়েছেন"
     },
     "branding": {
       "accent_color": "অ্যাকসেন্ট রং",
@@ -23960,8 +23899,6 @@
     },
     "runners": {
       "command_once": "কমান্ডটি একবারই কাজ করবে, {{when}} পর্যন্ত।",
-      "labels": "লেবেল",
-      "labels_hint": "কমা দিয়ে আলাদা করো। ঐচ্ছিক।",
       "load": "{{capacity}}-এর মধ্যে {{used}} ব্যবহারে",
       "load_failed": "রানার লোড করা যায়নি।",
       "never_seen": "কখনো সংযুক্ত হয়নি",
@@ -23977,7 +23914,7 @@
       "subtitle_leases": "যে মেশিনগুলো থ্রেডের কাজ চালায়।",
       "stat_slots_online": "অনলাইন স্লট",
       "static_title": "স্থায়ী রানার",
-      "empty_body_static": "নিজে চালানো একটি মেশিন নিচে নিবন্ধন করুন, অথবা একটি পুল ডিপ্লয় করুন।",
+      "empty_body_static": "নিজে চালানো মেশিন রানার যোগ করুন থেকে নিবন্ধন করুন।",
       "open_named": "{{name}} খোলো",
       "docker_command": "Docker-এ",
       "docker_command_hint": "রানার ইমেজ চালু করে। এতে নিজস্ব Docker আছে, আর যেখানে Docker চলে না সেখানে Podman।",
@@ -24280,7 +24217,8 @@
       "platform_kubernetes": "Kubernetes",
       "tool_cloudformation": "CloudFormation",
       "tool_terraform": "Terraform",
-      "tool_helm": "Helm"
+      "tool_helm": "Helm",
+      "tab": "রানার যোগ করুন"
     },
     "auditDetail": {
       "provider_dev": "ডেভেলপমেন্ট সাইন-ইন",
@@ -24303,6 +24241,15 @@
       "seconds": "{{n}} সেকেন্ড",
       "attempt": "চেষ্টা {{n}}",
       "other": "{{label}}: {{value}}"
+    },
+    "labels": {
+      "own": "লেবেল",
+      "hint": "থ্রেড লেবেল দিয়ে রানার চায়। নীল ট্যাগ রানারের দেওয়া তথ্য থেকে, ধূসরগুলো তার পুল থেকে আসে।",
+      "tag_hint": "রানারের দেওয়া তথ্য থেকে",
+      "pool_hint": "তার পুল থেকে",
+      "remove": "{{label}} সরান",
+      "add": "যোগ করুন",
+      "pool_field_hint": "এই পুলের প্রতিটি রানারে এই লেবেলগুলো থাকে।"
     }
   }
 }

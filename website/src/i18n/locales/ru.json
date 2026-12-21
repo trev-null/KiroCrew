@@ -8974,7 +8974,26 @@
       "harness_remove": "Удалить",
       "harness_remove_label": "Удалить вход {{name}}",
       "harness_save": "Сохранить",
-      "harness_kept_hint": "{{name}} …{{hint}}"
+      "harness_kept_hint": "{{name}} …{{hint}}",
+      "folders_heading": "Общие папки на {{name}}",
+      "folders_new": "Новая папка",
+      "folders_empty": "Общих папок пока нет.",
+      "folders_name": "Название",
+      "folders_pool": "Пул раннеров",
+      "folders_share_with": "Поделиться с (email)",
+      "folders_email_placeholder": "name@example.com",
+      "folders_create": "Создать",
+      "folders_share": "Поделиться",
+      "folders_new_chat": "Новый чат",
+      "folders_open": "Открыть",
+      "folders_owner": "Владелец: {{name}}",
+      "folders_no_sessions": "В этой папке пока нет чатов.",
+      "folders_session_last": "{{name}} · {{when}}",
+      "folders_session_started": "Начал(а) {{name}}",
+      "folders_delete": "Удалить",
+      "folders_delete_label": "Удалить папку {{name}}",
+      "folders_delete_title": "Удалить {{name}}?",
+      "folders_delete_body": "Её файлы и чаты на раннере удаляются для всех, с кем она общая. Это нельзя отменить."
     }
   },
   "hooks": {
@@ -23709,101 +23728,13 @@
     "managementHintBoxd": "Каждый чат получает свою машину boxd, которая хранит его файлы и засыпает при простое. Если ты архивируешь чат, машина засыпает, а через 7 дней машина и её файлы удаляются.",
     "computeSurvivesStopMicroVm": "Не уверен? Оставь включённым, если только файлы этого шаблона не теряются при остановке рабочего пространства.",
     "checkCoderLogin": "Чтобы войти, запусти <code>coder login</code> в терминале на этом компьютере.",
-    "runners": {
-      "title": "Группы сред",
-      "pools": "Группы",
-      "addPool": "Добавить группу",
-      "poolId": "ID группы",
-      "name": "Название",
-      "maxPerPerson": "Лимит на человека",
-      "members": "Участники",
-      "everyone": "Все",
-      "environment": "Окружение",
-      "capacity": "Ёмкость",
-      "weight": "Вес",
-      "addRunner": "Добавить исполнителя",
-      "defaultProfile": "По умолчанию для новых чатов",
-      "none": "Нет",
-      "load": "Занято {{load}} из {{capacity}}",
-      "profiles": "Профили исполнителей",
-      "addProfile": "Новый профиль",
-      "profileId": "ID профиля",
-      "shared": "Доступен всем",
-      "pool": "Группа",
-      "balancing": "Распределение",
-      "strategy": {
-        "least_loaded": "Наименее загруженный",
-        "first_free": "Первый свободный",
-        "round_robin": "По очереди",
-        "weighted": "Взвешенно"
-      },
-      "spillAt": "Дальше при заполнении %",
-      "addRule": "Добавить запасной вариант",
-      "whenFull": "Когда все группы заняты",
-      "whenFullFail": "Отклонить запуск",
-      "whenFullWait": "Ждать",
-      "waitSecs": "Ждать до (секунд)",
-      "preview": "Предпросмотр размещения",
-      "deleteProfile": "Удалить",
-      "outcome": {
-        "placed": "Правило {{rule}}: размещено на {{runner}} в {{pool}}",
-        "pool_missing": "Правило {{rule}}: группа {{pool}} не сохранена",
-        "not_member": "Правило {{rule}}: вы не участник {{pool}}",
-        "person_cap": "Правило {{rule}}: вы уже используете свою долю {{pool}}",
-        "spill": "Правило {{rule}}: {{pool}} превысил порог перехода",
-        "pool_full": "Правило {{rule}}: все исполнители в {{pool}} заняты",
-        "no_environment": "Правило {{rule}}: ни один исполнитель в {{pool}} не указывает на сохранённое окружение",
-        "none": "Сейчас нет свободных исполнителей."
-      },
-      "leases": "Используются сейчас",
-      "leasesNone": "Ни один чат не использует раннер.",
-      "leaseRow": "{{runner}} в {{pool}}, для {{person}}",
-      "nobody": "никого",
-      "loadError": "Не удалось загрузить группы сред.",
-      "off": "Группы сред выключены. Включите их в разделе Настройки > Разработчик > Предварительные функции.",
-      "removePool": "Удалить группу",
-      "removeRunner": "Удалить раннер",
-      "removeRule": "Удалить правило",
-      "noLimit": "Без ограничения",
-      "noEnvironments": "Сохраните среду сеанса выше, чтобы добавить её как раннер.",
-      "noPools": "Сначала добавьте группу выше.",
-      "deleteConfirm": "Удалить «{{name}}»?",
-      "cancel": "Отмена",
-      "offDeveloperFlag": "Группам сред нужны среды сеансов на этом шлюзе: перезапустите его с KIROCREW_DEV_MODE=1.",
-      "you": "вы",
-      "ruleFirst": "Сначала",
-      "ruleThen": "Затем",
-      "addFirstRule": "Добавить группу",
-      "addMember": "Добавить человека",
-      "removeMember": "Убрать {{name}}",
-      "environments": "Среды",
-      "edit": "Изменить",
-      "editNamed": "Изменить {{name}}",
-      "save": "Сохранить",
-      "advanced": "Дополнительно",
-      "groupSummary": "Для: {{members}} · Лимит на человека: {{limit}}",
-      "removeGroupTitle": "Удалить «{{name}}»?",
-      "removeGroupBody": "Профили, в которых указана эта группа, перейдут к следующему правилу.",
-      "spillAtHint": "Когда группа заполнится до этого уровня, новые чаты пробуют следующую группу. При 100 она используется, пока все раннеры не заняты.",
-      "strategyHint": {
-        "least_loaded": "Сначала самый свободный",
-        "first_free": "Заполняет раннеры по порядку",
-        "round_robin": "По очереди",
-        "weighted": "Распределяет по весу раннеров"
-      },
-      "chain": {
-        "else_refuse": "Отказать в запуске",
-        "else_wait": "Ждать до {{time}}",
-        "empty": "Групп пока нет.",
-        "step_until": "{{group}} до {{percent}}%",
-        "label": "Порядок резервирования"
-      }
-    },
     "remoteServer": {
-      "title": "Удалённый сервер",
-      "pools": "Пулы раннеров",
-      "noPools": "На {{name}} нет пулов раннеров, доступных вам.",
-      "free": "свободно: {{free}}"
+      "title": "Удалённые профили",
+      "pools": "Исполнители",
+      "noPools": "На {{name}} нет доступных вам исполнителей.",
+      "free": "свободно: {{free}}",
+      "default": "По умолчанию",
+      "newProfile": "Новый профиль"
     }
   },
   "crewEditorNext": {
@@ -24700,7 +24631,15 @@
       "token_create": "создал(а) API-токен",
       "token_delete": "отозвал(а) API-токен",
       "crew_member_key": "передал Crew ключ Kiro участника",
-      "runner_update": "изменил настройки раннера"
+      "runner_update": "изменил настройки раннера",
+      "folder_create": "создал(а) общую папку",
+      "folder_rename": "переименовал(а) общую папку",
+      "folder_delete": "удалил(а) общую папку",
+      "folder_share": "открыл(а) доступ к папке",
+      "folder_unshare": "закрыл(а) доступ к папке",
+      "folder_lease": "запустил(а) раннер общей папки",
+      "folder_session_start": "начал(а) чат в общей папке",
+      "folder_turn": "отправил(а) сообщение в общей папке"
     },
     "branding": {
       "accent_color": "Акцентный цвет",
@@ -25014,8 +24953,6 @@
     },
     "runners": {
       "command_once": "Команда сработает один раз, до {{when}}.",
-      "labels": "Метки",
-      "labels_hint": "Через запятую. Необязательно.",
       "load": "Занято {{used}} из {{capacity}}",
       "load_failed": "Не удалось загрузить раннеры.",
       "never_seen": "Ни разу не подключался",
@@ -25031,7 +24968,7 @@
       "subtitle_leases": "Машины, которые выполняют работу для веток.",
       "stat_slots_online": "Мест в сети",
       "static_title": "Статические раннеры",
-      "empty_body_static": "Зарегистрируйте ниже свою машину или разверните пул.",
+      "empty_body_static": "Зарегистрируйте свою машину в разделе «Добавить раннеры».",
       "open_named": "Открыть {{name}}",
       "docker_command": "В Docker",
       "docker_command_hint": "Запускает образ раннера. В нём есть свой Docker, а где Docker не работает — Podman.",
@@ -25334,7 +25271,8 @@
       "platform_kubernetes": "Kubernetes",
       "tool_cloudformation": "CloudFormation",
       "tool_terraform": "Terraform",
-      "tool_helm": "Helm"
+      "tool_helm": "Helm",
+      "tab": "Добавить раннеры"
     },
     "auditDetail": {
       "provider_dev": "Вход для разработки",
@@ -25357,6 +25295,15 @@
       "seconds": "{{n}} с",
       "attempt": "Попытка {{n}}",
       "other": "{{label}}: {{value}}"
+    },
+    "labels": {
+      "own": "Метки",
+      "hint": "Треды запрашивают раннеры по меткам. Синие берутся из данных раннера, серые — из его пула.",
+      "tag_hint": "Из данных раннера",
+      "pool_hint": "Из его пула",
+      "remove": "Убрать {{label}}",
+      "add": "Добавить",
+      "pool_field_hint": "Каждый раннер этого пула получает эти метки."
     }
   }
 }

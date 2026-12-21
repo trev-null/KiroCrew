@@ -24,6 +24,7 @@ from aiohttp import web
 from kiro_crew.private_crews import (
     api_account,
     api_admin,
+    api_folders,
     api_runners,
     api_settings,
     connect,
@@ -218,7 +219,7 @@ ROUTES: list[Route] = [
         "/admin/runners/{runner_id}",
         api_runners.update_runner,
         "updateRunner",
-        "Rename a runner, set its capacity or the isolations it is offered for",
+        "Rename a runner, set its capacity, labels or the isolations it is offered for",
         access=ACCESS_ADMIN,
         session_only=True,
         tag="admin",
@@ -303,6 +304,7 @@ ROUTES += api_settings.ROUTES
 ROUTES += connect.ROUTES
 ROUTES += pools_api.ROUTES
 ROUTES += harness_profiles.ROUTES
+ROUTES += api_folders.ROUTES
 
 
 def install(app: web.Application, ctx: ServerContext) -> None:

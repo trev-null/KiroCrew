@@ -8813,7 +8813,26 @@
       "harness_remove": "Remover",
       "harness_remove_label": "Remover o login de {{name}}",
       "harness_save": "Salvar",
-      "harness_kept_hint": "{{name}} …{{hint}}"
+      "harness_kept_hint": "{{name}} …{{hint}}",
+      "folders_heading": "Pastas compartilhadas em {{name}}",
+      "folders_new": "Nova pasta",
+      "folders_empty": "Ainda não há pastas compartilhadas.",
+      "folders_name": "Nome",
+      "folders_pool": "Pool de runners",
+      "folders_share_with": "Compartilhar com (e-mails)",
+      "folders_email_placeholder": "name@example.com",
+      "folders_create": "Criar",
+      "folders_share": "Compartilhar",
+      "folders_new_chat": "Novo chat",
+      "folders_open": "Abrir",
+      "folders_owner": "De {{name}}",
+      "folders_no_sessions": "Ainda não há chats nesta pasta.",
+      "folders_session_last": "{{name}} · {{when}}",
+      "folders_session_started": "Iniciado por {{name}}",
+      "folders_delete": "Excluir",
+      "folders_delete_label": "Excluir a pasta {{name}}",
+      "folders_delete_title": "Excluir {{name}}?",
+      "folders_delete_body": "Os arquivos e chats dela no runner são excluídos para todos com quem ela é compartilhada. Não é possível desfazer."
     }
   },
   "hooks": {
@@ -23189,101 +23208,13 @@
     "managementHintBoxd": "Cada chat ganha a própria máquina boxd, que guarda os arquivos dele e hiberna quando ociosa. Se você arquivar o chat, a máquina hiberna, e 7 dias depois a máquina e os arquivos dela são removidos.",
     "computeSurvivesStopMicroVm": "Não tem certeza? Deixe ativado, a menos que os arquivos deste modelo se percam quando um workspace para.",
     "checkCoderLogin": "Para entrar, execute <code>coder login</code> em um terminal desta máquina.",
-    "runners": {
-      "title": "Grupos de ambientes",
-      "pools": "Grupos",
-      "addPool": "Adicionar grupo",
-      "poolId": "ID do grupo",
-      "name": "Nome",
-      "maxPerPerson": "Limite por pessoa",
-      "members": "Membros",
-      "everyone": "Todos",
-      "environment": "Ambiente",
-      "capacity": "Capacidade",
-      "weight": "Peso",
-      "addRunner": "Adicionar executor",
-      "defaultProfile": "Padrão para novos chats",
-      "none": "Nenhum",
-      "load": "{{load}} de {{capacity}} em uso",
-      "profiles": "Perfis de executores",
-      "addProfile": "Novo perfil",
-      "profileId": "ID do perfil",
-      "shared": "Compartilhado com todos",
-      "pool": "Grupo",
-      "balancing": "Distribuição",
-      "strategy": {
-        "least_loaded": "Menos carregado",
-        "first_free": "Primeiro livre",
-        "round_robin": "Rodízio",
-        "weighted": "Ponderado"
-      },
-      "spillAt": "Passar adiante com % ocupado",
-      "addRule": "Adicionar alternativa",
-      "whenFull": "Quando todos os grupos estão ocupados",
-      "whenFullFail": "Recusar o início",
-      "whenFullWait": "Aguardar",
-      "waitSecs": "Aguardar até (segundos)",
-      "preview": "Prévia da alocação",
-      "deleteProfile": "Excluir",
-      "outcome": {
-        "placed": "Regra {{rule}}: alocado em {{runner}} no {{pool}}",
-        "pool_missing": "Regra {{rule}}: o grupo {{pool}} não está salvo",
-        "not_member": "Regra {{rule}}: você não é membro de {{pool}}",
-        "person_cap": "Regra {{rule}}: você já usa sua parte de {{pool}}",
-        "spill": "Regra {{rule}}: {{pool}} passou do limite de transbordo",
-        "pool_full": "Regra {{rule}}: todos os executores de {{pool}} estão ocupados",
-        "no_environment": "Regra {{rule}}: nenhum executor de {{pool}} usa um ambiente salvo",
-        "none": "Nenhum executor está livre agora."
-      },
-      "leases": "Em uso agora",
-      "leasesNone": "Nenhum chat está usando um runner.",
-      "leaseRow": "{{runner}} no {{pool}}, para {{person}}",
-      "nobody": "ninguém",
-      "loadError": "Não foi possível carregar os grupos de ambientes.",
-      "off": "Os grupos de ambientes estão desativados. Ative-os em Configurações > Desenvolvedor > Prévias de recursos.",
-      "removePool": "Remover grupo",
-      "removeRunner": "Remover runner",
-      "removeRule": "Remover regra",
-      "noLimit": "Sem limite",
-      "noEnvironments": "Salve um ambiente de sessão acima para adicioná-lo como runner.",
-      "noPools": "Adicione primeiro um grupo acima.",
-      "deleteConfirm": "Excluir “{{name}}”?",
-      "cancel": "Cancelar",
-      "offDeveloperFlag": "Os grupos de ambientes precisam dos Ambientes de sessão neste gateway: reinicie-o com KIROCREW_DEV_MODE=1.",
-      "you": "você",
-      "ruleFirst": "Usar",
-      "ruleThen": "Depois",
-      "addFirstRule": "Adicionar um grupo",
-      "addMember": "Adicionar pessoa",
-      "removeMember": "Remover {{name}}",
-      "environments": "Ambientes",
-      "edit": "Editar",
-      "editNamed": "Editar {{name}}",
-      "save": "Salvar",
-      "advanced": "Avançado",
-      "groupSummary": "Para {{members}} · Limite por pessoa: {{limit}}",
-      "removeGroupTitle": "Remover “{{name}}”?",
-      "removeGroupBody": "Os perfis que citam este grupo passam para a próxima regra.",
-      "spillAtHint": "Quando este grupo chega a esse nível, novos chats tentam o próximo grupo. Com 100, ele é usado até todos os runners estarem ocupados.",
-      "strategyHint": {
-        "least_loaded": "Mais espaço livre primeiro",
-        "first_free": "Preenche os runners em ordem",
-        "round_robin": "Em revezamento",
-        "weighted": "Distribui pelo peso de cada runner"
-      },
-      "chain": {
-        "else_refuse": "Recusar o início",
-        "else_wait": "Esperar até {{time}}",
-        "empty": "Ainda não há grupos.",
-        "step_until": "{{group}} até {{percent}}%",
-        "label": "Ordem de reserva"
-      }
-    },
     "remoteServer": {
-      "title": "Servidor remoto",
-      "pools": "Pools de runners",
-      "noPools": "Não há pools de runners que você possa usar em {{name}}.",
-      "free": "{{free}} livres"
+      "title": "Perfis remotos",
+      "pools": "Executores",
+      "noPools": "Nenhum executor que você possa usar em {{name}}.",
+      "free": "{{free}} livres",
+      "default": "Padrão",
+      "newProfile": "Novo perfil"
     }
   },
   "crewEditorNext": {
@@ -24173,7 +24104,15 @@
       "token_create": "criou um token de API",
       "token_delete": "revogou um token de API",
       "crew_member_key": "entregou a um Crew a chave do Kiro de um membro",
-      "runner_update": "alterou as configurações de um runner"
+      "runner_update": "alterou as configurações de um runner",
+      "folder_create": "criou uma pasta compartilhada",
+      "folder_rename": "renomeou uma pasta compartilhada",
+      "folder_delete": "excluiu uma pasta compartilhada",
+      "folder_share": "compartilhou uma pasta",
+      "folder_unshare": "parou de compartilhar uma pasta",
+      "folder_lease": "iniciou o runner de uma pasta compartilhada",
+      "folder_session_start": "iniciou um chat em uma pasta compartilhada",
+      "folder_turn": "enviou uma mensagem em uma pasta compartilhada"
     },
     "branding": {
       "accent_color": "Cor de destaque",
@@ -24487,8 +24426,6 @@
     },
     "runners": {
       "command_once": "O comando funciona uma vez, até {{when}}.",
-      "labels": "Rótulos",
-      "labels_hint": "Separados por vírgula. Opcional.",
       "load": "{{used}} de {{capacity}} em uso",
       "load_failed": "Não foi possível carregar os runners.",
       "never_seen": "Nunca conectado",
@@ -24504,7 +24441,7 @@
       "subtitle_leases": "As máquinas que executam o trabalho das conversas.",
       "stat_slots_online": "Vagas online",
       "static_title": "Runners estáticos",
-      "empty_body_static": "Registre abaixo uma máquina que você mesmo opera, ou implante um pool.",
+      "empty_body_static": "Registre uma máquina que você mesmo opera em Adicionar runners.",
       "open_named": "Abrir {{name}}",
       "docker_command": "No Docker",
       "docker_command_hint": "Inicia a imagem do runner. Ela traz o próprio Docker, ou Podman onde o Docker não roda.",
@@ -24807,7 +24744,8 @@
       "platform_kubernetes": "Kubernetes",
       "tool_cloudformation": "CloudFormation",
       "tool_terraform": "Terraform",
-      "tool_helm": "Helm"
+      "tool_helm": "Helm",
+      "tab": "Adicionar runners"
     },
     "auditDetail": {
       "provider_dev": "Login de desenvolvimento",
@@ -24830,6 +24768,15 @@
       "seconds": "{{n}} s",
       "attempt": "Tentativa {{n}}",
       "other": "{{label}}: {{value}}"
+    },
+    "labels": {
+      "own": "Rótulos",
+      "hint": "As conversas pedem runners por rótulo. Os azuis vêm do que o runner informa; os cinza, do pool dele.",
+      "tag_hint": "Do que o runner informa",
+      "pool_hint": "Do pool dele",
+      "remove": "Remover {{label}}",
+      "add": "Adicionar",
+      "pool_field_hint": "Todo runner deste pool tem estes rótulos."
     }
   }
 }

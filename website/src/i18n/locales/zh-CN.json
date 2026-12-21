@@ -8491,7 +8491,26 @@
       "harness_remove": "移除",
       "harness_remove_label": "移除 {{name}} 登录",
       "harness_save": "保存",
-      "harness_kept_hint": "{{name}} …{{hint}}"
+      "harness_kept_hint": "{{name}} …{{hint}}",
+      "folders_heading": "{{name}} 上的共享文件夹",
+      "folders_new": "新建文件夹",
+      "folders_empty": "还没有共享文件夹。",
+      "folders_name": "名称",
+      "folders_pool": "运行器池",
+      "folders_share_with": "共享给（邮箱）",
+      "folders_email_placeholder": "name@example.com",
+      "folders_create": "创建",
+      "folders_share": "共享",
+      "folders_new_chat": "新建对话",
+      "folders_open": "打开",
+      "folders_owner": "所有者：{{name}}",
+      "folders_no_sessions": "此文件夹中还没有对话。",
+      "folders_session_last": "{{name}} · {{when}}",
+      "folders_session_started": "由 {{name}} 发起",
+      "folders_delete": "删除",
+      "folders_delete_label": "删除文件夹 {{name}}",
+      "folders_delete_title": "删除 {{name}}？",
+      "folders_delete_body": "它在运行器上的文件和对话将对所有共享对象删除。此操作无法撤销。"
     }
   },
   "hooks": {
@@ -22149,101 +22168,13 @@
     "managementHintBoxd": "每个对话都有自己的 boxd 机器，它保存文件，空闲时休眠。如果你归档对话，机器会休眠，7 天后会移除该机器及其文件。",
     "computeSurvivesStopMicroVm": "不确定？保持开启，除非此模板的文件会在工作区停止时丢失。",
     "checkCoderLogin": "要登录，请在本机的终端中运行 <code>coder login</code>。",
-    "runners": {
-      "title": "环境组",
-      "pools": "组",
-      "addPool": "添加组",
-      "poolId": "组 ID",
-      "name": "名称",
-      "maxPerPerson": "每人上限",
-      "members": "成员",
-      "everyone": "所有人",
-      "environment": "环境",
-      "capacity": "容量",
-      "weight": "权重",
-      "addRunner": "添加运行器",
-      "defaultProfile": "新聊天的默认值",
-      "none": "无",
-      "load": "已用 {{load}}/{{capacity}}",
-      "profiles": "运行器配置",
-      "addProfile": "新建配置",
-      "profileId": "配置 ID",
-      "shared": "与所有人共享",
-      "pool": "组",
-      "balancing": "均衡方式",
-      "strategy": {
-        "least_loaded": "负载最低",
-        "first_free": "第一个空闲",
-        "round_robin": "轮询",
-        "weighted": "加权"
-      },
-      "spillAt": "达到 % 占用时转下一条",
-      "addRule": "添加备用规则",
-      "whenFull": "所有组都忙时",
-      "whenFullFail": "拒绝启动",
-      "whenFullWait": "等待",
-      "waitSecs": "最长等待（秒）",
-      "preview": "预览分配",
-      "deleteProfile": "删除",
-      "outcome": {
-        "placed": "规则 {{rule}}：分配到 {{pool}} 中的 {{runner}}",
-        "pool_missing": "规则 {{rule}}：组 {{pool}} 尚未保存",
-        "not_member": "规则 {{rule}}：你不是 {{pool}} 的成员",
-        "person_cap": "规则 {{rule}}：你已用完在 {{pool}} 的份额",
-        "spill": "规则 {{rule}}：{{pool}} 已超过溢出阈值",
-        "pool_full": "规则 {{rule}}：{{pool}} 中的运行器都在忙",
-        "no_environment": "规则 {{rule}}：{{pool}} 中没有运行器指向已保存的环境",
-        "none": "当前没有空闲的运行器。"
-      },
-      "leases": "正在使用",
-      "leasesNone": "没有聊天在使用运行器。",
-      "leaseRow": "{{pool}} 中的 {{runner}}，归 {{person}}",
-      "nobody": "无人",
-      "loadError": "无法加载环境组。",
-      "off": "环境组已关闭。请在“设置 > 开发者 > 功能预览”中开启。",
-      "removePool": "移除组",
-      "removeRunner": "移除运行器",
-      "removeRule": "移除规则",
-      "noLimit": "不限",
-      "noEnvironments": "先在上方保存一个会话环境，再把它添加为运行器。",
-      "noPools": "请先在上方添加一个组。",
-      "deleteConfirm": "删除 “{{name}}”？",
-      "cancel": "取消",
-      "offDeveloperFlag": "环境组需要此网关上的会话环境：请使用 KIROCREW_DEV_MODE=1 重启。",
-      "you": "你",
-      "ruleFirst": "使用",
-      "ruleThen": "然后",
-      "addFirstRule": "添加一个组",
-      "addMember": "添加成员",
-      "removeMember": "移除 {{name}}",
-      "environments": "环境",
-      "edit": "编辑",
-      "editNamed": "编辑 {{name}}",
-      "save": "保存",
-      "advanced": "高级",
-      "groupSummary": "适用于 {{members}} · 每人上限：{{limit}}",
-      "removeGroupTitle": "移除“{{name}}”？",
-      "removeGroupBody": "引用此组的配置会转到下一条规则。",
-      "spillAtHint": "此组达到该占用率后，新聊天会尝试下一个组。设为 100 时会一直使用，直到所有运行器都忙。",
-      "strategyHint": {
-        "least_loaded": "空余最多者优先",
-        "first_free": "按顺序填满运行器",
-        "round_robin": "轮流使用",
-        "weighted": "按每个运行器的权重分配"
-      },
-      "chain": {
-        "else_refuse": "拒绝启动",
-        "else_wait": "最多等待 {{time}}",
-        "empty": "尚无组。",
-        "step_until": "{{group}}（至 {{percent}}%）",
-        "label": "回退顺序"
-      }
-    },
     "remoteServer": {
-      "title": "远程服务器",
-      "pools": "运行器池",
-      "noPools": "{{name}} 上没有你可用的运行器池。",
-      "free": "{{free}} 个空闲"
+      "title": "远程配置",
+      "pools": "运行器",
+      "noPools": "{{name}} 上没有你可用的运行器。",
+      "free": "{{free}} 个空闲",
+      "default": "默认",
+      "newProfile": "新建配置"
     }
   },
   "crewEditorNext": {
@@ -23119,7 +23050,15 @@
       "token_create": "创建了 API 令牌",
       "token_delete": "撤销了 API 令牌",
       "crew_member_key": "向 Crew 交付了成员的 Kiro 密钥",
-      "runner_update": "更改了运行器的设置"
+      "runner_update": "更改了运行器的设置",
+      "folder_create": "创建了共享文件夹",
+      "folder_rename": "重命名了共享文件夹",
+      "folder_delete": "删除了共享文件夹",
+      "folder_share": "共享了文件夹",
+      "folder_unshare": "停止共享文件夹",
+      "folder_lease": "启动了共享文件夹的运行器",
+      "folder_session_start": "在共享文件夹中发起了对话",
+      "folder_turn": "在共享文件夹中发送了消息"
     },
     "branding": {
       "accent_color": "强调色",
@@ -23433,8 +23372,6 @@
     },
     "runners": {
       "command_once": "此命令仅可使用一次，有效期至 {{when}}。",
-      "labels": "标签",
-      "labels_hint": "用逗号分隔。可选。",
       "load": "已用 {{used}} / {{capacity}}",
       "load_failed": "无法加载运行器。",
       "never_seen": "从未连接",
@@ -23450,7 +23387,7 @@
       "subtitle_leases": "为会话运行工作的机器。",
       "stat_slots_online": "在线容量",
       "static_title": "固定运行器",
-      "empty_body_static": "在下方注册你自己运行的机器，或部署一个池。",
+      "empty_body_static": "在“添加运行器”中注册你自己运行的机器。",
       "open_named": "打开 {{name}}",
       "docker_command": "在 Docker 中",
       "docker_command_hint": "启动运行器镜像。它自带 Docker，在无法运行 Docker 的地方改用 Podman。",
@@ -23753,7 +23690,8 @@
       "platform_kubernetes": "Kubernetes",
       "tool_cloudformation": "CloudFormation",
       "tool_terraform": "Terraform",
-      "tool_helm": "Helm"
+      "tool_helm": "Helm",
+      "tab": "添加运行器"
     },
     "auditDetail": {
       "provider_dev": "开发用登录",
@@ -23776,6 +23714,15 @@
       "seconds": "{{n}} 秒",
       "attempt": "第 {{n}} 次尝试",
       "other": "{{label}}：{{value}}"
+    },
+    "labels": {
+      "own": "标签",
+      "hint": "线程按标签请求运行器。蓝色标签来自运行器上报的信息，灰色来自它的池。",
+      "tag_hint": "来自运行器上报的信息",
+      "pool_hint": "来自它的池",
+      "remove": "移除 {{label}}",
+      "add": "添加",
+      "pool_field_hint": "此池中的每个运行器都带有这些标签。"
     }
   }
 }

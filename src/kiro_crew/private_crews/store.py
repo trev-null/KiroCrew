@@ -37,7 +37,8 @@ two steps. The tables a step adds have their own module when they are a
 responsibility of their own (:mod:`.store_settings` for saved
 settings, sealed secrets and the setup code; :mod:`.store_accounts` for local
 password accounts; :mod:`.store_runners`
-for registered runners and the work queued for them),
+for registered runners and the work queued for them; :mod:`.store_folders` for
+shared folders),
 mixed into :class:`Store`.
 """
 
@@ -60,6 +61,7 @@ from kiro_crew.private_crews.pools.store_pools import POOLS_SCHEMA, PoolRecords
 from kiro_crew.private_crews.pools.store_snapshots import SnapshotRecords
 from kiro_crew.private_crews.store_accounts import ACCOUNTS_SCHEMA, AccountRecords
 from kiro_crew.private_crews.store_checkpoint import Checkpointer
+from kiro_crew.private_crews.store_folders import FOLDERS_SCHEMA, FolderRecords
 from kiro_crew.private_crews.store_harness_profiles import (
     HARNESS_PROFILES_SCHEMA,
     HarnessProfileRecords,
@@ -274,7 +276,7 @@ CREATE TABLE IF NOT EXISTS member_credentials (
 TOKEN_SOURCE_KEY = "key"
 TOKEN_SOURCE_CONNECT = "connect"
 
-#: Step 5: what made each API token, and the operating system a connected client
+#: Step 6: what made each API token, and the operating system a connected client
 #: named. A token made by a connect before this step is found by its audit row.
 API_TOKEN_SOURCE_SCHEMA = """
 ALTER TABLE api_tokens ADD COLUMN source TEXT NOT NULL DEFAULT 'key';
@@ -299,6 +301,9 @@ MIGRATIONS: tuple[str, ...] = (
     # Each member's harness sign-ins for chats their clients run on this server's
     # runners (``store_harness_profiles``).
     HARNESS_PROFILES_SCHEMA,
+    # Shared folders: the folder on a pool, its shares and its sessions' index
+    # (``store_folders``).
+    FOLDERS_SCHEMA,
     # What made each API token: the Keys page or a connecting client.
     API_TOKEN_SOURCE_SCHEMA,
 )
@@ -461,6 +466,7 @@ class Store(
     SettingsRecords,
     AccountRecords,
     HarnessProfileRecords,
+    FolderRecords,
     RunnerRecords,
     PoolRecords,
     SnapshotRecords,

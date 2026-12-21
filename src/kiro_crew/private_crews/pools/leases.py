@@ -186,6 +186,7 @@ class LeaseService:
                     r,
                     used=lease_load.get(r.id, 0),
                     online=self._online(r),
+                    pool_labels=settings.labels,
                 )
                 for r in runners
                 if r.pool_id == pool.id and r.status == "active"
@@ -848,11 +849,15 @@ class LeaseService:
                 await asyncio.wait_for(self._wake.wait(), timeout=SWEEP_SECONDS)
 
 
-def _candidate(runner: Runner, *, used: int, online: bool) -> Candidate:
-    """Placement's view of ``runner``: its slots and the isolations it is offered for.
+def _candidate(
+    runner: Runner, *, used: int, online: bool, pool_labels: tuple[str, ...] = ()
+) -> Candidate:
+    """Placement's view of ``runner``: its slots, labels and the isolations it is offered for.
 
     The offered isolations ride in the facts placement matches (``isolations``),
     added here from the admin's settings, never from what the runner reports.
+    Its labels are its own, its pool's and the tags its facts give it
+    (``model.system_tags``).
     """
     offered = runner_settings.offered_isolations(runner.info, runner.settings)
     return Candidate(
@@ -861,11 +866,16 @@ def _candidate(runner: Runner, *, used: int, online: bool) -> Candidate:
         capacity=runner_settings.effective_capacity(runner.capacity, offered),
         used=used,
         online=online,
-        labels=runner.labels,
+        labels=effective_labels(runner, pool_labels),
         facts={**runner.facts, "isolations": offered},
         weight=_weight(runner),
         draining=runner.draining,
     )
+
+
+def effective_labels(runner: Runner, pool_labels: tuple[str, ...] = ()) -> tuple[str, ...]:
+    """Every label a lease can ask ``runner`` for: its own, its pool's and its facts' tags."""
+    return tuple(sorted({*runner.labels, *pool_labels, *model.system_tags(runner.facts)}))
 
 
 def _weight(runner: Runner) -> int:

@@ -13,8 +13,10 @@ What the host does to the ACP it carries:
   lease's folder. Later ones are answered from the first answer.
 * ``session/new`` and ``session/load``: the lease's folder is the ``cwd`` and no
   MCP server is passed (a client's servers are programs on its own machine). A
-  ``session/load`` of the session already live is answered at once; the client's
-  ``hello`` replay gives it what it missed.
+  ``session/load`` of the session already live is answered at once, and so is a
+  ``session/new`` marked ``join`` (a shared folder's member opening a session
+  someone else started), with the conversation's id; the client's ``hello``
+  replay gives it what it missed.
 * ``session/prompt``: a prompt whose sign-in (``env``) differs from the one the
   harness runs on restarts it and loads the conversation again first, so each
   turn runs on its sender's sign-in. The sender's ``mode`` is kept for the turn.
@@ -233,6 +235,11 @@ class SessionHost:
             await self._ensure(session, env)
             if session.acp_session and method == "session/load":
                 await self._reply(client, key, msg_id, {})
+                return
+            if session.acp_session and frame.get(contract.FIELD_JOIN) is True:
+                # A second person opening a shared folder's session joins the
+                # conversation the harness already holds instead of starting one.
+                await self._reply(client, key, msg_id, {"sessionId": session.acp_session})
                 return
             params = dict(msg.get("params") or {})
             params.update(cwd=self.shell.home, mcpServers=[])

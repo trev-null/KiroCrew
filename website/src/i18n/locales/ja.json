@@ -8491,7 +8491,26 @@
       "harness_remove": "削除",
       "harness_remove_label": "{{name}} のサインインを削除",
       "harness_save": "保存",
-      "harness_kept_hint": "{{name}} …{{hint}}"
+      "harness_kept_hint": "{{name}} …{{hint}}",
+      "folders_heading": "{{name}} の共有フォルダー",
+      "folders_new": "新しいフォルダー",
+      "folders_empty": "共有フォルダーはまだありません。",
+      "folders_name": "名前",
+      "folders_pool": "ランナープール",
+      "folders_share_with": "共有先（メールアドレス）",
+      "folders_email_placeholder": "name@example.com",
+      "folders_create": "作成",
+      "folders_share": "共有",
+      "folders_new_chat": "新しいチャット",
+      "folders_open": "開く",
+      "folders_owner": "所有者: {{name}}",
+      "folders_no_sessions": "このフォルダーにはまだチャットがありません。",
+      "folders_session_last": "{{name}} · {{when}}",
+      "folders_session_started": "{{name}} が開始",
+      "folders_delete": "削除",
+      "folders_delete_label": "フォルダー {{name}} を削除",
+      "folders_delete_title": "{{name}} を削除しますか？",
+      "folders_delete_body": "ランナー上のファイルとチャットは、共有先の全員から削除されます。元に戻すことはできません。"
     }
   },
   "hooks": {
@@ -22149,101 +22168,13 @@
     "managementHintBoxd": "各チャットは専用の boxd マシンを持ち、ファイルを保持し、アイドル時は休止します。チャットをアーカイブするとマシンは休止し、7 日後にマシンとそのファイルを削除します。",
     "computeSurvivesStopMicroVm": "わからない場合は、ワークスペースの停止でこのテンプレートのファイルが失われない限り、オンのままにしてください。",
     "checkCoderLogin": "サインインするには、このマシンのターミナルで <code>coder login</code> を実行します。",
-    "runners": {
-      "title": "環境グループ",
-      "pools": "グループ",
-      "addPool": "グループを追加",
-      "poolId": "グループ ID",
-      "name": "名前",
-      "maxPerPerson": "1 人あたりの上限",
-      "members": "メンバー",
-      "everyone": "全員",
-      "environment": "環境",
-      "capacity": "容量",
-      "weight": "重み",
-      "addRunner": "ランナーを追加",
-      "defaultProfile": "新しいチャットの既定",
-      "none": "なし",
-      "load": "{{capacity}} 中 {{load}} 使用中",
-      "profiles": "ランナープロファイル",
-      "addProfile": "新しいプロファイル",
-      "profileId": "プロファイル ID",
-      "shared": "全員と共有",
-      "pool": "グループ",
-      "balancing": "分散方法",
-      "strategy": {
-        "least_loaded": "最も空いている",
-        "first_free": "最初の空き",
-        "round_robin": "順番",
-        "weighted": "重み付け"
-      },
-      "spillAt": "次へ進む使用率 %",
-      "addRule": "代替ルールを追加",
-      "whenFull": "すべてのグループが使用中のとき",
-      "whenFullFail": "開始を拒否",
-      "whenFullWait": "待機",
-      "waitSecs": "最大待機時間（秒）",
-      "preview": "配置をプレビュー",
-      "deleteProfile": "削除",
-      "outcome": {
-        "placed": "ルール {{rule}}: {{pool}} の {{runner}} に配置",
-        "pool_missing": "ルール {{rule}}: グループ {{pool}} は保存されていません",
-        "not_member": "ルール {{rule}}: {{pool}} のメンバーではありません",
-        "person_cap": "ルール {{rule}}: {{pool}} の割り当て分を使用中です",
-        "spill": "ルール {{rule}}: {{pool}} は切り替え閾値を超えています",
-        "pool_full": "ルール {{rule}}: {{pool}} のランナーはすべて使用中です",
-        "no_environment": "ルール {{rule}}: {{pool}} に保存済みの環境を指すランナーがありません",
-        "none": "現在空いているランナーはありません。"
-      },
-      "leases": "使用中",
-      "leasesNone": "ランナーを使用中のチャットはありません。",
-      "leaseRow": "{{pool}} の {{runner}}（{{person}}）",
-      "nobody": "なし",
-      "loadError": "環境グループを読み込めませんでした。",
-      "off": "環境グループはオフです。設定 > 開発者 > 機能プレビューでオンにしてください。",
-      "removePool": "グループを削除",
-      "removeRunner": "ランナーを削除",
-      "removeRule": "ルールを削除",
-      "noLimit": "上限なし",
-      "noEnvironments": "上でセッション環境を保存すると、ランナーとして追加できます。",
-      "noPools": "先に上でグループを追加してください。",
-      "deleteConfirm": "「{{name}}」 を削除しますか？",
-      "cancel": "キャンセル",
-      "offDeveloperFlag": "環境グループにはこのゲートウェイのセッション環境が必要です。KIROCREW_DEV_MODE=1 で再起動してください。",
-      "you": "あなた",
-      "ruleFirst": "使用",
-      "ruleThen": "次に",
-      "addFirstRule": "グループを追加",
-      "addMember": "メンバーを追加",
-      "removeMember": "{{name}} を外す",
-      "environments": "環境",
-      "edit": "編集",
-      "editNamed": "{{name}} を編集",
-      "save": "保存",
-      "advanced": "詳細",
-      "groupSummary": "対象: {{members}} · 1 人あたりの上限: {{limit}}",
-      "removeGroupTitle": "「{{name}}」を削除しますか？",
-      "removeGroupBody": "このグループを指定しているプロファイルは次のルールに進みます。",
-      "spillAtHint": "このグループがこの割合まで埋まると、新しいチャットは次のグループを試します。100 ならすべてのランナーが使用中になるまで使います。",
-      "strategyHint": {
-        "least_loaded": "空きが多い順",
-        "first_free": "順番にランナーを埋める",
-        "round_robin": "順番に交代",
-        "weighted": "各ランナーの重みで分配"
-      },
-      "chain": {
-        "else_refuse": "開始を拒否",
-        "else_wait": "最大 {{time}} 待機",
-        "empty": "まだグループがありません。",
-        "step_until": "{{group}}（{{percent}}% まで）",
-        "label": "フォールバック順"
-      }
-    },
     "remoteServer": {
-      "title": "リモートサーバー",
-      "pools": "ランナープール",
-      "noPools": "{{name}} で使えるランナープールはありません。",
-      "free": "空き {{free}}"
+      "title": "リモートプロファイル",
+      "pools": "ランナー",
+      "noPools": "{{name}} で使えるランナーはありません。",
+      "free": "空き {{free}}",
+      "default": "デフォルト",
+      "newProfile": "新しいプロファイル"
     }
   },
   "crewEditorNext": {
@@ -23119,7 +23050,15 @@
       "token_create": "が API トークンを作成しました",
       "token_delete": "が API トークンを取り消しました",
       "crew_member_key": "が Crew にメンバーの Kiro キーを渡しました",
-      "runner_update": "ランナーの設定を変更しました"
+      "runner_update": "ランナーの設定を変更しました",
+      "folder_create": "共有フォルダーを作成しました",
+      "folder_rename": "共有フォルダーの名前を変更しました",
+      "folder_delete": "共有フォルダーを削除しました",
+      "folder_share": "フォルダーを共有しました",
+      "folder_unshare": "フォルダーの共有を解除しました",
+      "folder_lease": "共有フォルダーのランナーを起動しました",
+      "folder_session_start": "共有フォルダーでチャットを開始しました",
+      "folder_turn": "共有フォルダーでメッセージを送信しました"
     },
     "branding": {
       "accent_color": "アクセントカラー",
@@ -23433,8 +23372,6 @@
     },
     "runners": {
       "command_once": "このコマンドは {{when}} まで、1 回だけ使えます。",
-      "labels": "ラベル",
-      "labels_hint": "カンマ区切り。任意。",
       "load": "{{capacity}} 中 {{used}} 使用中",
       "load_failed": "ランナーを読み込めませんでした。",
       "never_seen": "接続履歴なし",
@@ -23450,7 +23387,7 @@
       "subtitle_leases": "スレッドの作業を実行するマシンです。",
       "stat_slots_online": "オンラインの枠",
       "static_title": "固定ランナー",
-      "empty_body_static": "自分で運用するマシンを下で登録するか、プールをデプロイしてください。",
+      "empty_body_static": "自分で運用するマシンは「ランナーを追加」から登録してください。",
       "open_named": "{{name}} を開く",
       "docker_command": "Docker で",
       "docker_command_hint": "ランナーイメージを起動します。Docker を内蔵し、Docker が動かない環境では Podman を使います。",
@@ -23753,7 +23690,8 @@
       "platform_kubernetes": "Kubernetes",
       "tool_cloudformation": "CloudFormation",
       "tool_terraform": "Terraform",
-      "tool_helm": "Helm"
+      "tool_helm": "Helm",
+      "tab": "ランナーを追加"
     },
     "auditDetail": {
       "provider_dev": "開発用サインイン",
@@ -23776,6 +23714,15 @@
       "seconds": "{{n}} 秒",
       "attempt": "{{n}} 回目",
       "other": "{{label}}：{{value}}"
+    },
+    "labels": {
+      "own": "ラベル",
+      "hint": "スレッドはラベルでランナーを指定します。青いタグはランナーの報告から、灰色はプールから付きます。",
+      "tag_hint": "ランナーの報告から",
+      "pool_hint": "プールから",
+      "remove": "{{label}} を削除",
+      "add": "追加",
+      "pool_field_hint": "このプールのすべてのランナーにこれらのラベルが付きます。"
     }
   }
 }

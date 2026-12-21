@@ -250,6 +250,7 @@ class RunnerRecords:
         name: Optional[str] = None,
         capacity: Optional[int] = None,
         settings: Optional[dict[str, Any]] = None,
+        labels: Optional[tuple[str, ...]] = None,
     ) -> Optional[Runner]:
         """Apply an admin's change to a runner; the runner after it, or None when gone.
 
@@ -264,6 +265,11 @@ class RunnerRecords:
                 db.execute("UPDATE runners SET name = ? WHERE id = ?", (name, runner_id))
             if capacity is not None:
                 db.execute("UPDATE runners SET capacity = ? WHERE id = ?", (capacity, runner_id))
+            if labels is not None:
+                db.execute(
+                    "UPDATE runners SET labels_json = ? WHERE id = ?",
+                    (json.dumps(sorted(labels)), runner_id),
+                )
             if settings is not None:
                 merged = dict(_loads(row["settings_json"], {}))
                 for key, value in settings.items():

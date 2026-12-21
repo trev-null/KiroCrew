@@ -74,11 +74,8 @@ const BrowserPanel = lazy(() =>
 const SessionEnvironmentsCard = lazy(() =>
   import('./settings/SessionEnvironmentsCard').then(m => ({ default: m.SessionEnvironmentsCard })),
 )
-/** Lazy, beside it: shown while the Runner pools Feature Preview is on too. */
+/** Lazy, beside it: Remote profiles, shown wherever Session Environments is. */
 const RemoteServerEnvironments = lazy(() => import('./settings/RemoteServerEnvironments'))
-const RunnerPoolsCard = lazy(() =>
-  import('./settings/RunnerPoolsCard').then(m => ({ default: m.RunnerPoolsCard })),
-)
 /** Lazy: the People tab (connection sources, invites, the people list) is only needed when that tab opens. */
 const PeoplePanel = lazy(() =>
   import('./settings/PeoplePanel').then(m => ({ default: m.PeoplePanel })),
@@ -516,19 +513,12 @@ export default function SettingsPage() {
             </Suspense>
           </SettingsCard>
         )}
-        {/* Runner pools are an option of Session Environments, not a preview of
-            their own: a connected server's pools, then this gateway's groups. */}
+        {/* Remote profiles are an option of Session Environments, not a preview
+            of their own: a connected server, its harness sign-ins and runners. */}
         {tab === 'session-environments' && sessionEnvironmentsPreview && (
           <SettingsCard>
             <Suspense fallback={<ContentSkeleton rows={4} />}>
               <RemoteServerEnvironments />
-            </Suspense>
-          </SettingsCard>
-        )}
-        {tab === 'session-environments' && sessionEnvironmentsPreview && (
-          <SettingsCard>
-            <Suspense fallback={<ContentSkeleton rows={4} />}>
-              <RunnerPoolsCard />
             </Suspense>
           </SettingsCard>
         )}

@@ -8632,7 +8632,26 @@
       "harness_remove": "Kaldır",
       "harness_remove_label": "{{name}} oturumunu kaldır",
       "harness_save": "Kaydet",
-      "harness_kept_hint": "{{name}} …{{hint}}"
+      "harness_kept_hint": "{{name}} …{{hint}}",
+      "folders_heading": "{{name}} üzerindeki paylaşılan klasörler",
+      "folders_new": "Yeni klasör",
+      "folders_empty": "Henüz paylaşılan klasör yok.",
+      "folders_name": "Ad",
+      "folders_pool": "Runner havuzu",
+      "folders_share_with": "Paylaşılacak kişiler (e-postalar)",
+      "folders_email_placeholder": "name@example.com",
+      "folders_create": "Oluştur",
+      "folders_share": "Paylaş",
+      "folders_new_chat": "Yeni sohbet",
+      "folders_open": "Aç",
+      "folders_owner": "Sahibi: {{name}}",
+      "folders_no_sessions": "Bu klasörde henüz sohbet yok.",
+      "folders_session_last": "{{name}} · {{when}}",
+      "folders_session_started": "Başlatan: {{name}}",
+      "folders_delete": "Sil",
+      "folders_delete_label": "{{name}} klasörünü sil",
+      "folders_delete_title": "{{name}} silinsin mi?",
+      "folders_delete_body": "Runner'daki dosyaları ve sohbetleri, paylaşıldığı herkes için silinir. Bu işlem geri alınamaz."
     }
   },
   "connectedComputers": {
@@ -22592,101 +22611,13 @@
     "workspaces": "Çalışma alanları",
     "workspacesError": "Çalışma alanı listesi okunamadı.",
     "workspacesNone": "{{productName}} için henüz çalışma alanı yok.",
-    "runners": {
-      "title": "Ortam grupları",
-      "pools": "Gruplar",
-      "addPool": "Grup ekle",
-      "poolId": "Grup kimliği",
-      "name": "Ad",
-      "maxPerPerson": "Kişi başı sınır",
-      "members": "Üyeler",
-      "everyone": "Herkes",
-      "environment": "Ortam",
-      "capacity": "Kapasite",
-      "weight": "Ağırlık",
-      "addRunner": "Çalıştırıcı ekle",
-      "defaultProfile": "Yeni sohbetler için varsayılan",
-      "none": "Yok",
-      "load": "{{capacity}} içinden {{load}} kullanımda",
-      "profiles": "Çalıştırıcı profilleri",
-      "addProfile": "Yeni profil",
-      "profileId": "Profil kimliği",
-      "shared": "Herkesle paylaşılır",
-      "pool": "Grup",
-      "balancing": "Dengeleme",
-      "strategy": {
-        "least_loaded": "En az yüklü",
-        "first_free": "İlk boş",
-        "round_robin": "Sırayla",
-        "weighted": "Ağırlıklı"
-      },
-      "spillAt": "% doluluğunda sonrakine geç",
-      "addRule": "Yedek ekle",
-      "whenFull": "Her grup meşgul olduğunda",
-      "whenFullFail": "Başlatmayı reddet",
-      "whenFullWait": "Bekle",
-      "waitSecs": "En fazla bekleme (saniye)",
-      "preview": "Yerleşimi önizle",
-      "deleteProfile": "Sil",
-      "outcome": {
-        "placed": "Kural {{rule}}: {{pool}} içinde {{runner}} üzerine yerleştirildi",
-        "pool_missing": "Kural {{rule}}: {{pool}} grubu kaydedilmedi",
-        "not_member": "Kural {{rule}}: {{pool}} havuzunun üyesi değilsiniz",
-        "person_cap": "Kural {{rule}}: {{pool}} içindeki payınızın tamamını kullanıyorsunuz",
-        "spill": "Kural {{rule}}: {{pool}} taşma sınırını geçti",
-        "pool_full": "Kural {{rule}}: {{pool}} içindeki tüm çalıştırıcılar meşgul",
-        "no_environment": "Kural {{rule}}: {{pool}} içindeki hiçbir çalıştırıcı kayıtlı bir ortamı belirtmiyor",
-        "none": "Şu an boş çalıştırıcı yok."
-      },
-      "leases": "Şu an kullanımda",
-      "leasesNone": "Hiçbir sohbet çalıştırıcı kullanmıyor.",
-      "leaseRow": "{{pool}} içinde {{runner}}, {{person}} için",
-      "nobody": "kimse",
-      "loadError": "Ortam grupları yüklenemedi.",
-      "off": "Ortam grupları kapalı. Ayarlar > Geliştirici > Özellik önizlemeleri'nden açın.",
-      "removePool": "Grubu kaldır",
-      "removeRunner": "Çalıştırıcıyı kaldır",
-      "removeRule": "Kuralı kaldır",
-      "noLimit": "Sınır yok",
-      "noEnvironments": "Çalıştırıcı olarak eklemek için yukarıda bir Oturum Ortamı kaydedin.",
-      "noPools": "Önce yukarıdan bir grup ekleyin.",
-      "deleteConfirm": "“{{name}}” silinsin mi?",
-      "cancel": "İptal",
-      "offDeveloperFlag": "Ortam grupları bu ağ geçidinde Oturum Ortamları gerektirir: KIROCREW_DEV_MODE=1 ile yeniden başlatın.",
-      "you": "siz",
-      "ruleFirst": "Kullan",
-      "ruleThen": "Sonra",
-      "addFirstRule": "Bir grup ekle",
-      "addMember": "Kişi ekle",
-      "removeMember": "{{name}} kişisini kaldır",
-      "environments": "Ortamlar",
-      "edit": "Düzenle",
-      "editNamed": "{{name}} öğesini düzenle",
-      "save": "Kaydet",
-      "advanced": "Gelişmiş",
-      "groupSummary": "{{members}} için · Kişi başı sınır: {{limit}}",
-      "removeGroupTitle": "“{{name}}” kaldırılsın mı?",
-      "removeGroupBody": "Bu grubu belirten profiller sonraki kurallarına geçer.",
-      "spillAtHint": "Bu grup bu kadar dolunca yeni sohbetler sonraki grubu dener. 100 ile her runner meşgul olana kadar kullanılır.",
-      "strategyHint": {
-        "least_loaded": "En çok boş yer önce",
-        "first_free": "Runner'ları sırayla doldurur",
-        "round_robin": "Sırayla",
-        "weighted": "Her runner'ın ağırlığına göre paylaştırır"
-      },
-      "chain": {
-        "else_refuse": "Başlatmayı reddet",
-        "else_wait": "En fazla {{time}} bekle",
-        "empty": "Henüz grup yok.",
-        "step_until": "%{{percent}} dolana kadar {{group}}",
-        "label": "Yedek sırası"
-      }
-    },
     "remoteServer": {
-      "title": "Uzak sunucu",
-      "pools": "Çalıştırıcı havuzları",
-      "noPools": "{{name}} üzerinde kullanabileceğin çalıştırıcı havuzu yok.",
-      "free": "{{free}} boş"
+      "title": "Uzak profiller",
+      "pools": "Çalıştırıcılar",
+      "noPools": "{{name}} üzerinde kullanabileceğiniz çalıştırıcı yok.",
+      "free": "{{free}} boş",
+      "default": "Varsayılan",
+      "newProfile": "Yeni profil"
     }
   },
   "settings": {
@@ -23646,7 +23577,15 @@
       "token_create": "bir API token'ı oluşturdu",
       "token_delete": "bir API token'ını iptal etti",
       "crew_member_key": "bir Crew'a bir üyenin Kiro anahtarını verdi",
-      "runner_update": "bir çalıştırıcının ayarlarını değiştirdi"
+      "runner_update": "bir çalıştırıcının ayarlarını değiştirdi",
+      "folder_create": "paylaşılan bir klasör oluşturdu",
+      "folder_rename": "paylaşılan bir klasörü yeniden adlandırdı",
+      "folder_delete": "paylaşılan bir klasörü sildi",
+      "folder_share": "bir klasörü paylaştı",
+      "folder_unshare": "bir klasörün paylaşımını durdurdu",
+      "folder_lease": "paylaşılan bir klasörün runner'ını başlattı",
+      "folder_session_start": "paylaşılan bir klasörde sohbet başlattı",
+      "folder_turn": "paylaşılan bir klasörde mesaj gönderdi"
     },
     "branding": {
       "accent_color": "Vurgu rengi",
@@ -23960,8 +23899,6 @@
     },
     "runners": {
       "command_once": "Komut {{when}} tarihine kadar bir kez çalışır.",
-      "labels": "Etiketler",
-      "labels_hint": "Virgülle ayrılmış. İsteğe bağlı.",
       "load": "{{capacity}} içinden {{used}} kullanımda",
       "load_failed": "Çalıştırıcılar yüklenemedi.",
       "never_seen": "Hiç bağlanmadı",
@@ -23977,7 +23914,7 @@
       "subtitle_leases": "İş parçacıkları için iş çalıştıran makineler.",
       "stat_slots_online": "Çevrimiçi yuvalar",
       "static_title": "Sabit çalıştırıcılar",
-      "empty_body_static": "Kendi çalıştırdığınız bir makineyi aşağıda kaydedin veya bir havuz dağıtın.",
+      "empty_body_static": "Kendi çalıştırdığınız bir makineyi Runner ekle bölümünden kaydedin.",
       "open_named": "{{name}} aç",
       "docker_command": "Docker içinde",
       "docker_command_hint": "Çalıştırıcı imajını başlatır. Kendi Docker'ını getirir, Docker'ın çalışamadığı yerde Podman kullanır.",
@@ -24280,7 +24217,8 @@
       "platform_kubernetes": "Kubernetes",
       "tool_cloudformation": "CloudFormation",
       "tool_terraform": "Terraform",
-      "tool_helm": "Helm"
+      "tool_helm": "Helm",
+      "tab": "Runner ekle"
     },
     "auditDetail": {
       "provider_dev": "Geliştirme oturumu açma",
@@ -24303,6 +24241,15 @@
       "seconds": "{{n}} sn",
       "attempt": "{{n}}. deneme",
       "other": "{{label}}: {{value}}"
+    },
+    "labels": {
+      "own": "Etiketler",
+      "hint": "İş parçacıkları runner'ları etikete göre ister. Mavi etiketler runner'ın bildirdiklerinden, griler havuzundan gelir.",
+      "tag_hint": "Runner'ın bildirdiklerinden",
+      "pool_hint": "Havuzundan",
+      "remove": "{{label}} kaldır",
+      "add": "Ekle",
+      "pool_field_hint": "Bu havuzdaki her runner bu etiketleri taşır."
     }
   }
 }

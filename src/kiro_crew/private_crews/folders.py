@@ -1,0 +1,281 @@
+"""Shared folders: a folder on a runner pool that several people open together.
+
+A folder is a record (:mod:`.store_folders`) and a ``workspace`` lease that holds
+its files on a pool runner, where the runner's session host runs its agents
+(``sandboxes.session_host``). Opening a folder makes sure that lease is live:
+a held or parked lease is resumed, and an ended one is replaced by a new lease
+on the folder's pool, asked for in the folder owner's name, since the lease is
+what a pool counts against a person. Its files went with the old lease unless a
+snapshot kept them.
+
+Who may open a folder is its owner and everyone it is shared with, a member or a
+group, read at every call: removing a share or disabling a member refuses their
+next attach and their next frame. Admins manage a folder's shares and may delete
+it, but do not open it unless it is shared with them.
+
+The session channel (``pools.session_channel``) asks :func:`admit_for` who may
+attach to a lease and which frames go through. For a folder's lease: anyone who
+may open the folder, and only frames naming one of the folder's sessions (or a helper
+of one, ``<session>.<helper>``, which a chat's subagents run under), so a client
+cannot start a session the folder's list does not show. Every
+``session/prompt`` is counted in the session's index and audited. Any other
+lease keeps the channel's own rule (its owner only).
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+import re
+from typing import Any, Optional
+
+from kiro_crew.private_crews import ids
+from kiro_crew.private_crews.context import ServerContext
+from kiro_crew.private_crews.pools.store_pools import (
+    LEASE_HELD,
+    LEASE_PARKED,
+    LEASE_WORKSPACE,
+    RunnerLease,
+)
+from kiro_crew.private_crews.store import GRANTEE_GROUP, GRANTEE_MEMBER, Member
+from kiro_crew.private_crews.store_folders import Folder
+
+logger = logging.getLogger(__name__)
+
+#: The longest folder name and session title.
+MAX_NAME = 64
+MAX_TITLE = 120
+#: The most sessions one folder lists.
+MAX_SESSIONS = 200
+#: How many shares one folder keeps.
+MAX_SHARES = 200
+LEASE_LABEL_PREFIX = "Folder "
+_PROMPT = "session/prompt"
+#: A helper (a subagent) of a folder session runs under ``<session>.<this>``.
+_HELPER_RE = re.compile(r"[A-Za-z0-9_-]{1,32}")
+
+
+class FolderError(Exception):
+    """A folder call the server refuses; ``status`` and ``code`` for the API."""
+
+    def __init__(self, status: int, code: str, message: str) -> None:
+        super().__init__(message)
+        self.status = status
+        self.code = code
+
+
+# -- who may do what (each runs under the store) ------------------------------------------
+
+
+def may_open(store: Any, folder: Folder, member: Member) -> bool:
+    """Whether ``member`` may open ``folder``: its owner or someone it is shared with."""
+    if not member.is_active:
+        return False
+    if folder.owner_id == member.id:
+        return True
+    named = {(s.grantee_type, s.grantee) for s in store.folder_shares(folder.id)}
+    if (GRANTEE_MEMBER, member.id) in named:
+        return True
+    return any((GRANTEE_GROUP, key) in named for key in member.group_keys)
+
+
+def may_manage(folder: Folder, member: Member) -> bool:
+    """Whether ``member`` may rename, share or delete ``folder``: its owner or an admin."""
+    return member.is_active and (folder.owner_id == member.id or member.is_admin)
+
+
+def visible(store: Any, folder_id: str, member: Member) -> Optional[Folder]:
+    """``folder_id`` when ``member`` may open or manage it, else ``None`` (answered 404)."""
+    folder = store.folder(folder_id) if ids.FOLDER_ID_RE.fullmatch(folder_id) else None
+    if folder is None:
+        return None
+    if may_open(store, folder, member) or may_manage(folder, member):
+        return folder
+    return None
+
+
+# -- views ---------------------------------------------------------------------------------
+
+
+def _person(store: Any, member_id: str) -> dict[str, Any]:
+    found = store.member(member_id) if member_id else None
+    if found is None:
+        return {"id": member_id, "name": "", "email": ""}
+    return {"id": found.id, "name": found.name, "email": found.verified_email}
+
+
+def view(ctx: ServerContext, folder: Folder, member: Member) -> dict[str, Any]:
+    """A folder as its API shows it to ``member`` (runs under the store)."""
+    store = ctx.store
+    pool = store.pool(folder.pool_id)
+    lease: Optional[RunnerLease] = store.runner_lease(folder.lease_id) if folder.lease_id else None
+    runner = store.runner(lease.runner_id) if lease is not None and lease.runner_id else None
+    out: dict[str, Any] = {
+        "id": folder.id,
+        "name": folder.name,
+        "owner": _person(store, folder.owner_id),
+        "mine": folder.owner_id == member.id,
+        "can_manage": may_manage(folder, member),
+        "can_open": may_open(store, folder, member),
+        "pool_id": folder.pool_id,
+        "pool_name": pool.name if pool is not None else None,
+        "lease_id": lease.id if lease is not None and lease.live else None,
+        "lease_state": lease.state if lease is not None else None,
+        "runner_name": runner.name if runner is not None else None,
+        "created_at": folder.created_at,
+        "updated_at": folder.updated_at,
+    }
+    if out["can_manage"]:
+        out["shares"] = shares_view(store, folder)
+    return out
+
+
+def shares_view(store: Any, folder: Folder) -> list[dict[str, Any]]:
+    out: list[dict[str, Any]] = []
+    for share in store.folder_shares(folder.id):
+        row: dict[str, Any] = {"type": share.grantee_type, "id": share.grantee}
+        if share.grantee_type == GRANTEE_MEMBER:
+            person = _person(store, share.grantee)
+            row["name"], row["email"] = person["name"], person["email"]
+        out.append(row)
+    return out
+
+
+def session_view(store: Any, session: Any) -> dict[str, Any]:
+    view = dict(session.to_public())
+    view["created_by"] = _person(store, session.created_by)
+    view["last_sender"] = _person(store, session.last_sender) if session.last_sender else None
+    return view
+
+
+# -- changes (each runs under the store) ---------------------------------------------------
+
+
+def resolve_shares(store: Any, folder: Folder, raw: list[dict[str, Any]]) -> list[tuple[str, str]]:
+    """``raw`` share rows as ``(type, grantee)`` pairs; an email names its verified member."""
+    out: list[tuple[str, str]] = []
+    for row in raw:
+        kind, grantee = str(row["type"]), str(row["id"]).strip()
+        if kind == "email":
+            matches = [m for m in store.members_by_email(grantee.lower()) if m.is_active]
+            if not matches:
+                raise FolderError(
+                    400, "unknown_person", f"Nobody has signed in here as {grantee} yet."
+                )
+            out.extend((GRANTEE_MEMBER, m.id) for m in matches)
+            continue
+        if kind == GRANTEE_MEMBER:
+            if not ids.MEMBER_ID_RE.fullmatch(grantee) or store.member(grantee) is None:
+                raise FolderError(400, "unknown_person", f"No member {grantee}.")
+        elif kind != GRANTEE_GROUP or ":" not in grantee:
+            raise FolderError(400, "invalid_share", "A group is named provider:group.")
+        out.append((kind, grantee))
+    # Sharing a folder with its owner says nothing.
+    out = [s for s in dict.fromkeys(out) if s != (GRANTEE_MEMBER, folder.owner_id)]
+    if len(out) > MAX_SHARES:
+        raise FolderError(400, "too_many_shares", f"A folder is shared with at most {MAX_SHARES}.")
+    return out
+
+
+# -- the folder's lease --------------------------------------------------------------------
+
+_OPEN_LOCKS: dict[str, asyncio.Lock] = {}
+
+
+def _lock(folder_id: str) -> asyncio.Lock:
+    lock = _OPEN_LOCKS.get(folder_id)
+    if lock is None:
+        lock = _OPEN_LOCKS[folder_id] = asyncio.Lock()
+    return lock
+
+
+async def ensure_lease(
+    ctx: ServerContext, leases: Any, folder: Folder, actor: Member
+) -> tuple[Folder, RunnerLease]:
+    """The folder's live lease: resumed when held or parked, asked for anew when gone.
+
+    One open at a time per folder (in this process), so two people opening a
+    folder whose lease ended get one new lease between them.
+    """
+    store = ctx.store
+    async with _lock(folder.id):
+        current = await store.call(store.folder, folder.id)
+        if current is None:
+            raise FolderError(404, "not_found", "No such folder.")
+        folder = current
+        found = await store.call(store.runner_lease, folder.lease_id) if folder.lease_id else None
+        if found is not None and found.live:
+            if found.state in (LEASE_HELD, LEASE_PARKED):
+                return folder, await leases.resume(found, actor)
+            return folder, found
+        owner = await store.call(store.member, folder.owner_id)
+        if owner is None or not owner.is_active:
+            raise FolderError(
+                409,
+                "owner_inactive",
+                "This folder's owner can no longer use the server, so it cannot start again.",
+            )
+        made = await leases.request(
+            owner,
+            kind=LEASE_WORKSPACE,
+            pools=[folder.pool_id],
+            label=LEASE_LABEL_PREFIX + folder.name,
+        )
+        updated = await store.call(store.update_folder, folder.id, lease_id=made.lease.id)
+        await store.call(
+            ctx.audit, actor, "folder.lease", folder.id, lease=made.lease.id, pool=folder.pool_id
+        )
+        return updated or folder, made.lease
+
+
+# -- the session channel's rule ------------------------------------------------------------
+
+
+def admit_for(ctx: ServerContext, fallback: Any) -> Any:
+    """The session channel's ``admit``: folder members for a folder's lease, else ``fallback``."""
+
+    async def admit(lease: RunnerLease, member: Member, frame: Optional[dict[str, Any]]) -> bool:
+        store = ctx.store
+        folder = await store.call(store.folder_for_lease, lease.id)
+        if folder is None:
+            return bool(await fallback(lease, member, frame))
+        if not await store.call(may_open, store, folder, member):
+            return False
+        if frame is None:
+            return True
+        key = frame.get("session")
+        base, _, helper = key.partition(".") if isinstance(key, str) else ("", "", "")
+        session = (
+            await store.call(store.folder_session, base)
+            if ids.FOLDER_SESSION_RE.fullmatch(base)
+            and (not helper or _HELPER_RE.fullmatch(helper))
+            else None
+        )
+        if session is None or session.folder_id != folder.id:
+            return False
+        msg = frame.get("msg")
+        if not helper and isinstance(msg, dict) and msg.get("method") == _PROMPT:
+            await store.call(store.note_folder_turn, session.id, member.id)
+            await store.call(ctx.audit, member, "folder.turn", folder.id, session=session.id)
+        return True
+
+    return admit
+
+
+__all__ = [
+    "FolderError",
+    "LEASE_LABEL_PREFIX",
+    "MAX_NAME",
+    "MAX_SESSIONS",
+    "MAX_SHARES",
+    "MAX_TITLE",
+    "admit_for",
+    "ensure_lease",
+    "may_manage",
+    "may_open",
+    "resolve_shares",
+    "session_view",
+    "shares_view",
+    "view",
+    "visible",
+]

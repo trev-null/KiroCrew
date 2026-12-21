@@ -511,11 +511,13 @@ def test_every_vm_provider_is_wired_to_launch_and_the_move_guard():
     # never launched, moved or swept as one. An unplaced runner-profile row is
     # rewritten to name one of the providers above before anything launches. A
     # connected server's runner pool is a lease that server hands out and ends,
-    # not a VM of this gateway, so it is in no provider table either.
+    # not a VM of this gateway, so it is in no provider table either, and nor is
+    # a shared folder on that server, which runs on the folder's own lease.
     assert session_launch.CHOICE_PROVIDERS == frozenset(se.PROVIDER_IDS) | {
         session_launch.CONNECTED_COMPUTER_PROVIDER_ID,
         session_launch.RUNNER_PROFILE_PROVIDER_ID,
         session_launch.PRIVATE_SERVER_POOL_PROVIDER_ID,
+        session_launch.PRIVATE_SERVER_FOLDER_PROVIDER_ID,
     }
     # The boot check reads VM_REGISTRY_FILES; each class uses the same path.
     assert set(se.VM_REGISTRY_FILES) == set(wired)
