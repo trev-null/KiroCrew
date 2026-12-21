@@ -158,9 +158,10 @@ export function PoolPanel({ pool, index, onEdit, onAddRunners, onDelete }: {
           </div>
         </div>
         <div className="ml-auto flex shrink-0 items-center gap-1.5 [&_button]:whitespace-nowrap">
-          <Btn onClick={onAddRunners} className={TAP} data-testid="pool-add-runners"><Plus className="lucide-inline" aria-hidden="true" />{i18nT('privateCrews.pools.add_runners')}</Btn>
+          {/* Members' desktops join the desktops' pool by connecting; the server refuses it a token and its removal. */}
+          {!pool.desktop && <Btn onClick={onAddRunners} className={TAP} data-testid="pool-add-runners"><Plus className="lucide-inline" aria-hidden="true" />{i18nT('privateCrews.pools.add_runners')}</Btn>}
           <IconButton aria-label={i18nT('privateCrews.pools.edit_named', { name: pool.name })} onClick={onEdit} className={TAP} data-testid="pool-edit"><Pencil size={14} /></IconButton>
-          <IconButton aria-label={i18nT('privateCrews.pools.delete_named', { name: pool.name })} onClick={onDelete} className={TAP} data-testid="pool-delete"><Trash2 size={14} /></IconButton>
+          {!pool.desktop && <IconButton aria-label={i18nT('privateCrews.pools.delete_named', { name: pool.name })} onClick={onDelete} className={TAP} data-testid="pool-delete"><Trash2 size={14} /></IconButton>}
         </div>
       </div>
       <div className="grid grid-cols-2 gap-3 border-t border-border pt-3 sm:grid-cols-4">

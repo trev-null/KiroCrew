@@ -506,6 +506,14 @@ async def create_token(request: web.Request) -> web.Response:
     ctx = ctx_of(request)
     actor = member_of(request)
     pool = await _pool(request)
+    if pool.id == await call(ctx, ctx.store.desktop_pool_id):
+        # A runner enrolled here would be no one's desktop, so every member's
+        # "my desktop" work could land on it.
+        raise ApiError(
+            400,
+            "fixed_pool",
+            "Members' desktops join this pool when they connect; it takes no runner token.",
+        )
     body = await read_body(request, TOKEN_BODY)
     labels = tuple(sorted({str(x).strip().lower() for x in body.get("labels", []) if x}))
     try:

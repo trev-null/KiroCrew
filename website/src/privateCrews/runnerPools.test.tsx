@@ -172,6 +172,31 @@ describe('runner pools in the portal', () => {
     view.unmount()
   })
 
+  it('offers the desktops pool no way to add runners or delete it', async () => {
+    const desktops = pool({ id: 'p-desk', name: 'Desktops', desktop: true, runners: [], settings: {
+      isolation: 'process', strategy: 'least_loaded', spill_at: 100, requires: {},
+      hold: { minutes: 60, max_minutes: 480, per_person: 3 }, idle_minutes: 30, per_person: 0,
+      autoscale: { min: 0, max: 0, spare: 0, slots_per_runner: 2 }, snapshots: { enabled: false, retention_days: 14 },
+      aux: { enabled: true, per_person: 2 }, everyone: true,
+    } })
+    const linux = { ...desktops, id: 'p-linux', name: 'Linux builders', desktop: false }
+    server.use(
+      http.get('*/api/v1/me', () => HttpResponse.json({ member: ADA, csrf: 'c' })),
+      http.get('*/api/v1/admin/pools', () => HttpResponse.json({ pools: [desktops, linux] })),
+      http.get('*/api/v1/admin/runners', () => HttpResponse.json({ runners: [] })),
+      http.get('*/api/v1/admin/pools/:id/tokens', () => HttpResponse.json({ tokens: [] })),
+    )
+    const view = renderPortal('/admin/runners')
+    const panels = await screen.findAllByTestId('pool-panel')
+    const desk = panels.find(p => within(p).queryByText('Desktops'))!
+    const other = panels.find(p => within(p).queryByText('Linux builders'))!
+    expect(within(desk).queryByTestId('pool-add-runners')).toBeNull()
+    expect(within(desk).queryByTestId('pool-delete')).toBeNull()
+    expect(within(other).getByTestId('pool-add-runners')).toBeInTheDocument()
+    expect(within(other).getByTestId('pool-delete')).toBeInTheDocument()
+    view.unmount()
+  })
+
   it('creates a pool and goes straight to adding its runners', async () => {
     let body: unknown = null
     server.use(
