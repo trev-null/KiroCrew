@@ -23037,6 +23037,13 @@
         "starting_agent": "Avvio dell’agente",
         "waiting_for_runner": "In attesa di un esecutore"
       },
+      "availability": {
+        "none": "Nessun esecutore è online in {{pool}}. Scegli un altro pool o avvia un esecutore per questo.",
+        "scaling": "Nessun esecutore è ancora attivo in {{pool}}. Ne viene avviato uno.",
+        "busy": "Esecutori occupati in {{pool}}: {{used}} su {{capacity}}. Il tuo posto in coda: {{position}}.",
+        "waiting": "In attesa di un esecutore libero in {{pool}}. Il tuo posto in coda: {{position}}.",
+        "typicalWait": "Attesa tipica: {{wait}}."
+      },
       "startingTitle": "Avvio di {{name}}: {{stage}} ({{elapsed}})",
       "lockedTitle": "In esecuzione su {{name}}. Fisso per questa chat.",
       "fixedLabel": "Bloccato",

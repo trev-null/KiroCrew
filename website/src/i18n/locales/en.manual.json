@@ -12790,6 +12790,13 @@
         "starting_agent": "Starting agent",
         "waiting_for_runner": "Waiting for a runner"
       },
+      "availability": {
+        "none": "No runners are online in {{pool}}. Pick another pool, or start a runner for this one.",
+        "scaling": "No runner is up in {{pool}} yet. One is being started.",
+        "busy": "Runners busy in {{pool}}: {{used}} of {{capacity}}. Your place in line: {{position}}.",
+        "waiting": "Waiting for a free runner in {{pool}}. Your place in line: {{position}}.",
+        "typicalWait": "Typical wait: {{wait}}."
+      },
       "startingTitle": "Starting {{name}}: {{stage}} ({{elapsed}})",
       "lockedTitle": "Runs on {{name}}. Fixed for this chat.",
       "fixedLabel": "Locked",

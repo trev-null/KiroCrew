@@ -222,7 +222,15 @@ point is a chat that keeps running while this computer is offline, so the
 harness runs on the runner (`private-crews.md`, "A chat on a runner pool"),
 signed in with the sign-in the person keeps on that server, never a key of this
 gateway. `prepare_runner_session` (`private_servers/runner_session.py`) takes a
-`workspace` lease and records it on the chat; `attach_runner_engine`
+`workspace` lease and records it on the chat. While the lease waits, the
+server's lease view carries `availability` (the first pool's runners online, free
+and in use, whether it autoscales, the lease's place in that pool's line in the
+order the sweep places, and the typical wait); the gateway checks its shape
+(`availability_of`) and reports it on every poll with
+`report_runner_availability`, so the slot-environment read's `starting` carries
+it under `waiting_for_runner` and the chat footer says it under that step: a pool
+with no runner online and no autoscaling at once, with "pick another pool", in
+the warning colour. A wait that runs out on such a pool names that. `attach_runner_engine`
 (`private_servers/runner_engine.py`) swaps the harness argv for a loopback pipe
 client (`acp/runtime_remote_engine.py`; its relay key is written to the process's
 private-state directory, allocated before the sandbox is built, since the

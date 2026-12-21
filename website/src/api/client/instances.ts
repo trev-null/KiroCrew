@@ -568,3 +568,17 @@ export function createInstancesEndpoints({ get, post, put, del, patch, j, jfetch
 
   return { registryAndTransfer, peerReads }
 }
+
+/** A server runner pool's reading for a chat waiting on it (`private_servers.runner_session`). */
+export interface RunnerAvailability {
+  pool: string
+  runners_online: number
+  capacity: number
+  in_use: number
+  free: number
+  /** The pool starts runners by itself, so none online is not the end of the wait. */
+  autoscales: boolean
+  /** The chat's place in the pool's line; 1 is next. */
+  position: number
+  typical_wait_seconds: number | null
+}

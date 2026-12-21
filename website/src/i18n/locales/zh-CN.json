@@ -22001,6 +22001,13 @@
         "starting_agent": "正在启动智能体",
         "waiting_for_runner": "正在等待运行器"
       },
+      "availability": {
+        "none": "{{pool}} 中没有在线的运行器。请选择其他池，或为此池启动一个运行器。",
+        "scaling": "{{pool}} 中还没有运行器上线，正在启动一个。",
+        "busy": "{{pool}} 中忙碌的运行器：{{used}} / {{capacity}}。你在队列中的位置：{{position}}。",
+        "waiting": "正在等待 {{pool}} 中的空闲运行器。你在队列中的位置：{{position}}。",
+        "typicalWait": "通常等待时间：{{wait}}。"
+      },
       "startingTitle": "正在启动 {{name}}：{{stage}}（{{elapsed}}）",
       "lockedTitle": "运行于 {{name}}。此聊天的配置方案已固定。",
       "fixedLabel": "已锁定",

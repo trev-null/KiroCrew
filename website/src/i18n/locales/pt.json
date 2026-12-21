@@ -23037,6 +23037,13 @@
         "starting_agent": "Iniciando o agente",
         "waiting_for_runner": "Aguardando um executor"
       },
+      "availability": {
+        "none": "Nenhum executor está online em {{pool}}. Escolha outro pool ou inicie um executor para este.",
+        "scaling": "Ainda não há executor ativo em {{pool}}. Um está sendo iniciado.",
+        "busy": "Executores ocupados em {{pool}}: {{used}} de {{capacity}}. Sua posição na fila: {{position}}.",
+        "waiting": "Aguardando um executor livre em {{pool}}. Sua posição na fila: {{position}}.",
+        "typicalWait": "Espera típica: {{wait}}."
+      },
       "startingTitle": "Iniciando {{name}}: {{stage}} ({{elapsed}})",
       "lockedTitle": "Executa em {{name}}. Fixo para este chat.",
       "fixedLabel": "Bloqueado",
