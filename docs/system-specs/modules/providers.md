@@ -223,6 +223,13 @@ client (`acp/runtime_remote_engine.py`) bridged to the lease's session channel
 (`RunnerSessionRelay`, which re-dials with `hello since` and sends the turn's
 approval mode). The gateway's own context, MCP servers and agent config do not
 reach that harness; its approvals come back to this chat while it is attached.
+Because the harness is the runner's, such a chat runs with any harness (Claude
+Code included): `prepare_for_session` answers it before `before_compute`, the
+KAS-only check that a local engine can swap its built-in file and shell tools
+for a workspace's, and `acp_lifecycle.start` sends it to the runtime arm whatever
+its backend, since only that arm can pipe to a runner
+(`session_environment.session_runs_on_server_runner`). It gets a runtime of its
+own and is never placed on a shared local process.
 A **shared folder** on that server (provider `private_server_folder`, rows from
 `private_servers/folder_choices.py`) runs the same way on the folder's own
 lease: `prepare_folder_session` opens the folder, starts or reuses a folder
