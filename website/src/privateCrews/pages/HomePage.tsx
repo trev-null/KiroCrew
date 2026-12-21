@@ -22,7 +22,6 @@ import { DesktopsSection, isDesktop } from '../home/DesktopsSection'
 import { FoldersSection } from '../home/FoldersSection'
 import { RunningSection } from '../home/RunningSection'
 import { ServerLine } from '../home/ServerLine'
-import { SignInsSection } from '../home/SignInsSection'
 import { FIRST_RUN_KEY } from './SetupPage'
 import { SETUP_DISMISSED_KEY, SetupChecklist, useSetupSteps } from './SetupChecklist'
 
@@ -88,11 +87,7 @@ export function HomePage({ member }: { member: Member }) {
         <div className={noDesktop || connectOpen ? 'mt-6' : undefined}>
           <RunningSection leases={leases} poolNames={poolNames} folderLeases={folderLeases} />
         </div>
-        {/* Side by side only when the server has shared folders to show beside the sign-ins. */}
-        <div className={`grid grid-cols-1 gap-x-4 ${folders.data ? 'lg:grid-cols-2' : ''}`}>
-          <SignInsSection />
-          <FoldersSection folders={folders} />
-        </div>
+        <FoldersSection folders={folders} />
         {desktops.length > 0 && <DesktopsSection desktops={desktops} now={now} onConnectAnother={() => setConnectOpen(true)} />}
         <CapacityStrip pools={pools} />
       </div>
