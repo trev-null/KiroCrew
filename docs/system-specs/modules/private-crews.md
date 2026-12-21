@@ -301,7 +301,9 @@ and the runner-side routes) and `api` (the HTTP routes).
   the contract in `private_servers.session_host_contract`). A chat whose person
   picked a pool runs its agent on the runner, so it keeps going while their
   computer is offline. The gateway takes a `workspace` lease for the chat; when
-  the runner starts one it runs a **session host** for it: one harness process
+  the runner starts one it runs a **session host** for it (and, after the runner
+  itself restarts, again for each lease folder a host already wrote to, once per
+  process: `RunnerAgent._resume_hosts`, since no new lease start comes): one harness process
   per session key over ACP (stdio, newline JSON), started in the lease's
   container (`runner_lease_shell.LeaseShell`, names only on `docker exec`, values
   from the client's environment) or folder (on Windows the harness name is looked
@@ -352,7 +354,10 @@ and the runner-side routes) and `api` (the HTTP routes).
   or a container's exec) reads "not installed on this runner" with what it
   printed. The answer's `data` is `SESSION_HOST_REFUSAL_DATA`
   (`acp/structured_error_data.py`) and its `message` a sentence, so the
-  runtime shows that sentence instead of the raw `RPC error: {...}` frame. On the
+  runtime shows that sentence instead of the raw `RPC error: {...}` frame. So
+  do the gateway relay's own refusals (a server error frame, a start the runner
+  never answered) and a harness that exits mid-request ("The agent on this
+  runner stopped before it answered."). On the
   gateway, `RunnerSessionRelay` keeps the requests it sent until answered: a
   server `error` frame answers them with its message, a start request the
   server dropped while the host leg was absent is sent again every

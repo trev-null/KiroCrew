@@ -116,6 +116,7 @@ async def test_a_runner_that_never_answers_fails_the_start_with_a_reason(monkeyp
         watch.cancel()
     [answer] = writer.lines
     assert answer["id"] == 0
+    assert answer["error"]["data"] == SESSION_HOST_REFUSAL_DATA
     assert "did not start the claude agent" in answer["error"]["message"]
     assert "harness installed" in answer["error"]["message"]
     # A turn may run long; only the start is bounded.
