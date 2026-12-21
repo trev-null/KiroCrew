@@ -1,8 +1,8 @@
 /**
  * Settings → Session Environments → Kiro Crew Server: the Private Shared Crews
  * servers this gateway connected to, and the one place they are managed.
- * Rendered by the Provider choice of `SessionEnvironmentsCard`, or on its own
- * when the Session Environments preview is off.
+ * Rendered by the Provider choice of `SessionEnvironmentsCard`, so only while
+ * the Session Environments preview is on.
  *
  * One card per server you signed in to, shown by its address with who you are
  * signed in as under it, with whether that server may run your own work on
