@@ -157,6 +157,9 @@ and the runner-side routes) and `api` (the HTTP routes).
   `everyone` lets every active member in) and a settings document checked whole
   by `model.parse_settings`, which names the bad field (`invalid_settings`).
   Deleting one is refused `pool_in_use` while it has runners or live leases.
+  Who may use a pool is decided by the compute groups that hold it, not its
+  own members (below); its `everyone` and members still rule the desktops' pool,
+  which no group holds, and the portal shows that toggle for that pool only.
 - **Enrollment.** A pool token is `enroll` (`pcs_pool_`, reusable, expiring,
   at most 16 live per kind) or `scale` (`pcs_scale_`, reads demand only). Only
   digests are stored. `POST /runner/v1/register` with `enrollment_token` joins
@@ -413,10 +416,64 @@ and the runner-side routes) and `api` (the HTTP routes).
   (a runner on the group is named for its instance id, `i-...`) before it sets
   the capacity, and off for the idle ones after. Without either it prints each
   answer as a JSON line.
-- **What a member sees.** `GET /api/v1/pools` lists the pools they may use with
-  their targets (distinct fact sets online), free slots, waiting count and typical
-  wait, never the settings; `POST /api/v1/pools/preview` answers the plan a
+- **What a member sees.** `GET /api/v1/pools` lists the compute group choices
+  they may use (below), then the desktops' pool once one of their own desktops
+  serves it, each with its targets (distinct fact sets online), free slots,
+  waiting count (`waiting_on`, each waiting lease counted once) and typical
+  wait, never the settings; a group choice adds `group` (`{id, name}`) and
+  `variant` (`{os, arch}`, or `null`) and takes its hold and borrowing rules from
+  its first pool; `POST /api/v1/pools/preview` answers the plan a
   request would get without placing it.
+
+### Compute groups (`pools.compute_groups`, `pools.store_compute_groups`, `pools.api_compute_groups`)
+
+Pools are infrastructure; a **compute group** (`g-` id, schema step 8) is what
+people are given. It has a unique name, either every pool but the desktops'
+(`all_pools`, so a pool made later joins it; the static runners' pool first,
+then the rest by name) or the pools it lists in order (at most 32, the
+desktops' pool refused `invalid_pools`), whether it is offered `split`, and
+who may use it (`everyone`, or members and groups as for folders). A member may
+place a lease on a pool when a group admitting them holds it
+(`leases.admits`, which every placement, preview and sweep reads); an admin may
+use every pool.
+
+- **Default.** The first start after step 8 makes one group, *Default*, from
+  what each pool shared before (`ensure_default_compute_group`, the `meta` row
+  `compute_groups_seeded` marking it done): every pool when all were open to
+  everyone; else the open ones, plus a group of its own name for each pool
+  narrowed to named people (one narrowed to nobody stays admins only). It is
+  never made again, so an admin may rename, narrow or remove it.
+- **Split.** A split group whose active runners are of several kinds (OS and
+  architecture) is offered as one choice per kind, `<group> · <arch> · <OS>`,
+  with the target id `g-<id>-<kind>`, the kind an 8-character base32 digest of
+  `os\0arch` (`variant_key`), so the id fits a client's profile ids. A group of
+  one kind, or unsplit, is one choice, `g-<id>`. A group with no active runner
+  is offered only when it holds a pool other than the static runners' (one that
+  may scale up from none).
+- **Placing.** `POST /api/v1/leases`, `POST /api/v1/pools/preview` and a
+  folder's lease name targets where they name pools (`compute_groups.expand`):
+  a target opens into its group's pools, kept in order, and a lease whose every
+  target is one kind needs one of those kinds (`os`/`arch` added to `requires`;
+  a whole group or a pool among them asks none). A target the member's groups
+  do not admit is `404 pool_not_found`; a kind no runner of the group still has
+  is `409 variant_gone`, never placed on another kind. A borrow (`aux`) leaves
+  out the group's pools that lend no runners and is refused `aux_disabled` only
+  when none is left. A lease placed at once takes its hold and idle rules from
+  the pool it lands on. A pool id named outright still works (clients before
+  groups keep it), admitted by the same rule.
+- **Routes** (admin, session only for writes): `GET/POST
+  /api/v1/admin/compute-groups`, `PATCH/DELETE .../{id}`; a view lists its
+  pools by name, its members with labels and the `choices` a member is offered
+  now with their runner counts. Deleting is refused `group_in_use` (409) while a
+  shared folder lives on it. Audits `compute_group.create`, `.update`,
+  `.delete`.
+- **The portal.** Runners leads with *Shared compute*: a card per group (who,
+  its pools or *All compute*, *Split by OS*, the choices offered) whose form
+  opens in the card's place, not a dialog, to name it, pick *All compute* or
+  pools, split it, and pick everyone or people and groups (`/directory`).
+- **Clients.** A connected client's chat picker row id is
+  `ps-<server>_g-<id>[-<kind>]` (`private_servers.pool_choices`), and the
+  `runner_targets`/`runner_run` tools and shared folders take the same ids.
 
 ### Shared folders (`private_crews.folders`, `api_folders`, `store_folders`)
 

@@ -31,6 +31,7 @@ from typing import Any, Optional
 
 from kiro_crew.private_crews import ids
 from kiro_crew.private_crews.context import ServerContext
+from kiro_crew.private_crews.pools import compute_groups
 from kiro_crew.private_crews.pools.store_pools import (
     LEASE_HELD,
     LEASE_PARKED,
@@ -118,7 +119,9 @@ def view(ctx: ServerContext, folder: Folder, member: Member) -> dict[str, Any]:
         "can_manage": may_manage(folder, member),
         "can_open": may_open(store, folder, member),
         "pool_id": folder.pool_id,
-        "pool_name": pool.name if pool is not None else None,
+        "pool_name": (
+            pool.name if pool is not None else compute_groups.target_name(store, folder.pool_id)
+        ),
         "lease_id": lease.id if lease is not None and lease.live else None,
         "lease_state": lease.state if lease is not None else None,
         "runner_name": runner.name if runner is not None else None,

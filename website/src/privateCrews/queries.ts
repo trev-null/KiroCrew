@@ -15,6 +15,7 @@ export const QK = {
   runners: ['pcs', 'runners'] as const,
   runner: (id: string) => ['pcs', 'runners', id] as const,
   pools: ['pcs', 'pools'] as const,
+  computeGroups: ['pcs', 'compute-groups'] as const,
   myPools: ['pcs', 'my-pools'] as const,
   deployTemplates: (poolId = '') => ['pcs', 'deploy-templates', poolId] as const,
   poolTokens: (poolId: string) => ['pcs', 'pool-tokens', poolId] as const,

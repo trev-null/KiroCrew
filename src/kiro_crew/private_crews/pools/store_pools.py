@@ -838,6 +838,19 @@ class PoolRecords:
             out.setdefault(str(row["pool_id"]), {})[LEASE_WAITING] = int(row["n"])
         return out
 
+    def waiting_on(self, pool_ids: Iterable[str]) -> int:
+        """Leases waiting for a runner of any of ``pool_ids``, each counted once."""
+        wanted = sorted(set(pool_ids))
+        if not wanted:
+            return 0
+        marks = ",".join("?" * len(wanted))
+        row = self._one(
+            "SELECT COUNT(DISTINCT l.id) AS n FROM runner_leases l, json_each(l.pools_json) j"
+            f" WHERE l.state = ? AND j.value IN ({marks})",
+            (LEASE_WAITING, *wanted),
+        )
+        return int(row["n"]) if row else 0
+
     def runner_lease_load(self) -> dict[str, int]:
         """Leases each runner holds now (placed and not ended)."""
         placed = ",".join("?" * len(LEASE_PLACED))

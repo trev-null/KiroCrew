@@ -143,7 +143,7 @@ export function PoolPanel({ pool, index, onEdit, onAddRunners, onDelete }: {
           <div className="flex min-w-0 flex-wrap items-center gap-2">
             <h3 className="truncate text-[14px] font-semibold text-text-strong">{pool.name}</h3>
             <Badge variant="aim">{scaleLabel(pool)}</Badge>
-            {pool.settings && !pool.settings.everyone && <Badge variant="muted">{i18nT('privateCrews.pools.restricted')}</Badge>}
+            {pool.desktop && pool.settings && !pool.settings.everyone && <Badge variant="muted">{i18nT('privateCrews.pools.restricted')}</Badge>}
             {(pool.settings?.labels ?? []).map(l => <Badge key={l} variant="muted" data-testid="pool-label">{l}</Badge>)}
           </div>
           <div className="text-[12px] text-muted">

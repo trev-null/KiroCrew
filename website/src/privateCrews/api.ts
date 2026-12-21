@@ -12,7 +12,7 @@
  */
 import { apiTransport } from '../api/apiTransport'
 import type {
-  ApiToken, AuditEntry, DeployTemplates, Directory, HarnessProfile, HarnessSignIn, LocalAccount, Me, Member,
+  ApiToken, AuditEntry, ComputeGroup, ComputeGroupChange, DeployTemplates, Directory, HarnessProfile, HarnessSignIn, LocalAccount, Me, Member,
   MetricsSnapshot, MetricsToken, NewPoolToken, PasswordLink, Pool, PoolSettings, PoolToken, PoolTokenKind,
   RegistrationToken, Runner, RunnerChange, RunnerLease, ServerInfo, SettingsDoc, SettingsList, SettingsView,
   SetupState, SharedFolder,
@@ -185,6 +185,15 @@ export class PrivateCrewsApi {
     const answer = await this.request<{ entries?: AuditEntry[]; next_before?: number | null; labels?: Record<string, string> }>('GET', '/api/v1/admin/audit', { query })
     return { entries: answer.entries ?? [], nextBefore: answer.next_before ?? null, labels: answer.labels ?? {} }
   }
+
+  // -- compute groups --------------------------------------------------------
+  listComputeGroups = async () =>
+    (await this.request<{ groups?: ComputeGroup[] }>('GET', '/api/v1/admin/compute-groups')).groups ?? []
+  createComputeGroup = async (body: ComputeGroupChange & { name: string }) =>
+    (await this.request<{ group: ComputeGroup }>('POST', '/api/v1/admin/compute-groups', { body })).group
+  updateComputeGroup = async (id: string, body: ComputeGroupChange) =>
+    (await this.request<{ group: ComputeGroup }>('PATCH', `/api/v1/admin/compute-groups/${enc(id)}`, { body })).group
+  deleteComputeGroup = (id: string) => this.request<void>('DELETE', `/api/v1/admin/compute-groups/${enc(id)}`)
 
   // -- runner pools ---------------------------------------------------------
   listPoolsAdmin = async () => (await this.request<{ pools?: Pool[] }>('GET', '/api/v1/admin/pools')).pools ?? []

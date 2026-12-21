@@ -40,7 +40,13 @@ from typing import Any, Optional, Sequence
 
 from kiro_crew.private_crews import ids
 from kiro_crew.private_crews.context import ServerContext
-from kiro_crew.private_crews.pools import model, runner_settings, snapshots, transfers
+from kiro_crew.private_crews.pools import (
+    compute_groups,
+    model,
+    runner_settings,
+    snapshots,
+    transfers,
+)
 from kiro_crew.private_crews.pools.placement import Candidate, Plan, PoolView, plan
 from kiro_crew.private_crews.pools.store_execs import LeaseExec
 from kiro_crew.private_crews.pools.store_pools import (
@@ -134,11 +140,30 @@ def pool_settings(pool: Pool) -> model.PoolSettings:
         return model.PoolSettings()
 
 
-def admits(store: Any, pool: Pool, settings: model.PoolSettings, member: Member) -> bool:
-    """Whether ``member`` may place leases on ``pool``: named, in a named group, or everyone."""
+def admits(
+    store: Any,
+    pool: Pool,
+    settings: model.PoolSettings,
+    member: Member,
+    *,
+    shared: Optional[set[str]] = None,
+) -> bool:
+    """Whether ``member`` may place leases on ``pool``.
+
+    An admin may use every pool. A pool is shared through the compute groups
+    that hold it (:mod:`.compute_groups`; ``shared`` is
+    :func:`~.compute_groups.shared_pool_ids` when the caller has it). The
+    desktops' pool is no group's: it keeps its own rule (named, in a named
+    group, or everyone), since each desktop takes only its own member's work.
+    """
     if not member.is_active:
         return False
-    if settings.everyone or member.is_admin:
+    if member.is_admin:
+        return True
+    if pool.id != store.desktop_pool_id():
+        found = compute_groups.shared_pool_ids(store, member) if shared is None else shared
+        return pool.id in found
+    if settings.everyone:
         return True
     named = {(m.grantee_type, m.grantee) for m in store.pool_members(pool.id)}
     if (GRANTEE_MEMBER, member.id) in named:
@@ -178,6 +203,7 @@ class LeaseService:
         ]
         lease_load = store.runner_lease_load()
         person = store.person_lease_load(member.id)
+        shared = compute_groups.shared_pool_ids(store, member)
         out: list[PoolView] = []
         for pool_id in pool_ids:
             pool = store.pool(pool_id)
@@ -199,7 +225,7 @@ class LeaseService:
                     id=pool.id,
                     name=pool.name,
                     settings=settings,
-                    admits=admits(store, pool, settings, member),
+                    admits=admits(store, pool, settings, member, shared=shared),
                     runners=members,
                     person_load=person.get(pool.id, {}).get("all", 0),
                     cursor=pool.cursor,
@@ -208,6 +234,24 @@ class LeaseService:
         return out
 
     # -- requests --------------------------------------------------------------------------
+    def expand(
+        self, member: Member, asked: Sequence[str], need: model.Requires
+    ) -> tuple[tuple[str, ...], model.Requires, frozenset[str]]:
+        """``asked`` with each compute group opened into its pools (runs under the store).
+
+        Returns the pools, ``need`` tightened with the kind a split group's
+        choice asks for, and the pools only a group brought.
+        """
+        try:
+            opened = compute_groups.expand(self.ctx.store, member, asked)
+        except compute_groups.TargetError as exc:
+            raise LeaseError(exc.status, exc.code, str(exc)) from None
+        try:
+            need = need.tighten(opened.requires)
+        except model.PoolError as exc:
+            raise LeaseError(400, "invalid_requires", str(exc)) from None
+        return opened.pools, need, opened.from_groups
+
     async def request(
         self,
         member: Member,
@@ -250,10 +294,24 @@ class LeaseService:
         parent_id: str,
     ) -> Requested:
         store = self.ctx.store
+        pools, need, from_groups = self.expand(member, pools, need)
         found = [store.pool(p) for p in pools]
         missing = [p for p, pool in zip(pools, found) if pool is None]
         if missing:
             raise LeaseError(404, "pool_not_found", f"No pool {missing[0]}.")
+        if kind == LEASE_AUX and from_groups:
+            # A group's pools that lend no runner to threads are left out of a
+            # borrow, not refused; a pool named outright is checked below.
+            kept = [
+                (p, pool)
+                for p, pool in zip(pools, found)
+                if p not in from_groups or (pool is not None and pool_settings(pool).aux_enabled)
+            ]
+            if not kept:
+                raise LeaseError(
+                    403, "aux_disabled", "No pool in this group lends runners to threads."
+                )
+            pools, found = tuple(p for p, _ in kept), [pool for _, pool in kept]
         first = found[0]
         assert first is not None
         settings = pool_settings(first)
@@ -287,7 +345,11 @@ class LeaseService:
         views = self.views(member, pools)
         result = plan(views, need)
         if result.unsatisfiable:
-            first_step = result.steps[0]
+            # A group may lead with a pool that has no runner to name what is missing.
+            first_step = next(
+                (s for s in result.steps if s.missing and s.missing != "a runner"),
+                result.steps[0],
+            )
             if all(s.outcome == "not_member" for s in result.steps):
                 raise LeaseError(403, "not_member", "You are not a member of any of these pools.")
             raise LeaseError(
@@ -298,6 +360,10 @@ class LeaseService:
                 + ".",
                 plan=result.to_public(),
             )
+        if result.placed:
+            # A group holds pools with rules of their own: the one it lands on sets them.
+            landed = store.pool(result.pool)
+            settings = pool_settings(landed) if landed is not None else settings
         exec_secret = ids.new_secret(ids.LEASE_EXEC_PREFIX)
         lease = store.create_lease(
             kind=kind,

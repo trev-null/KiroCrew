@@ -191,6 +191,8 @@ def build_context(config: ServerConfig, *, clock: Callable[[], float] = time.tim
     try:
         # Every hand-registered runner serves the static runners' pool.
         store.ensure_static_pool()
+        # Compute is shared through groups; the first start shares it all as Default.
+        store.ensure_default_compute_group()
         ctx.config = settings.build(ctx, config)
     except BaseException:
         store.close()
