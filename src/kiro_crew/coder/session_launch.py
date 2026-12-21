@@ -73,8 +73,18 @@ CHOICE_PROVIDERS = frozenset(PROVIDER_IDS) | {
 #: (``runner_pools.orchestrator.PLACEMENT_KEYS``; ``server`` and ``lease`` name a
 #: server pool chat's workspace lease, ``private_servers.runner_session``;
 #: ``folder`` and ``session`` a shared folder chat's folder and folder session,
-#: ``private_servers.folder_choices``), each a short string.
-_PLACEMENT_KEYS = ("pool", "runner_profile", "person", "server", "lease", "folder", "session")
+#: ``private_servers.folder_choices``; ``label`` the name the person picked it by,
+#: shown when a live list omits the choice), each a short string.
+_PLACEMENT_KEYS = (
+    "pool",
+    "runner_profile",
+    "person",
+    "server",
+    "lease",
+    "folder",
+    "session",
+    "label",
+)
 _PLACEMENT_VALUE_MAX = 256
 #: The provider tag of a row a chat bound to Kiro Cloud Sessions wrote. That
 #: provider was removed; such a row still reads, so the chat is refused with

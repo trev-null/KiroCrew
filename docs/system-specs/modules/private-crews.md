@@ -290,8 +290,11 @@ and the runner-side routes) and `api` (the HTTP routes).
   server `error` frame answers them with its message, a start request the
   server dropped while the host leg was absent is sent again every
   `HOST_ABSENT_RETRY_SECONDS`, and a start request (`initialize`,
-  `session/new`, `session/load`) unanswered after `START_ANSWER_SECONDS` fails
-  with a reason. A host frame with `running` sessions keeps
+  `session/new`, `session/load`) unanswered after `START_ANSWER_SECONDS` (under
+  the runtime's own `initialize` timeout) fails with a reason. The chat's start
+  heading names the choice in words (`profile_name` on the slot environment
+  read: the listed row, else the `label` saved on its choice row when it was
+  picked, else the server's name), never its `ps-…` id. A host frame with `running` sessions keeps
   the lease from going idle. `GET /api/v1/leases/{id}/stream` is the plain
   command form: one command's stdio spliced to the owner over the runner's
   `/runner/v1/streams/{channel}` (`lease_stream` work, tag-byte frames,

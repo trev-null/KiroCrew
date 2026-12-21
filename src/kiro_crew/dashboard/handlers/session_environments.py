@@ -120,6 +120,36 @@ async def _server_pool_rows() -> list[dict[str, object]]:
     return [*pools, *folders]
 
 
+def _server_row_label(row: dict[str, object]) -> str:
+    """``<pool> on <server>`` for a server's pool or folder row, at most 256 characters."""
+    name, server = str(row.get("name") or ""), str(row.get("server") or "")
+    label = f"{name} on {server}" if name and server else name or server
+    return label[:256]
+
+
+def _profile_name(profile: str, profiles: list[dict[str, object]], placement: dict) -> str:
+    """The name a chat's choice is shown by, never its raw id when another is known.
+
+    The listed row's name; else the label saved when it was picked; else, for a
+    connected server's choice, that server's name; else the id."""
+    for row in profiles:
+        if row.get("id") == profile:
+            return _server_row_label(row) if row.get("server") else str(row.get("name") or profile)
+    if placement.get("label"):
+        return str(placement["label"])
+    from kiro_crew.private_servers import folder_choices, pool_choices, store
+
+    parsed = pool_choices.parse_choice_id(profile) or folder_choices.parse_choice_id(profile)
+    if parsed is not None:
+        try:
+            server = store.server(parsed[0])
+        except Exception:  # noqa: BLE001 -- an unreadable store names no server
+            server = None
+        if server is not None and server.get("name"):
+            return f"a runner on {server['name']}"
+    return profile
+
+
 def _person_for(request: web.Request, slot: object) -> str:
     """Whom a chat's runner use is charged to: its creator, else the caller."""
     from kiro_crew.runner_pools.views import person_of_request, person_of_slot
@@ -566,6 +596,12 @@ async def api_chat_slot_environment_get(request: web.Request) -> web.Response:
     return web.json_response(
         {
             "profile": profile,
+            # What to call it: a live server list can miss the chat's own choice.
+            "profile_name": (
+                await asyncio.to_thread(_profile_name, profile, profiles, placement)
+                if profile
+                else None
+            ),
             "provider": choice[2] if choice else None,
             # The pool and runner profile a placed chat was placed with.
             "placement": placement or None,
@@ -874,6 +910,9 @@ async def api_chat_slot_environment_put(request: web.Request) -> web.Response:
             for row in await _server_pool_rows():
                 if str(row["id"]) == profile:
                     known[profile] = str(row.get("provider") or POOL_PROVIDER)
+                    label = _server_row_label(row)
+                    if label:
+                        placement = {**(placement or {}), "label": label}
             # A shared folder row may name one of the folder's sessions to join
             # (a session someone else started); none starts a new one.
             from kiro_crew.private_servers.folder_choices import PROVIDER_ID as FOLDER_PROVIDER
