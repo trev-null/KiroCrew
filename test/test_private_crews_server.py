@@ -28,6 +28,7 @@ from private_crews_helpers import (
 )
 
 from kiro_crew.private_crews import server
+from kiro_crew.private_crews.config import NEVER_EXPIRES_SECONDS
 from kiro_crew.private_crews.server import (
     AccessLogger,
     content_security_policy,
@@ -178,7 +179,7 @@ async def test_an_https_server_uses_host_prefixed_secure_cookies(tmp_path: Path)
         session = cookies["__Host-pcs_session"]
         assert session["secure"] and session["httponly"] and session["samesite"] == "Lax"
         assert session["path"] == "/" and not session["domain"]
-        assert int(session["max-age"]) == 12 * 3600
+        assert int(session["max-age"]) == NEVER_EXPIRES_SECONDS
         status, me, _ = await browser.get("/api/v1/me")
         assert status == 200
         browser.csrf = me["csrf"]
