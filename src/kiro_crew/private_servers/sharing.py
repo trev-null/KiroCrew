@@ -166,7 +166,7 @@ async def catch_up(
     """The rows another chat posted to a folder session, to show in the chat opening it."""
     server, token = await _reach(server_id)
     entries = await folder_client.list_all_entries(server["url"], token, folder_id, session_id)
-    return mirror.catch_up_rows(entries, mirror.origin_of(slot_key))
+    return mirror.catch_up_rows(entries, mirror.origin_of(slot_key), session_id)
 
 
 async def suggest(server_id: str, query: str, limit: int = 8) -> list[dict[str, str]]:

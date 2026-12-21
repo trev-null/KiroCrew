@@ -68,6 +68,13 @@ CREATE TABLE IF NOT EXISTS folder_sessions (
 CREATE INDEX IF NOT EXISTS folder_sessions_folder ON folder_sessions (folder_id, last_active_at);
 """
 
+#: A session row with the number of its transcript's newest entry
+#: (``store_folder_entries``), so a client sees that there is more to read.
+_SESSION_SELECT = (
+    "SELECT folder_sessions.*, COALESCE((SELECT MAX(seq) FROM folder_session_entries"
+    " WHERE session_id = folder_sessions.id), 0) AS last_seq FROM folder_sessions"
+)
+
 #: Tells a shared chat from a shared folder. A chat shared before this step was a
 #: folder named like the chat, whose one session the same person made, under the
 #: same title, right after it: such a row becomes the shared chat it was.
@@ -113,6 +120,8 @@ class FolderSession:
     last_sender: str
     last_active_at: float
     turns: int
+    #: The number of the newest entry of its transcript, 0 for none.
+    last_seq: int = 0
 
     def to_public(self) -> dict[str, Any]:
         return {
@@ -124,6 +133,7 @@ class FolderSession:
             "last_sender": self.last_sender or None,
             "last_active_at": self.last_active_at,
             "turns": self.turns,
+            "last_seq": self.last_seq,
         }
 
 
@@ -150,6 +160,7 @@ def _session(row: Any) -> FolderSession:
         row["last_sender"],
         row["last_active_at"],
         row["turns"],
+        row["last_seq"],
     )
 
 
@@ -280,13 +291,12 @@ class FolderRecords:
         return FolderSession(session_id, folder_id, title, created_by, now, "", now, 0)
 
     def folder_session(self, session_id: str) -> Optional[FolderSession]:
-        row = self._one("SELECT * FROM folder_sessions WHERE id = ?", (session_id,))
+        row = self._one(_SESSION_SELECT + " WHERE id = ?", (session_id,))
         return _session(row) if row is not None else None
 
     def folder_sessions(self, folder_id: str, limit: int = 200) -> list[FolderSession]:
         rows = self._all(
-            "SELECT * FROM folder_sessions WHERE folder_id = ?"
-            " ORDER BY last_active_at DESC, id LIMIT ?",
+            _SESSION_SELECT + " WHERE folder_id = ?" " ORDER BY last_active_at DESC, id LIMIT ?",
             (folder_id, limit),
         )
         return [_session(r) for r in rows]

@@ -13,7 +13,8 @@ rows its window already holds first. A failed post is logged and left: the next
 turn posts what it missed (``through`` only moves on success).
 
 Rows a client wrote from the shared transcript itself (``meta.sharedEntry``, see
-:func:`catch_up_rows`) are never posted back. The turn observer is registered by
+:func:`catch_up_rows` and :mod:`.incoming`, the other direction) are never posted
+back. The turn observer is registered by
 :func:`install` and does nothing while runner pools are off or the build locks
 ``tunnel``.
 """
@@ -34,6 +35,10 @@ logger = logging.getLogger(__name__)
 SHARED_ENTRY_META_KEY = "sharedEntry"
 #: Meta key naming who sent a copied row, for the chat to show.
 SHARED_BY_META_KEY = "sharedBy"
+#: Meta key on a copied row: the folder session its ``seq`` numbers.
+SHARED_SESSION_META_KEY = "sharedSession"
+#: Meta key on a copied row: where its turn ran (``local`` or ``runner``).
+SHARED_RAN_META_KEY = "sharedRan"
 #: The most entries one post carries and the bytes it stays under (the server
 #: takes 50 entries and 64 KiB).
 _POST_ENTRIES = 50
@@ -128,8 +133,8 @@ def _who(entry: dict[str, Any]) -> str:
     return str((by or {}).get("name") or (by or {}).get("email") or "Someone")
 
 
-def seed_text(entries: list[dict[str, Any]]) -> str:
-    """The context a chat continuing on the runner starts from, or ``""`` for none."""
+def conversation_text(entries: list[dict[str, Any]]) -> str:
+    """The entries as "who asked, what was answered", its newest part when it is long."""
     lines: list[str] = []
     for entry in entries:
         text = str(entry.get("text") or "").strip()
@@ -139,11 +144,15 @@ def seed_text(entries: list[dict[str, Any]]) -> str:
             lines.append(f"{_who(entry)} asked:\n{text}")
         else:
             lines.append(f"The agent answered:\n{text}")
-    if not lines:
-        return ""
     body = "\n\n".join(lines)
-    if len(body) > MAX_SEED_CHARS:
-        body = "\u2026" + body[-MAX_SEED_CHARS:]
+    return body if len(body) <= MAX_SEED_CHARS else "\u2026" + body[-MAX_SEED_CHARS:]
+
+
+def seed_text(entries: list[dict[str, Any]]) -> str:
+    """The context a chat continuing on the runner starts from, or ``""`` for none."""
+    body = conversation_text(entries)
+    if not body:
+        return ""
     return (
         "[Shared session so far] Before this message, people this folder is shared "
         "with ran these turns of this conversation on their own computers, where "
@@ -154,7 +163,7 @@ def seed_text(entries: list[dict[str, Any]]) -> str:
     )
 
 
-def catch_up_rows(entries: list[dict[str, Any]], origin: str) -> list[dict[str, Any]]:
+def catch_up_rows(entries: list[dict[str, Any]], origin: str, session: str) -> list[dict[str, Any]]:
     """Transcript rows for the entries another chat posted, to show in this one."""
     rows = []
     for entry in entries:
@@ -167,7 +176,11 @@ def catch_up_rows(entries: list[dict[str, Any]], origin: str) -> list[dict[str, 
                 "content": str(entry.get("text") or ""),
                 "meta": {
                     SHARED_ENTRY_META_KEY: int(entry.get("seq") or 0),
+                    SHARED_SESSION_META_KEY: session,
                     SHARED_BY_META_KEY: _who(entry) if role == "user" else "",
+                    SHARED_RAN_META_KEY: (
+                        RAN_RUNNER if entry.get("ran") == RAN_RUNNER else RAN_LOCAL
+                    ),
                 },
             }
         )
@@ -177,7 +190,7 @@ def catch_up_rows(entries: list[dict[str, Any]], origin: str) -> list[dict[str, 
 # -- which session a chat posts to -------------------------------------------------------
 
 
-def _runner_target(slot_key: str) -> Optional[tuple[str, str, str]]:
+def runner_target(slot_key: str) -> Optional[tuple[str, str, str]]:
     """``(server, folder, session)`` when the chat runs in a shared folder's session."""
     from kiro_crew.private_servers.folder_choices import PROVIDER_ID, is_session_key
     from kiro_crew.session_environment import SessionEnvironmentUnavailable, _choices
@@ -212,7 +225,7 @@ def folder_chain(folders: Any, folder_id: str) -> list[str]:
     return out
 
 
-async def _token(server_id: str) -> Optional[tuple[str, str]]:
+async def reach_of(server_id: str) -> Optional[tuple[str, str]]:
     from kiro_crew.private_servers import store
 
     row = await asyncio.to_thread(store.server, server_id)
@@ -227,7 +240,7 @@ async def _target(
 ) -> Optional[tuple[dict[str, Any], str]]:
     """``(session link, ran)`` for the chat, linking it to a new session when its
     folder is shared and it has none yet; ``None`` when the chat is not shared."""
-    bound = await asyncio.to_thread(_runner_target, slot_key)
+    bound = await asyncio.to_thread(runner_target, slot_key)
     if bound is not None:
         server, folder, session = bound
         link = await asyncio.to_thread(shares.session_link, slot_key)
@@ -242,7 +255,7 @@ async def _target(
         shared = await asyncio.to_thread(shares.folder_link, folder_id)
         if shared is None:
             continue
-        reach = await _token(shared["server"])
+        reach = await reach_of(shared["server"])
         if reach is None:
             return None
         made = await folder_client.create_session(
@@ -279,7 +292,7 @@ async def post_turns(
             if newest != through:
                 await asyncio.to_thread(shares.note_through, slot_key, link["session"], newest)
             return 0
-        reach = await _token(link["server"])
+        reach = await reach_of(link["server"])
         if reach is None:
             return 0
         sent = 0
@@ -302,7 +315,8 @@ async def post_turns(
         return sent
 
 
-def _gated() -> bool:
+def gated() -> bool:
+    """Whether sharing is off here: runner pools are off or the build locks ``tunnel``."""
     from kiro_crew.edition_locks import local_enable_locked
     from kiro_crew.runner_pools.flag import runner_pools_enabled
 
@@ -318,7 +332,7 @@ def install(state: Any) -> None:
 
     def retired(slot: Any) -> None:
         try:
-            if _gated():
+            if gated():
                 return
             loop = asyncio.get_running_loop()
         except RuntimeError:
@@ -342,12 +356,18 @@ __all__ = [
     "MAX_BACKFILL",
     "SHARED_BY_META_KEY",
     "SHARED_ENTRY_META_KEY",
+    "SHARED_RAN_META_KEY",
+    "SHARED_SESSION_META_KEY",
     "catch_up_rows",
+    "conversation_text",
     "folder_chain",
+    "gated",
     "install",
     "origin_of",
     "pending_for_runner",
     "post_turns",
+    "reach_of",
     "rows_to_post",
+    "runner_target",
     "seed_text",
 ]
