@@ -74,9 +74,7 @@ def test_a_harness_without_a_terminal_sign_in_gets_no_command(placed) -> None:
     "choice", [f"{SERVER}_p-pool1", f"{SERVER}_g-abcdefghijklmnop"], ids=["pool", "group"]
 )
 @pytest.mark.parametrize("kind", [SIGN_IN_REQUIRED_KIND, AUTH_REQUIRED_KIND, KIRO_CLI_SIGN_IN_KIND])
-def test_a_runner_chat_is_signed_in_again_through_its_server(
-    placed, choice: str, kind: str
-) -> None:
+def test_a_runner_chat_is_signed_in_through_its_server(placed, choice: str, kind: str) -> None:
     placed["choice"] = choice
     text, meta = mod.sign_in_row(
         "dash:1", "Run claude in a terminal on the gateway host.", {"kind": kind, "notice": "x"}
@@ -88,7 +86,9 @@ def test_a_runner_chat_is_signed_in_again_through_its_server(
         "harness": "claude",
     }
     assert "gateway host" not in text
-    assert "Team box" in text and "share it with Team box again" in text
+    assert "Team box" in text and "share the sign-in with Team box" in text
+    # Never signed in there reads the same to the harness: the row must not guess.
+    assert "expired" not in text and "revoked" not in text
 
 
 def test_other_rows_and_other_environments_are_untouched(placed) -> None:

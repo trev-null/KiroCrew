@@ -8,10 +8,10 @@
  * chat on a connected Private Shared Crews server's runner, which server. Inline,
  * never a modal:
  *
- * - On a server's runner the harness ran on the sign-in this computer shared with
- *   the server, so the card signs in again here (Claude Code's account sign-in
+ * - On a server's runner the harness runs on the sign-in this computer shared with
+ *   the server, if it ever shared one, so the card signs in here (Claude Code's account sign-in
  *   for remote servers, `RemoteSignInCard`, when the harness has one) and shares
- *   the new sign-in with that server as soon as it lands. *Share again* sends what
+ *   the new sign-in with that server as soon as it lands. *Share* sends what
  *   this computer has now, for a key that was changed in Agent Harness.
  * - On this machine it runs the harness's own sign-in command in the Terminal
  *   panel, or copies it where no terminal here can run it.
@@ -111,7 +111,7 @@ function ServerSignIn({ signIn, resume }: { signIn: HarnessSignIn & { server: st
     <>
       <div className="text-danger text-[13px] leading-5 min-w-0" style={{ overflowWrap: 'anywhere' }}>
         <div className="font-semibold">{t('pages.chat.harnessSignIn.server_title', { harness: name, server: serverName })}</div>
-        <div>{t('pages.chat.harnessSignIn.server_body', { server: serverName })}</div>
+        <div>{t('pages.chat.harnessSignIn.server_body', { harness: name, server: serverName })}</div>
       </div>
       <div className="flex flex-wrap items-center gap-2">
         {accountSignIn && (
@@ -120,7 +120,7 @@ function ServerSignIn({ signIn, resume }: { signIn: HarnessSignIn & { server: st
           </div>
         )}
         <Btn onClick={() => share.mutate()} busy={share.isPending} data-testid="harness-sign-in-share">
-          <RefreshCw className="lucide-inline" aria-hidden="true" /> {t('pages.chat.harnessSignIn.share_again', { server: serverName })}
+          <RefreshCw className="lucide-inline" aria-hidden="true" /> {t('pages.chat.harnessSignIn.share', { server: serverName })}
         </Btn>
         {!accountSignIn && (
           <SettingsLink tab={AGENT_HARNESS_SETTINGS_TAB} className="rounded text-[13px] font-medium text-accent hover:underline focus-ring-accent">
