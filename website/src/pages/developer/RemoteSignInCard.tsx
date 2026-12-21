@@ -31,8 +31,10 @@ const pollKey = (harness: string, id: string | undefined) => ['harness-remote-lo
 export const REMOTE_LOGIN_POLL_MS = 1_500
 
 /** *onSignedIn* runs once a sign-in this card started finishes, after the token
- *  is kept: a signed-out chat's card shares it with its server from there. */
-export function RemoteSignInCard({ harness, onSignedIn }: { harness: string; onSignedIn?: () => void }) {
+ *  is kept: a signed-out chat's card shares it with its server from there.
+ *  *reauth* is that card's form: the kept token is the one that stopped working,
+ *  so it shows Sign in again alone, with no heading, state badge or Remove. */
+export function RemoteSignInCard({ harness, onSignedIn, reauth = false }: { harness: string; onSignedIn?: () => void; reauth?: boolean }) {
   const { t } = useTranslation()
   const queryClient = useQueryClient()
   const servers = usePrivateServers()
@@ -92,24 +94,24 @@ export function RemoteSignInCard({ harness, onSignedIn }: { harness: string; onS
     if (code.trim()) send.mutate()
   }
   return (
-    <section aria-label={title} className="border-t border-border pt-3" data-testid="remote-sign-in-card" data-harness={harness}>
-      <h3 className="mb-1 flex items-center gap-1.5 text-[13px] font-semibold text-text-strong">
+    <section aria-label={title} className={reauth ? undefined : 'border-t border-border pt-3'} data-testid="remote-sign-in-card" data-harness={harness}>
+      {!reauth && <h3 className="mb-1 flex items-center gap-1.5 text-[13px] font-semibold text-text-strong">
         <Cloud className="lucide-inline" aria-hidden="true" />
         {title}
-      </h3>
+      </h3>}
       <div className="flex flex-wrap items-center gap-2">
-        {entry.signedIn ? (
+        {reauth ? null : entry.signedIn ? (
           <Badge variant="ok" className="text-[12px] px-1.5 py-0" data-testid="remote-sign-in-kept">{t('pages.developer.remoteSignIn.signed_in')}</Badge>
         ) : (
           <Badge variant="muted" className="text-[12px] px-1.5 py-0" data-testid="remote-sign-in-missing">{t('pages.developer.remoteSignIn.not_signed_in')}</Badge>
         )}
-        <div className="flex items-center gap-2 ml-auto">
+        <div className={reauth ? 'flex items-center gap-2' : 'flex items-center gap-2 ml-auto'}>
           {!open && (
             <Btn onClick={() => start.mutate()} busy={start.isPending} disabled={forget.isPending} data-testid="remote-sign-in-start">
-              <LogIn className="lucide-inline" /> {entry.signedIn ? t('pages.developer.remoteSignIn.sign_in_again') : t('pages.developer.remoteSignIn.sign_in', { name })}
+              <LogIn className="lucide-inline" /> {entry.signedIn || reauth ? t('pages.developer.remoteSignIn.sign_in_again') : t('pages.developer.remoteSignIn.sign_in', { name })}
             </Btn>
           )}
-          {entry.signedIn && !open && (
+          {entry.signedIn && !open && !reauth && (
             <Btn onClick={() => forget.mutate()} busy={forget.isPending} disabled={start.isPending} aria-label={t('pages.developer.remoteSignIn.remove_label', { name })} data-testid="remote-sign-in-remove">
               <Trash2 className="lucide-inline" /> {t('pages.developer.remoteSignIn.remove')}
             </Btn>

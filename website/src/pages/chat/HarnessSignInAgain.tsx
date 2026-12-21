@@ -113,12 +113,12 @@ function ServerSignIn({ signIn, resume }: { signIn: HarnessSignIn & { server: st
         <div className="font-semibold">{t('pages.chat.harnessSignIn.server_title', { harness: name, server: serverName })}</div>
         <div>{t('pages.chat.harnessSignIn.server_body', { server: serverName })}</div>
       </div>
-      {accountSignIn && (
-        <div className="rounded-md bg-bg px-3 pb-2 ring-1 ring-inset ring-border" data-testid="harness-sign-in-account">
-          <RemoteSignInCard harness={harness} onSignedIn={() => share.mutate()} />
-        </div>
-      )}
       <div className="flex flex-wrap items-center gap-2">
+        {accountSignIn && (
+          <div className="min-w-0 has-[form]:basis-full" data-testid="harness-sign-in-account">
+            <RemoteSignInCard harness={harness} onSignedIn={() => share.mutate()} reauth />
+          </div>
+        )}
         <Btn onClick={() => share.mutate()} busy={share.isPending} data-testid="harness-sign-in-share">
           <RefreshCw className="lucide-inline" aria-hidden="true" /> {t('pages.chat.harnessSignIn.share_again', { server: serverName })}
         </Btn>
