@@ -9,7 +9,6 @@ import { useSettingHighlight } from '../hooks/useSettingHighlight'
 import { useRenderedLocationIsCurrent } from '../hooks/useRenderedLocationIsCurrent'
 import { RemoteControlCard } from './settings/RemoteControlCard'
 import { RemoteCrewPanel } from './settings/RemoteCrewPanel'
-import { usePrivateServers } from '../hooks/usePrivateServers'
 import { useSharedCrewCapabilities, useViewerIsNotOwner } from '../hooks/sharedCrew/useSharedCrew'
 import { sharedCrewPreviewOn } from '../api/sharedCrewUi'
 import { isEmbeddedPane } from '../lib/embedded'
@@ -73,8 +72,6 @@ const BrowserPanel = lazy(() =>
 const SessionEnvironmentsCard = lazy(() =>
   import('./settings/SessionEnvironmentsCard').then(m => ({ default: m.SessionEnvironmentsCard })),
 )
-/** Lazy: the Kiro Crew Server choice on its own, when the Session Environments preview is off. */
-const RemoteServerEnvironments = lazy(() => import('./settings/RemoteServerEnvironments'))
 /** Lazy: the People tab (connection sources, invites, the people list) is only needed when that tab opens. */
 const PeoplePanel = lazy(() =>
   import('./settings/PeoplePanel').then(m => ({ default: m.PeoplePanel })),
@@ -316,17 +313,10 @@ export default function SettingsPage() {
   // schema hides nothing, so a deep link never lands on a missing tab.
   const kiroSignInOffered = useKiroSignInOffered() !== false
   const { kiroUsageState, kiroAccountEntry } = useKiroAccountReading()
-  // The Kiro Crew Server choice of Session Environments shows wherever the
-  // gateway answers the private-servers list (an embedded pane shows none, as
-  // the Remote Crew page's other lists), so the tab shows for it even without
-  // the Session Environments preview, holding only that choice.
-  const privateServers = usePrivateServers(!embedded)
-  // Not while the list is still being read: an unanswered list offers nothing.
-  const serversOffered = !privateServers.hidden && !privateServers.loading
   const allTabs = buildTabs().filter(t =>
     (t.key !== 'webhooks' || webhooksPreview)
     && (t.key !== 'kiro-account' || kiroSignInOffered || kiroAccountEntry)
-    && (t.key !== 'session-environments' || sessionEnvironmentsPreview || serversOffered)
+    && (t.key !== 'session-environments' || sessionEnvironmentsPreview)
     && (t.key !== 'people' || sharedCrewPreview)
     && (t.key !== 'branding' || !notOwner)
     && (t.key !== 'embedding' || !notOwner),
@@ -504,11 +494,10 @@ export default function SettingsPage() {
             </Suspense>
           </GuideTrustRootRegion>
         )}
-        {tab === 'session-environments' && (sessionEnvironmentsPreview || serversOffered) && (
+        {tab === 'session-environments' && sessionEnvironmentsPreview && (
           <SettingsCard>
             <Suspense fallback={<ContentSkeleton rows={6} />}>
-              {/* Without the preview, the Kiro Crew Server choice is the only one. */}
-              {sessionEnvironmentsPreview ? <SessionEnvironmentsCard /> : <RemoteServerEnvironments />}
+              <SessionEnvironmentsCard />
             </Suspense>
           </SettingsCard>
         )}
