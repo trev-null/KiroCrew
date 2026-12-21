@@ -219,7 +219,7 @@ ROUTES: list[Route] = [
         "/admin/runners/{runner_id}",
         api_runners.update_runner,
         "updateRunner",
-        "Rename a runner, set its capacity or the isolations it is offered for",
+        "Rename a runner, set its capacity, labels or the isolations it is offered for",
         access=ACCESS_ADMIN,
         session_only=True,
         tag="admin",

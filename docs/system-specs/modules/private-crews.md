@@ -130,7 +130,15 @@ claimed when its next poll begins was lost with its poll answer: it goes back to
 the queue, and after three claims fails with `lost` (audit `runner.work_lost`).
 A runner's labels are its registration token's, or the ones it names at
 registration, each of which the token must grant (`403 labels_not_allowed`
-otherwise, the token left unspent): only an admin grants one. The agent backs
+otherwise, the token left unspent): only an admin grants one. The portal mints
+tokens with no labels; an admin labels a runner after it registers
+(`PATCH /api/v1/admin/runners/{id}` `{labels}`, replacing its own) and a pool
+(`settings.labels`, carried by every runner in it). A lease's `requires.labels`
+matches a runner's own labels, its pool's, and the tags its facts give it
+(`model.system_tags`: `os=<os>`, `arch=<arch>`, and `gpu` when it reports one),
+so `os=macos` needs no admin step. An admin's label may not be one of those tags
+(`400 invalid_labels`): a hand-set `os=macos` on a Linux runner would draw macOS
+work to it. A runner's view carries `labels`, `pool_labels` and `tags`. The agent backs
 off on failure and speaks `https://` to anything but loopback; a refused
 registration (a 4xx other than 408 or 429, such as `labels_not_allowed` or a
 spent token) ends it with exit 3 instead, since asking again gets the same
@@ -1186,13 +1194,14 @@ facts and pool, and how long a kept one stays) with *Release* on an active lease
 that has a hold, *Resume* on a kept or saved one and *End* (confirmed) on any
 live one (each a worded button), and a waiting lease says why in words, by pool name (its `detail`, `<pool id>: <outcome>` per pool tried, read by `waitingReason`); under them, the pools `GET /api/v1/pools` lists, each with its free
 slots, typical wait, how long a released runner is kept and its machine kinds
-(`targets`) with their free slots. *Runners* (`/admin/runners`) lists the
-static runners first (each opens its own page), then *Register a runner*: labels
-and *Create token*, which mints a registration token, and the examples (Docker,
-Compose, EC2 in CloudFormation or Terraform, the CLI) with the token filled into
-each deploy command. Below them, under *Runner pools* (`/admin/pools` and
-`#pools` land there), every pool but the static one from
-`GET /api/v1/admin/pools`, and *Deploy a pool*: a pool, a platform (ECS, EC2,
+(`targets`) with their free slots. *Runners* (`/admin/runners`) has two views.
+*Runners* lists the static runners first (each opens its own page, its row
+showing its tags and labels), then under *Runner pools* (`/admin/pools` and
+`#pools` land there) every pool but the static one from
+`GET /api/v1/admin/pools`. *Add runners* (`?view=deploy`) holds *Register a
+runner*: *Create token*, which mints a registration token, and the examples
+(Docker, Compose, EC2 in CloudFormation or Terraform, the CLI) with the token
+filled into each deploy command; and *Deploy a pool*: a pool, a platform (ECS, EC2,
 Kubernetes) and a tool (CloudFormation, Terraform, Helm), with *Create tokens*
 minting the pool's `enroll` and `scale` tokens into the deploy command. Each
 template's files show with *Copy file* and *Download*, and a chart with
@@ -1201,14 +1210,16 @@ use it, waiting, kept, typical wait and the runner count its autoscaler wants,
 its runners with *Drain* / *Take back* (each opens the runner's page), and its
 tokens with *Revoke*. *Add pool*
 and *Edit* set the name, `everyone`, the hold (`minutes`, `max_minutes`,
-`per_person`) and `autoscale` (`min`, `max`, `spare`) over the pool's other
+`per_person`), `autoscale` (`min`, `max`, `spare`) and `labels` over the pool's other
 settings; a new pool goes straight to *Add runners*, which mints an `enroll`
-token (its Docker and CLI commands) or a `scale` token (its secret, the scale
+token with no labels (its Docker and CLI commands) or a `scale` token (its secret, the scale
 address KEDA reads on EKS, and the `kirocrew private-crews scaler` commands for
 ECS and EC2, with the cluster, service or group left as placeholders). A
 runner's page (`/admin/runners/<id>`, `RunnerPage`) shows its state, facts and
 recommended slots, *Drain* / *Take back* and *Remove runner*, its live leases,
-and its settings: name, slots with *Use <recommended>*, and a switch per
+and its settings: name, slots with *Use <recommended>*, its labels (its tags and
+its pool's shown and locked, its own added or removed, with the labels already on
+other runners and pools offered one click away), and a switch per
 isolation type (one its agent cannot run is off and locked; the last one stays
 on), with a warning when `process`, or a privileged nested engine, is offered.
 *Monitoring* (`/admin/monitoring`) reads `GET /api/v1/metrics` every 10 s: how

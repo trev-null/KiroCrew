@@ -23335,8 +23335,6 @@
     },
     "runners": {
       "command_once": "此命令仅可使用一次，有效期至 {{when}}。",
-      "labels": "标签",
-      "labels_hint": "用逗号分隔。可选。",
       "load": "已用 {{used}} / {{capacity}}",
       "load_failed": "无法加载运行器。",
       "never_seen": "从未连接",
@@ -23352,7 +23350,7 @@
       "subtitle_leases": "为会话运行工作的机器。",
       "stat_slots_online": "在线容量",
       "static_title": "固定运行器",
-      "empty_body_static": "在下方注册你自己运行的机器，或部署一个池。",
+      "empty_body_static": "在“添加运行器”中注册你自己运行的机器。",
       "open_named": "打开 {{name}}",
       "docker_command": "在 Docker 中",
       "docker_command_hint": "启动运行器镜像。它自带 Docker，在无法运行 Docker 的地方改用 Podman。",
@@ -23655,7 +23653,8 @@
       "platform_kubernetes": "Kubernetes",
       "tool_cloudformation": "CloudFormation",
       "tool_terraform": "Terraform",
-      "tool_helm": "Helm"
+      "tool_helm": "Helm",
+      "tab": "添加运行器"
     },
     "auditDetail": {
       "provider_dev": "开发用登录",
@@ -23678,6 +23677,15 @@
       "seconds": "{{n}} 秒",
       "attempt": "第 {{n}} 次尝试",
       "other": "{{label}}：{{value}}"
+    },
+    "labels": {
+      "own": "标签",
+      "hint": "线程按标签请求运行器。蓝色标签来自运行器上报的信息，灰色来自它的池。",
+      "tag_hint": "来自运行器上报的信息",
+      "pool_hint": "来自它的池",
+      "remove": "移除 {{label}}",
+      "add": "添加",
+      "pool_field_hint": "此池中的每个运行器都带有这些标签。"
     }
   }
 }

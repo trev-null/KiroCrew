@@ -24916,8 +24916,6 @@
     },
     "runners": {
       "command_once": "Команда сработает один раз, до {{when}}.",
-      "labels": "Метки",
-      "labels_hint": "Через запятую. Необязательно.",
       "load": "Занято {{used}} из {{capacity}}",
       "load_failed": "Не удалось загрузить раннеры.",
       "never_seen": "Ни разу не подключался",
@@ -24933,7 +24931,7 @@
       "subtitle_leases": "Машины, которые выполняют работу для веток.",
       "stat_slots_online": "Мест в сети",
       "static_title": "Статические раннеры",
-      "empty_body_static": "Зарегистрируйте ниже свою машину или разверните пул.",
+      "empty_body_static": "Зарегистрируйте свою машину в разделе «Добавить раннеры».",
       "open_named": "Открыть {{name}}",
       "docker_command": "В Docker",
       "docker_command_hint": "Запускает образ раннера. В нём есть свой Docker, а где Docker не работает — Podman.",
@@ -25236,7 +25234,8 @@
       "platform_kubernetes": "Kubernetes",
       "tool_cloudformation": "CloudFormation",
       "tool_terraform": "Terraform",
-      "tool_helm": "Helm"
+      "tool_helm": "Helm",
+      "tab": "Добавить раннеры"
     },
     "auditDetail": {
       "provider_dev": "Вход для разработки",
@@ -25259,6 +25258,15 @@
       "seconds": "{{n}} с",
       "attempt": "Попытка {{n}}",
       "other": "{{label}}: {{value}}"
+    },
+    "labels": {
+      "own": "Метки",
+      "hint": "Треды запрашивают раннеры по меткам. Синие берутся из данных раннера, серые — из его пула.",
+      "tag_hint": "Из данных раннера",
+      "pool_hint": "Из его пула",
+      "remove": "Убрать {{label}}",
+      "add": "Добавить",
+      "pool_field_hint": "Каждый раннер этого пула получает эти метки."
     }
   }
 }

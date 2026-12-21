@@ -24389,8 +24389,6 @@
     },
     "runners": {
       "command_once": "La commande fonctionne une seule fois, jusqu'à {{when}}.",
-      "labels": "Libellés",
-      "labels_hint": "Séparées par des virgules. Facultatif.",
       "load": "{{used}} sur {{capacity}} utilisés",
       "load_failed": "Impossible de charger les runners.",
       "never_seen": "Jamais connecté",
@@ -24406,7 +24404,7 @@
       "subtitle_leases": "Les machines qui exécutent le travail des fils.",
       "stat_slots_online": "Places en ligne",
       "static_title": "Runners statiques",
-      "empty_body_static": "Enregistrez ci-dessous une machine que vous gérez, ou déployez un pool.",
+      "empty_body_static": "Enregistrez une machine que vous gérez depuis Ajouter des runners.",
       "open_named": "Ouvrir {{name}}",
       "docker_command": "Dans Docker",
       "docker_command_hint": "Lance l’image du runner. Elle apporte son propre Docker, ou Podman là où Docker ne peut pas tourner.",
@@ -24709,7 +24707,8 @@
       "platform_kubernetes": "Kubernetes",
       "tool_cloudformation": "CloudFormation",
       "tool_terraform": "Terraform",
-      "tool_helm": "Helm"
+      "tool_helm": "Helm",
+      "tab": "Ajouter des runners"
     },
     "auditDetail": {
       "provider_dev": "Connexion de développement",
@@ -24732,6 +24731,15 @@
       "seconds": "{{n}} s",
       "attempt": "Tentative {{n}}",
       "other": "{{label}}: {{value}}"
+    },
+    "labels": {
+      "own": "Étiquettes",
+      "hint": "Les fils demandent des runners par étiquette. Les bleues viennent de ce que le runner signale, les grises de son pool.",
+      "tag_hint": "D'après ce que le runner signale",
+      "pool_hint": "De son pool",
+      "remove": "Retirer {{label}}",
+      "add": "Ajouter",
+      "pool_field_hint": "Chaque runner de ce pool porte ces étiquettes."
     }
   }
 }

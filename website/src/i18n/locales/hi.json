@@ -23862,8 +23862,6 @@
     },
     "runners": {
       "command_once": "यह कमांड एक बार काम करेगी, {{when}} तक।",
-      "labels": "लेबल",
-      "labels_hint": "कॉमा से अलग करो। वैकल्पिक।",
       "load": "{{capacity}} में से {{used}} इस्तेमाल में",
       "load_failed": "रनर लोड नहीं हो सके।",
       "never_seen": "कभी नहीं जुड़ा",
@@ -23879,7 +23877,7 @@
       "subtitle_leases": "वे मशीनें जो थ्रेड का काम चलाती हैं।",
       "stat_slots_online": "ऑनलाइन स्लॉट",
       "static_title": "स्थायी रनर",
-      "empty_body_static": "नीचे वह मशीन पंजीकृत करें जिसे आप खुद चलाते हैं, या एक पूल डिप्लॉय करें।",
+      "empty_body_static": "अपनी चलाई मशीन को रनर जोड़ें में पंजीकृत करें।",
       "open_named": "{{name}} खोलें",
       "docker_command": "Docker में",
       "docker_command_hint": "रनर इमेज शुरू करता है। इसमें अपना Docker है, और जहाँ Docker नहीं चलता वहाँ Podman।",
@@ -24182,7 +24180,8 @@
       "platform_kubernetes": "Kubernetes",
       "tool_cloudformation": "CloudFormation",
       "tool_terraform": "Terraform",
-      "tool_helm": "Helm"
+      "tool_helm": "Helm",
+      "tab": "रनर जोड़ें"
     },
     "auditDetail": {
       "provider_dev": "डेवलपमेंट साइन-इन",
@@ -24205,6 +24204,15 @@
       "seconds": "{{n}} सेकंड",
       "attempt": "प्रयास {{n}}",
       "other": "{{label}}: {{value}}"
+    },
+    "labels": {
+      "own": "लेबल",
+      "hint": "थ्रेड लेबल से रनर माँगते हैं। नीले टैग रनर की दी जानकारी से आते हैं, धूसर उसके पूल से।",
+      "tag_hint": "रनर की दी जानकारी से",
+      "pool_hint": "उसके पूल से",
+      "remove": "{{label}} हटाएँ",
+      "add": "जोड़ें",
+      "pool_field_hint": "इस पूल के हर रनर पर ये लेबल लगते हैं।"
     }
   }
 }

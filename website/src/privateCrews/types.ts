@@ -72,6 +72,10 @@ export interface Runner {
   isolations?: RunnerIsolations
   /** The slots its CPU and memory suggest for what it is offered for. */
   recommended_capacity?: number | null
+  /** Labels its pool gives every runner in it. */
+  pool_labels?: string[]
+  /** Tags its facts give it: os=, arch= and gpu. */
+  tags?: string[]
   /** One runner's page: the leases it holds. */
   leases?: (RunnerLease & { owner_label?: string | null })[]
 }
@@ -91,7 +95,7 @@ export interface RunnerIsolations {
 }
 
 /** A change to one runner; `isolations: null` goes back to its primary. */
-export interface RunnerChange { name?: string; capacity?: number; isolations?: RunnerIsolation[] | null }
+export interface RunnerChange { name?: string; capacity?: number; isolations?: RunnerIsolation[] | null; labels?: string[] }
 
 /** One way to add runners: its files and the command that deploys them (`GET /admin/deploy-templates`). */
 export type DeployTokenKind = 'registration' | 'enrollment' | 'scale'
@@ -189,6 +193,8 @@ export interface PoolSettings {
   snapshots: { enabled: boolean; retention_days: number }
   aux: { enabled: boolean; per_person: number }
   everyone: boolean
+  /** Labels every runner in the pool carries, beside its own. */
+  labels?: string[]
 }
 
 export interface PoolDemand {
