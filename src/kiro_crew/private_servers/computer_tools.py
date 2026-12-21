@@ -8,6 +8,11 @@ server on that computer always was (:mod:`.session_mcp_bridge`), so it acts as t
 chat there, under that computer's own rules, and fails at once with a reason while
 the computer is not connected.
 
+Started with a command (``-- kirocrew mcp-core``) it is that server instead, run
+here, with one difference: the few tools that need the person or their accounts
+(:data:`PERSON_TOOLS`) act on their computer while it is connected, so a question
+shows up on the chat they are reading.
+
 Stdlib only, as the bridge is: it runs in a lease container's Python.
 """
 
@@ -18,8 +23,10 @@ import itertools
 import json
 import os
 import socket
+import subprocess
 import sys
-from typing import Any, Optional
+import threading
+from typing import Any, Callable, Optional
 
 from kiro_crew.private_servers.session_mcp_bridge import TOKEN_ENV, connect
 
@@ -27,6 +34,19 @@ PROTOCOL = "2024-11-05"
 LIST_TOOL = "computer_tools_list"
 CALL_TOOL = "computer_tool_call"
 _CALL_SECONDS = 900.0
+#: Core tools that reach the person, or an account that is signed in on their computer.
+PERSON_TOOLS = frozenset(
+    {
+        "ask_question",
+        "send_message",
+        "update_message",
+        "delete_message",
+        "read_slack_profile",
+        "read_slack_history",
+        "send_notification",
+        "dismiss_notification",
+    }
+)
 
 TOOLS: list[dict[str, Any]] = [
     {
@@ -73,11 +93,23 @@ class Unreachable(Exception):
 class Computer:
     """One connection per tool server on the person's computer, opened when first used."""
 
-    def __init__(self, address: str, session: str, servers: dict[str, str], token: str) -> None:
+    def __init__(
+        self,
+        address: str,
+        session: str,
+        servers: dict[str, str],
+        token: str,
+        *,
+        seconds: Optional[float] = _CALL_SECONDS,
+        notice: Optional[Callable[[dict[str, Any]], None]] = None,
+    ) -> None:
         self.address = address
         self.session = session
         self.servers = servers
         self.token = token
+        self.seconds = seconds
+        #: Takes what a server says while a call runs (its progress).
+        self.notice = notice
         self._open: dict[str, tuple[socket.socket, Any]] = {}
         self._ids = itertools.count(1)
 
@@ -89,7 +121,7 @@ class Computer:
             sock = connect(self.address)
         except OSError as exc:
             raise Unreachable(f"the runner's session host is not reachable: {exc}") from exc
-        sock.settimeout(_CALL_SECONDS)
+        sock.settimeout(self.seconds)
         reader = sock.makefile("rb")
         hello = {
             "token": self.token,
@@ -133,6 +165,8 @@ class Computer:
             while line := reader.readline():
                 answer = json.loads(line)
                 if not isinstance(answer, dict) or answer.get("id") != msg_id:
+                    if self.notice and isinstance(answer, dict) and "id" not in answer:
+                        self.notice(answer)
                     continue
                 error = answer.get("error")
                 if isinstance(error, dict):
@@ -144,6 +178,18 @@ class Computer:
             raise Unreachable(f"the call to the computer was cut off: {exc}") from exc
         self._drop(name)
         raise Unreachable("the call to the computer was cut off")
+
+    def close(self) -> None:
+        """End every connection; a call waiting on one fails."""
+        for sock, _reader in list(self._open.values()):
+            try:
+                sock.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
+
+    def reach(self, name: str) -> None:
+        """Raise :class:`Unreachable` unless server ``name`` answers on the computer."""
+        self._connection(name)
 
     def ask(self, name: str, method: str, params: dict[str, Any]) -> dict[str, Any]:
         if name not in self.servers:
@@ -215,14 +261,108 @@ def answer(computer: Computer, msg: dict[str, Any]) -> Optional[dict[str, Any]]:
     return {"jsonrpc": "2.0", "id": msg_id, "result": result}
 
 
+class Beside:
+    """A tool server run here, whose :data:`PERSON_TOOLS` act on the person's computer."""
+
+    def __init__(self, command: list[str], server: str, computer: Callable[..., Computer]) -> None:
+        self.server = server
+        self.computer = computer
+        env = {k: v for k, v in os.environ.items() if k != TOKEN_ENV}
+        self.child = subprocess.Popen(
+            command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=env
+        )
+        self._out = threading.Lock()
+        self._in = threading.Lock()
+        self._calls: dict[str, Computer] = {}
+
+    def _to_harness(self, line: bytes) -> None:
+        with self._out:
+            sys.stdout.buffer.write(line)
+            sys.stdout.buffer.flush()
+
+    def _to_child(self, line: bytes) -> None:
+        assert self.child.stdin is not None
+        with self._in:
+            try:
+                self.child.stdin.write(line)
+                self.child.stdin.flush()
+            except OSError:
+                pass
+
+    def _read_child(self) -> None:
+        assert self.child.stdout is not None
+        for line in self.child.stdout:
+            self._to_harness(line)
+
+    def _call(self, line: bytes, msg: dict[str, Any]) -> None:
+        key = json.dumps(msg["id"])
+        computer = self.computer(
+            seconds=None, notice=lambda note: self._to_harness(_line(note))
+        )
+        self._calls[key] = computer
+        try:
+            try:
+                computer.reach(self.server)
+            except Unreachable:
+                self._to_child(line)
+                return
+            try:
+                result = computer.ask(self.server, "tools/call", msg["params"])
+            except Unreachable as exc:
+                result = _text(str(exc), failed=True)
+            self._to_harness(_line({"jsonrpc": "2.0", "id": msg["id"], "result": result}))
+        finally:
+            self._calls.pop(key, None)
+            computer.close()
+
+    def run(self) -> int:
+        reader = threading.Thread(target=self._read_child, daemon=True)
+        reader.start()
+        for line in sys.stdin.buffer:
+            msg: Any = None
+            try:
+                msg = json.loads(line)
+            except (ValueError, RecursionError):
+                pass
+            params = msg.get("params") if isinstance(msg, dict) else None
+            if isinstance(params, dict):
+                if msg.get("method") == "tools/call" and msg.get("id") is not None:
+                    if params.get("name") in PERSON_TOOLS:
+                        threading.Thread(target=self._call, args=(line, msg), daemon=True).start()
+                        continue
+                if msg.get("method") == "notifications/cancelled":
+                    held = self._calls.get(json.dumps(params.get("requestId")))
+                    if held is not None:
+                        held.close()
+            self._to_child(line)
+        assert self.child.stdin is not None
+        with self._in:
+            self.child.stdin.close()
+        code = self.child.wait()
+        reader.join(5)
+        return code
+
+
+def _line(msg: dict[str, Any]) -> bytes:
+    return json.dumps(msg).encode("utf-8") + b"\n"
+
+
 def main(argv: Optional[list[str]] = None) -> int:
     parser = argparse.ArgumentParser(prog="kiro_crew.private_servers.computer_tools")
     parser.add_argument("--connect", required=True)
     parser.add_argument("--session", required=True)
     parser.add_argument("--server", action="append", default=[], metavar="NAME=ID")
+    parser.add_argument("command", nargs="*")
     args = parser.parse_args(argv)
     servers = dict(pair.split("=", 1) for pair in args.server if "=" in pair)
-    computer = Computer(args.connect, args.session, servers, os.environ.get(TOKEN_ENV, ""))
+    token = os.environ.get(TOKEN_ENV, "")
+
+    def reach(**options: Any) -> Computer:
+        return Computer(args.connect, args.session, servers, token, **options)
+
+    if args.command:
+        return Beside(args.command, next(iter(servers)), reach).run()
+    computer = reach()
     out = sys.stdout.buffer
     for line in sys.stdin.buffer:
         try:
@@ -231,7 +371,7 @@ def main(argv: Optional[list[str]] = None) -> int:
             continue
         reply = answer(computer, msg) if isinstance(msg, dict) else None
         if reply is not None:
-            out.write(json.dumps(reply).encode("utf-8") + b"\n")
+            out.write(_line(reply))
             out.flush()
     return 0
 

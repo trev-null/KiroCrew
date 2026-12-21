@@ -36,6 +36,9 @@ class LocalClients:
 
     def __init__(self, host: "SessionHost") -> None:
         self.host = host
+        #: The conversation id each opened, which it goes on using when the person
+        #: starts the chat's conversation over.
+        self._opened_as: dict[str, str] = {}
         #: client id -> (the session it attached to, its writer)
         self.clients: dict[str, tuple[str, asyncio.StreamWriter]] = {}
         self._ids = itertools.count(1)
@@ -60,11 +63,14 @@ class LocalClients:
                         await self._on_message(client, session, msg)
         finally:
             self.clients.pop(client, None)
+            self._opened_as.pop(client, None)
             session.queue = [q for q in session.queue if q[0] != client]
 
     async def _on_message(self, client: str, session: "_Session", msg: dict[str, Any]) -> None:
         method, msg_id = msg.get("method"), msg.get("id")
         if method in ("session/new", "session/load"):
+            asked = (msg.get("params") or {}).get("sessionId")
+            self._opened_as[client] = str(asked or session.acp_session)
             await self._answer(client, msg_id, self._opened(session, method == "session/new"))
             await self._hand_asks(client, session)
             return
@@ -81,6 +87,9 @@ class LocalClients:
                 error = {"code": -32601, "message": f"{method} is the person's own client's"}
                 await self._write(client, {"jsonrpc": "2.0", "id": msg_id, "error": error})
             return
+        params = msg.get("params")
+        if isinstance(params, dict) and "sessionId" in params:
+            msg = {**msg, "params": {**params, "sessionId": session.acp_session}}
         frame = {"type": "acp", "session": session.key, "msg": msg}
         try:
             await self.host._on_acp(client, self._member(session), frame)
@@ -137,6 +146,9 @@ class LocalClients:
         entry = self.clients.get(client)
         if entry is None:
             return
+        params, known = msg.get("params"), self._opened_as.get(client)
+        if known and isinstance(params, dict) and "sessionId" in params:
+            msg = {**msg, "params": {**params, "sessionId": known}}
         with contextlib.suppress(ConnectionError, RuntimeError):
             entry[1].write(json.dumps({"jsonrpc": "2.0", **msg}).encode("utf-8") + b"\n")
             await entry[1].drain()

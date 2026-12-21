@@ -46,6 +46,7 @@ from typing import Any, Awaitable, Callable, Optional
 from kiro_crew.private_crews.sandboxes.runner_lease_shell import LeaseShell
 from kiro_crew.private_servers import session_host_contract as contract
 from kiro_crew.private_servers.session_mcp_bridge import TOKEN_ENV
+from kiro_crew.session_directive import CORE_MCP_SERVER
 
 logger = logging.getLogger(__name__)
 
@@ -188,6 +189,8 @@ class McpTunnels:
             if local is None:
                 return self._bridge_entry(session, entry, name)
             remote[str(name)] = str(entry["args"][0])
+            if name == CORE_MCP_SERVER:
+                local = self._beside_computer(session, local, remote[name])
             return _local_entry(entry, local)
 
         out["mcpServers"] = [
@@ -205,16 +208,31 @@ class McpTunnels:
             out["mcpServers"] = []
         return out
 
+    def _computer_argv(self, session: str, remote: dict[str, str]) -> list[str]:
+        python = "python3" if self.in_container else sys.executable
+        argv = [python, "-I", "-m", COMPUTER_TOOLS_MODULE]
+        argv += ["--connect", self.address, "--session", session]
+        for name, server in sorted(remote.items()):
+            argv += ["--server", f"{name}={server}"]
+        return argv
+
+    def _beside_computer(self, session: str, local: dict[str, Any], server: str) -> dict[str, Any]:
+        """``local`` with the tools that reach the person on their computer
+        (``computer_tools.PERSON_TOOLS``)."""
+        argv = self._computer_argv(session, {CORE_MCP_SERVER: server})
+        return {
+            "command": argv[0],
+            "args": [*argv[1:], "--", local["command"], *local["args"]],
+            "env": {**(local.get("env") or {}), TOKEN_ENV: self.token},
+        }
+
     def _computer_tools_entry(self, session: str, remote: dict[str, str]) -> dict[str, Any]:
         """The server that lists and calls the tools on the person's computer."""
-        python = "python3" if self.in_container else sys.executable
-        args = ["-I", "-m", COMPUTER_TOOLS_MODULE, "--connect", self.address, "--session", session]
-        for name, server in sorted(remote.items()):
-            args += ["--server", f"{name}={server}"]
+        argv = self._computer_argv(session, remote)
         return {
             "name": contract.CLIENT_TOOLS_SERVER,
-            "command": python,
-            "args": args,
+            "command": argv[0],
+            "args": argv[1:],
             "env": [{"name": TOKEN_ENV, "value": self.token}],
         }
 

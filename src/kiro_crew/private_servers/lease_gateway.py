@@ -33,6 +33,11 @@ from typing import Any, Optional
 #: the chat was started from.
 POLICY_FILES = ("security_policy.json", "admission_policy.json", "denied_commands.json")
 PROFILES_DIR = "profiles"
+#: Kiro Crew's tool servers that stay on the person's computer: its desktop, its
+#: settings and keys, and the Bots that live there.
+COMPUTER_SERVERS = frozenset(
+    {"kirocrew-computer", "kirocrew-guide", "kirocrew-mate", "kirocrew-secrets"}
+)
 READY_PREFIX = "KIROCREW_READY:"
 PORT_FILE = "lease-gateway.port"
 START_SECONDS = 120.0
@@ -134,7 +139,6 @@ def gateway_argv(port: int) -> list[str]:
         "kiro_crew",
         "gateway",
         "--headless",
-        "--no-crons",
         "--no-tunnel",
         "--port",
         str(port),
@@ -144,18 +148,13 @@ def gateway_argv(port: int) -> list[str]:
 
 
 def own_servers() -> dict[str, dict[str, Any]]:
-    """Kiro Crew's own tool servers as this lease starts them, by name.
-
-    Without the ones that act on a person's machine: a runner has no desktop, and a
-    schedule belongs to a gateway that stays up.
-    """
+    """Kiro Crew's own tool servers as this lease starts them, by name."""
     from kiro_crew.agent import _kirocrew_mcp_invocation
     from kiro_crew.mcp_discovery_managed import _MANAGED_SERVER_SUBCOMMANDS
-    from kiro_crew.session_environment import LOCAL_ONLY_SERVERS
 
     out: dict[str, dict[str, Any]] = {}
     for name, subcommand in _MANAGED_SERVER_SUBCOMMANDS.items():
-        if name not in LOCAL_ONLY_SERVERS:
+        if name not in COMPUTER_SERVERS:
             command, args = _kirocrew_mcp_invocation(subcommand)
             out[name] = {"command": command, "args": list(args)}
     return out

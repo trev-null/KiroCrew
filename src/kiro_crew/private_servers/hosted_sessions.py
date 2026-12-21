@@ -19,6 +19,21 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Optional
 
+#: The session directives this gateway applies for a hosted chat as its tool is called.
+#: The rest of a chat's directives are read off its stream by the gateway that shows
+#: it. A loop must fire with that one away, and a folder is the runner's, so these
+#: never reach it.
+RUNNER_DIRECTIVES = frozenset(
+    {
+        "monitor_start",
+        "monitor_watch",
+        "monitor_update",
+        "monitor_stop",
+        "autonudge_stop",
+        "set_project",
+    }
+)
+
 BRIDGE_MODULE = "kiro_crew.private_servers.session_mcp_bridge"
 _KEY_FILE = "session-host.key"
 
@@ -82,6 +97,18 @@ class HostedEngine:
         )
 
 
+async def apply_runner_directive(
+    state: Any, slot: Any, session_key: str, kind: str, args: dict[str, Any]
+) -> Optional[str]:
+    """Apply ``kind`` to a hosted chat now; what came of it, or ``None`` when its
+    stream's reader applies it as for any chat."""
+    if kind not in RUNNER_DIRECTIVES or hosted_session(session_key) is None or slot is None:
+        return None
+    from kiro_crew.dashboard.session_directive_apply import apply_session_directive
+
+    return await apply_session_directive(state, slot, session_key, kind, args)
+
+
 def attach_hosted_engine(runtime: Any, hosted: HostedSession) -> None:
     from kiro_crew.acp.runtime_remote_engine import set_remote_engine
 
@@ -92,6 +119,8 @@ __all__ = [
     "HOSTED",
     "HostedEngine",
     "HostedSession",
+    "RUNNER_DIRECTIVES",
+    "apply_runner_directive",
     "attach_hosted_engine",
     "hosted_session",
     "remember",
