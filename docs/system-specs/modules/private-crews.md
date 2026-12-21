@@ -1698,7 +1698,7 @@ runner pools for a chat's agent, through `runner_targets` and `runner_run`
 ([mcp](../../architecture/mcp.md)). Their gateway legs,
 `POST /api/private-servers/runner-targets` and `/runner-run`
 (`dashboard/handlers/private_server_runners.py`), are strict internal paths for
-an attested session, answer `feature_off` while the `runner_pools` preview is
+an attested session, answer `feature_off` while runner pools (Session Environments) are
 off, and act as the person who connected the server (`private_servers.pool_client`,
 `private_servers.runner_run`): list the pools (`GET /api/v1/pools`); take back
 a held `aux` lease whose `label` names this chat and requirement

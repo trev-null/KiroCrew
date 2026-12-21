@@ -13737,10 +13737,7 @@
         "chat_runtime_sharing_harness_desc": "Activado: los chats nuevos en este harness comparten un programa en segundo plano. Desactivado: cada chat ejecuta el suyo.",
         "conductor_worker_guidance": "Guía para workers en chats de conductor",
         "conductor_worker_guidance_desc": "Un chat de conductor sigue conductor.md de {{rulesGlobal}} (de forma predeterminada) o {{rulesProject}} del espacio de trabajo, y puede dar a un worker notas de {{global}} (de forma predeterminada) o {{project}} del espacio de trabajo, elegidas por tarea según la descripción. Los archivos solo añaden notas, nunca herramientas ni accesos.",
-        "conductor_worker_guidance_doc": "Cómo funcionan conductor.md y la carpeta workers/",
-        "runner_pools": "Grupos de entornos",
-        "runner_pools_desc": "Comparte Entornos de sesión como grupos entre los que se reparten los chats de todos, pasando a otro grupo cuando uno está ocupado.",
-        "runner_pools_needs_environments": "Necesita entornos de sesión"
+        "conductor_worker_guidance_doc": "Cómo funcionan conductor.md y la carpeta workers/"
       },
       "kasBundleCard": {
         "installed": "Motor integrado {{version}}",
@@ -23361,6 +23358,12 @@
         "step_until": "{{group}} hasta el {{percent}} %",
         "label": "Orden de respaldo"
       }
+    },
+    "remoteServer": {
+      "title": "Servidor remoto",
+      "pools": "Pools de runners",
+      "noPools": "No hay pools de runners que puedas usar en {{name}}.",
+      "free": "{{free}} libres"
     }
   },
   "crewEditorNext": {

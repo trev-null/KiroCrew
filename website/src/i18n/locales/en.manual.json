@@ -11570,10 +11570,7 @@
         "kas_background_jobs_cost": "Each job that ends starts a turn, which uses credits.",
         "conductor_worker_guidance": "Worker guidance for conductor chats",
         "conductor_worker_guidance_desc": "A conductor chat follows conductor.md from {{rulesGlobal}} (by default) or the workspace's {{rulesProject}}, and can hand a worker notes from {{global}} (by default) or the workspace's {{project}}, picked per task by description. Files only add notes, never tools or access.",
-        "conductor_worker_guidance_doc": "How conductor.md and the workers/ folder work",
-        "runner_pools": "Environment groups",
-        "runner_pools_desc": "Share Session Environments as groups that everyone's chats are balanced across, falling back to another group when one is busy.",
-        "runner_pools_needs_environments": "Needs Session Environments"
+        "conductor_worker_guidance_doc": "How conductor.md and the workers/ folder work"
       },
       "kasBundleCard": {
         "installed": "Built-in engine {{version}}",
@@ -13065,6 +13062,12 @@
       "removeGroupTitle": "Remove “{{name}}”?",
       "removeGroupBody": "Profiles that name this group move on to their next rule.",
       "spillAtHint": "Once this group is this full, new chats try the next group. 100 uses it until every runner is busy."
+    },
+    "remoteServer": {
+      "title": "Remote server",
+      "pools": "Runner pools",
+      "noPools": "No runner pools you can use on {{name}}.",
+      "free": "{{free}} free"
     }
   },
   "crewEditorNext": {

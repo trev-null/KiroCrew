@@ -13404,10 +13404,7 @@
         "chat_runtime_sharing_harness_desc": "चालू होने पर इस हार्नेस की नई चैट एक बैकग्राउंड प्रोग्राम साझा करती हैं। बंद होने पर हर चैट अपना प्रोग्राम चलाती है।",
         "conductor_worker_guidance": "conductor चैट के लिए वर्कर निर्देश",
         "conductor_worker_guidance_desc": "conductor चैट {{rulesGlobal}} (डिफ़ॉल्ट रूप से) या वर्कस्पेस के {{rulesProject}} की conductor.md मानती है, और {{global}} (डिफ़ॉल्ट रूप से) या वर्कस्पेस के {{project}} के नोट वर्कर को दे सकती है, विवरण देखकर हर काम के लिए चुने गए। फ़ाइलें सिर्फ़ नोट जोड़ती हैं, टूल या एक्सेस नहीं।",
-        "conductor_worker_guidance_doc": "conductor.md और workers/ फ़ोल्डर कैसे काम करते हैं",
-        "runner_pools": "एनवायरनमेंट समूह",
-        "runner_pools_desc": "सेशन एनवायरनमेंट को समूहों के रूप में साझा करें, जिनमें सबकी चैट बँटती हैं, और एक समूह व्यस्त हो तो दूसरे पर जाती हैं।",
-        "runner_pools_needs_environments": "सेशन एनवायरनमेंट चाहिए"
+        "conductor_worker_guidance_doc": "conductor.md और workers/ फ़ोल्डर कैसे काम करते हैं"
       },
       "kasBundleCard": {
         "installed": "बिल्ट-इन इंजन {{version}}",
@@ -22841,6 +22838,12 @@
         "step_until": "{{group}}, {{percent}}% भरने तक",
         "label": "फ़ॉलबैक क्रम"
       }
+    },
+    "remoteServer": {
+      "title": "रिमोट सर्वर",
+      "pools": "रनर पूल",
+      "noPools": "{{name}} पर ऐसा कोई रनर पूल नहीं है जिसे तुम इस्तेमाल कर सको।",
+      "free": "{{free}} खाली"
     }
   },
   "crewEditorNext": {

@@ -468,7 +468,7 @@ def test_an_unplaced_chat_is_refused_with_the_switch_to_turn_on(home, monkeypatc
 
     _save(home, [_pool()], [_profile()])
     _choices(home).set("chat-1", "team", orch.RUNNER_PROFILE_PROVIDER_ID)
-    _launch_config(home, monkeypatch, {"runner_pools": False})
+    _launch_config(home, monkeypatch, {"session_environments": False})
     try:
         with pytest.raises(orch.RunnerUnavailable, match="Feature Previews"):
             asyncio.run(session_launch.prepare_for_session("chat-1"))
@@ -489,7 +489,7 @@ def test_a_placed_chat_runs_on_its_runner_and_holds_a_lease_only_while_on(home, 
     _choices(home).set(
         "chat-1", "a", "coder", placement={"pool": "fast", "runner_profile": "team", "person": "p"}
     )
-    _launch_config(home, monkeypatch, {"runner_pools": on})
+    _launch_config(home, monkeypatch, {"session_environments": on})
     prepared = object()
 
     async def fake_prepare(section, home_, session_key, owner_key, profile_id, provider):

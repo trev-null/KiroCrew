@@ -514,9 +514,10 @@ async def test_each_route_audits_under_its_route_access_label(env: Env) -> None:
         ("GET", f"/api/private-servers/{sid}/harness-profile"),
         ("PUT", f"/api/private-servers/{sid}/harness-profile/claude"),
         ("DELETE", f"/api/private-servers/{sid}/harness-profile/claude"),
+        ("GET", f"/api/private-servers/{sid}/pools"),
     ]:
         assert (await env.call(method, path, {}))[0] == 403
-    assert len(env.operations) == 11
+    assert len(env.operations) == 12
     for method, route, operation in env.operations:
         canonical = route.resource.canonical
         assert ROUTES[(method, canonical)].action == operation, canonical
@@ -695,5 +696,12 @@ async def test_the_picker_lists_the_pools_a_connected_server_lends(
         (f"{sid}_{pool_id}", "Build", pool_choices.PROVIDER_ID)
     ]
     assert pool_choices.parse_choice_id(rows[0]["id"]) == (sid, pool_id)
+    # The Session Environments tab reads the same rows for one server.
+    status, body = await env.call("GET", f"/api/private-servers/{sid}/pools")
+    assert status == 200 and body["off"] is False
+    assert [p["id"] for p in body["pools"]] == [rows[0]["id"]]
+    monkeypatch.setattr(flag, "runner_pools_enabled", lambda: False)
+    status, body = await env.call("GET", f"/api/private-servers/{sid}/pools")
+    assert status == 200 and body == {"pools": [], "off": True}
     assert pool_choices.parse_choice_id("default") is None
     assert pool_choices.parse_choice_id(f"{sid}_p-../x") is None

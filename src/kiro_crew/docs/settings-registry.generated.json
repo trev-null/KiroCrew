@@ -2033,14 +2033,6 @@
       "guidable": true
     },
     {
-      "id": "developer.environment-groups",
-      "label": "Environment groups",
-      "tab": "developer",
-      "route": "/settings/developer/feature-previews?highlight=developer.environment-groups",
-      "hint": "Share Session Environments as groups that everyone's chats are balanced across, falling back to another group when one is busy.",
-      "guidable": true
-    },
-    {
       "id": "developer.explore",
       "label": "Explore",
       "tab": "developer",

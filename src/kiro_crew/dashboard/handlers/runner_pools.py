@@ -2,7 +2,7 @@
 
 Every route passes the owner dashboard gate (a Shared Crew teammate passes it
 too: ``shared_crew.teammate_access``) and reports the feature off while the
-Session Environments developer flag or the ``runner_pools`` feature preview is off
+Session Environments developer flag or the Session Environments preview is off
 (``runner_pools.flag``). Within that gate a runner profile is
 shared (``owner`` empty) or one person's: a person edits and deletes only their
 own personal profiles, and sees only shared ones and their own.

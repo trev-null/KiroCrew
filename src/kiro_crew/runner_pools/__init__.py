@@ -23,7 +23,7 @@ Owners:
 
 Everything is behind two switches (:mod:`.flag`): the Session Environments
 developer flag (``session_environment.session_environments_enabled``) and the
-``runner_pools`` feature preview (Settings > Developer > Feature Previews). With
+Session Environments feature preview (Settings > Developer > Feature Previews). With
 either off no row is placed, no lease is taken and the routes report the
 feature off. Spec:
 ``docs/system-specs/modules/providers.md`` ("Runner pools and runner profiles");

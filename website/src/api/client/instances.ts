@@ -4,6 +4,7 @@
  * connected peer's federated session search, capabilities and live slots.
  */
 
+import type { SessionEnvironmentProfile } from '../client'
 import type { InstanceBots, InstanceVersions, RemoteCrewApprovalState, RemoteCrewCapabilities, RemoteUpdateJob } from '../../types'
 import { toApiError } from '../apiError'
 import type { ClientTransport } from './transport'
@@ -312,6 +313,9 @@ export function createInstancesEndpoints({ get, post, put, del, patch, j, jfetch
       put('/api/private-servers/' + encodeURIComponent(id) + '/harness-profile/' + encodeURIComponent(harness), body).then(j) as Promise<{ harness: PrivateServerHarnessSignIn }>,
     privateServerRemoveHarnessSignIn: (id: string, harness: string) =>
       del('/api/private-servers/' + encodeURIComponent(id) + '/harness-profile/' + encodeURIComponent(harness)).then(j) as Promise<{ removed: boolean }>,
+    // The server's runner pools this person may use; `off` while runner pools (Session Environments) are off.
+    privateServerPools: (id: string) =>
+      get('/api/private-servers/' + encodeURIComponent(id) + '/pools').then(j) as Promise<{ pools: SessionEnvironmentProfile[]; off: boolean }>,
     privateServerOpen: (id: string, crewId: string) =>
       post('/api/private-servers/' + encodeURIComponent(id) + '/open', { crewId }).then(j) as Promise<{ url: string; via: 'relay' | 'link' }>,
     addInstance: (body: AddInstanceBody) => post('/api/instances', body).then(j) as Promise<InstanceView>,

@@ -13071,10 +13071,7 @@
         "chat_runtime_sharing_harness_desc": "켜면 이 하네스의 새 채팅이 백그라운드 프로그램 하나를 공유합니다. 끄면 채팅마다 자체 프로그램을 실행합니다.",
         "conductor_worker_guidance": "conductor 채팅의 워커 가이드",
         "conductor_worker_guidance_desc": "conductor 채팅은 {{rulesGlobal}}(기본 위치) 또는 작업 공간의 {{rulesProject}} 에 있는 conductor.md 를 따르고, {{global}}(기본 위치) 또는 작업 공간의 {{project}} 의 메모를 작업마다 설명에 따라 골라 워커에게 줄 수 있습니다. 파일은 메모만 더할 뿐, 도구나 접근 권한은 주지 않습니다.",
-        "conductor_worker_guidance_doc": "conductor.md와 workers/ 폴더가 작동하는 방식",
-        "runner_pools": "환경 그룹",
-        "runner_pools_desc": "세션 환경을 그룹으로 공유해 모든 사람의 채팅을 분산하고, 한 그룹이 바쁘면 다른 그룹으로 넘깁니다.",
-        "runner_pools_needs_environments": "세션 환경 필요"
+        "conductor_worker_guidance_doc": "conductor.md와 workers/ 폴더가 작동하는 방식"
       },
       "kasBundleCard": {
         "installed": "내장 엔진 {{version}}",
@@ -22321,6 +22318,12 @@
         "step_until": "{{group}}({{percent}}%까지)",
         "label": "대체 순서"
       }
+    },
+    "remoteServer": {
+      "title": "원격 서버",
+      "pools": "러너 풀",
+      "noPools": "{{name}}에서 사용할 수 있는 러너 풀이 없습니다.",
+      "free": "{{free}}개 사용 가능"
     }
   },
   "crewEditorNext": {

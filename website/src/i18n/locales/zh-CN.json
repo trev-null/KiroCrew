@@ -13071,10 +13071,7 @@
         "chat_runtime_sharing_harness_desc": "开启时，此运行框架上的新对话共用一个后台程序。关闭时，每个对话运行自己的程序。",
         "conductor_worker_guidance": "conductor 聊天的 worker 指引",
         "conductor_worker_guidance_desc": "conductor 聊天遵循 {{rulesGlobal}}（默认）或工作区 {{rulesProject}} 下的 conductor.md，并能把 {{global}}（默认）或工作区 {{project}} 下文件里的说明交给 worker，按描述为每个任务挑选。文件只添加说明，不给工具或权限。",
-        "conductor_worker_guidance_doc": "conductor.md 和 workers/ 文件夹如何工作",
-        "runner_pools": "环境组",
-        "runner_pools_desc": "将会话环境作为组共享，所有人的聊天在组之间均衡分配，某个组忙时改用另一个组。",
-        "runner_pools_needs_environments": "需要会话环境"
+        "conductor_worker_guidance_doc": "conductor.md 和 workers/ 文件夹如何工作"
       },
       "kasBundleCard": {
         "installed": "内置引擎 {{version}}",
@@ -22321,6 +22318,12 @@
         "step_until": "{{group}}（至 {{percent}}%）",
         "label": "回退顺序"
       }
+    },
+    "remoteServer": {
+      "title": "远程服务器",
+      "pools": "运行器池",
+      "noPools": "{{name}} 上没有你可用的运行器池。",
+      "free": "{{free}} 个空闲"
     }
   },
   "crewEditorNext": {

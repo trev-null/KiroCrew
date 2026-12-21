@@ -14070,10 +14070,7 @@
         "chat_runtime_sharing_harness_desc": "Когда включено, новые чаты на этой оболочке делят одну фоновую программу. Когда выключено, каждый чат запускает свою.",
         "conductor_worker_guidance": "Указания для воркеров в чатах conductor",
         "conductor_worker_guidance_desc": "Чат conductor следует conductor.md из {{rulesGlobal}} (по умолчанию) или {{rulesProject}} рабочего пространства и может передать воркеру заметки из {{global}} (по умолчанию) или {{project}} рабочего пространства, выбранные для каждой задачи по описанию. Файлы только добавляют заметки, но не инструменты или доступ.",
-        "conductor_worker_guidance_doc": "Как работают conductor.md и папка workers/",
-        "runner_pools": "Группы сред",
-        "runner_pools_desc": "Делитесь средами сеансов как группами, между которыми распределяются чаты всех, с переходом на другую группу, когда одна занята.",
-        "runner_pools_needs_environments": "Нужны среды сеансов"
+        "conductor_worker_guidance_doc": "Как работают conductor.md и папка workers/"
       },
       "kasBundleCard": {
         "installed": "Встроенный движок {{version}}",
@@ -23881,6 +23878,12 @@
         "step_until": "{{group}} до {{percent}}%",
         "label": "Порядок резервирования"
       }
+    },
+    "remoteServer": {
+      "title": "Удалённый сервер",
+      "pools": "Пулы раннеров",
+      "noPools": "На {{name}} нет пулов раннеров, доступных вам.",
+      "free": "свободно: {{free}}"
     }
   },
   "crewEditorNext": {

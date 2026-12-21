@@ -894,6 +894,9 @@ ROUTES: Final[dict[tuple[str, str], RouteAccess]] = {
     ("DELETE", "/api/private-servers/{server_id}/harness-profile/{harness}"): RouteAccess(
         "private_servers.harness_profile.write", UNSTABLE
     ),
+    ("GET", "/api/private-servers/{server_id}/pools"): RouteAccess(
+        "private_servers.pools.read", UNSTABLE
+    ),
     # Owner dashboard only (handlers/kas_api_key.py): save the KIRO_API_KEY the
     # built-in engine signs in with, with its settings, or take it out again.
     ("POST", "/api/kas-login/api-key"): RouteAccess("kas_login.api_key_save", UNSTABLE),
