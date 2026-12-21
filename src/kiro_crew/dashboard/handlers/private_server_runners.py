@@ -8,8 +8,8 @@ reaches a runner pool on a connected Private Shared Crews server through them,
 signed in as the person who connected it (the member token in the vault,
 :mod:`kiro_crew.private_servers.store`), which the agent never sees.
 
-Both answer ``feature_off`` while the ``runner_pools`` preview (or the Session
-Environments developer flag under it) is off, and ``PRIVATE_SERVERS_OFF`` in a
+Both answer ``feature_off`` while Session Environments (its preview, or its
+developer flag under it) is off, and ``PRIVATE_SERVERS_OFF`` in a
 build that locks the ``tunnel`` control. The work is
 :mod:`kiro_crew.private_servers.runner_run`; this module only establishes who
 is asking and which server they mean. Each run is a SEL row naming the server,

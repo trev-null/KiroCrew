@@ -14143,10 +14143,7 @@
         "usage_limit_windows": "Kullanım sınırı süreleri",
         "usage_limit_windows_desc": "Bir Kiro kullanım sınırı süresini (5 saatlik, haftalık veya aylık) bildirdiğinde, hata kartı hangisinin dolduğunu ve ne zaman sıfırlanacağını söyler; kullanım rozeti ve açılır penceresi her süre için bir çubuk gösterir.",
         "usage_limit_pause": "Kullanım sınırınız sıfırlanana kadar ajan çalışmasını duraklat",
-        "usage_limit_pause_desc": "Planınızın kullanım sınırı dolduğunda ve ne zaman sıfırlanacağını bildirdiğinde, {{productName}}'un kendi alt ajanları, zamanlanmış işleri ve arka plan görevleri başarısız olmak yerine sıfırlanmayı bekler. Her sınır için tek bir bildirim alırsınız.",
-        "runner_pools": "Ortam grupları",
-        "runner_pools_desc": "Oturum Ortamlarını, herkesin sohbetlerinin dağıtıldığı gruplar olarak paylaşın; biri meşgulken başka bir gruba geçilir.",
-        "runner_pools_needs_environments": "Oturum Ortamları gerekir"
+        "usage_limit_pause_desc": "Planınızın kullanım sınırı dolduğunda ve ne zaman sıfırlanacağını bildirdiğinde, {{productName}}'un kendi alt ajanları, zamanlanmış işleri ve arka plan görevleri başarısız olmak yerine sıfırlanmayı bekler. Her sınır için tek bir bildirim alırsınız."
       },
       "kasBundleCard": {
         "engine_builtin": "Yerleşik altyapı",
@@ -22684,6 +22681,12 @@
         "step_until": "%{{percent}} dolana kadar {{group}}",
         "label": "Yedek sırası"
       }
+    },
+    "remoteServer": {
+      "title": "Uzak sunucu",
+      "pools": "Çalıştırıcı havuzları",
+      "noPools": "{{name}} üzerinde kullanabileceğin çalıştırıcı havuzu yok.",
+      "free": "{{free}} boş"
     }
   },
   "settings": {

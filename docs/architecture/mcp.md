@@ -4436,8 +4436,8 @@ answers `tools/list` from):
   requirement and is still held is taken back. A long wait answers
   `waiting` or `running` with a `continue` value, so the tool keeps no state.
   Strict session identity only, attested by the transport
-  (`handlers/private_server_runners.py`); listed and answered only while the
-  `runner_pools` Feature Preview is on. `runner_run` is local-only, since it
+  (`handlers/private_server_runners.py`); listed and answered only while runner
+  pools are on (the Session Environments switches). `runner_run` is local-only, since it
   reads and writes this machine's disk. Contract:
   [rfc-private-crews-runner-pools](../request-for-change/rfc-private-crews-runner-pools.md) §4.9)
 - **Sessions and history:** `list_sessions`, `get_chat_session`,

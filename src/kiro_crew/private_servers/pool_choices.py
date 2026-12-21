@@ -1,8 +1,8 @@
 """The runner pools of connected Private Shared Crews servers, as chat environment choices.
 
 The composer's environment picker (``SessionEnvironmentChip``) lists "This
-machine", the saved Session Environments, and, while the ``runner_pools``
-preview is on (:mod:`kiro_crew.runner_pools.flag`), one row per pool the person
+machine", the saved Session Environments, and, while runner pools are on
+(:mod:`kiro_crew.runner_pools.flag`, Session Environments' switches), one row per pool the person
 may use on each connected server, read live with their member token
 (:func:`.pool_client.list_pools`).
 
@@ -85,27 +85,32 @@ def pool_row(server: dict[str, str], pool: dict[str, Any]) -> Optional[dict[str,
     }
 
 
-async def _server_rows(server: dict[str, str]) -> list[dict[str, object]]:
+async def server_pool_rows(server: dict[str, str]) -> list[dict[str, object]]:
+    """``server``'s pools as picker rows; raises :class:`ServerRefused` or a timeout."""
     from kiro_crew.private_servers import store
 
     conn = await asyncio.to_thread(store.connection, server["id"])
     if conn is None:
-        return []
+        raise ServerRefused("SIGNED_OUT", "this server has no sign-in here")
+    pools = await asyncio.wait_for(
+        pool_client.list_pools(server["url"], conn.token), LIST_TIMEOUT_SECONDS
+    )
+    rows = [pool_row(server, p) for p in pools]
+    return [r for r in rows if r is not None]
+
+
+async def _server_rows(server: dict[str, str]) -> list[dict[str, object]]:
     try:
-        pools = await asyncio.wait_for(
-            pool_client.list_pools(server["url"], conn.token), LIST_TIMEOUT_SECONDS
-        )
+        return await server_pool_rows(server)
     except (ServerRefused, asyncio.TimeoutError, OSError) as exc:
         logger.info("private server %s: pools not listed: %s", server["id"], exc)
         return []
-    rows = [pool_row(server, p) for p in pools]
-    return [r for r in rows if r is not None]
 
 
 async def picker_rows() -> list[dict[str, object]]:
     """Every connected server's pools the person may use, servers in config order.
 
-    Empty while the ``runner_pools`` preview is off or the build locks private
+    Empty while runner pools are off or the build locks private
     servers (the ``tunnel`` control), the same gates the ``runner_run`` tool has.
     """
     from kiro_crew.edition_locks import local_enable_locked
@@ -132,4 +137,5 @@ __all__ = [
     "parse_choice_id",
     "picker_rows",
     "pool_row",
+    "server_pool_rows",
 ]

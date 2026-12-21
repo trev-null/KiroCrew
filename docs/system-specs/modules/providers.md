@@ -121,15 +121,17 @@ without a Coder command.
 Runner pools extend Session Environments so many people share remote compute
 (`runner_pools/`; design and rationale:
 [rfc-runner-pools](../../request-for-change/rfc-runner-pools.md)). Everything is
-behind two switches (`runner_pools/flag.py`): the Session Environments developer
-flag (`session_environments_enabled`) and its own Feature Preview,
-`dashboard.feature_previews.runner_pools` (`mc-preview-runner-pools`), read live
-per call. With either off no row is placed, no lease is taken, the picker offers
+behind Session Environments' two switches (`runner_pools/flag.py`): its developer
+flag (`session_environments_enabled`) and its Feature Preview,
+`dashboard.feature_previews.session_environments`
+(`mc-preview-session-environments`), read live per call. Runner pools have no
+preview of their own: they are an option of Session Environments, configured on
+its Settings tab, and a stored `runner_pools` switch from before is ignored. With either off no row is placed, no lease is taken, the picker offers
 no runner profile, no default runner profile binds a new chat, an unplaced chat's
 start is refused with the switch to turn on, and every `/api/runners*` route
 reports `feature_off` (`GET` answers `{"enabled": false, "off_reason":
 "developer_flag" | "preview_off"}`). A chat already placed on a runner keeps
-running there and holds no lease while the preview is off.
+running there and holds no lease while Session Environments is off.
 
 - **Catalog** (`runner_pools/catalog.py`, `<data home>/runners/catalog.json`,
   owner-only, atomic, lock-serialized; never `config.json`, because a runner
@@ -205,7 +207,7 @@ approvals out of the gateway's reach.
 
 One choice is the exception, at the person's request: a connected Private Shared
 Crews server's **runner pool** (provider `private_server_pool`, rows from
-`private_servers/pool_choices.py` while the `runner_pools` preview is on). Its
+`private_servers/pool_choices.py` while runner pools are on). Its
 point is a chat that keeps running while this computer is offline, so the
 harness runs on the runner (`private-crews.md`, "A chat on a runner pool"),
 signed in with the sign-in the person keeps on that server, never a key of this

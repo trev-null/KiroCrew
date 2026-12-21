@@ -1,8 +1,8 @@
 """Tool declarations of the ``runner_pools`` domain of ``kirocrew-core``.
 
 The handlers are in :mod:`kiro_crew.mcp_tools.runner_pools`. Both tools belong to
-the ``runner_pools`` feature preview, so :func:`advertised` lists them only while
-it is on; :func:`schemas` declares them always (the registry's half).
+runner pools, part of Session Environments, so :func:`advertised` lists them
+only while those are on; :func:`schemas` declares them always (the registry's half).
 """
 
 from __future__ import annotations
@@ -109,7 +109,7 @@ def schemas() -> list[dict[str, Any]]:
 
 
 def advertised() -> list[dict[str, Any]]:
-    """Both tools while the ``runner_pools`` preview is on; none while it is readably off."""
+    """Both tools while runner pools are on (Session Environments); none while readably off."""
     try:
         from kiro_crew.runner_pools.flag import runner_pools_enabled
 

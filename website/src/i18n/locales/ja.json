@@ -13019,10 +13019,7 @@
         "chat_runtime_sharing_harness_desc": "オンのときは、このハーネスの新しいチャットが 1 つのバックグラウンドプログラムを共有します。オフのときは、チャットごとに別のプログラムを動かします。",
         "conductor_worker_guidance": "conductor チャットのワーカーガイダンス",
         "conductor_worker_guidance_desc": "conductor チャットは {{rulesGlobal}}（既定）またはワークスペースの {{rulesProject}} にある conductor.md に従い、{{global}}（既定）またはワークスペースの {{project}} のメモを、説明を見てタスクごとに選んでワーカーに渡せます。ファイルはメモを足すだけで、ツールやアクセスは与えません。",
-        "conductor_worker_guidance_doc": "conductor.md と workers/ フォルダーのしくみ",
-        "runner_pools": "環境グループ",
-        "runner_pools_desc": "セッション環境をグループとして共有し、全員のチャットを分散させます。グループが使用中なら別のグループに切り替えます。",
-        "runner_pools_needs_environments": "セッション環境が必要"
+        "conductor_worker_guidance_doc": "conductor.md と workers/ フォルダーのしくみ"
       },
       "kasBundleCard": {
         "installed": "内蔵エンジン {{version}}",
@@ -22241,6 +22238,12 @@
         "step_until": "{{group}}（{{percent}}% まで）",
         "label": "フォールバック順"
       }
+    },
+    "remoteServer": {
+      "title": "リモートサーバー",
+      "pools": "ランナープール",
+      "noPools": "{{name}} で使えるランナープールはありません。",
+      "free": "空き {{free}}"
     }
   },
   "crewEditorNext": {

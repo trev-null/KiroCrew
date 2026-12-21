@@ -75,6 +75,7 @@ const SessionEnvironmentsCard = lazy(() =>
   import('./settings/SessionEnvironmentsCard').then(m => ({ default: m.SessionEnvironmentsCard })),
 )
 /** Lazy, beside it: shown while the Runner pools Feature Preview is on too. */
+const RemoteServerEnvironments = lazy(() => import('./settings/RemoteServerEnvironments'))
 const RunnerPoolsCard = lazy(() =>
   import('./settings/RunnerPoolsCard').then(m => ({ default: m.RunnerPoolsCard })),
 )
@@ -102,7 +103,7 @@ import { SettingsCard } from '../components/settings'
 import { i18nT } from '../i18n/t'
 import { usePreviewFlag } from '../hooks/usePreviewFlag'
 import { useConfigPendingCount } from './settings/configPendingQuery'
-import { PREVIEW_RUNNER_POOLS, PREVIEW_SESSION_ENVIRONMENTS, PREVIEW_WEBHOOKS } from '../utils/previewFlags'
+import { PREVIEW_SESSION_ENVIRONMENTS, PREVIEW_WEBHOOKS } from '../utils/previewFlags'
 import { GuideTrustRootRegion } from '../guide/trustRoot'
 import { USAGE_PAGE_DRILL_VIEW } from './overviewDrillViews'
 // Group headers double as the grouping KEY (SidePanelLayout starts a new header
@@ -309,7 +310,6 @@ export default function SettingsPage() {
   // would drop a draft typed into them when the read flips the page to on.
   const connectionsUiPending = useConnectionsUiPending()
   const sessionEnvironmentsPreview = usePreviewFlag(PREVIEW_SESSION_ENVIRONMENTS)
-  const runnerPoolsPreview = usePreviewFlag(PREVIEW_RUNNER_POOLS)
   // People exists only while the gateway reports the Shared Crew preview
   // (`KIROCREW_SHARED_CREW_PREVIEW=1`); a browser setting cannot turn it on.
   const sharedCrew = useSharedCrewCapabilities()
@@ -516,7 +516,16 @@ export default function SettingsPage() {
             </Suspense>
           </SettingsCard>
         )}
-        {tab === 'session-environments' && sessionEnvironmentsPreview && runnerPoolsPreview && (
+        {/* Runner pools are an option of Session Environments, not a preview of
+            their own: a connected server's pools, then this gateway's groups. */}
+        {tab === 'session-environments' && sessionEnvironmentsPreview && (
+          <SettingsCard>
+            <Suspense fallback={<ContentSkeleton rows={4} />}>
+              <RemoteServerEnvironments />
+            </Suspense>
+          </SettingsCard>
+        )}
+        {tab === 'session-environments' && sessionEnvironmentsPreview && (
           <SettingsCard>
             <Suspense fallback={<ContentSkeleton rows={4} />}>
               <RunnerPoolsCard />

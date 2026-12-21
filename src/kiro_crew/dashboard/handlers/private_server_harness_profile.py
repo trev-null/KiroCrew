@@ -14,6 +14,9 @@ up, right after connecting the server or later from Settings:
   sends this computer's values for that harness's variables. Either way the
   values go only to that server, over its own sign-in.
 * ``DELETE /api/private-servers/{server_id}/harness-profile/{harness}``.
+* ``GET /api/private-servers/{server_id}/pools``: the server's runner pools the
+  person may use, as the composer's picker lists them, for the Session
+  Environments tab. ``{"pools": [], "off": true}`` while runner pools are off.
 
 Owner-only and never through the relay, like every ``/api/private-servers``
 route (:func:`.private_servers._gate`), and off in a build that locks ``tunnel``.
@@ -130,7 +133,29 @@ async def api_harness_profile_delete(request: web.Request) -> web.Response:
     return _ok({"removed": removed})
 
 
+async def api_server_pools(request: web.Request) -> web.Response:
+    """GET: the server's runner pools this person may use, read live."""
+    import asyncio
+
+    from kiro_crew.private_servers import client, pool_choices
+    from kiro_crew.runner_pools.flag import runner_pools_enabled
+
+    row, _token, refused = await _signed_in(request, "private_servers.pools.read")
+    if refused is not None or row is None:
+        return refused or _error("No such server.", "NOT_FOUND")
+    if not await asyncio.to_thread(runner_pools_enabled):
+        return _ok({"pools": [], "off": True})
+    try:
+        pools = await pool_choices.server_pool_rows(row)
+    except client.ServerRefused as exc:
+        return _refused(exc)
+    except (asyncio.TimeoutError, OSError):
+        return _error(f"Can't reach {row['name']} right now.", "UNREACHABLE")
+    return _ok({"pools": pools, "off": False})
+
+
 def install(app: web.Application) -> None:
+    app.router.add_get("/api/private-servers/{server_id}/pools", api_server_pools)
     base = "/api/private-servers/{server_id}/harness-profile"
     app.router.add_get(base, api_harness_profile_get)
     app.router.add_put(base + "/{harness}", api_harness_profile_put)
@@ -141,5 +166,6 @@ __all__ = [
     "api_harness_profile_delete",
     "api_harness_profile_get",
     "api_harness_profile_put",
+    "api_server_pools",
     "install",
 ]

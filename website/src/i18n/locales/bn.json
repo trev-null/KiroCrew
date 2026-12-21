@@ -13352,10 +13352,7 @@
         "chat_runtime_sharing_harness_desc": "চালু থাকলে এই হারনেসের নতুন চ্যাট একটি ব্যাকগ্রাউন্ড প্রোগ্রাম ভাগ করে। বন্ধ থাকলে প্রতিটি চ্যাট নিজের প্রোগ্রাম চালায়।",
         "conductor_worker_guidance": "conductor চ্যাটের জন্য ওয়ার্কার নির্দেশনা",
         "conductor_worker_guidance_desc": "conductor চ্যাট {{rulesGlobal}} (ডিফল্টভাবে) বা ওয়ার্কস্পেসের {{rulesProject}} ফোল্ডারের conductor.md মেনে চলে, আর {{global}} (ডিফল্টভাবে) বা ওয়ার্কস্পেসের {{project}} ফোল্ডারের নোট ওয়ার্কারকে দিতে পারে, বিবরণ দেখে প্রতিটি কাজের জন্য বেছে নেওয়া। ফাইল শুধু নোট যোগ করে, টুল বা অ্যাক্সেস নয়।",
-        "conductor_worker_guidance_doc": "conductor.md আর workers/ ফোল্ডার কীভাবে কাজ করে",
-        "runner_pools": "এনভায়রনমেন্ট গ্রুপ",
-        "runner_pools_desc": "সেশন এনভায়রনমেন্ট গ্রুপ হিসেবে শেয়ার করুন, যেগুলোর মধ্যে সবার চ্যাট ভাগ হয়, আর একটি ব্যস্ত থাকলে অন্য গ্রুপে যায়।",
-        "runner_pools_needs_environments": "সেশন এনভায়রনমেন্ট দরকার"
+        "conductor_worker_guidance_doc": "conductor.md আর workers/ ফোল্ডার কীভাবে কাজ করে"
       },
       "kasBundleCard": {
         "installed": "বিল্ট-ইন ইঞ্জিন {{version}}",
@@ -22761,6 +22758,12 @@
         "step_until": "{{group}}, {{percent}}% পর্যন্ত",
         "label": "ফলব্যাক ক্রম"
       }
+    },
+    "remoteServer": {
+      "title": "রিমোট সার্ভার",
+      "pools": "রানার পুল",
+      "noPools": "{{name}}-এ তুমি ব্যবহার করতে পারো এমন কোনো রানার পুল নেই।",
+      "free": "{{free}}টি খালি"
     }
   },
   "crewEditorNext": {

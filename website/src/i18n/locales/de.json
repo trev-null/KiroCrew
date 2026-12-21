@@ -13352,10 +13352,7 @@
         "chat_runtime_sharing_harness_desc": "An: Neue Chats auf diesem Harness teilen sich ein Hintergrundprogramm. Aus: Jeder Chat startet sein eigenes.",
         "conductor_worker_guidance": "Worker-Anleitungen für Conductor-Chats",
         "conductor_worker_guidance_desc": "Ein Conductor-Chat folgt conductor.md aus {{rulesGlobal}} (standardmäßig) oder {{rulesProject}} im Workspace und kann einem Worker Notizen aus {{global}} (standardmäßig) oder {{project}} im Workspace mitgeben, pro Aufgabe nach Beschreibung ausgewählt. Dateien fügen nur Notizen hinzu, nie Tools oder Zugriffe.",
-        "conductor_worker_guidance_doc": "So funktionieren conductor.md und der Ordner workers/",
-        "runner_pools": "Umgebungsgruppen",
-        "runner_pools_desc": "Teile Sitzungsumgebungen als Gruppen, auf die die Chats aller verteilt werden, mit Ausweichen auf eine andere Gruppe, wenn eine ausgelastet ist.",
-        "runner_pools_needs_environments": "Braucht Sitzungsumgebungen"
+        "conductor_worker_guidance_doc": "So funktionieren conductor.md und der Ordner workers/"
       },
       "kasBundleCard": {
         "installed": "Integrierte Engine {{version}}",
@@ -22761,6 +22758,12 @@
         "step_until": "{{group}} bis {{percent}} % voll",
         "label": "Ausweichreihenfolge"
       }
+    },
+    "remoteServer": {
+      "title": "Remote-Server",
+      "pools": "Runner-Pools",
+      "noPools": "Auf {{name}} gibt es keine Runner-Pools, die du nutzen kannst.",
+      "free": "{{free}} frei"
     }
   },
   "crewEditorNext": {
