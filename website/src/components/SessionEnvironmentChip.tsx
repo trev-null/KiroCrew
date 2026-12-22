@@ -5,10 +5,10 @@ import { Popover, PopoverContent, PopoverTrigger } from './ui/popover'
 import { useTranslation } from 'react-i18next'
 import { Check, Cloud, Folder, Laptop, Layers, Loader2, Lock, Server } from 'lucide-react'
 import { BoxdIcon, CoderIcon, FlyIcon } from './BrandIcon'
-import { api, type SessionEnvironmentProfile, type SlotEnvironment } from '../api/client'
+import { api, type SessionEnvironmentProfile } from '../api/client'
 import { ApiError, apiErrorCode } from '../api/apiError'
 import ErrorNotice from './ErrorNotice'
-import { SLOT_ENVIRONMENT_RETRY, START_POLL_MS, slotEnvironmentQueryKey, useEnvironmentStartLabel } from './sessionEnvironmentHooks'
+import { SLOT_ENVIRONMENT_RETRY, START_POLL_MS, publishSlotEnvironment, slotEnvironmentQueryKey, useEnvironmentStartLabel } from './sessionEnvironmentHooks'
 import { agentSwitchFailureMessage } from '../utils/agentSwitchFeedback'
 import { fmtNumber } from '../i18n/format'
 import {
@@ -156,18 +156,7 @@ function SlotEnvironmentChip({ slot, disabled, compact }: Props) {
   const start = useEnvironmentStartLabel(slot, !!disabled)
   const choose = useMutation({
     mutationFn: (profile: string | null) => api.setChatSlotEnvironment(slot, profile),
-    onSuccess: async (result) => {
-      // A placement read started before this switch (opening the menu refetches)
-      // would land the old choice over this one: cancel it, publish, re-read.
-      await queryClient.cancelQueries({ queryKey: key })
-      queryClient.setQueryData<SlotEnvironment>(key, (old) => {
-        if (old && result.applies === 'next_message') {
-          return { ...old, next: result.profile === old.profile ? null : { profile: result.profile } }
-        }
-        return old ? { ...old, profile: result.profile, provider: result.profile ? old.profiles.find(p => p.id === result.profile)?.provider : null } : old
-      })
-      void queryClient.invalidateQueries({ queryKey: key })
-    },
+    onSuccess: (result) => publishSlotEnvironment(queryClient, slot, result),
   })
   // A failed switch stays beside the chip until the next pick or a dismiss, and
   // names both ends: where it was going and where the chat still runs.
