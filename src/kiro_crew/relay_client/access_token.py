@@ -73,6 +73,7 @@ from kiro_crew.embedding.catalog import COMPONENT_IDS
 from kiro_crew.embedding.claims import EMBED_COMPONENTS_CLAIM, EMBED_ORIGIN_CLAIM
 from kiro_crew.embedding.origins import OriginError, normalize_origin
 from kiro_crew.relay_client.protocol import ENDPOINT_ID_RE, USER_ID_RE
+from kiro_crew.relay_client.proxy_env import env_proxy_for
 
 logger = logging.getLogger(__name__)
 
@@ -283,9 +284,6 @@ def parse_key_set(raw: bytes) -> Dict[str, ec.EllipticCurvePublicKey]:
 async def fetch_key_set(url: str) -> bytes:
     """GET *url* over HTTPS with the relay client's proxy rule, capped in time and size."""
     import aiohttp
-
-    # Imported here: connection.py imports the ingress, which imports this module.
-    from kiro_crew.relay_client.connection import env_proxy_for
 
     timeout = aiohttp.ClientTimeout(total=KEY_SET_FETCH_TIMEOUT_SECONDS)
     async with aiohttp.ClientSession(trust_env=False, timeout=timeout) as session:

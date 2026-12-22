@@ -15,10 +15,11 @@ import os
 import re
 import shutil
 import time
+from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import Any, Callable, Iterable, Iterator, NamedTuple, Optional
+from typing import Any, Callable, Iterable, NamedTuple, Optional
 
 from kiro_crew.atomic_write import atomic_write
 from kiro_crew.coder.client import CoderClient, CoderClientError
@@ -129,6 +130,13 @@ class SessionEnvironmentChoices:
     def _marker(self, session_key: str) -> Path:
         digest = hashlib.sha256(session_key.encode("utf-8")).hexdigest()[:32]
         return self.bound_dir / digest
+
+    @contextmanager
+    def _locked(self) -> Iterator[None]:
+        """Hold the choices file lock for one read-modify-write."""
+        with open(self.lock_path, "a+b", opener=owner_only_opener_for(self.lock_path)) as lock_fd:
+            with file_lock(lock_fd.fileno(), exclusive=True, required=True):
+                yield
 
     def _mark_bound(self, session_key: str) -> None:
         mkdirs_owner_only(self.bound_dir)
@@ -266,46 +274,47 @@ class SessionEnvironmentChoices:
         if self.resolve(parent_key) is None and not self._may_be_bound(child_key):
             return None
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        with open(self.lock_path, "a+b", opener=owner_only_opener_for(self.lock_path)) as lock_fd:
-            with file_lock(lock_fd.fileno(), exclusive=True, required=True):
-                sessions = self._read()
-                before = set(sessions)
-                if self._may_be_computer_bound(child_key):
-                    # A continuing child's lost row must not be replaced by its parent's.
-                    self.resolve_choice(child_key)
-                parent = self.resolve_choice(parent_key)
-                prior = sessions.get(child_key)
-                if parent is None and "parent" in (prior or {}):
-                    # A continuation whose finished parent's row has aged out keeps
-                    # its own placement -- profile and provider -- since an
-                    # environment is fixed for a session's life.
-                    parent = self.resolve_choice(child_key)
-                if parent is None:
-                    if sessions.pop(child_key, None) is not None:
-                        self._write(_pruned(sessions), before)
-                    elif self._may_be_bound(child_key):
-                        raise SessionEnvironmentUnavailable(
-                            "this session's environment choice is missing"
-                        )
-                    return None
-                profile, owner, provider = parent
-                if provider == CONNECTED_COMPUTER_PROVIDER_ID and self._computer_preview_off():
-                    return None
-                sessions[child_key] = {
-                    "provider": provider,
-                    "configuration": profile,
-                    "parent": owner,
-                }
-                self._write(_pruned(sessions), before)
-                if provider != CONNECTED_COMPUTER_PROVIDER_ID:
-                    self._computer_marker(child_key).unlink(missing_ok=True)
-                return profile
+        with self._locked():
+            sessions = self._read()
+            before = set(sessions)
+            if self._may_be_computer_bound(child_key):
+                # A continuing child's lost row must not be replaced by its parent's.
+                self.resolve_choice(child_key)
+            parent = self.resolve_choice(parent_key)
+            prior = sessions.get(child_key)
+            if parent is None and "parent" in (prior or {}):
+                # A continuation whose finished parent's row has aged out keeps
+                # its own placement -- profile and provider -- since an
+                # environment is fixed for a session's life.
+                parent = self.resolve_choice(child_key)
+            if parent is None:
+                if sessions.pop(child_key, None) is not None:
+                    self._write(_pruned(sessions), before)
+                elif self._may_be_bound(child_key):
+                    raise SessionEnvironmentUnavailable(
+                        "this session's environment choice is missing"
+                    )
+                return None
+            profile, owner, provider = parent
+            if provider == CONNECTED_COMPUTER_PROVIDER_ID and self._computer_preview_off():
+                return None
+            sessions[child_key] = {
+                "provider": provider,
+                "configuration": profile,
+                "parent": owner,
+            }
+            self._write(_pruned(sessions), before)
+            if provider != CONNECTED_COMPUTER_PROVIDER_ID:
+                self._computer_marker(child_key).unlink(missing_ok=True)
+            return profile
 
     def forget_inherited(self, child_key: str) -> bool:
         """Mark ``child_key``'s :meth:`inherit` row ended; True if marked. Kept for
         :data:`ENDED_ROW_TTL_SECS` so its continuations still resolve remote."""
         if not child_key or len(child_key) > _MAX_SESSION_KEY:
             raise ValueError("session key is invalid")
+        # Not `_locked()`: only a missing directory, found by this open, means
+        # nothing was ever bound; the critical section's own errors propagate.
         try:
             lock_fd = open(self.lock_path, "a+b", opener=owner_only_opener_for(self.lock_path))
         except FileNotFoundError:
@@ -369,7 +378,7 @@ class SessionEnvironmentChoices:
         if not session_key or len(session_key) > _MAX_SESSION_KEY:
             raise ValueError("session key is invalid")
         row = None if profile_id is None else _choice_row(profile_id, provider, placement)
-        with self._locked() as sessions:
+        with self._locked_rows() as sessions:
             held = sessions.get(session_key)
             if row is not None and isinstance(held, dict) and _same_choice(held, row):
                 # A start recording its lease must not drop the pick that waits.
@@ -381,7 +390,7 @@ class SessionEnvironmentChoices:
         """Keep one more placement value on the row ``session_key`` has; no row, no-op."""
         if key not in _PLACEMENT_KEYS or not value or len(value) > _PLACEMENT_VALUE_MAX:
             raise ValueError("placement is invalid")
-        with self._locked() as sessions:
+        with self._locked_rows() as sessions:
             row = sessions.get(session_key)
             if isinstance(row, dict) and row.get(key) != value:
                 self._put(sessions, set(sessions), session_key, {**row, key: value})
@@ -424,7 +433,7 @@ class SessionEnvironmentChoices:
         pick: dict[str, Any] = (
             {} if profile_id is None else _choice_row(profile_id, provider, placement)
         )
-        with self._locked() as sessions:
+        with self._locked_rows() as sessions:
             row = sessions.get(session_key)
             if not isinstance(row, dict):
                 return False
@@ -449,7 +458,7 @@ class SessionEnvironmentChoices:
     def take_next(self, session_key: str) -> Optional[dict[str, Any]]:
         """Make the waiting pick the session's choice; the row it replaced, for
         :meth:`put_back`, or None when no pick waited."""
-        with self._locked() as sessions:
+        with self._locked_rows() as sessions:
             row = sessions.get(session_key)
             pick = row.get(_NEXT_KEY) if isinstance(row, dict) else None
             if not isinstance(pick, dict):
@@ -459,16 +468,15 @@ class SessionEnvironmentChoices:
 
     def put_back(self, session_key: str, row: dict[str, Any]) -> None:
         """Undo :meth:`take_next`: the session runs on ``row`` and its pick waits again."""
-        with self._locked() as sessions:
+        with self._locked_rows() as sessions:
             self._put(sessions, set(sessions), session_key, row)
 
     @contextmanager
-    def _locked(self) -> Iterator[dict[str, dict[str, Any]]]:
+    def _locked_rows(self) -> Iterator[dict[str, dict[str, Any]]]:
         """The rows, read under the store's exclusive lock and held through the block."""
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        with open(self.lock_path, "a+b", opener=owner_only_opener_for(self.lock_path)) as lock_fd:
-            with file_lock(lock_fd.fileno(), exclusive=True, required=True):
-                yield self._read()
+        with self._locked():
+            yield self._read()
 
 
 class NextChoice(NamedTuple):
