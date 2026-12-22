@@ -894,7 +894,7 @@ class LeaseService:
         return rules.snapshot_retention_days if rules is not None and rules.snapshots else 0
 
     def _put_away(self, lease: RunnerLease, reason: str, actor: Member | str) -> RunnerLease:
-        """``lease`` is idle and keeps its runner no longer: suspend it, else save it, else
+        """``lease`` is idle and its runner is to let it go: suspend it, else save it, else
         end it for ``reason``."""
         suspended = self.suspender.begin(lease, actor)
         if suspended is not None:
@@ -929,7 +929,7 @@ class LeaseService:
         return True
 
     def stop_saving(self, lease: RunnerLease) -> None:
-        """No longer wait for the lease's snapshot being saved."""
+        """Stop waiting for the lease's snapshot being saved."""
         self.ctx.store.drop_work(lease.id, [ACTION_LEASE_SAVE])
         snapshots.remove_unfinished(self.ctx, lease.id)
 
