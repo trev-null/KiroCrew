@@ -231,6 +231,9 @@ and the runner-side routes) and `api` (the HTTP routes).
   across the pools given in order: a plan no pool can ever meet is refused
   `unsatisfiable` (409) with the missing fact, a person outside every pool gets
   `not_member` (403), and a plan with no free runner leaves the lease `waiting`.
+  The pool a lease lands on sets its hold and idle rules, at once or after a
+  wait (`_landing_rules`): a hold somebody chose is kept up to that pool's
+  `hold.max_minutes`, and the shortest idle limit set wins.
   A placed lease queues `lease_start` work (the work row names it in
   `lease_id`). The answer carries the lease's secret once (below). The runner's report turns it
   `active`. `release` holds it for the pool's `hold.minutes` (or ends it past
@@ -418,7 +421,9 @@ and the runner-side routes) and `api` (the HTTP routes).
   key, which a shared claude runtime names in the request's harness environment,
   are taken out there and given to the servers it runs, so their calls are
   attested to the gateway and the runner never sees them; a local-only server
-  (`session_environment.LOCAL_ONLY_SERVERS`: computer use, cron) is left out, and
+  (`session_environment.LOCAL_ONLY_SERVERS`: computer use, cron) is left out, by
+  the runtime too (`acp.remote_engine.carried_servers`), so a session's start
+  never waits for a server the engine was not told of, and
   `kirocrew-core` refuses its local-only tools for the chat as for every remote
   session. The host swaps each placeholder for a bridge
   (`private_servers.session_mcp_bridge`, `python3 -I -m` in a lease container, the
