@@ -9,13 +9,13 @@ sign_in_relay`): its session host is sent a **grant** in the credential's place
 A grant names a lease, a chat, a member and a harness, under this server's own mark, and
 is of no use but here: the request must also come from the runner that holds the lease.
 What it allows is read each time, so an ended lease, a removed sign-in, a disabled member
-or a folder no longer shared stops it at once.
+or a folder's sharing taken back stops it at once.
 
 On a lease someone else may run agents on too, a grant runs a model only while something
-its member asked of the chat is under way (:class:`RunningTurns`): a turn, or opening it. In a lease without a container of its
-own, as in a cloud sandbox, another member's agent may be able to act as the runner; so
-it could spend a member's account at most beside a turn of theirs, and never take the
-credential away.
+its member asked of the chat is under way (:class:`RunningTurns`): a turn, or opening it.
+In a lease without a container of its own, as in a cloud sandbox, another member's agent
+may be able to act as the runner; so it could spend a member's account at most beside a
+turn of theirs, and never take the credential away.
 """
 
 from __future__ import annotations
@@ -89,7 +89,7 @@ class RunningTurns:
         if isinstance(msg, dict) and "id" in msg and "method" not in msg:
             turns.pop((str(frame.get("session")), str(frame.get("to")), json.dumps(msg["id"])), "")
         elif frame.get("type") == contract.TYPE_STATE and isinstance(frame.get("sessions"), dict):
-            # What a host that dialed again no longer runs ended while it was away.
+            # What a host that dialed again does not run ended while it was away.
             leg, sessions = self._legs.get(lease_id, 0), frame["sessions"]
             for key, (_member, sent_on) in list(turns.items()):
                 said = sessions.get(key[0])
