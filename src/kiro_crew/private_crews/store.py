@@ -933,11 +933,20 @@ class Store(
         return str(row["member_id"])
 
     # -- leader leases ---------------------------------------------------------------
-    def hold_leader(self, name: str, holder: str, ttl: float) -> bool:
+    def hold_leader(
+        self,
+        name: str,
+        holder: str,
+        ttl: float,
+        *,
+        on_lapse: Optional[Callable[[sqlite3.Connection, float], None]] = None,
+    ) -> bool:
         """Take or keep the lease ``name`` for ``holder``; ``False`` while another holds it.
 
         Lets several server processes share one database while only one of them
-        runs a loop that must run once (the lease sweep).
+        runs a loop that must run once (the lease sweep). ``on_lapse`` is called
+        in the same transaction with the seconds nobody held a lease that was held
+        before (:mod:`.pools.leadership`).
         """
         now = self.clock()
         with self._tx() as db:
@@ -946,6 +955,8 @@ class Store(
             ).fetchone()
             if row is not None and row["holder"] != holder and row["expires_at"] > now:
                 return False
+            if on_lapse is not None and row is not None and row["expires_at"] < now:
+                on_lapse(db, now - row["expires_at"])
             db.execute(
                 "INSERT INTO leader_leases (name, holder, expires_at) VALUES (?, ?, ?)"
                 " ON CONFLICT (name) DO UPDATE SET holder = excluded.holder,"
@@ -955,7 +966,13 @@ class Store(
         return True
 
     def release_leader(self, name: str, holder: str) -> None:
-        self._run("DELETE FROM leader_leases WHERE name = ? AND holder = ?", (name, holder))
+        """Let another process take ``name`` now; the row stays, to say when it was let go."""
+        now = self.clock()
+        self._run(
+            "UPDATE leader_leases SET expires_at = ?"
+            " WHERE name = ? AND holder = ? AND expires_at > ?",
+            (now, name, holder, now),
+        )
 
     # -- audit ----------------------------------------------------------------------
     def audit(self, actor: str, action: str, target: str = "", **detail: Any) -> None:

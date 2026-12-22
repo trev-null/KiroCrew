@@ -394,6 +394,7 @@ if TYPE_CHECKING:  # the forwarded names, visible to type checkers and IDEs
         _raise_taskkill_error,
         _run_cleanup_shielded,
         _shares_own_process_group,
+        _signal_matching,
         _signal_pinned_pid,
         kill_and_reap,
         kill_pid_async,
