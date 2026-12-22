@@ -26,6 +26,5 @@ developer flag (``session_environment.session_environments_enabled``) and the
 Session Environments feature preview (Settings > Developer > Feature Previews). With
 either off no row is placed, no lease is taken and the routes report the
 feature off. Spec:
-``docs/system-specs/modules/providers.md`` ("Runner pools and runner profiles");
-design: ``docs/request-for-change/rfc-runner-pools.md``.
+``docs/system-specs/modules/providers.md`` ("Runner pools and runner profiles").
 """

@@ -131,8 +131,8 @@ other.
 Earlier releases hosted Crews on the server: a sandbox per Crew on a registered
 runner, a relay to it under a wildcard Crew domain, run-as identities, shares,
 hosted sign-in and a Crew switcher. That was withdrawn
-([rfc-private-shared-crews](../../request-for-change/rfc-private-shared-crews.md),
-"Hosting withdrawn"). What remains of it is only what keeps an upgraded server starting:
+([rfc-shared-runners](../../request-for-change/rfc-shared-runners.md),
+"Alternatives considered"). What remains of it is only what keeps an upgraded server starting:
 
 * **Config.** `crew_domain`, `region`, `sandboxes`, `limits` and `run_as` are
   `config.RETIRED_KEYS`: a `server.json` holding one loads, with a warning
@@ -187,7 +187,7 @@ answer. Every runner makes itself non-dumpable
 
 ### Runner pools (`private_crews.pools`)
 
-Design and phases: [rfc-private-crews-runner-pools](../../request-for-change/rfc-private-crews-runner-pools.md).
+Design and phases: [rfc-shared-runners](../../request-for-change/rfc-shared-runners.md).
 The package is `model` (settings, runner facts, requirements, demand: pure),
 `placement` (which runner, pure, seeded), `store_pools` (the `PoolRecords`
 mixin and schema step 2), `leases` (`LeaseService`), `runner_routes` (enrollment

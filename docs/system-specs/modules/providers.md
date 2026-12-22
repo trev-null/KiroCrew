@@ -119,8 +119,8 @@ without a Coder command.
 ### Runner pools and runner profiles
 
 Runner pools extend Session Environments so many people share remote compute
-(`runner_pools/`; design and rationale:
-[rfc-runner-pools](../../request-for-change/rfc-runner-pools.md)). Everything is
+(`runner_pools/`). This gateway-local design was replaced by the server's pools
+([rfc-shared-runners](../../request-for-change/rfc-shared-runners.md)). Everything is
 behind Session Environments' two switches (`runner_pools/flag.py`): its developer
 flag (`session_environments_enabled`) and its Feature Preview,
 `dashboard.feature_previews.session_environments`

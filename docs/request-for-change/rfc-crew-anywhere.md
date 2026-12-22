@@ -24,13 +24,12 @@ superseded-by: []
   `d22a597e6`.
 - Two halves, one name. **Branding** changes how a Crew's dashboard looks.
   **Embedding** lets another web console frame chosen dashboard components. Each
-  half ships and can be refused on its own. Section 6.3 is the one place they
-  meet [rfc-private-shared-crews](rfc-private-shared-crews.md).
+  half ships and can be refused on its own.
 
 ## 1. Summary
 
-An operator who runs a Crew for other people, an internal platform team or a
-Private Shared Crews server, wants it to look like their product and to show up
+An operator who runs a Crew for other people, such as an
+internal platform team, wants it to look like their product and to show up
 inside the consoles their people already use. Today they can do neither without
 forking the frontend.
 
@@ -181,31 +180,6 @@ its own name and help desk.
 - **CLI.** `kirocrew embed` manages hosts and mints for an operator. It is not
   LLM-facing; the routes refuse every embed session and every teammate.
 
-### 6.3 With a Private Shared Crews server
-
-*Superseded: the Private Shared Crews server no longer hosts Crews
-([rfc-private-shared-crews](rfc-private-shared-crews.md), section 11), so `join`
-and the server's relay are gone, and since 2026-12-21 the server has no
-organization branding at all: no product name, colour, logo or mascot, no
-Branding settings section and no `branding` key (a config that still holds one
-loads with a warning). Nothing writes `managed_fields` any more. Kept as
-history; a gateway's own Branding (6.1) and Embedding (6.2) are unchanged.*
-
-Both halves work on a hosted Crew through the server rather than the Crew's own
-routes ([rfc-private-shared-crews](rfc-private-shared-crews.md)):
-
-- **Organization branding.** The server's `branding` section is validated with the
-  Crew's own field rules and written into every hosted Crew by `join`, which lists
-  each field in `managed_fields`. An owner write to a managed field is refused 409
-  `white_label_managed`; the panel shows those fields read-only. A Crew not hosted
-  that way has an empty list.
-- **Relay-verified grants.** A hosted Crew is embedded through the server's relay,
-  not a link token. The server's ES256 access token carries `embed_origin` and
-  `embed_components`; the relay client reads them only from a token that verified
-  (`relay_client.access_token.embed_grant`) and stamps them beside the caller, and
-  `policy.enforce_relay_embed` applies the same rules as section 6.2 against the
-  Crew's own live config. A client-sent copy of the stamp never survives.
-
 ## 7. Backward compatibility
 
 Compatible. With no `dashboard.white_label` the served shell and manifest are byte
@@ -240,7 +214,6 @@ leaves; `test_sandbox_governance_mask.py` places each in exactly one disposition
 | 2 | Brand accent and theme lock. | The accent meets the contrast floor in both modes for every `#rrggbb`; High Contrast is untouched; a locked theme refuses a mode change and accepts the same values re-sent. |
 | 3 | Embedding: config, catalogue, owner mint, scope, framing, cookies, revocation, `/embed/*`, protocol. | An owner-admin route is 403 `embed_scope` from an embed session in every middleware branch; removing the origin ends the session at the next request; no response outside an embed session gains a frame ancestor. |
 | 4 | Host keys, `kirocrew embed`, the SDK package. | A host key mints only for its own origins; deleting the host ends its sessions; the SDK's protocol copy equals the frame's (parity test). |
-| 5 | *Superseded with 6.3: no server writes managed branding or mints relay-verified grants.* Organization-managed branding and relay-verified grants. | A managed field refuses an owner write with 409; a forged `x-kiro-relay-embed` header from a client never reaches the policy. |
 
 Phases 1 and 3 are independent of each other.
 
@@ -283,8 +256,7 @@ Phases 1 and 3 are independent of each other.
 Backend: `test_white_label_config.py`, `test_white_label_assets.py`,
 `test_white_label_shell.py`, `test_white_label_routes.py`;
 `test_embedding_config.py`, `test_embedding_tokens.py`, `test_embedding_routes.py`,
-`test_embedding_hosts.py`, `test_embedding_cli.py`, `test_embed_sdk.py`, and for
-section 6.3 `test_kiro_relay_embed_grant.py` and `test_private_crews_relay_embed.py`.
+`test_embedding_hosts.py`, `test_embedding_cli.py` and `test_embed_sdk.py`.
 Frontend: the brand accent's contrast and parity tests, `embedProtocolParity.test.ts`,
 and the frame's host-channel tests. Each phase's PR carries a browser run: a mock
 console on another origin frames a component, themes it, and loses it when the

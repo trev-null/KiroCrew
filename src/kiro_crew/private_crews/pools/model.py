@@ -2,7 +2,7 @@
 
 Pure: nothing here reads the store or the clock. :mod:`.placement` picks a
 runner, :mod:`.store_pools` keeps the records and :mod:`.leases` drives a lease
-through its states. Design: ``docs/request-for-change/rfc-private-crews-runner-pools.md``;
+through its states. Design: ``docs/request-for-change/rfc-shared-runners.md``;
 contract: ``docs/system-specs/modules/private-crews.md`` section 4, Runner pools.
 """
 
