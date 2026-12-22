@@ -49,11 +49,11 @@ def _declaration(request: web.Request) -> Optional[Any]:
 
 
 def _signed_in(name: str) -> bool:
-    from kiro_crew.config.paths import config_dir
+    from kiro_crew.config.paths import data_home
     from kiro_crew.secrets.vault import SecretVault
 
     try:
-        return SecretVault(config_dir()).get(name) is not None
+        return SecretVault(data_home()).get(name) is not None
     except Exception:  # noqa: BLE001 -- an unreadable vault holds nothing to show
         return False
 
@@ -154,7 +154,7 @@ async def api_remote_login_cancel(request: web.Request) -> web.Response:
 
 async def api_remote_login_forget(request: web.Request) -> web.Response:
     """DELETE: forget the token this computer keeps for remote servers."""
-    from kiro_crew.config.paths import config_dir
+    from kiro_crew.config.paths import data_home
     from kiro_crew.secrets.vault import SecretVault
 
     denied = await _gate(request, "harness_remote_login.forget")
@@ -166,7 +166,7 @@ async def api_remote_login_forget(request: web.Request) -> web.Response:
     name = declaration.remote_login_env
 
     def forget() -> bool:
-        vault = SecretVault(config_dir())
+        vault = SecretVault(data_home())
         if vault.get(name) is None:
             return False
         vault.delete_sync(name)

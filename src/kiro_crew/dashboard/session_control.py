@@ -316,6 +316,7 @@ if TYPE_CHECKING:  # every owner-defined name this module forwards, for type che
         _KEPT_PLACEMENT,
         NewEnvironment,
         _environment_like,
+        _forked_from,
         environment_for_child,
         forget_placement,
         place_child,

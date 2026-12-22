@@ -69,6 +69,7 @@ from kiro_crew.acp.kas_transport import (
     METHOD_KAS_AUTH_GET_ACCESS_TOKEN,
 )
 from kiro_crew.acp.structured_error_data import SESSION_HOST_REFUSAL_DATA
+from kiro_crew.jsonl_util import bounded_records
 from kiro_crew.owner_only_files import mkdirs_owner_only, owner_only_opener
 from kiro_crew.private_crews.sandboxes import lease_kas_engine, session_open_state
 from kiro_crew.private_crews.sandboxes.base import SandboxError
@@ -98,6 +99,9 @@ REDIAL_MAX = 30.0
 BEAT_SECONDS = 30.0
 _LINE_LIMIT = contract.MAX_FRAME_BYTES
 _NOT_SHARED = "no Kiro sign-in was shared with this server"
+#: The longest history line read back. The file is in the lease, where the agent may
+#: write it, so a line no frame could have made is skipped, not held.
+_RECORD_CAP = contract.MAX_FRAME_BYTES + contract.MAX_ADDED_BYTES
 _ALLOW_KINDS = ("allow_once", "allow_always")
 
 
@@ -109,9 +113,10 @@ def harness_argv(harness: str, *, in_container: bool = False) -> list[str]:
     from kiro_crew.agent_sdk.backends import (
         ACP_BACKEND_KAS,
         ACP_BACKEND_KIRO,
+        ACP_BACKEND_LAUNCH,
+        ACP_BACKEND_PROCESS_NAMES,
         backend_from_stored,
     )
-    from kiro_crew.agent_sdk.backends_launch import ACP_BACKEND_LAUNCH, ACP_BACKEND_PROCESS_NAMES
 
     backend = backend_from_stored(harness)
     if not isinstance(backend, str):
@@ -1014,12 +1019,12 @@ class SessionHost:
         path = self.dir / HISTORY_FILE
         if path.is_file():
             kept: list[str] = []
-            with open(path, encoding="utf-8") as f:
-                for line in f:
+            with open(path, "rb") as f:
+                for line in bounded_records(f, path, cap=_RECORD_CAP):
                     try:
                         frame = json.loads(line)
                         seq = frame.get("seq", 0)
-                    except (ValueError, AttributeError):
+                    except (ValueError, AttributeError, RecursionError):
                         continue
                     if not isinstance(seq, int) or seq <= after:
                         continue
@@ -1036,9 +1041,9 @@ class SessionHost:
         path = self.dir / HISTORY_FILE
         last = 0
         if path.is_file():
-            with open(path, encoding="utf-8") as f:
-                for line in f:
-                    with contextlib.suppress(ValueError, AttributeError):
+            with open(path, "rb") as f:
+                for line in bounded_records(f, path, cap=_RECORD_CAP):
+                    with contextlib.suppress(ValueError, AttributeError, RecursionError):
                         seq = json.loads(line).get("seq", 0)
                         if isinstance(seq, int):
                             last = max(last, seq)
@@ -1046,10 +1051,26 @@ class SessionHost:
 
     def _saved(self, name: str) -> dict[str, Any]:
         try:
+            return self._saved_for_update(name)
+        except OSError:
+            return {}
+
+    def _saved_for_update(self, name: str) -> dict[str, Any]:
+        """What ``name`` holds. One that is there and cannot be read raises, so that
+        a write never puts one chat's row in place of every chat's."""
+        try:
             saved = json.loads((self.dir / name).read_text(encoding="utf-8"))
-        except (OSError, ValueError, RecursionError):
+        except (FileNotFoundError, ValueError, RecursionError):
             return {}
         return saved if isinstance(saved, dict) else {}
+
+    def _keep(self, name: str, key: str, value: Any) -> None:
+        """Set ``key`` in ``name``. The chat goes on when it cannot be kept: only a
+        restarted harness reads it."""
+        try:
+            self._save(name, {**self._saved_for_update(name), key: value})
+        except OSError as exc:
+            logger.warning("lease %s: %s was not saved (%s)", self.lease_id, name, exc)
 
     def _save(self, name: str, saved: dict[str, Any]) -> None:
         tmp = self.dir / f"{name}.{os.getpid()}.tmp"
@@ -1070,10 +1091,10 @@ class SessionHost:
         session.own_tools = session.about is not None
         tools = placeholders((msg.get("params") or {}).get("mcpServers"))
         if tools != self._saved_tools(session.key):
-            self._save(TOOLS_FILE, {**self._saved(TOOLS_FILE), session.key: tools})
+            self._keep(TOOLS_FILE, session.key, tools)
 
     def _save_session(self, key: str, acp_session: str) -> None:
-        self._save(SESSIONS_FILE, {**self._saved_sessions(), key: acp_session})
+        self._keep(SESSIONS_FILE, key, acp_session)
 
 
 def _trusting_answer(msg: dict[str, Any]) -> Optional[dict[str, Any]]:

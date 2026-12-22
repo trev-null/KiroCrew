@@ -48,6 +48,8 @@ logger = logging.getLogger(__name__)
 TOKEN_ENV = "KIROCREW_PRIVATE_CREWS_SCALE_TOKEN"
 DEFAULT_INTERVAL = 30.0
 _TIMEOUT = aiohttp.ClientTimeout(total=20)
+#: The wait between two readings.
+_pause = asyncio.sleep
 EXIT_OK = 0
 EXIT_USAGE = 2
 
@@ -304,7 +306,7 @@ async def _serve(scaler: Scaler, interval: float, once: bool) -> int:
                     return 1
             if once:
                 return EXIT_OK
-            await asyncio.sleep(interval)
+            await _pause(interval)
 
 
 __all__ = [

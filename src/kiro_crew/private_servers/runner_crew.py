@@ -278,6 +278,8 @@ class CrewChannel:
         except asyncio.TimeoutError as exc:
             raise ConnectionError("the runner did not answer in time") from exc
         finally:
+            if ask.done() and not ask.cancelled():
+                ask.exception()  # read here: a send that failed first left it unread
             self._asks.pop(ask_id, None)
 
 

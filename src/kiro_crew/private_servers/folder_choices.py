@@ -47,12 +47,12 @@ def parse_choice_id(value: object) -> Optional[tuple[str, str]]:
     """``(server_id, folder_id)`` for a folder picker id, or ``None`` for any other id."""
     if not isinstance(value, str):
         return None
-    found = _CHOICE_RE.match(value)
+    found = _CHOICE_RE.fullmatch(value)
     return (found.group(1), found.group(2)) if found else None
 
 
 def is_session_key(value: object) -> bool:
-    return isinstance(value, str) and bool(_SESSION_RE.match(value))
+    return isinstance(value, str) and bool(_SESSION_RE.fullmatch(value))
 
 
 def folder_row(server: dict[str, str], folder: dict[str, Any]) -> Optional[dict[str, object]]:

@@ -10,6 +10,7 @@ Spec: ``docs/system-specs/modules/private-crews.md`` section 4, Runner pools.
 
 from __future__ import annotations
 
+import shlex
 import sys
 from pathlib import Path
 from typing import Any
@@ -222,7 +223,7 @@ async def test_a_purge_removes_every_lease_container_with_its_volumes(
     log = tmp_path / "engine.log"
     engine = tmp_path / "engine"
     engine.write_text(
-        f'#!/bin/sh\necho "$@" >> {log}\n'
+        f'#!/bin/sh\necho "$@" >> {shlex.quote(str(log))}\n'
         'if [ "$1" = ps ]; then case "$4" in label=*) echo c1; echo c2;; *) echo c2;; esac; fi\n',
         encoding="utf-8",
     )

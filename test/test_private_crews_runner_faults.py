@@ -164,7 +164,7 @@ async def test_results_too_long_for_one_report_go_in_several(tmp_path: Path) -> 
 async def test_a_slow_pass_over_the_sandboxes_keeps_its_lead(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(cloud_runners, "LEAD_RENEW_SECONDS", 0.001)
+    monkeypatch.setattr(cloud_runners, "LEAD_RENEW_SECONDS", 0)
     async with world(tmp_path) as w:
         fake = FakeProvider()
         service = await cloud_service(w, fake)

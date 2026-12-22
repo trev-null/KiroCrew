@@ -34,12 +34,12 @@ MAX_BODY_BYTES = 56 * (1 << 20)
 _NO_STORE = {"Cache-Control": "no-store"}
 
 
-def _answer(body: dict[str, Any], status: int = 200) -> web.Response:
-    return web.json_response(body, status=status, headers=_NO_STORE)
+def _answer(body: dict[str, Any]) -> web.Response:
+    return web.json_response(body, headers=_NO_STORE)
 
 
 def _error(message: str, code: str, status: int) -> web.Response:
-    return _answer({"error": message, "code": code}, status)
+    return web.json_response({"error": message, "code": code}, status=status, headers=_NO_STORE)
 
 
 async def _caller(request: web.Request) -> tuple[str, Optional[web.Response]]:

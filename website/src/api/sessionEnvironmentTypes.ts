@@ -1,5 +1,5 @@
 /** What a chat's session environment endpoints answer. Import these from `api/client`. */
-import type { RunnerAvailability } from './instances'
+import type { RunnerAvailability } from './client/instances'
 
 export interface SessionEnvironmentProfile {
   id: string

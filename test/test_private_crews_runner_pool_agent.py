@@ -469,7 +469,7 @@ async def test_a_command_times_out_and_another_persons_lease_is_not_found(
         code, _out, detail = await run_lease_command(
             f'"{sys.executable}" -c "import time; time.sleep(30)"',
             folder,
-            timeout=0.5,
+            timeout=0,
             lease_id="l-bxpwtxo5hrcm7wln",
         )
         assert code is None and detail == "stopped after 0 seconds"

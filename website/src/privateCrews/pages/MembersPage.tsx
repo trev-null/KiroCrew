@@ -74,9 +74,9 @@ function MemberRow({ member, self, providers, onChange }: { member: Member; self
             {admin ? <ShieldOff size={13} className="shrink-0 text-muted" /> : <ShieldCheck size={13} className="shrink-0 text-muted" />}
             <span>{admin ? i18nT('privateCrews.members.make_member') : i18nT('privateCrews.members.make_admin')}</span>
           </DropdownMenuItem>
-          <DropdownMenuItem onSelect={() => onChange({ status: disabled ? 'active' : 'disabled' })} className={disabled ? '' : 'text-danger'}>
-            {disabled ? <UserCheck size={13} className="shrink-0 text-muted" /> : <Ban size={13} className="shrink-0" />}
-            <span>{disabled ? i18nT('privateCrews.members.enable') : i18nT('privateCrews.members.disable')}</span>
+          <DropdownMenuItem onSelect={() => onChange({ status: disabled ? 'active' : 'disabled' })}>
+            {disabled ? <UserCheck size={13} className="shrink-0 text-muted" /> : <Ban size={13} className="shrink-0 text-danger" />}
+            <span className={disabled ? '' : 'text-danger'}>{disabled ? i18nT('privateCrews.members.enable') : i18nT('privateCrews.members.disable')}</span>
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>

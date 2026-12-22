@@ -15,6 +15,7 @@ from kiro_crew.private_crews.sandboxes import lease_confinement
 from kiro_crew.private_crews.sandboxes.base import SandboxError
 from kiro_crew.private_crews.sandboxes.runner_lease_shell import LeaseShell
 from kiro_crew.private_crews.sandboxes.runner_pool_agent import run_lease_command
+from kiro_crew.testing.wait import FALLBACK_TIMEOUT_SECS, async_wait_until
 
 pytestmark = pytest.mark.skipif(sys.platform == "win32", reason="there is no OS sandbox there")
 sandboxed = pytest.mark.skipif(
@@ -69,7 +70,7 @@ async def test_stopping_an_agent_ends_the_program_and_not_only_its_launcher(
     proc = await shell.start(["/bin/sh", "-c", "trap '' TERM; echo up; while :; do sleep 1; done"])
     assert proc.stdout is not None
     assert await asyncio.wait_for(proc.stdout.readline(), 60) == b"up\n"
-    await shell.stop(proc, grace=0.2)
+    await shell.stop(proc, grace=0)
     # The end of its output: nothing that held it runs any more.
     assert await asyncio.wait_for(proc.stdout.read(), 30) == b""
     assert not platform_compat.pid_exists(proc.pid)
@@ -87,7 +88,7 @@ async def test_nothing_runs_when_the_sandbox_cannot_be_used(
         await shell.start(["/bin/sh", "-c", "touch ran"])
     with pytest.raises(SandboxError, match="no sandbox backend"):
         await run_lease_command(
-            "touch ran", shell.folder, timeout=30, lease_id="l-abc", confine=True
+            "touch ran", shell.folder, timeout=FALLBACK_TIMEOUT_SECS, lease_id="l-abc", confine=True
         )
     assert not (shell.folder / "ran").exists()
 
@@ -106,8 +107,4 @@ async def test_the_sandboxs_own_file_goes_with_the_process(tmp_path: Path) -> No
     proc = await asyncio.create_subprocess_exec("/bin/sh", "-c", "exit 0")
     box.done_after(proc)
     await proc.wait()
-    for _ in range(100):
-        if not left.exists():
-            break
-        await asyncio.sleep(0.02)
-    assert not left.exists()
+    await async_wait_until(lambda: not left.exists())

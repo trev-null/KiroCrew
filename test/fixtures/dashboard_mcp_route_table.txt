@@ -216,6 +216,9 @@ POST /api/delete-message api_delete_message
 POST /api/update-message api_update_message
 POST /api/notifications/agent api_notification_agent_push
 POST /api/notifications/agent/dismiss api_notification_agent_dismiss
+POST /api/runner-host/adopt api_runner_host_adopt
+HEAD /api/runner-host/activity api_runner_host_activity
+GET /api/runner-host/activity api_runner_host_activity
 POST /api/session-control/create api_session_control_create
 POST /api/session-control/fork api_session_control_fork
 POST /api/session-control/stop api_session_control_stop

@@ -451,8 +451,16 @@ def runner_command(public_url: str, sandbox_id: str, labels: Iterable[str] = ())
 
 
 def template_dockerfile(image: str) -> str:
-    """The Dockerfile an admin builds their E2B template from: Kiro Crew on PATH."""
-    return f"FROM {image}\nUSER root\nRUN command -v kirocrew\n"
+    """The Dockerfile an admin builds their E2B template from.
+
+    Its last line starts the runner and what a chat's tools start in the sandbox, so
+    an image that cannot run them fails to build instead of failing in a chat.
+    """
+    return (
+        f"FROM {image}\nUSER root\n"
+        "RUN kirocrew private-crews runner --help >/dev/null"
+        " && python3 -I -m kiro_crew.private_servers.lease_gateway --help >/dev/null\n"
+    )
 
 
 def template_command(name: str = "kirocrew-runner") -> str:

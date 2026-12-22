@@ -5,7 +5,7 @@ environment is a server runner pool (:func:`.runner_session.prepare_runner_sessi
 answered a :class:`~.runner_session.PreparedRunnerSession`): a
 :class:`~.runner_session.RunnerSessionRelay` is opened for the runtime, its spawn
 starts the pipe to it instead of the harness
-(:mod:`kiro_crew.acp.runtime_remote_engine`), and it closes once the runtime ends.
+(:mod:`kiro_crew.acp.remote_engine`), and it closes once the runtime ends.
 Closing it ends only this computer's side: the harness and a turn it runs go on
 on the runner.
 
@@ -52,7 +52,7 @@ def attached_session(session_key: str) -> PreparedRunnerSession | None:
 async def attach_runner_engine(
     runtime: Any, prepared: PreparedRunnerSession, session_key: str
 ) -> None:
-    from kiro_crew.acp.runtime_remote_engine import set_remote_engine
+    from kiro_crew.acp.remote_engine import set_remote_engine
     from kiro_crew.agent_sdk.backends import backend_to_stored
     from kiro_crew.session_environment import report_start_stage
 

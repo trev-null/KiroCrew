@@ -2,14 +2,17 @@
 
 The command's terminal is a scripted stand-in fed with output captured from
 ``claude setup-token`` 2.1.x, so these tests read the address and the token from
-what the real command prints and never start a sign-in.
+what the real command prints and never start a sign-in. One test runs a real
+program in the real terminal.
 """
 
 from __future__ import annotations
 
 import json
 import queue
+import sys
 import threading
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -19,7 +22,7 @@ from aiohttp.test_utils import TestClient, TestServer
 from kiro_crew.agent_sdk.host_auth import CLAUDE_CODE_OAUTH_TOKEN_ENV, remote_logins
 from kiro_crew.dashboard.handlers import harness_remote_login as routes
 from kiro_crew.dashboard.handlers import private_servers as ps
-from kiro_crew.private_servers import harness_profile
+from kiro_crew.private_servers import harness_profile, remote_login
 from kiro_crew.private_servers.remote_login import (
     CANCELLED,
     DONE,
@@ -31,6 +34,7 @@ from kiro_crew.private_servers.remote_login import (
     sign_in_address,
 )
 from kiro_crew.testing.synthetic_credentials import synth
+from kiro_crew.testing.wait import FALLBACK_TIMEOUT_SECS
 
 ADDRESS = "https://claude.ai/oauth/authorize?I6buIqCV1RQlWu5PBTvcHa4dG58hzGSwvu9FlYSCv0co"
 #: The address as 2.1.353 printed it: an OSC 8 link, words split by cursor moves.
@@ -57,7 +61,7 @@ class FakeTerminal:
         self.out.put(text.encode("utf-8"))
 
     def read(self) -> bytes:
-        return self.out.get(timeout=10)
+        return self.out.get(timeout=FALLBACK_TIMEOUT_SECS)
 
     def write(self, data: bytes) -> None:
         self.typed.append(data)
@@ -80,7 +84,9 @@ def _login(saved: dict[str, str]) -> RemoteLogin:
 
 def _wait(login: RemoteLogin, state: str) -> None:
     with login._changed:
-        assert login._changed.wait_for(lambda: login.state == state, timeout=10), login.view()
+        assert login._changed.wait_for(
+            lambda: login.state == state, timeout=FALLBACK_TIMEOUT_SECS
+        ), login.view()
 
 
 def test_claude_declares_its_account_sign_in() -> None:
@@ -101,7 +107,7 @@ def test_a_sign_in_keeps_the_token_and_never_shows_it() -> None:
     login, terminal = _login(saved), FakeTerminal()
     RemoteLogins().begin(login, terminal)  # type: ignore[arg-type]
     terminal.feed(BANNER)
-    login.wait_for_address(timeout=10)
+    login.wait_for_address(timeout=FALLBACK_TIMEOUT_SECS)
     assert login.view() == {"id": login.id, "harness": "claude", "state": WAITING, "url": ADDRESS}
 
     login.send_code("  the-code#the-state \n")
@@ -189,7 +195,6 @@ async def test_routes_run_the_sign_in_and_forget_the_token(
 ) -> None:
     from kiro_crew.config.paths import config_dir
     from kiro_crew.dashboard.route_access import ROUTES
-    from kiro_crew.private_servers import remote_login
     from kiro_crew.secrets.vault import SecretVault
 
     operations: list[tuple[str, str, str]] = []
@@ -255,3 +260,90 @@ async def test_routes_run_the_sign_in_and_forget_the_token(
     for method, canonical, operation in operations:
         assert ROUTES[(method, canonical)].action == operation, canonical
     assert ps._gate is not routes._gate
+
+
+# -- when the command, the vault or the person lets it down ------------------------------------
+
+
+def test_a_token_the_vault_would_not_take_is_said_and_never_logged(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    def refuse(_name: str, value: str) -> None:
+        raise OSError(f"disk full while writing {value}")
+
+    login, terminal = _login({}), FakeTerminal()
+    login.save = refuse
+    login.start(terminal)  # type: ignore[arg-type]
+    token = _token()
+    terminal.feed(BANNER + token + "\r\n")
+    _wait(login, FAILED)
+    assert login.view()["error"] == "The token could not be saved to Secrets."
+    assert token not in caplog.text and token not in json.dumps(login.view())
+
+
+def test_a_sign_in_nobody_finished_is_ended_when_it_is_next_looked_at() -> None:
+    now = [0.0]
+    login, terminal = _login({}), FakeTerminal()
+    login.clock = lambda: now[0]
+    logins = RemoteLogins()
+    logins.begin(login, terminal)  # type: ignore[arg-type]
+    terminal.feed(BANNER)
+    _wait(login, WAITING)
+    now[0] = remote_login.LOGIN_TTL_SECONDS + 1
+    found = logins.get("claude", login.id)
+    assert found is login and login.state == FAILED and "too long" in login.error
+    assert terminal.stopped.is_set()
+    # A code typed after that goes nowhere.
+    login.send_code("late")
+    assert terminal.typed == []
+
+
+def test_the_gateway_going_down_ends_the_sign_ins_in_progress() -> None:
+    login, terminal = _login({}), FakeTerminal()
+    logins = RemoteLogins()
+    logins.begin(login, terminal)  # type: ignore[arg-type]
+    logins.stop_all()
+    assert login.state == CANCELLED and terminal.stopped.is_set()
+    assert logins.get("claude", login.id) is None
+
+
+def test_a_harness_that_is_not_installed_is_said_before_anything_starts(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(remote_login.shutil, "which", lambda _name: None)
+    with pytest.raises(remote_login.RemoteLoginError, match="claude is not installed") as raised:
+        remote_login.resolve_command(("claude", "setup-token"))
+    assert raised.value.code == "NOT_INSTALLED"
+    monkeypatch.setattr(remote_login.shutil, "which", lambda name: f"/bin/{name}")
+    monkeypatch.setattr(remote_login.sys, "platform", "linux")
+    assert remote_login.resolve_command(("claude", "x")) == ["/bin/claude", "x"]
+    monkeypatch.setattr(remote_login.shutil, "which", lambda name: f"C:\\{name}.CMD")
+    monkeypatch.setattr(remote_login.sys, "platform", "win32")
+    assert remote_login.resolve_command(("claude", "x"))[1:] == ["/d", "/c", "C:\\claude.CMD", "x"]
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows runs it in a ConPTY")
+def test_the_real_command_runs_in_a_terminal_and_its_token_is_kept(tmp_path: Path) -> None:
+    """No stand-in terminal: a program that, like the harness, insists on a tty."""
+    token = _token()
+    program = tmp_path / "setup_token.py"
+    program.write_text(
+        "import os, sys\n"
+        "assert sys.stdin.isatty() and os.get_terminal_size().columns > 200\n"
+        f"print('Open {ADDRESS}', flush=True)\n"
+        "code = input('Paste code here > ')\n"
+        f"print({token!r} if code == 'the-code' else 'no')\n",
+        encoding="utf-8",
+    )
+    saved: dict[str, str] = {}
+    login = _login(saved)
+    login.argv = [sys.executable, "-I", str(program)]
+    login.start()
+    try:
+        _wait(login, WAITING)
+        assert login.view()["url"] == ADDRESS
+        login.send_code("the-code")
+        _wait(login, DONE)
+    finally:
+        login.stop()
+    assert saved == {CLAUDE_CODE_OAUTH_TOKEN_ENV: token}
