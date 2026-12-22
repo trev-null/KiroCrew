@@ -130,8 +130,8 @@ reconnect, a new runner or a resumed cloud sandbox.
 elsewhere, because runner egress is the operator's to restrict (5.5). Secrets are
 static values, not short-lived tokens minted per lease. Members' secrets are not
 available in shared folders, so work there cannot push as anyone. Disabling a member
-stops their access at once but does not delete the sign-ins and secrets sealed for
-them.
+stops their access at once, but a lease already running keeps its agent, and the
+sign-ins and secrets sealed for them are not deleted.
 
 #### Security between people on one runner
 
@@ -172,7 +172,8 @@ then delete them. Administrators set each limit, and a person can only shorten t
 **Still weak.** The clock does not know whether anyone has read the result. In a
 runner pool with the defaults, an agent that finishes at midnight has its lease ended
 about 90 minutes later. If the person's computer was off, that deletes both the files
-and the reply before they saw either. An administrator avoids it today by turning on
+and the reply before they saw either. The chat's next lease starts with an empty
+folder and does not say so. An administrator avoids it today by turning on
 snapshots or longer holds. The default needs a decision (open question 7).
 
 #### Sharing sessions
@@ -598,6 +599,8 @@ Who is trusted with what:
 | Resuming after the sandbox service itself restarts | Failed on real SPACE. Fixed and covered by tests, **not yet re-run there** |
 | Hosted E2B | **Not tested.** Only a loopback stand-in of its API |
 | ECS, EC2 and EKS templates, and the scaler | Linted and validated only. **Never deployed** |
+| Files lost at the default limits (2.3) | Reproduced with a simulated clock: the lease ended after 92 minutes and its folder was deleted |
+| One participant's agent reading another's sign-in (2.3) | Reproduced with a fake key between two processes of one lease, without a container. A container has the same single user and process space, but this was not run in one |
 | Snapshots | Automated tests only |
 | macOS runners | **Not tested.** A Linux runner that reported macOS facts |
 | OIDC and SAML | Automated tests only, no recorded run against a real identity provider |
@@ -615,8 +618,9 @@ Who is trusted with what:
 - Reading or writing the person's memory from a runner chat while their computer is
   off.
 - Keeping an unread result longer than a read one (2.3).
-- A time limit on shared transcripts, or removal of a disabled member's sealed
-  sign-ins and secrets.
+- A time limit on shared transcripts.
+- Stopping a disabled member's running agents, or removing their sealed sign-ins and
+  secrets.
 - Telling the server a chat was closed: its lease lasts until its idle time and hold
   run out.
 
