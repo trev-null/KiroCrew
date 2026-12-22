@@ -42,17 +42,6 @@ look.
 | `hidden_surfaces` | list[str] | `[]` | Nav ids matching `HIDDEN_SURFACE_RE`, at most `HIDDEN_SURFACES_MAX` (64), duplicates dropped. Cosmetic. |
 | `support_url` | str | `""` | An absolute `https` URL, at most 2048 characters, no whitespace, no userinfo, a valid port. |
 | `show_powered_by` | bool | `true` | While `product_name` is set, the About panel and sign-in screen show a powered-by line. |
-| `managed_fields` | list[str] | `[]` | The fields an organization manages, from `WHITE_LABEL_MANAGEABLE_FIELDS` (every field above but `favicon`). Never written by an owner route; nothing in this repository writes it since `kirocrew private-crews join` was removed with hosted Crews. An unknown name is dropped. |
-
-**Organization-managed fields.** A field named in `managed_fields` is the
-organization's: an owner write that touches a managed field is refused whole with
-409 `{"error","field","code": "white_label_managed"}`, the asset routes refuse a
-managed `logo` the same way, and the panel shows those fields read-only. A config
-that cannot be read manages nothing, so the refusal never hides a
-`config_unreadable`. Its writer was `kirocrew private-crews join`, which branded a
-Crew a Private Shared Crews server hosted; that hosting was withdrawn
-([private-crews](private-crews.md), section 3), so the list stays empty unless a
-config written by an older release still holds one.
 
 Branding is **active** (`WhiteLabelConfig.active`) when `product_name`, `logo`,
 `favicon` or `theme_color` is set. No field is `restart=True`: every reader takes the
@@ -69,7 +58,7 @@ served shell see it. Labels in `dashboard/route_access.py`, all `unstable`.
 | Method | Route | Who | Action | What |
 |---|---|---|---|---|
 | `GET` | `/api/white-label` | owner | `white_label.read` | `{"config": {every field}, "assets": {"logo": {"url","bytes","content_type"} \| null, "favicon": ...}}`. An asset whose file is missing reads as `null`. |
-| `PUT` | `/api/white-label` | owner | `white_label.write` | A partial object of the editable fields (`WHITE_LABEL_EDITABLE_FIELDS`, not `logo`/`favicon`/`managed_fields`). The whole body is validated first: a refusal is 400 `{"error","field","code":"invalid_field"}`, or 409 `white_label_managed` for a managed field, and writes nothing. Answers the GET shape. |
+| `PUT` | `/api/white-label` | owner | `white_label.write` | A partial object of the editable fields (`WHITE_LABEL_EDITABLE_FIELDS`, not `logo`/`favicon`). The whole body is validated first: a refusal is 400 `{"error","field","code":"invalid_field"}`, and writes nothing. Answers the GET shape. |
 | `PUT` | `/api/white-label/assets/{kind}` | owner | `white_label.write` | `{kind}` is `logo` or `favicon`: two literal routes each, so the public read's bypass and the LTS allowlist name exactly the routes that serve it. The raw body is the image. Answers the GET shape. |
 | `DELETE` | `/api/white-label/assets/{kind}` | owner | `white_label.write` | Clears the field and removes the stored files of that kind. |
 | `GET` | `/api/white-label/assets/{kind}` | anyone | `branding.asset.read` | The stored image (section 4). |
@@ -86,7 +75,7 @@ logo.
 `GET /api/dashboard/branding` (authenticated, `handlers/core.py`) carries
 `"white_label": {"active", "product_name", "short_name", "logo_url", "favicon_url",
 "theme_color", "brand_accent", "lock_theme", "hidden_surfaces", "support_url",
-"show_powered_by", "managed", "managed_fields"}`
+"show_powered_by"}`
 (`white_label.view.branding_payload`), where each `*_url` is
 `/api/white-label/assets/<kind>?v=<hash>` or `""`. Its `bot_name` falls back to
 `product_name` when `dashboard.bot_name` is unset, and to Kiro Crew after that.
@@ -213,7 +202,7 @@ The dashboard reads the white label from two places and nowhere else:
   wrong type, a `support_url` that is not `https:`, an asset URL that is not a
   same-origin path, a theme colour that is not `#rrggbb` or a malformed nav id
   reads as the stock value, so a bad answer can only leave the dashboard looking
-  stock. An older gateway that sends no `white_label` is the stock dashboard.
+  stock. An answer with no `white_label` is the stock dashboard.
 
 What each field does in the dashboard:
 
@@ -227,7 +216,7 @@ What each field does in the dashboard:
 | `support_url` | A support link in the About hero, and the target of the prerelease "report it" link there. The other tracker surfaces keep the feedback-tracker seam (`website/docs/extension-seams.md`). |
 | `show_powered_by` | With a product name set that is not the upstream one, the About hero shows `whiteLabel.powered_by` ("Powered by Kiro Crew"); off hides it. |
 | `theme_color` | The served `theme-color` meta and manifest, and, while `brand_accent` is on, the dashboard's accent (below). The Branding preview shows it. |
-| `brand_accent` | Whether `theme_color` becomes the accent. An absent field (an older gateway) reads as on. |
+| `brand_accent` | Whether `theme_color` becomes the accent. On unless turned off. |
 | `mascot` | Not a gateway field: a gateway never sends it, so the dashboard always reads it on; only a caller of `readWhiteLabel` can turn it off. Off, `LookingGhost` draws the product's initial on its disc, and `FirstRunConfetti` and `OnboardingChapterShell`'s aside draw no ghosts. |
 
 ### Settings > Branding
@@ -259,12 +248,6 @@ teammate never sends `GET /api/white-label` and sees `owner_only` instead.
   (not the non-hideable ones, not the pinnable sub-items, not an unreleased
   preview surface unless it is already hidden). An id the registry does not know
   is kept when the list is rewritten.
-
-- **Managed by the organization**: while `config.managed_fields` is non-empty an
-  info notice (`branding-managed`, `managed_notice`) heads the panel, and each
-  managed field is disabled with `managed_field` as its hint: the text inputs,
-  the logo's Upload and Remove, the two switches and the navigation checklist.
-  Unmanaged fields stay editable.
 
 ### Brand accent
 

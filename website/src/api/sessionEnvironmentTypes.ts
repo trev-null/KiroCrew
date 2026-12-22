@@ -14,7 +14,7 @@ export interface SessionEnvironmentProfile {
   free?: number | null
   machines?: string
   /** A connected server's shared folder (provider `private_server_folder`): the
-   *  pool its chats run on. Older gateways omit it. */
+   *  pool its chats run on. */
   pool_name?: string | null
 }
 
@@ -95,12 +95,12 @@ export interface SlotEnvironment {
   /** Recorded placement survives a profile being removed or reused. */
   provider?: string | null
   profile: string | null
-  /** What to call the bound choice, even when `profiles` no longer lists it. Older gateways omit it. */
+  /** What to call the bound choice, even when `profiles` no longer lists it. */
   profile_name?: string | null
   /** A chat on a connected server's runner: the pool, runner ('' until one is known) and
-   *  server in use. Older gateways omit it. */
+   *  server in use. */
   runs_on?: { pool: string; runner: string; server: string } | null
-  /** A pick that takes over with the chat's next message (`profile` null is this machine). Older gateways omit it. */
+  /** A pick that takes over with the chat's next message (`profile` null is this machine). */
   next?: { profile: string | null; name?: string | null } | null
   profiles: SessionEnvironmentProfile[]
   /** True once the session has a message: its environment can no longer change. */
@@ -116,7 +116,7 @@ export interface SlotEnvironment {
     entered?: SessionEnvironmentStartStage[]
     /** The gateway already had this session attached: an engine restart. */
     reconnect?: boolean
-    /** While waiting for a server runner: what the wait is on. Older gateways omit it. */
+    /** While waiting for a server runner: what the wait is on. */
     availability?: RunnerAvailability
   } | null
 }

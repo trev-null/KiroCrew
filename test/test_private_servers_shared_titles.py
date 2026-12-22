@@ -102,12 +102,12 @@ async def _two(
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("before", ["", "Chat 22a09b"])
+@pytest.mark.parametrize("before", ["", NEW_SESSION_TITLE])
 async def test_a_chat_named_after_it_was_shared_gets_its_name_on_every_computer(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, before: str
 ) -> None:
     async with _two(tmp_path, monkeypatch) as two:
-        # An earlier version named the session, and the chat Bea opened on it, for her.
+        # The stand-in is no name, on the session or on the chat Bea opened on it.
         await two.start(before)
         if before:
             two.rename("bea", before)
@@ -211,7 +211,7 @@ async def test_a_private_chats_name_stays_here_and_a_taken_one_is_redacted(
 
 
 def test_a_stand_in_is_not_a_name() -> None:
-    for title in (NEW_SESSION_TITLE, "Chat", "Chat 22a09b", " \n", None):
+    for title in (NEW_SESSION_TITLE, " \n", None):
         assert shared_titles.real_title(title) == ""
-    assert shared_titles.real_title("Chat about\n22a09b") == "Chat about 22a09b"
+    assert shared_titles.real_title("Chat about\nboats") == "Chat about boats"
     assert len(shared_titles.session_title("x" * 300)) == shared_titles.MAX_SESSION_TITLE

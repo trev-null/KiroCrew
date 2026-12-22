@@ -88,12 +88,7 @@ function hostOf(raw: Record<string, unknown>): EmbedHost {
 
 export function createEmbeddingEndpoints({ get, post, put, del, j }: ClientTransport) {
   const embedding = {
-    /** A gateway that predates embedding answers 404: that frame is not embedded. */
-    embedContext: async (): Promise<EmbedContext> => {
-      const r = await get('/api/embed/context')
-      if (r.status === 404) return { embedded: false, origin: null, components: [], expires_at: null, allow_theme_overrides: false, protocol: '' }
-      return await j(r) as EmbedContext
-    },
+    embedContext: async (): Promise<EmbedContext> => await j(await get('/api/embed/context')) as EmbedContext,
     embedCatalog: async (): Promise<EmbedCatalogResponse> => await j(await get('/api/embed/catalog')) as EmbedCatalogResponse,
     embeddingConfig: async (): Promise<EmbeddingConfig> => configOf(await j(await get('/api/embedding'))),
     updateEmbeddingConfig: async (patch: Partial<EmbeddingConfig>): Promise<EmbeddingConfig> => configOf(await j(await put('/api/embedding', patch))),

@@ -1669,8 +1669,7 @@ started in a new process, runs on whatever account the vault holds then.
     harness has one and shares the new sign-in with that server as soon as it lands
     (`PUT /api/private-servers/{id}/harness-profile/{harness}`
     `{"fromThisComputer": true}`), with Share again for a key changed in Agent
-    Harness. A row from an older gateway, which names no harness, stays a plain
-    error row. Claude Code's own signed-out words ("OAuth token has expired",
+    Harness. A row that names no harness stays a plain error row. Claude Code's own signed-out words ("OAuth token has expired",
     "... has been revoked", "Please run /login") read as a session expiry
     (`_RE_SESSION_EXPIRED`), so its row takes this kind.
 

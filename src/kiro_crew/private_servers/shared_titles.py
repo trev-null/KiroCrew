@@ -26,8 +26,6 @@ logger = logging.getLogger(__name__)
 #: own, whose title is the shared record's name (``private_crews.folders``).
 MAX_SESSION_TITLE = 120
 MAX_SHARED_NAME = 64
-#: What clients titled a session whose chat had no name yet.
-_STAND_IN_RE = re.compile(r"Chat(?: [0-9a-f]{6})?")
 _BLANKS_RE = re.compile(r"[\s\x00-\x1f\x7f]+")
 #: Refusals that asking again does not change: not yours to rename, gone, or a
 #: chat shared on its own by someone else.
@@ -39,7 +37,7 @@ def real_title(title: object) -> str:
     from kiro_crew.dashboard.state import NEW_SESSION_TITLE
 
     text = _BLANKS_RE.sub(" ", title).strip() if isinstance(title, str) else ""
-    return "" if text == NEW_SESSION_TITLE or _STAND_IN_RE.fullmatch(text) else text
+    return "" if text == NEW_SESSION_TITLE else text
 
 
 def session_title(title: object) -> str:

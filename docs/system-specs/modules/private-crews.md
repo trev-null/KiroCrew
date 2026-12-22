@@ -510,8 +510,8 @@ and the runner-side routes) and `api` (the HTTP routes).
     second agent; one prompt runs at a time and another client's waits.
   - **Chats that keep their tools on the computer.** A runner's Kiro Crew starts
     empty, so a chat with records on the computer stays with them
-    (`RunnerCrewRows.keeps`, asked as its runtime starts): one started before
-    `TOOLS_ON_RUNNER_SINCE`, one with a board or opened sessions there, and one another
+    (`RunnerCrewRows.keeps`, asked as its runtime starts): one with a board or
+    opened sessions there, and one another
     chat there opened, which reports to that chat's board. Its start frames say
     `"tools": "computer"`, on which the host drops the chat's own Kiro Crew and
     opens the conversation again with the computer's tools. Every other chat is
@@ -864,8 +864,8 @@ Sandbox API has no public reference yet, so it is not a provider.
     (lease `starting` on the runner it had) and `awake`. The loop makes each
     provider call and tries again every pass, 600 s at most, passes that could not
     reach the provider included. A runner that does
-    not stop its agents within 300 s, or does not know the work (an older
-    template), falls back to a snapshot or an end; a sandbox that does not come
+    not stop its agents within 300 s, or does not know the work (a
+    template built from another version), falls back to a snapshot or an end; a sandbox that does not come
     back in time, or whose runner cannot serve the lease there, parks again, keeping
     its files. A lease `pausing` while the provider has been out of reach for 600 s
     parks too: its sandbox may be paused already, and the first pass that reaches the
@@ -1090,8 +1090,8 @@ A member whose status is not `active` can do neither.
   (`folders.recheck_attached`), an attached client that may no longer open it gets
   an error frame `not_shared` ("This chat is no longer shared with you."), which
   ends the turn it waits on, and is shut out: its leg stays open so each later
-  message is answered the same way at once (an older gateway would otherwise dial
-  a refused lease for ever), but no host frame reaches it and the host is told it
+  message is answered the same way at once (a gateway whose
+  dial were refused would dial again for ever), but no host frame reaches it and the host is told it
   left. Shared again, its leg is closed, so it dials back in and is replayed what
   it missed. A member who lost access another way (a group) is shut out on
   their next frame, and a disabled one at once (section 2, "Disabling a member"). Harness work for a lease that has ended is
@@ -1229,9 +1229,7 @@ A member whose status is not `active` can do neither.
   chat shared on its own from here, and one the server got since is taken as a
   rename. When both changed the server's stands. It does not wait for a turn to
   end, and links a chat in its first turn on the folder's runner so its name is
-  seen from the start. A stand-in ("New Session", or the `Chat 22a09b` earlier
-  versions sent) is never sent or taken, so chats shared before this get their
-  names. Only its owner renames a chat shared on its own: another person's name
+  seen from the start. The stand-in "New Session" is never sent or taken. Only its owner renames a chat shared on its own: another person's name
   for it stays on their computer until the owner's next. An incognito or
   temporary chat's name is never sent. A session without a name is listed under
   who started it.
@@ -1631,13 +1629,8 @@ Tailscale collaborator, a relay teammate) is refused every route with
 `owner_only`: the prefix is in `teammate_access.PRIVATE_SERVER_PATH_PREFIXES`,
 because the stored member token acts on the server as the owner. The connect
 dialog first reads the server's `info`
-(`POST /api/private-servers/probe`) and draws its logo beside its name, or its
-initial on a tile when it has none (a server of this version sends no logo; one
-from before custom branding was removed may): an `https://` `logo_url` is the browser's to
-load, and a path on the server is read by the gateway (no redirect, 256 KiB,
-typed by its bytes as PNG, JPEG, WebP, ICO or SVG) and handed over as a `data:`
-URL, since the dashboard's CSP admits no `http` image and a loopback trial
-server is `http`. The dashboard starts a connect (`POST /api/private-servers/connect`
+(`POST /api/private-servers/probe`) and draws its name beside its initial on
+a tile. The dashboard starts a connect (`POST /api/private-servers/connect`
 `{url, origin}`); the gateway keeps the verifier and `state` for 600 s. When
 `origin` is loopback the `redirect_uri` is that origin plus
 `/api/private-servers/callback` (only the origin is taken), a GET served
@@ -1930,8 +1923,7 @@ resolves to whatever the server process can read (its signing key, the
 database, cloud credentials), and the value goes where the admin points it: a
 token endpoint's Basic auth. So only the
 operator who writes `server.json` names one, and a portal admin, who may be one
-only through an identity provider's `admin_groups`, cannot. A document saved
-before this rule keeps working until it is next saved. `{"set": ...}` is sealed
+only through an identity provider's `admin_groups`, cannot. `{"set": ...}` is sealed
 with `SecretBox` (section 6) into the
 `vault` table under a name derived from its place
 (`sign_in.providers.<id>.client_secret`), bound to `vault:<name>` as associated

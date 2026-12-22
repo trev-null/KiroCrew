@@ -316,8 +316,7 @@ mark read.
 flashes.
 
 - **No embed token** (the IntelliJ plugin, the desktop app): the context
-  answers `embedded: false`, or the read fails, or the gateway predates the
-  route (404, read as not embedded). The frame is what it always was:
+  answers `embedded: false`, or the read fails. The frame is what it always was:
   `KiroCrewNavBridge`, the session tab strip, every catalogue route. No host
   channel opens.
 - **Embed token**: `embedded: true` with the token's `origin`, `components`,

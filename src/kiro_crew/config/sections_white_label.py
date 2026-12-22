@@ -15,12 +15,6 @@ cannot accept, so a 400 writes nothing.
 ``hidden_surfaces`` is cosmetic. It hides nav entries; it is not a security
 control, and who may do what stays with the governance profiles.
 
-``managed_fields`` names the fields an organization manages for this install,
-set in ``config.json`` by whoever provisions it. The organization's value wins:
-the owner routes refuse a change to a managed field (409
-``white_label_managed``), and Settings > Branding shows it read-only. No owner
-route writes the list.
-
 An owner of the :mod:`kiro_crew.config.sections` facade; it never imports the facade.
 """
 
@@ -56,19 +50,6 @@ WHITE_LABEL_ASSET_KINDS: tuple[str, ...] = ("logo", "favicon")
 #: content's sha256, and the extension of the sniffed format. Only the upload route
 #: writes it, so the name doubles as the asset's cache version.
 ASSET_FILE_RE = _re.compile(r"^(logo|favicon)-([0-9a-f]{12})\.(png|jpg|webp|ico)$")
-
-#: The fields an organization may manage for this install (``managed_fields``).
-WHITE_LABEL_MANAGEABLE_FIELDS: tuple[str, ...] = (
-    "product_name",
-    "short_name",
-    "logo",
-    "theme_color",
-    "brand_accent",
-    "lock_theme",
-    "hidden_surfaces",
-    "support_url",
-    "show_powered_by",
-)
 
 #: The fields that hold a boolean.
 _BOOL_FIELDS: tuple[str, ...] = ("brand_accent", "lock_theme", "show_powered_by")
@@ -174,14 +155,6 @@ class WhiteLabelConfig:
             "panel and on the sign-in screen.",
         ),
     )
-    managed_fields: list[str] = field(
-        default_factory=list,
-        metadata=_meta(
-            "Managed Fields",
-            "The fields your organization manages for this install. Set by whoever "
-            "provisions it; a managed field is read-only in Settings > Branding.",
-        ),
-    )
 
     @property
     def active(self) -> bool:
@@ -277,16 +250,6 @@ def _check_asset(name: str, value: object) -> str:
     return value
 
 
-def _check_managed_fields(value: object) -> list[str]:
-    if not isinstance(value, list) or not all(
-        isinstance(item, str) and item in WHITE_LABEL_MANAGEABLE_FIELDS for item in value
-    ):
-        raise WhiteLabelFieldError(
-            "managed_fields", "managed_fields must list fields an organization can manage"
-        )
-    return [name for name in WHITE_LABEL_MANAGEABLE_FIELDS if name in value]
-
-
 def _check_field(name: str, value: object) -> Any:
     """The accepted, normalised *value* of field *name*, or a :class:`WhiteLabelFieldError`."""
     if name == "product_name":
@@ -303,18 +266,7 @@ def _check_field(name: str, value: object) -> Any:
         return _check_support_url(value)
     if name in WHITE_LABEL_ASSET_KINDS:
         return _check_asset(name, value)
-    if name == "managed_fields":
-        return _check_managed_fields(value)
     raise WhiteLabelFieldError(name, f"unknown field {name}")
-
-
-def check_white_label_field(name: str, value: object) -> Any:
-    """The accepted, normalised *value* of any ``dashboard.white_label`` field *name*.
-
-    For a writer outside the owner route, such as provisioning, which may set every
-    field. Raises :class:`WhiteLabelFieldError` naming the field.
-    """
-    return _check_field(name, value)
 
 
 def validate_white_label_patch(body: object) -> dict[str, Any]:
@@ -384,10 +336,8 @@ __all__ = [
     "THEME_COLOR_RE",
     "WHITE_LABEL_ASSET_KINDS",
     "WHITE_LABEL_EDITABLE_FIELDS",
-    "WHITE_LABEL_MANAGEABLE_FIELDS",
     "WhiteLabelConfig",
     "WhiteLabelFieldError",
-    "check_white_label_field",
     "validate_white_label_patch",
     "white_label_config_from",
     "white_label_to_dict",

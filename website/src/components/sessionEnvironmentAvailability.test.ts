@@ -26,7 +26,7 @@ describe('runnerAvailabilityNote', () => {
     expect(note?.text).toMatch(/^Runners busy in Build: 2 of 2\. Your place in line: 3\. Typical wait: .*45/)
   })
 
-  it('says nothing without a reading (an older gateway or server)', () => {
+  it('says nothing without a reading', () => {
     expect(runnerAvailabilityNote(t, undefined)).toBeNull()
   })
 })

@@ -7,7 +7,7 @@ did not start would open one of its own and wait for an end that never comes.
 
 A **reader** is a chat, not a connection: its member and the ``name``
 (``contract.FIELD_NAME``) its relay gives itself, the same on every connection it makes.
-A client that sends no name (a chat only its owner reaches, an older gateway) reads as
+A client that sends no name (a chat only its owner reaches) reads as
 its member. So a relay that lost its connection in a turn gets the rest of that turn, and
 the answer to its prompt, on the next one (:meth:`Readers.back`).
 
@@ -86,7 +86,7 @@ class Readers:
             return True
         reader = frame.get("reader")
         if reader is None:
-            # Kept before frames named their reader: a chat of one person's.
+            # Said outside any turn: a chat of one person's.
             return client not in self.names
         return bool(reader == self.of(client, member))
 

@@ -22060,8 +22060,6 @@
       },
       "brandingPanel": {
         "owner_only": "Bu panonun markasını yalnızca sahibi değiştirebilir.",
-        "managed_notice": "Bu ayarları, barındırılan Crew'lar için kuruluşunuz yönetir. Burada salt okunurdur ve bu Crew yeniden başladığında güncellenir.",
-        "managed_field": "Kuruluşunuz tarafından yönetiliyor",
         "load_failed": "Marka ayarları yüklenemedi.",
         "retry": "Yeniden dene",
         "identity_section": "Kimlik",

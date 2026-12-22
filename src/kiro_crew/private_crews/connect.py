@@ -170,7 +170,7 @@ def check_request(config: ServerConfig, query: Mapping[str, str]) -> ConnectRequ
             "invalid_request", "The client must send an S256 code_challenge (PKCE)."
         )
     # A platform this server does not know is dropped, not refused: it only labels
-    # the token, and a newer client may name one an older server has never seen.
+    # the token.
     platform = query.get("platform") or ""
     return ConnectRequest(
         client,

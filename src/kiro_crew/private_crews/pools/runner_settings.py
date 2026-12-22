@@ -73,32 +73,20 @@ def agent_info(runner_info: Mapping[str, Any]) -> Mapping[str, Any]:
 
 
 def primary_isolation(runner_info: Mapping[str, Any]) -> Optional[str]:
-    """The isolation the agent was started for, or None when it never said.
-
-    The first of the ``isolations`` it reports; an agent from before reports one
-    ``isolation``.
-    """
-    agent = agent_info(runner_info)
-    listed = agent.get("isolations")
-    if isinstance(listed, list):
-        return next((x for x in listed if x in ISOLATIONS), None)
-    value = agent.get("isolation")
-    return value if value in ISOLATIONS else None
+    """The isolation the agent was started for, the first it reports; None when unknown."""
+    listed = agent_info(runner_info).get("isolations")
+    if not isinstance(listed, list):
+        return None
+    return next((x for x in listed if x in ISOLATIONS), None)
 
 
 def supported_isolations(runner_info: Mapping[str, Any]) -> Optional[tuple[str, ...]]:
-    """What the runner's agent can run, in :data:`ISOLATIONS` order; None when unknown.
-
-    An agent from before per-runner settings reports one ``isolation``, which is
-    then the whole of what it supports.
-    """
-    agent = agent_info(runner_info)
-    raw = agent.get("isolations")
-    if isinstance(raw, list):
-        named = {x for x in raw if x in ISOLATIONS}
-        return tuple(i for i in ISOLATIONS if i in named)
-    primary = primary_isolation(runner_info)
-    return (primary,) if primary else None
+    """What the runner's agent can run, in :data:`ISOLATIONS` order; None when unknown."""
+    raw = agent_info(runner_info).get("isolations")
+    if not isinstance(raw, list):
+        return None
+    named = {x for x in raw if x in ISOLATIONS}
+    return tuple(i for i in ISOLATIONS if i in named)
 
 
 def nested_strategy(runner_info: Mapping[str, Any]) -> str:
@@ -122,7 +110,7 @@ def offered_isolations(
 
     The admin's choice, narrowed to what the agent supports; with no choice,
     the agent's primary isolation. A runner whose agent has not said what it
-    supports takes the admin's choice, or any isolation, as before.
+    supports takes the admin's choice, or any isolation.
     """
     supported = supported_isolations(runner_info)
     chosen = chosen_isolations(settings)

@@ -24,7 +24,7 @@ const PAGE = 50
 
 /** Every action the server writes to the log, and the catalog sentence it
  *  reads as (test_private_crews_audit_labels.py pins these against the
- *  server's audit calls). An action a newer server writes shows as recorded. */
+ *  server's audit calls). Any other action shows as recorded. */
 export const ACTION_KEYS: Readonly<Record<string, string>> = {
   'account.create': 'privateCrews.auditAction.account_create',
   'account.reset': 'privateCrews.auditAction.account_reset',

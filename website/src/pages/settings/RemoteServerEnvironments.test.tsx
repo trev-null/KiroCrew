@@ -49,7 +49,7 @@ describe('RemoteServerEnvironments', () => {
       tried.push(url)
       // This machine's trial server answers on https only here: http is tried first.
       if (url.startsWith('http://')) return HttpResponse.json({ error: 'unreachable', code: 'UNREACHABLE' }, { status: 502 })
-      return HttpResponse.json({ id: 'ps-bbbbbbbbbbbb', server: { url, productName: 'Trial', accentColor: null, logoUrl: null, providers: [] } })
+      return HttpResponse.json({ id: 'ps-bbbbbbbbbbbb', server: { url, productName: 'Trial', providers: [] } })
     }))
     // In Settings the steps render inside the Session Environments form.
     const outerSubmit = vi.fn((e: { preventDefault: () => void }) => e.preventDefault())
@@ -69,7 +69,7 @@ describe('RemoteServerEnvironments', () => {
   it('takes the address and the sign-in code as typed, Enter submitting each', async () => {
     answers([])
     const finished: unknown[] = []
-    const info = { url: 'https://crews.example.com', productName: 'Trial', accentColor: null, logoUrl: null, providers: [] }
+    const info = { url: 'https://crews.example.com', productName: 'Trial', providers: [] }
     server.use(
       http.post('*/api/private-servers/probe', () => HttpResponse.json({ id: 'ps-bbbbbbbbbbbb', server: info })),
       http.post('*/api/private-servers/connect', () => HttpResponse.json({ state: 'st', authorizeUrl: 'https://crews.example.com/authorize', pasteCode: true })),

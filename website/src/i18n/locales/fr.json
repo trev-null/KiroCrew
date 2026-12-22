@@ -20938,8 +20938,6 @@
       },
       "brandingPanel": {
         "owner_only": "Seul le propriétaire de ce tableau de bord peut modifier son image de marque.",
-        "managed_notice": "Ton organisation gère ces paramètres pour ses Crews hébergés. Ils sont en lecture seule ici et sont mis à jour au redémarrage de ce Crew.",
-        "managed_field": "Géré par ton organisation",
         "load_failed": "Impossible de charger les réglages d’image de marque.",
         "retry": "Réessayer",
         "identity_section": "Identité",

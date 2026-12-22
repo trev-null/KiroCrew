@@ -32,8 +32,6 @@ class HostEngine:
             return 0, "\n".join(self.mounts)
         if args[:3] == ("inspect", "--format", "{{json .Mounts}}"):
             return 0, json.dumps(self.mounts[args[3]])
-        if args[:3] == ("inspect", "--format", "{{json .HostConfig.Binds}}"):
-            return 0, json.dumps(self.binds)
         if args[0] == "inspect":
             return (0, "true") if self.binds else (1, "no such container")
         if args[0] == "run" and "--mount" in args:
@@ -98,11 +96,6 @@ async def test_the_lease_container_mounts_the_folder_by_its_host_path(
     await shell.ensure()
     assert engine.probes() == probes
     assert not any(c[0] in ("run", "rm") for c in engine.calls[runs:])
-
-    # One an older runner started on a path the host does not have is replaced.
-    engine.binds = [f"{leases / 'l-abc' / 'work'}:/workspace"]
-    await shell.ensure()
-    assert engine.binds == mounted
 
 
 @pytest.mark.asyncio

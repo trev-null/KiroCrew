@@ -226,7 +226,7 @@ _MAX_POOL_NAME = 128
 
 def availability_of(lease: dict[str, Any]) -> Optional[dict[str, Any]]:
     """The server's reading of what a waiting lease waits on, in the shape the chat
-    shows, or ``None`` when the server sent none (an older server) or it is unreadable.
+    shows, or ``None`` when the server sent none or it is unreadable.
     """
     raw = lease.get("availability")
     if not isinstance(raw, dict):
