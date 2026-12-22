@@ -108,6 +108,17 @@ def remove_for_lease(ctx: ServerContext, lease_id: str, *, keep: str = "") -> No
             remove(ctx, snapshot.id)
 
 
+def unfinished(ctx: ServerContext, lease_id: str) -> int:
+    """How many saves of the lease were begun and never stored."""
+    return sum(1 for s in ctx.store.lease_snapshots(lease_id) if s.state == SNAPSHOT_PENDING)
+
+
+def remove_unfinished(ctx: ServerContext, lease_id: str) -> None:
+    for snapshot in ctx.store.lease_snapshots(lease_id):
+        if snapshot.state == SNAPSHOT_PENDING:
+            remove(ctx, snapshot.id)
+
+
 def ready(ctx: ServerContext, snapshot_id: str) -> bool:
     snapshot = ctx.store.snapshot(snapshot_id) if snapshot_id else None
     return snapshot is not None and snapshot.state == SNAPSHOT_READY
@@ -208,6 +219,8 @@ __all__ = [
     "ready",
     "remove",
     "remove_for_lease",
+    "remove_unfinished",
     "secrets_for",
     "snapshot_file",
+    "unfinished",
 ]

@@ -39,6 +39,8 @@ BODY_MAX_BYTES = 1024 * 1024
 #: Polls one work item is handed to before a runner that keeps losing it fails it.
 MAX_WORK_CLAIMS = 3
 
+_LOST_WORK_DETAIL = "The runner took this work several times and never answered."
+
 #: Work ids one poll may say are still running.
 MAX_WORKING = 64
 #: The longest output tail a runner may report for one lease command.
@@ -357,6 +359,17 @@ class RunnerApi:
             self.ctx.audit(
                 "runner:" + runner.id, "runner.work_lost", work.crew_id, work=work.action
             )
+            if work.action in LEASE_ACTIONS and self.leases is not None:
+                # Its lease waits on the answer, so it hears that none is coming.
+                await store.call(
+                    self.leases.on_report,
+                    runner.id,
+                    work.crew_id,
+                    work.action,
+                    False,
+                    _LOST_WORK_DETAIL,
+                    _exec_outcome(work.payload, {}),
+                )
 
     async def _seen(self, runner: Runner, body: dict[str, Any]) -> None:
         store = self.ctx.store

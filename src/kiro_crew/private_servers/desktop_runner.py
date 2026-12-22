@@ -120,11 +120,20 @@ def forget_setting(server_id: str) -> None:
     set_on(server_id, True)
 
 
+class RegistrationUnreadable(Exception):
+    """The vault did not say whether this computer is registered."""
+
+
 def registration(server_id: str) -> Optional[Registration]:
+    """The stored registration, or ``None`` when there is none.
+
+    Registering again ends every chat the desktop holds, so a vault that cannot be
+    read now is :class:`RegistrationUnreadable`, never "none".
+    """
     try:
         value = _vault().get(vault_name(server_id))
-    except Exception:  # noqa: BLE001 - an unreadable entry is the same as none: register again
-        return None
+    except Exception as exc:  # noqa: BLE001 - whatever the vault raises: disk, key, store
+        raise RegistrationUnreadable(type(exc).__name__) from exc
     if value is None:
         return None
     try:
@@ -335,7 +344,13 @@ class DesktopRunners:
         if sid in self._stale:
             self._stale.discard(sid)
             await asyncio.to_thread(forget_registration, sid)
-        reg = await asyncio.to_thread(registration, sid)
+        try:
+            reg = await asyncio.to_thread(registration, sid)
+        except RegistrationUnreadable as exc:
+            logger.warning("desktop runners: the registration for %s is unreadable: %s", sid, exc)
+            self._status[sid] = (STATE_FAILED, "unreadable")
+            self._retry_at[sid] = loop.time() + RETRY_SECONDS
+            return
         facts = await asyncio.to_thread(_facts)
         if reg is None:
             try:
@@ -390,7 +405,13 @@ class DesktopRunners:
         from kiro_crew.private_servers import store
 
         sid = row["id"]
-        reg = await asyncio.to_thread(registration, sid)
+        try:
+            reg = await asyncio.to_thread(registration, sid)
+        except RegistrationUnreadable:
+            # Off and on again is the way out of an entry that stays unreadable: the
+            # server replaces this desktop's row when it registers under its name.
+            await asyncio.to_thread(forget_registration, sid)
+            return
         if reg is None:
             return
         conn = await asyncio.to_thread(store.connection, sid)
@@ -409,7 +430,10 @@ class DesktopRunners:
         async with self._lock:
             await self._stop(server_id)
             self._status.pop(server_id, None)
-            reg = await asyncio.to_thread(registration, server_id)
+            try:
+                reg = await asyncio.to_thread(registration, server_id)
+            except RegistrationUnreadable:
+                reg = None
             if reg is not None and member_token:
                 with contextlib.suppress(ServerRefused):
                     await unregister(url, member_token, reg.runner_id)

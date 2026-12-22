@@ -325,6 +325,16 @@ class Suspender:
         """The runner serves the lease again."""
         self.ctx.store.move_suspension(lease_id, (WAKING,), AWAKE)
 
+    def start_failed(self, lease: RunnerLease, detail: str) -> bool:
+        """The runner could not serve the lease in the sandbox it came back in: suspend
+        that again, with its files; ``False`` when it was not coming back."""
+        row = self.held_back(lease.id)
+        settings = self.settings(lease.pool_id)
+        if row is None or row.state != WAKING or settings is None:
+            return False
+        self._park_again(row, settings, f"The sandbox did not come back yet: {detail}"[:300])
+        return True
+
     def lost(self, sandbox_id: str, pool_id: str) -> None:
         """``sandbox_id`` is gone for good: so is what was suspended in it."""
         for row in self.ctx.store.suspensions(pool_id):
@@ -409,7 +419,7 @@ class Suspender:
             # A connect that failed here may have brought it back all the same.
             up = box is not None and not box.paused
             try:
-                if missing and await _gone(provider, row.sandbox_id):
+                if missing and await is_gone(provider, row.sandbox_id):
                     self._fail(row, GONE_DETAIL)
                     continue
                 if row.state == RESUMING and most and running >= most and not up:
@@ -440,11 +450,15 @@ class Suspender:
         """The provider could not be asked on this pass.
 
         A chat waiting to come back is parked again in time all the same: left at that
-        step, the sweep would take its silent runner for lost and end it.
+        step, the sweep would take its silent runner for lost and end it. So is one on
+        its way to sleep, whose sandbox may be paused already: the first pass that
+        reaches the provider pauses it if it was not, or finds it gone.
         """
         for row in self.ctx.store.suspensions(pool_id):
             if row.state in (RESUMING, WAKING):
                 self._overdue(row, settings, why)
+            elif row.state == PAUSING and self.ctx.clock() - row.changed_at > PROVIDER_SECONDS:
+                self._parked(row, settings)
 
     async def _advance(
         self,
@@ -532,7 +546,7 @@ class Suspender:
             store.move_suspension(row.lease_id, (RESUMING, WAKING), SUSPENDED)
 
 
-async def _gone(provider: SuspendProvider, sandbox_id: str) -> bool:
+async def is_gone(provider: SuspendProvider, sandbox_id: str) -> bool:
     """Whether the provider says it has no such sandbox; an unanswered question is no."""
     try:
         return not await provider.exists(sandbox_id)
@@ -552,4 +566,5 @@ __all__ = [
     "END_SUSPEND_LIMIT",
     "SuspendProvider",
     "Suspender",
+    "is_gone",
 ]

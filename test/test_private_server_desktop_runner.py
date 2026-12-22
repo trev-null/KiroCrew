@@ -152,3 +152,45 @@ def test_the_switch_is_on_until_turned_off_and_is_kept_in_config() -> None:
     assert desktop_runner.is_on("ps-ba9876543210") is True
     desktop_runner.set_on(SID, True)
     assert desktop_runner.is_on(SID) is True
+
+
+@pytest.mark.asyncio
+async def test_a_vault_that_cannot_be_read_now_does_not_replace_the_desktop(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    class _Locked:
+        def get(self, _name: str) -> None:
+            raise OSError("the vault's key could not be read")
+
+        def delete_sync(self, _name: str) -> None:
+            pass
+
+    stored = desktop_runner.registration
+    async with world(tmp_path / "server") as w:
+        off: set[str] = set()
+        async with _desktop(w, tmp_path, monkeypatch, off) as (_gateway, runners):
+            readable = desktop_runner.registration
+            await runners.reconcile()
+            _s, listed, _ = await w.ada.get("/api/v1/me/desktops")
+            [desktop] = listed["desktops"]
+            await runners._stop(SID)
+
+            monkeypatch.setattr(desktop_runner, "_vault", _Locked)
+            monkeypatch.setattr(desktop_runner, "registration", stored)
+            await runners.reconcile()
+            assert runners.status(SID) == {"state": "failed", "detail": "unreadable"}
+            _s, listed, _ = await w.ada.get("/api/v1/me/desktops")
+            assert [d["id"] for d in listed["desktops"]] == [desktop["id"]]
+
+            monkeypatch.setattr(desktop_runner, "registration", readable)
+            runners.kick(SID)
+            await runners.reconcile()
+            assert runners.status(SID)["state"] == "ready"
+            _s, listed, _ = await w.ada.get("/api/v1/me/desktops")
+            assert [d["id"] for d in listed["desktops"]] == [desktop["id"]]
+
+            # Turned off, an entry that stays unreadable is dropped: the way out.
+            monkeypatch.setattr(desktop_runner, "registration", stored)
+            off.add(SID)
+            await runners.reconcile()
+            assert runners.status(SID)["state"] == "off"
