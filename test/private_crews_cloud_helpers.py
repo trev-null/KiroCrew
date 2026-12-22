@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import replace
-from typing import Any
+from typing import Any, Optional
 
 from private_crews_pool_helpers import World
 
@@ -31,6 +31,9 @@ class FakeProvider:
         self.fork_answers: list[Exception] = []
         self.forks: list[tuple[str, str]] = []
         self.extended: list[str] = []
+        #: The suspend and resume calls, in order, and the error the next ones raise.
+        self.calls: list[tuple[str, str]] = []
+        self.fails: dict[str, Exception] = {}
         self._copies: dict[str, str] = {}
         self._n = 0
 
@@ -72,6 +75,28 @@ class FakeProvider:
     async def kill(self, sandbox_id: str) -> None:
         self.killed.append(sandbox_id)
         self.boxes.pop(sandbox_id, None)
+
+    def _call(self, name: str, sandbox_id: str, paused: Optional[bool] = None) -> None:
+        self.calls.append((name, sandbox_id))
+        if name in self.fails:
+            raise self.fails[name]
+        if sandbox_id not in self.boxes:
+            raise ProviderError("no such sandbox", 404)
+        if paused is not None:
+            box, tags = self.boxes[sandbox_id]
+            self.boxes[sandbox_id] = (replace(box, paused=paused), tags)
+
+    async def pause(self, sandbox_id: str) -> None:
+        self._call("pause", sandbox_id, True)
+
+    async def keep_paused(self, sandbox_id: str, seconds: int) -> None:
+        self._call("keep", sandbox_id)
+
+    async def connect(self, sandbox_id: str, seconds: int) -> None:
+        self._call("connect", sandbox_id, False)
+
+    async def exists(self, sandbox_id: str) -> bool:
+        return sandbox_id in self.boxes
 
     async def run(
         self, sandbox_id: str, domain: str, access_token: str, command: str, env: dict[str, str]

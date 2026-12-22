@@ -28,9 +28,8 @@ from typing import TYPE_CHECKING, Optional
 from kiro_crew.private_crews.pools import model
 from kiro_crew.private_crews.pools.cloud_sandboxes import TOKEN_NAME_PREFIX
 from kiro_crew.private_crews.pools.placement import STEP_FULL, STEP_PLACED, Plan, Step
-from kiro_crew.private_crews.pools.store_forks import LeaseFork
+from kiro_crew.private_crews.pools.store_forks import LEASE_COPIABLE, LeaseFork
 from kiro_crew.private_crews.pools.store_pools import (
-    LEASE_ACTIVE,
     LEASE_PLACED,
     LEASE_WAITING,
     LEASE_WORKSPACE,
@@ -89,9 +88,12 @@ def begin(
         raise LeaseError(404, "not_found", "No such lease to copy.")
     if source.kind != LEASE_WORKSPACE or not source.needs_secret:
         raise LeaseError(409, "fork_unsupported", "Only a chat's own lease can be copied.")
-    if source.state != LEASE_ACTIVE:
+    if source.state not in LEASE_COPIABLE:
         raise LeaseError(
-            409, "lease_not_running", "The lease to copy is not running; resume it first."
+            409,
+            "lease_not_running",
+            "The sandbox to copy is not running. Send its chat a message to bring it back, then"
+            " try again.",
         )
     sandbox = _source_sandbox(service, source)
     pool = store.pool(source.pool_id)
@@ -100,7 +102,8 @@ def begin(
     settings = pool_settings(pool)
     if not admits(store, pool, settings, member):
         raise LeaseError(403, "not_member", "You may no longer use this lease's pool.")
-    forks = store.open_forks(pool.id)
+    asleep = service.suspender.asleep(pool.id)
+    forks = [f for f in store.open_forks(pool.id) if f.sandbox_id not in asleep]
     if sum(1 for f in forks if f.source_lease_id == source.id) >= MAX_COPIES_PER_SOURCE:
         raise LeaseError(
             409,

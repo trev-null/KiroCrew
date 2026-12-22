@@ -255,6 +255,16 @@ provider timeout (600 s) is extended only while it is wanted, so a stopped
 server leaves nothing running. The portal sets it up inline on the pool's
 panel, with the template's Dockerfile and build command.
 
+An idle chat's sandbox is suspended through the same API (E2B's pause and
+connect) when its hold ends, and comes back with its files on the chat's next
+message. It is purged after `suspend_days` (3), or as the oldest past
+`suspend_per_person` (3). Its agents are stopped and its secrets taken back
+before the provider saves its memory, and it returns to its own lease only.
+
+*Decision, 2026-12-22 (the fork's owner).* Suspending is on by default, for 3
+days, rather than ending an idle chat as before; an admin changes both limits or
+turns it off per pool.
+
 *Decision, 2026-12-21 (the fork's owner, on fork PR #43).* Goal 1 of the first
 draft said the server holds no compute credential. For this setting the server,
 not a separately deployed scaler, holds the provider key and drives the sandboxes,

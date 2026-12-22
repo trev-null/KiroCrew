@@ -48,6 +48,10 @@ def stale(ctx: ServerContext, runner: Runner, kept: Iterable[str]) -> list[dict[
         if lease is not None and lease.state == LEASE_WAITING and copies.get(lease.id) == runner.id:
             # A copied sandbox holds its lease's folder before the lease is placed on it.
             continue
+        kept_for = store.suspension(lease_id) if lease is not None and lease.live else None
+        if kept_for is not None and kept_for.runner_id == runner.id:
+            # Its sandbox is suspended with the folder in it (``suspend``).
+            continue
         pool = store.pool(lease.pool_id) if lease is not None and lease.pool_id else None
         settings = pool_settings(pool) if pool is not None else model.PoolSettings()
         entry: dict[str, Any] = {"lease_id": lease_id}

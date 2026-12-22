@@ -59,6 +59,7 @@ from kiro_crew.private_crews.pools.runner_settings import (
 )
 from kiro_crew.private_crews.pools.snapshots import SNAPSHOT_PATH
 from kiro_crew.private_crews.pools.store_pools import LEASE_WORKSPACE
+from kiro_crew.private_crews.pools.suspend import ACTION_LEASE_SUSPEND
 from kiro_crew.private_crews.pools.transfers import (
     COLLECTED_PATH,
     CONTENT_TYPE,
@@ -87,6 +88,11 @@ from kiro_crew.private_crews.sandboxes.runner_pool_agent import (
     protection_for,
     run_lease_command,
     unpack_upload,
+)
+from kiro_crew.private_crews.sandboxes.runner_suspend import (
+    QUIET_POLL_SECONDS,
+    QUIET_REQUEST_SECONDS,
+    kill_leftovers,
 )
 from kiro_crew.private_crews.sandboxes.runners import (
     LONG_POLL_SECONDS,
@@ -283,6 +289,9 @@ class RunnerAgent:
         self._shells: dict[str, LeaseShell] = {}
         self._hosts: dict[str, SessionHost] = {}
         self._hosts_resumed = False
+        #: This sandbox may be suspended at any moment (:mod:`.runner_suspend`): no
+        #: long poll, until a lease start says the chat is back.
+        self._quiet = False
 
     def __repr__(self) -> str:
         return f"RunnerAgent(server={self.server!r}, name={self.name!r})"
@@ -403,6 +412,9 @@ class RunnerAgent:
         if self._running:
             # A command finishing is reported within a second, not at the next long poll.
             long_poll = min(long_poll, EXEC_POLL_SECONDS)
+        slack = REQUEST_SLACK
+        if self._quiet:
+            long_poll, slack = 0.0, QUIET_REQUEST_SECONDS
         self._harvest()
         if not self._hosts_resumed:
             self._resume_hosts(http)
@@ -432,7 +444,7 @@ class RunnerAgent:
                 "leases": sorted(self.workspaces.live()),
             },
             bearer=self._runner_token,
-            timeout=long_poll + REQUEST_SLACK,
+            timeout=long_poll + slack,
         )
         if "rotate" in answer:
             self.pooled = True
@@ -444,7 +456,8 @@ class RunnerAgent:
             logger.info(
                 "retired by its pool: exiting once %d lease(s) end", len(self.workspaces.live())
             )
-        if answer.get("rotate") is True:
+        if answer.get("rotate") is True and not self._quiet:
+            # A new token lost to a suspension would leave this runner without one.
             await self.rotate(http)
         work = answer.get("work")
         items = work if isinstance(work, list) else []
@@ -707,12 +720,14 @@ class RunnerAgent:
                             f" not {isolation}"
                         )
                     self.workspaces.set_isolation(lease_id, isolation)
-                self._served_lease = True
+                self._served_lease, self._quiet = True, False
                 if payload.get("kind") == LEASE_WORKSPACE:
                     # A chat's lease: its agents run here, reached through the server.
                     self._start_host(lease_id, http)
             elif action == ACTION_LEASE_SAVE:
                 detail = await self._save(http, lease_id, str(payload.get("snapshot_id")), key)
+            elif action == ACTION_LEASE_SUSPEND:
+                detail = await self._quiesce(lease_id)
             elif action == ACTION_LEASE_STREAM:
                 raise SandboxError("a stream is served in the background, not here")
             else:
@@ -721,6 +736,20 @@ class RunnerAgent:
             logger.warning("work %s (%s) failed: %s", work_id, action, exc)
             return {"id": work_id, "ok": False, "detail": short_detail(exc)}
         return {"id": work_id, "ok": True, "detail": detail}
+
+    async def _quiesce(self, lease_id: str) -> str:
+        """Stop the lease's work and take its secrets back; its folder stays."""
+        folder = self.workspaces.path(lease_id)
+        if not folder.is_dir():
+            raise SandboxError("this runner has no folder for the lease")
+        tasks = [task for lease, task in self._running.values() if lease == lease_id]
+        self._stop_execs(lease_id)
+        await asyncio.gather(*tasks, return_exceptions=True)
+        await self._end_lease_processes(lease_id)
+        await kill_leftovers(lease_id)
+        await asyncio.to_thread(self.shell_for(lease_id).secrets.clear)
+        self._quiet = True
+        return "ready to be suspended"
 
     async def _end_lease(self, lease_id: str, *, purge: bool) -> str:
         """Stop the lease's work and remove its folder; with ``purge``, all it left."""
@@ -876,6 +905,8 @@ class RunnerAgent:
                     if self._done():
                         logger.info("no leases left; this runner exits")
                         break
+                    if self._quiet:
+                        await self._pause(QUIET_POLL_SECONDS)
                 except Unauthorized as exc:
                     if self.retiring:
                         # Its pool retired it once idle: the refusal is the end it expects.
@@ -891,7 +922,8 @@ class RunnerAgent:
                         "the server refused a call (%s); retrying in %.0fs", exc, backoff
                     )
                     await self._pause(backoff)
-                    backoff = min(backoff * 2, BACKOFF_MAX)
+                    most = QUIET_POLL_SECONDS if self._quiet else BACKOFF_MAX
+                    backoff = min(backoff * 2, most)
                 except (aiohttp.ClientError, asyncio.TimeoutError, AgentError) as exc:
                     logger.warning(
                         "the server is unreachable (%s); retrying in %.0fs",
@@ -899,7 +931,8 @@ class RunnerAgent:
                         backoff,
                     )
                     await self._pause(backoff)
-                    backoff = min(backoff * 2, BACKOFF_MAX)
+                    most = QUIET_POLL_SECONDS if self._quiet else BACKOFF_MAX
+                    backoff = min(backoff * 2, most)
             if self.retiring:
                 self._forget_retired()
             return EXIT_OK

@@ -182,7 +182,7 @@ async def prepare_runner_session(
         secret = await asyncio.to_thread(lease_secrets.recall, row["url"], lease_id)
         if lease.get("needs_secret") and not secret:
             raise SessionEnvironmentUnavailable(SECRET_REQUIRED_MESSAGE)
-        if lease.get("state") == "held" or lease.get("state") == "parked":
+        if lease.get("state") in ("held", "parked", "saving"):
             lease = await pool_client.change_lease(row["url"], token, lease_id, "resume")
         lease = await _wait_placed(row["url"], token, lease_id, lease, session_key)
         if placement.get("fork_from"):

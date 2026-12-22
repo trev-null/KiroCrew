@@ -7,8 +7,9 @@ Two surfaces, both over HTTPS with the pool's API key or the sandbox's own token
   ``POST /sandboxes`` starts one from a template with a timeout and metadata,
   ``GET /v2/sandboxes?metadata=...`` lists the pool's, ``POST
   /sandboxes/{id}/timeout`` extends one, ``GET /sandboxes/{id}`` says how to reach
-  one, ``POST /sandboxes/{id}/fork`` copies one and ``DELETE /sandboxes/{id}``
-  kills it, each with ``X-API-Key``;
+  one, ``POST /sandboxes/{id}/fork`` copies one, ``POST /sandboxes/{id}/pause``
+  suspends one, ``POST /sandboxes/{id}/connect`` brings it back and ``DELETE
+  /sandboxes/{id}`` kills it, each with ``X-API-Key``;
 * the sandbox's own daemon (envd, ``<scheme>://49983-<id>.<domain>``, the
   domain carrying a port when the setting gives one), whose
   ``process.Process/Start`` runs a command: a Connect server stream, sent as one
@@ -214,6 +215,7 @@ class E2BProvider:
                         id=item["sandboxID"],
                         started_at=_when(item.get("startedAt")),
                         end_at=_when(item.get("endAt")),
+                        paused=item.get("state") == "paused",
                     )
                 )
             if not next_token:
@@ -271,7 +273,8 @@ class E2BProvider:
 
         Asking again with the same ``request_key`` answers the same copy. A service
         that copies disks may take minutes. ``ProviderError.status`` is 0 when the
-        service answered but could not make this copy.
+        service answered that it could not make this copy, and the answer's own (2xx)
+        when it may have made one but the answer does not say which.
         """
         async with self.http.post(
             self._url(f"/sandboxes/{quote(sandbox_id, safe='')}/fork"),
@@ -282,14 +285,23 @@ class E2BProvider:
         ) as resp:
             if resp.status >= 300:
                 raise await _fail(resp, "copying the sandbox")
-            answer = await resp.json(content_type=None)
+            status = resp.status
+            try:
+                answer = await resp.json(content_type=None)
+            except ValueError:
+                answer = None
         result = answer[0] if isinstance(answer, list) and answer else None
-        made = result.get("sandbox") if isinstance(result, dict) else None
-        if isinstance(made, dict) and isinstance(made.get("sandboxID"), str):
-            return str(made["sandboxID"])
-        error = result.get("error") if isinstance(result, dict) else None
-        text = str(error.get("message") or "")[:200] if isinstance(error, dict) else ""
-        raise ProviderError("copying the sandbox: " + (text or "the provider made no copy"))
+        if isinstance(result, dict):
+            # E2B wraps each copy (``{"sandbox": ...}`` or ``{"error": ...}``); SPACE
+            # lists the sandboxes themselves.
+            made = result.get("sandbox", result)
+            if isinstance(made, dict) and isinstance(made.get("sandboxID"), str):
+                return str(made["sandboxID"])
+            error = result.get("error")
+            if isinstance(error, dict):
+                text = str(error.get("message") or "")[:200]
+                raise ProviderError("copying the sandbox: " + (text or "the provider made no copy"))
+        raise ProviderError("copying the sandbox: the provider's answer is malformed", status)
 
     def _reached(self, answer: Mapping[str, Any]) -> tuple[str, str]:
         """Where a sandbox the provider described answers, and its daemon's access token."""
@@ -302,15 +314,61 @@ class E2BProvider:
         return str(domain), token if isinstance(token, str) else ""
 
     async def extend(self, sandbox_id: str, seconds: int) -> None:
-        async with self.http.post(
-            self._url(f"/sandboxes/{quote(sandbox_id, safe='')}/timeout"),
-            json={"timeout": int(seconds)},
+        await self._ask(sandbox_id, "timeout", {"timeout": int(seconds)}, "extending a sandbox")
+
+    async def _ask(
+        self, sandbox_id: str, what: str, body: Mapping[str, Any], doing: str, method: str = "POST"
+    ) -> None:
+        async with self.http.request(
+            method,
+            self._url(f"/sandboxes/{quote(sandbox_id, safe='')}/{what}"),
+            json=dict(body),
+            headers=self._headers,
+            timeout=_START_TIMEOUT,
+            allow_redirects=False,
+        ) as resp:
+            if resp.status >= 300:
+                raise await _fail(resp, doing)
+
+    async def pause(self, sandbox_id: str) -> None:
+        """Suspend a sandbox, keeping its disk and memory."""
+        await self._ask(sandbox_id, "pause", {}, "suspending a sandbox")
+
+    async def keep_paused(self, sandbox_id: str, seconds: int) -> None:
+        """Have the provider keep a paused sandbox for ``seconds`` from now.
+
+        A service without E2B's paused retention applies the sandbox's timeout to
+        a paused one instead, so that is what it is asked to set.
+        """
+        try:
+            await self._ask(
+                sandbox_id,
+                "paused-retention",
+                {"pausedRetentionSeconds": int(seconds)},
+                "keeping a suspended sandbox",
+                "PUT",
+            )
+        except ProviderError as exc:
+            if exc.status not in (404, 405, 501):
+                raise
+            await self.extend(sandbox_id, seconds)
+
+    async def connect(self, sandbox_id: str, seconds: int) -> None:
+        """Bring a paused sandbox back; one that runs is left running."""
+        await self._ask(sandbox_id, "connect", {"timeout": int(seconds)}, "bringing a sandbox back")
+
+    async def exists(self, sandbox_id: str) -> bool:
+        async with self.http.get(
+            self._url(f"/sandboxes/{quote(sandbox_id, safe='')}"),
             headers=self._headers,
             timeout=_TIMEOUT,
             allow_redirects=False,
         ) as resp:
+            if resp.status == 404:
+                return False
             if resp.status >= 300:
-                raise await _fail(resp, "extending a sandbox")
+                raise await _fail(resp, "reading a sandbox")
+            return True
 
     async def kill(self, sandbox_id: str) -> None:
         """Kill a sandbox; one already gone is not an error."""

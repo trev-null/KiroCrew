@@ -43,6 +43,7 @@ from kiro_crew.private_crews.pools import compute_groups
 from kiro_crew.private_crews.pools.store_pools import (
     LEASE_HELD,
     LEASE_PARKED,
+    LEASE_SAVING,
     LEASE_WORKSPACE,
     RunnerLease,
 )
@@ -251,7 +252,7 @@ async def ensure_lease(
         folder = current
         found = await store.call(store.runner_lease, folder.lease_id) if folder.lease_id else None
         if found is not None and found.live:
-            if found.state in (LEASE_HELD, LEASE_PARKED):
+            if found.state in (LEASE_HELD, LEASE_PARKED, LEASE_SAVING):
                 return folder, await leases.resume(found, actor)
             return folder, found
         owner = await store.call(store.member, folder.owner_id)

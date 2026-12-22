@@ -20,6 +20,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Callable, Optional
 
 from kiro_crew.private_crews.pools.cloud_sandboxes import TOKEN_NAME_PREFIX
+from kiro_crew.private_crews.pools.store_pools import LEASE_ACTIVE, LEASE_HELD
 
 if TYPE_CHECKING:
     import sqlite3
@@ -28,6 +29,8 @@ FORK_FORKING = "forking"
 FORK_READY = "ready"
 FORK_DONE = "done"
 _OPEN = (FORK_FORKING, FORK_READY)
+#: States in which a lease's sandbox runs with its folder in it, and can be copied.
+LEASE_COPIABLE = (LEASE_ACTIVE, LEASE_HELD)
 
 LEASE_FORKS_SCHEMA = """
 CREATE TABLE IF NOT EXISTS lease_forks (
@@ -180,6 +183,7 @@ __all__ = [
     "FORK_DONE",
     "FORK_FORKING",
     "FORK_READY",
+    "LEASE_COPIABLE",
     "ForkRecords",
     "LEASE_FORKS_SCHEMA",
     "LeaseFork",

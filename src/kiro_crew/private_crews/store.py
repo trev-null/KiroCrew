@@ -71,6 +71,7 @@ from kiro_crew.private_crews.pools.store_pools import (
     PoolRecords,
 )
 from kiro_crew.private_crews.pools.store_snapshots import SnapshotRecords
+from kiro_crew.private_crews.pools.store_suspend import SUSPENSIONS_SCHEMA, SuspensionRecords
 from kiro_crew.private_crews.store_accounts import ACCOUNTS_SCHEMA, AccountRecords
 from kiro_crew.private_crews.store_checkpoint import Checkpointer
 from kiro_crew.private_crews.store_folder_entries import FOLDER_ENTRIES_SCHEMA, FolderEntryRecords
@@ -365,6 +366,8 @@ MIGRATIONS: tuple[str, ...] = (
     # Each member's secrets for the chats they run on runners
     # (``store_member_secrets``).
     MEMBER_SECRETS_SCHEMA,
+    # The cloud sandboxes suspended for a chat (``pools.store_suspend``).
+    SUSPENSIONS_SCHEMA,
     # Leases that start as a copy of another lease's cloud sandbox
     # (``pools.store_forks``).
     LEASE_FORKS_SCHEMA,
@@ -549,6 +552,7 @@ class Store(
     MemberGroupRecords,
     MemberSecretRecords,
     SnapshotRecords,
+    SuspensionRecords,
     ExecRecords,
     MetricRecords,
 ):

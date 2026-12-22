@@ -11,6 +11,7 @@ import json
 import struct
 from pathlib import Path
 from typing import Any
+from unittest.mock import MagicMock
 
 import aiohttp
 import pytest
@@ -416,12 +417,16 @@ class StandInE2B:
         self.redirect = False
         self.forked: list[tuple[str, Any, str]] = []
         self.fork_answer: tuple[int, Any] = (201, [{"sandbox": {"sandboxID": "sbxC"}}])
+        #: ``(method, what, body)`` of each suspend and resume call; ``what`` answered 501.
+        self.asked: list[tuple[str, str, Any]] = []
+        self.unsupported: set[str] = set()
         app = web.Application(middlewares=[self._seen])
         app.router.add_post("/sandboxes", self.create)
         app.router.add_get("/v2/sandboxes", self.list)
         app.router.add_post("/sandboxes/{id}/timeout", self.timeout)
-        app.router.add_get("/sandboxes/{id}", self.read)
+        app.router.add_get("/sandboxes/{id}", self.show)
         app.router.add_post("/sandboxes/{id}/fork", self.fork)
+        app.router.add_route("*", "/sandboxes/{id}/{what}", self.ask)
         app.router.add_delete("/sandboxes/{id}", self.kill)
         app.router.add_post("/process.Process/Start", self.start)
         self.server = TestServer(app)
@@ -451,6 +456,7 @@ class StandInE2B:
                         "sandboxID": "sbxA",
                         "startedAt": "2027-01-15T08:00:00Z",
                         "endAt": "2027-01-15T08:10:00Z",
+                        "state": "paused",
                     }
                 ],
                 headers={"x-next-token": "p2"},
@@ -465,11 +471,6 @@ class StandInE2B:
             ]
         )
 
-    async def read(self, request: web.Request) -> web.Response:
-        return web.json_response(
-            {"sandboxID": request.match_info["id"], "envdAccessToken": "acc2", "domain": None}
-        )
-
     async def fork(self, request: web.Request) -> web.Response:
         key = request.headers.get("Idempotency-Key", "")
         self.forked.append((request.match_info["id"], await request.json(), key))
@@ -478,6 +479,19 @@ class StandInE2B:
 
     async def timeout(self, request: web.Request) -> web.Response:
         self.timeouts.append((request.match_info["id"], (await request.json())["timeout"]))
+        return web.Response(status=204)
+
+    async def show(self, request: web.Request) -> web.Response:
+        if request.match_info["id"] == "gone":
+            return web.json_response({"code": 404, "message": "not found"}, status=404)
+        box = {"sandboxID": request.match_info["id"], "state": "paused", "domain": None}
+        return web.json_response({**box, "envdAccessToken": "acc2"})
+
+    async def ask(self, request: web.Request) -> web.Response:
+        what = request.match_info["what"]
+        if what in self.unsupported:
+            return web.json_response({"code": 501, "message": "not supported"}, status=501)
+        self.asked.append((request.method, what, await request.json()))
         return web.Response(status=204)
 
     async def kill(self, request: web.Request) -> web.Response:
@@ -538,6 +552,7 @@ async def test_the_e2b_client_speaks_to_a_self_hosted_service_by_its_names() -> 
             assert [b.id for b in listed] == ["sbxA", "sbxB"]
             assert stand_in.headers[0]["metadata"] == "kirocrew_pool=p-1"
             assert listed[0].end_at - listed[0].started_at == 600
+            assert [b.paused for b in listed] == [True, False]
 
             code = await provider.run("sbxA", domain, access, "echo hi", {"T": "secret"})
             assert code == 0
@@ -551,6 +566,20 @@ async def test_the_e2b_client_speaks_to_a_self_hosted_service_by_its_names() -> 
             await provider.kill("sbxA")
             await provider.kill("gone")
             assert stand_in.timeouts == [("sbxA", 300)]
+
+            await provider.pause("sbxA")
+            await provider.keep_paused("sbxA", 900)
+            await provider.connect("sbxA", 600)
+            assert stand_in.asked == [
+                ("POST", "pause", {}),
+                ("PUT", "paused-retention", {"pausedRetentionSeconds": 900}),
+                ("POST", "connect", {"timeout": 600}),
+            ]
+            assert await provider.exists("sbxA") and not await provider.exists("gone")
+            # A service without paused retention keeps a paused one for its timeout.
+            stand_in.unsupported.add("paused-retention")
+            await provider.keep_paused("sbxA", 900)
+            assert stand_in.timeouts.pop() == ("sbxA", 900)
             assert stand_in.killed == ["sbxA", "gone"]
             api = {h for h in stand_in.hosts if not h.startswith("49983-")}
             assert api == {f"api.local.e2b.test:{port}"}
@@ -594,14 +623,20 @@ async def test_the_e2b_client_copies_a_sandbox() -> None:
             assert await provider.fork("sbxA", 600, "k-1") == "sbxC"
             assert stand_in.forked == [("sbxA", {"timeout": 600, "count": 1}, "k-1")]
 
+            # SPACE lists the sandbox itself, where E2B wraps it.
+            stand_in.fork_answer = (201, [{"sandboxID": "sbxD", "templateID": "t", "domain": "d"}])
+            assert await provider.fork("sbxA", 600, "k-space") == "sbxD"
+
             # A copy that could not be made is an error inside a successful answer.
             stand_in.fork_answer = (201, [{"error": {"code": 500, "message": "no room"}}])
             with pytest.raises(ProviderError, match="no room") as failed:
                 await provider.fork("sbxA", 600, "k-2")
             assert failed.value.status == 0
-            stand_in.fork_answer = (201, [])
-            with pytest.raises(ProviderError, match="made no copy"):
-                await provider.fork("sbxA", 600, "k-3")
+            for unread in ([], {}, [{"sandbox": {}}], ["sbxE"]):
+                stand_in.fork_answer = (201, unread)
+                with pytest.raises(ProviderError, match="malformed") as lost:
+                    await provider.fork("sbxA", 600, "k-3")
+                assert lost.value.status == 201
             stand_in.fork_answer = (503, {"message": "Sandbox fork is unavailable"})
             with pytest.raises(ProviderError, match="fork is unavailable") as off:
                 await provider.fork("sbxA", 600, "k-4")
@@ -612,7 +647,7 @@ async def test_the_e2b_client_copies_a_sandbox() -> None:
 
 @pytest.mark.asyncio
 async def test_the_loop_keeps_one_pinned_session_per_pin() -> None:
-    runners = CloudRunners(ctx=None, leases=None)  # type: ignore[arg-type]  # only its sessions are used
+    runners = CloudRunners(ctx=MagicMock(), leases=MagicMock())  # only its sessions are used
     hosted = cloud.parse_settings({"template": "t"})
     space = cloud.parse_settings(
         {"template": "t", "api_url": "http://api.local.e2b.test:28080", "connect_to": "127.0.0.1"}

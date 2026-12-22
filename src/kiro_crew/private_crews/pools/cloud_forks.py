@@ -28,7 +28,7 @@ import asyncio
 import contextlib
 import dataclasses
 import logging
-from typing import TYPE_CHECKING, Any, Iterable, Optional
+from typing import TYPE_CHECKING, Any, Container, Iterable, Optional
 
 import aiohttp
 
@@ -36,8 +36,13 @@ from kiro_crew.private_crews.pools import cloud_sandboxes as cloud
 from kiro_crew.private_crews.pools import fork_leases
 from kiro_crew.private_crews.pools.cloud_e2b import ProviderError
 from kiro_crew.private_crews.pools.cloud_sandboxes import CloudSettings, Sandbox, SandboxRunner
-from kiro_crew.private_crews.pools.store_forks import FORK_FORKING, FORK_READY, LeaseFork
-from kiro_crew.private_crews.pools.store_pools import LEASE_ACTIVE, RunnerLease
+from kiro_crew.private_crews.pools.store_forks import (
+    FORK_FORKING,
+    FORK_READY,
+    LEASE_COPIABLE,
+    LeaseFork,
+)
+from kiro_crew.private_crews.pools.store_pools import RunnerLease
 
 if TYPE_CHECKING:
     from kiro_crew.private_crews.pools.cloud_runners import CloudRunners, Provider
@@ -46,8 +51,10 @@ logger = logging.getLogger(__name__)
 
 #: Times one copy is asked for before its lease fails.
 ATTEMPTS = 3
-#: Answers that asking again does not change.
-_FINAL = frozenset({400, 401, 403, 412})
+#: Answers that asking again does not change. A 2xx is one that names no copy: another
+#: ask could make a second. Once the lease fails, the pool's plan stops what it made, as
+#: a sandbox with neither a runner nor a token (:func:`not_copies`).
+_FINAL = frozenset({200, 201, 400, 401, 403, 412})
 #: The service has no such call, or no such sandbox.
 _NO_COPIES = frozenset({404, 405, 501})
 #: Answers that may still end in the copy asked for, so the same key is used again.
@@ -85,11 +92,15 @@ def verdict(
     *,
     now: float,
     lifetime_seconds: float,
+    since: float = 0.0,
 ) -> str:
-    """Why the copy is stopped on this pass, or ``""`` to keep it: pure, like ``plan``."""
+    """Why the copy is stopped on this pass, or ``""`` to keep it: pure, like ``plan``.
+
+    ``since`` is when it last came back from being suspended.
+    """
     if lease is None or not lease.live:
         return cloud.KILL_LEASE_ENDED
-    if now >= fork.copied_at + lifetime_seconds:
+    if now >= max(fork.copied_at, since) + lifetime_seconds:
         return cloud.KILL_LIFETIME
     if fork.state != FORK_READY:
         return ""
@@ -136,6 +147,29 @@ class SandboxForks:
         #: When each copy's provider timeout ends, as last set here.
         self._until: dict[str, float] = {}
 
+    def among(self, pool_id: str, boxes: list[Sandbox], woke: dict[str, float]) -> list[Sandbox]:
+        """``boxes`` with each running copy in it once, started when it was copied or
+        last came back, whatever the provider lists (runs under the store)."""
+        asleep = self.service.suspender.asleep(pool_id)
+        copies = {
+            f.sandbox_id: max(f.copied_at, woke.get(f.sandbox_id, 0.0))
+            for f in self.ctx.store.open_forks(pool_id)
+            if f.sandbox_id
+        }
+        listed = {box.id for box in boxes}
+        return [
+            *(dataclasses.replace(b, started_at=copies.get(b.id, b.started_at)) for b in boxes),
+            *(
+                Sandbox(id=box_id, started_at=since, end_at=self._end(box_id, since))
+                for box_id, since in copies.items()
+                if box_id not in listed and box_id not in asleep
+            ),
+        ]
+
+    def _end(self, box_id: str, since: float) -> float:
+        """When the provider stops a copy it does not list, as far as this server set it."""
+        return self._until.get(box_id, since + cloud.KEEPALIVE_SECONDS)
+
     # -- one pass ------------------------------------------------------------------------
     async def tend(
         self,
@@ -144,8 +178,15 @@ class SandboxForks:
         settings: CloudSettings,
         listed: Iterable[Sandbox],
         runners: dict[str, SandboxRunner],
+        *,
+        asleep: Container[str],
+        woke: dict[str, float],
     ) -> int:
-        """Stop, keep and start the pool's copies; how many it has now."""
+        """Stop, keep and start the pool's copies; how many run now.
+
+        One ``asleep`` is left to :mod:`.suspend` until it is back; ``woke`` says when
+        each that was suspended last came back.
+        """
         store = self.ctx.store
         ends = {box.id: box.end_at for box in listed}
         lifetime = settings.max_lifetime_minutes * 60.0
@@ -159,16 +200,21 @@ class SandboxForks:
                 elif not self._busy(pool_id):
                     await store.call(store.fork_done, fork.lease_id)
                 continue
+            if fork.sandbox_id in asleep:
+                self._until.pop(fork.sandbox_id, None)
+                continue
+            since = max(fork.copied_at, woke.get(fork.sandbox_id, 0.0))
             why = verdict(
                 fork,
                 lease,
                 runners.get(fork.sandbox_id),
                 now=self.ctx.clock(),
                 lifetime_seconds=lifetime,
+                since=since,
             )
             if not why and fork.state == FORK_FORKING:
                 pending.append(fork)
-            elif not why and not await self._keep_alive(provider, fork, ends, lifetime):
+            elif not why and not await self._keep_alive(provider, fork, ends, since, lifetime):
                 why = KILL_GONE
             if why:
                 if fork.state == FORK_FORKING:
@@ -206,15 +252,17 @@ class SandboxForks:
                 await task
 
     async def _keep_alive(
-        self, provider: "Provider", fork: LeaseFork, ends: dict[str, float], lifetime: float
+        self,
+        provider: "Provider",
+        fork: LeaseFork,
+        ends: dict[str, float],
+        since: float,
+        lifetime: float,
     ) -> bool:
         """Extend the copy's provider timeout when it runs low; ``False`` when it is gone."""
         now = self.ctx.clock()
-        end = ends.get(
-            fork.sandbox_id,
-            self._until.get(fork.sandbox_id, fork.copied_at + cloud.KEEPALIVE_SECONDS),
-        )
-        until = min(now + cloud.KEEPALIVE_SECONDS, fork.copied_at + lifetime)
+        end = ends.get(fork.sandbox_id, self._end(fork.sandbox_id, since))
+        until = min(now + cloud.KEEPALIVE_SECONDS, since + lifetime)
         if end - now >= cloud.KEEPALIVE_SECONDS / 2 or until <= end + 1:
             return True
         try:
@@ -275,7 +323,7 @@ class SandboxForks:
         """The new copy's id; ``""`` when the next pass tries again."""
         store = self.ctx.store
         source = await store.call(store.runner_lease, fork.source_lease_id)
-        if source is None or source.state != LEASE_ACTIVE:
+        if source is None or source.state not in LEASE_COPIABLE:
             raise CopyFailed("the chat it copies stopped running")
         key = fork.request_key
         try:

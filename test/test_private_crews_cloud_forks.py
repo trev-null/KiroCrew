@@ -17,6 +17,7 @@ import pytest
 from private_crews_cloud_helpers import FakeProvider, audit_rows, cloud_service, put_cloud
 from private_crews_pool_helpers import LINUX, World, lease_secret, pool_of, world
 
+from kiro_crew.private_crews import store as store_module
 from kiro_crew.private_crews.pools import cloud_forks
 from kiro_crew.private_crews.pools import cloud_sandboxes as cloud
 from kiro_crew.private_crews.pools import fork_leases
@@ -24,7 +25,13 @@ from kiro_crew.private_crews.pools.cloud_e2b import ProviderError
 from kiro_crew.private_crews.pools.cloud_runners import ENROLLMENT_TOKEN_ENV, CloudRunners
 from kiro_crew.private_crews.pools.cloud_sandboxes import Sandbox, SandboxRunner
 from kiro_crew.private_crews.pools.runner_routes import demand_of
-from kiro_crew.private_crews.pools.store_forks import FORK_DONE, FORK_READY, LeaseFork
+from kiro_crew.private_crews.pools.store_forks import (
+    FORK_DONE,
+    FORK_READY,
+    LEASE_FORKS_SCHEMA,
+    LeaseFork,
+)
+from kiro_crew.private_crews.pools.store_suspend import SUSPENSIONS_SCHEMA
 
 LEASES = "/api/v1/leases"
 
@@ -207,10 +214,6 @@ async def test_only_the_owner_with_the_secret_copies_a_running_cloud_lease(tmp_p
         assert code(await f.ask(f.w.admin)) == (404, "not_found")
         assert code(await f.ask(secret={})) == (403, "lease_secret_required")
         assert code(await f.ask(kind="aux")) == (400, "invalid_request")
-        path = f"{LEASES}/{f.source['lease']['id']}"
-        await f.w.ada.post(path + "/release", {})
-        assert code(await f.ask()) == (409, "lease_not_running")
-        await f.w.ada.post(path + "/resume")
         await put_cloud(f.w, f.pool["id"], template="t", enabled=False)
         assert code(await f.ask()) == (409, "fork_unsupported")
         assert f.w.ctx.store.open_forks() == []
@@ -298,6 +301,22 @@ async def test_a_service_that_makes_no_copies_fails_the_lease_and_says_why(tmp_p
         assert lease["state"] == "failed" and "down" in lease["detail"]
         # Never an empty sandbox instead.
         assert list(f.fake.boxes) == ["sbx1"]
+
+
+@pytest.mark.asyncio
+async def test_a_copy_the_answer_does_not_name_is_stopped(tmp_path: Path) -> None:
+    async with forks(tmp_path) as f:
+        # Made, and unknown to this server: only the pool's tags tell of it.
+        await f.fake.fork("sbx1", 600, "an answer nobody could read")
+        assert "sbx2" in f.fake.boxes
+        f.fake.fork_answers = [ProviderError("the provider's answer is malformed", 201)]
+        _s, asked = await f.ask()
+        await f.step()
+        # Not asked for again, which could make a second.
+        assert (await f.lease(asked["lease"]["id"]))["state"] == "failed"
+        assert len(f.fake.forks) == 2
+        await f.step()
+        assert f.fake.killed == ["sbx2"] and list(f.fake.boxes) == ["sbx1"]
 
 
 @pytest.mark.asyncio
@@ -404,3 +423,125 @@ def test_the_pools_plan_never_sees_a_copy_or_one_being_made() -> None:
     # One the pool started itself is still the plan's.
     kept = cloud_forks.not_copies(boxes, [_fork(), making], {"new"})
     assert [b.id for b in kept] == ["old", "new"]
+
+
+# -- with chats that are suspended when idle ------------------------------------------------
+
+
+async def _on_copy(f: Forks) -> str:
+    """A lease active on its own copy, ``sbx2``."""
+    status, asked = await f.ask()
+    assert status == 201, asked
+    await f.step()
+    await f.enroll("sbx2")
+    f.w.leases.sweep()
+    await f.serve("sbx2")
+    lease_id = str(asked["lease"]["id"])
+    assert (await f.lease(lease_id))["state"] == "active"
+    return lease_id
+
+
+async def _go_idle(f: Forks, lease_id: str) -> None:
+    """Its hold is over, with every runner heard from since."""
+    status, _body, _ = await f.w.ada.post(f"{LEASES}/{lease_id}/release", {})
+    assert status == 200
+    f.w.pass_time(61 * 60)
+    for box_id in f.tokens:
+        await f.serve(box_id)
+    f.w.leases.sweep()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("untagged", [False, True])
+async def test_an_idle_copy_is_suspended_and_comes_back(tmp_path: Path, untagged: bool) -> None:
+    async with forks(tmp_path, hold={"minutes": 60}) as f:
+        await put_cloud(f.w, f.pool["id"], template="t", max_lifetime_minutes=24 * 60)
+        f.fake.untagged = untagged
+        lease_id = await _on_copy(f)
+        await _go_idle(f, lease_id)
+        assert [i["action"] for i in await f.serve("sbx2")] == ["lease_suspend"]
+        await f.step()
+        assert (await f.lease(lease_id))["state"] == "parked"
+        # Asleep it is nobody's to stop or extend, however long its runner is silent.
+        f.w.pass_time(3600)
+        await f.serve("sbx1")
+        f.fake.extended.clear()
+        await f.step()
+        assert "sbx2" in f.fake.boxes and "sbx2" not in f.fake.extended
+        assert f.fake.boxes["sbx2"][0].paused
+
+        status, _body, _ = await f.w.ada.post(f"{LEASES}/{lease_id}/resume", {})
+        assert status == 200
+        await f.step()
+        assert [i["action"] for i in await f.serve("sbx2")] == ["lease_start"]
+        assert (await f.lease(lease_id))["state"] == "active"
+        # Its lifetime starts over, and nothing else was started for it.
+        f.w.pass_time(23.5 * 3600)
+        for box_id in f.tokens:
+            await f.serve(box_id)
+        await f.step()
+        assert "sbx2" not in f.fake.killed and "sbx3" not in f.fake.boxes
+
+        await f.w.ada.request("DELETE", f"{LEASES}/{lease_id}")
+        await f.step()
+        assert "sbx2" in f.fake.killed
+
+
+@pytest.mark.asyncio
+async def test_a_suspended_copy_whose_chat_ends_is_stopped(tmp_path: Path) -> None:
+    async with forks(tmp_path, hold={"minutes": 60}) as f:
+        await put_cloud(f.w, f.pool["id"], template="t", max_lifetime_minutes=24 * 60)
+        lease_id = await _on_copy(f)
+        await _go_idle(f, lease_id)
+        await f.serve("sbx2")
+        await f.step()
+        await f.w.ada.request("DELETE", f"{LEASES}/{lease_id}")
+        await f.step()
+        assert f.fake.killed.count("sbx2") == 1
+        assert f.record(lease_id).state == FORK_DONE
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("hold", [0, 60])
+async def test_a_sandbox_is_not_suspended_while_it_is_copied(tmp_path: Path, hold: int) -> None:
+    async with forks(tmp_path, hold={"minutes": hold}) as f:
+        await put_cloud(f.w, f.pool["id"], template="t", max_lifetime_minutes=24 * 60)
+        source_id = f.source["lease"]["id"]
+        status, asked = await f.ask()
+        assert status == 201, asked
+        await _go_idle(f, source_id)
+        assert (await f.lease(source_id))["state"] == "held"
+        await f.step()
+        assert f.record(asked["lease"]["id"]).state == FORK_READY
+
+        # The copy is made: now it is.
+        await f.serve("sbx1")
+        f.w.leases.sweep()
+        assert (await f.lease(source_id))["state"] == "saving"
+        await f.serve("sbx1")
+        await f.step()
+        assert (await f.lease(source_id))["state"] == "parked"
+        # One that is suspended runs nowhere to be copied from.
+        status, refused = await f.ask()
+        assert (status, refused["error"]["code"]) == (409, "lease_not_running")
+        assert "message" in refused["error"]["message"]
+
+
+def test_a_database_from_before_copies_takes_them(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    step = store_module.MIGRATIONS.index(LEASE_FORKS_SCHEMA)
+    # A released step keeps its place: this one comes after the suspensions'.
+    assert step > store_module.MIGRATIONS.index(SUSPENSIONS_SCHEMA)
+    with monkeypatch.context() as old:
+        old.setattr(store_module, "MIGRATIONS", store_module.MIGRATIONS[:step])
+        old.setattr(store_module, "SCHEMA_VERSION", step)
+        store = store_module.Store.open(tmp_path)
+        store.start_suspension("l-1", "p-1", "sbx1", "r-1")
+        store.close()
+    store = store_module.Store.open(tmp_path)
+    try:
+        assert store.open_forks() == [] and store.forking_sources() == set()
+        assert [row.lease_id for row in store.suspensions()] == ["l-1"]
+    finally:
+        store.close()
