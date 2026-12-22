@@ -211,8 +211,11 @@ and the runner-side routes) and `api` (the HTTP routes).
   `macos`, `aarch64` is `arm64`), bounded, unknown keys dropped. A lease's
   `requires` is matched against them; `facts_label` is what a picker shows.
 - **Rotation.** `POST /runner/v1/rotate` answers a new runner token; the old one
-  keeps working for `ROTATE_OVERLAP_SECONDS` (60) so a request in flight lands.
-  A poll answers `rotate: true` once the token is `ROTATE_AFTER_SECONDS` (24 h) old.
+  keeps working until the new one is first used, then `ROTATE_OVERLAP_SECONDS` (60)
+  more so a request in flight lands. An answer that never arrives, or a token the
+  runner could not keep, so leaves it the one it has, and its leases. A poll answers
+  `rotate: true` once the token is `ROTATE_AFTER_SECONDS` (24 h) old, or while the
+  new one is unused.
 - **Drain.** `POST /runner/v1/drain` (the runner, on SIGTERM) or
   `POST /api/v1/admin/runners/{id}/drain` (`.../undrain` puts it back) stops new placements on a runner; its
   leases stay. A poll answers `draining`. Audit `runner.drain` / `runner.undrain`.
@@ -237,7 +240,13 @@ and the runner-side routes) and `api` (the HTTP routes).
   `SWEEP_SECONDS` and on every change) ends expired holds, holds leases idle past
   `idle_minutes`, fails leases whose runner is revoked or unseen for
   `RUNNER_LOST_SECONDS` (`runner_lost`), and places waiting leases, recording
-  each wait for the typical-wait figure `GET /api/v1/compute` shows.
+  each wait for the typical-wait figure `GET /api/v1/compute` shows. A lease is not
+  idle while a command on it is open.
+- **Work and reports.** A runner saves and restores snapshots beside its polls, as it
+  runs commands, so one large folder does not make it look lost with every lease it
+  holds. It sends what is done in as many reports as the 1 MiB body limit takes.
+  Work it claimed and never reported is handed out again, and after
+  `MAX_WORK_CLAIMS` (3) times counts as failed, which its lease is told.
 - **Time the server was off** (`pools.leadership.Leadership`) counts against no
   lease or runner, whether the server was stopped, crashed or on a computer that
   slept. The loop's `leader_leases` row says until when it was led (a clean stop
@@ -301,10 +310,16 @@ and the runner-side routes) and `api` (the HTTP routes).
   it with `PUT /runner/v1/snapshots/{id}` (the saving runner only, while pending,
   at most `MAX_SNAPSHOT_BYTES`); the server hashes it into
   `<home>/snapshots/<id>.snap`. A good report parks the lease (`parked`, no
-  runner, until `parked_until`) and queues `lease_end` for the folder; a failed
-  one ends it `snapshot_failed`. `resume` puts a parked lease back to `waiting`,
+  runner, until `parked_until`) and queues `lease_end` for the folder; so does a
+  failed one whose upload the server has. After any other failure the lease is
+  `held` again with the reason in `detail`, and saved again a minute later, then
+  after twice as long each time; its owner may resume it meanwhile, which starts the
+  count over. After `SAVE_ATTEMPTS` (5) it ends `snapshot_failed`. `resume` puts a parked lease back to `waiting`,
   and its `lease_start` carries `restore` so the runner `GET`s and unpacks it.
-  A restored lease whose runner is lost parks again from its snapshot. Ending a
+  A lease with a snapshot whose runner is lost, whose start fails or that no runner
+  can take any more parks again on it, with the reason in `detail`, and the work it
+  left open is dropped. A chat opened while its folder is being saved asks for it
+  back once it is; one parked again while it waits is told the `detail`. Ending a
   lease deletes its snapshots; the sweep ends a lease parked past its retention
   (`snapshot_expired`).
 - **A lease's secret** (`pools.lease_access`, header and code in
@@ -433,7 +448,9 @@ and the runner-side routes) and `api` (the HTTP routes).
   "Whose turn a frame belongs to"); a harness permission ask goes to the
   prompting client, else any client of the sender, else the turn's `mode`
   (`trust` picks the first allowing option, `ask` holds it until the sender
-  comes back). A prompt whose `env` differs from the running harness's restarts
+  comes back). An ask reaches clients under an id of the host's own and ends with
+  the harness that made it, so a late answer never approves what the next harness
+  asks. A prompt whose `env` differs from the running harness's restarts
   it and loads the session back. A client that comes back sends `session/load`: a
   harness that still holds the conversation is not asked again, and the host
   answers with what it said when it opened it (`modes`, `models`,
@@ -706,7 +723,13 @@ and the runner-side routes) and `api` (the HTTP routes).
   deleted (`desktop_pool`); an admin narrows who may use it like any pool's.
   Its leases run as the person on their own machine (`process` isolation):
   the pool admits no one else to that runner, which is what the agent's rule
-  against an unisolated pool runner guards.
+  against an unisolated pool runner guards. They run in that computer's own
+  sandbox (`sandboxes.lease_confinement`), since the person's agent can send
+  itself a step there: commands, streams, agents and the chat's gateway all start
+  through `sandboxed_spawn_argv` at the person's `agent.sandbox` level, an enforced
+  harness with its credential mask, and none starts where that sandbox is required
+  and missing. The variables of the chat's sign-in and secrets reach the process;
+  the computer's own credentials do not.
 - **The runner image** (`deploy/private-crews/Dockerfile.runner`, entry point
   `runner-entrypoint.sh`). The Kiro Crew image plus Docker, Podman,
   fuse-overlayfs, slirp4netns and pasta, with subordinate ids for `kirocrew`,
@@ -799,18 +822,22 @@ Sandbox API has no public reference yet, so it is not a provider.
   kept connection times out, so one that a port proxy had tied to something else
   while the service was down would never be dropped. A list answered with a 404,
   or with anything but a list, fails the pass and is never read as no sandboxes.
-  A chat's sandbox, or a copy, is taken for gone only once the provider has said
+  Any runner's sandbox, a copy too, is taken for gone only once the provider has said
   so pass after pass for 120 s (`cloud_sandboxes.Absences`: a break of over 60 s
-  starts the count again) and `GET /sandboxes/{id}` then says it too.
+  starts the count again) and `GET /sandboxes/{id}` then says it too. A sandbox the
+  provider will not extend, stop or copy is the pool's `error` and is asked for again
+  on the next pass; the others are seen to all the same, extensions before stops.
 - **The loop** (`CloudRunners`, `ctx.extras["pool_cloud_runners"]`) runs every
-  10 s on the holder of the `cloud-sandboxes` leader lease. Per pool it lists
+  10 s on the holder of the `cloud-sandboxes` leader lease, renewed every
+  `LEAD_RENEW_SECONDS` during a pass, which slow answers may make long. Per pool it lists
   the sandboxes carrying `kirocrew_pool=<id>` and `kirocrew_server=<sha256 of
   public_url, 16 hex>`, reads the demand (`model.demand`) and applies
   `cloud_sandboxes.plan`: a sandbox past its lifetime, not enrolled within 5
   minutes, holding neither a runner nor a live `cloud:<id>` token (orphaned
   when a server stopped between creating it and handing it the runner, so it
-  never holds a booting slot), whose runner is revoked or offline (after a start,
-  only once it had `RUNNER_LOST_SECONDS` to poll again), or whose runner is draining and
+  never holds a booting slot), whose runner is revoked or offline (one with a lease,
+  or any after a server start, only once it had `RUNNER_LOST_SECONDS` to poll
+  again), or whose runner is draining and
   holds no lease is killed; then idle ones, longest-running first, while more
   run than `desired_runners` less the pool's other online runners; then it
   starts the rest, at most 4 a pass. Its pool's `autoscale.max` must be above 0.
@@ -840,7 +867,10 @@ Sandbox API has no public reference yet, so it is not a provider.
     reach the provider included. A runner that does
     not stop its agents within 300 s, or does not know the work (an older
     template), falls back to a snapshot or an end; a sandbox that does not come
-    back in time parks again, keeping its files.
+    back in time, or whose runner cannot serve the lease there, parks again, keeping
+    its files. A lease `pausing` while the provider has been out of reach for 600 s
+    parks too: its sandbox may be paused already, and the first pass that reaches the
+    provider pauses it if not.
   - *What is kept.* The disk, so the chat's folder and its conversation. The
     chat's processes are not: at `lease_suspend` the runner cancels its
     commands, stops its session host (agents, the chat's own Kiro Crew, tool
@@ -883,7 +913,7 @@ Sandbox API has no public reference yet, so it is not a provider.
   while its runner is enrolled and it is wanted and never past `max_lifetime_minutes`, so a stopped server
   leaves nothing running past 600 s. Each sandbox token is revoked once used,
   and a runner that enrolled with one under any name but its sandbox's, or whose
-  sandbox the provider no longer lists 120 s after it enrolled, is revoked
+  sandbox is gone ("When the service restarts"), is revoked
   (`runner.cloud_revoke`). Turning the setting off, removing it or deleting the
   pool stops every sandbox with the key the loop last used. Sandbox tokens are
   left out of the pool's token list.
@@ -943,7 +973,9 @@ service that speaks it works; a self-hosted one may copy the disk only.
 - **From inside a sandbox.** The lease's own gateway has no sign-in to the server, so
   `session_create` with `fork_sandbox` runs on the person's computer
   (`computer_tools`), which must be connected; it fails with that reason otherwise.
-  The session it opens is that computer's, reached with `computer_tool_call`.
+  The session it opens is that computer's, reached with `computer_tool_call`. A
+  sub-agent (`spawn_run`) is no such session: it runs in the chat's own sandbox and
+  needs room there, and is refused at once where it can never fit (`subagent.md`).
 
 ### Compute groups (`pools.compute_groups`, `pools.store_compute_groups`, `pools.api_compute_groups`)
 
@@ -1711,7 +1743,10 @@ never in a file), and runs the pool runner agent in the gateway process with
 every `RECONCILE_SECONDS` (60) and when the switch moves: off stops the agent
 and removes the desktop on the server; Session Environments being off stops it
 and keeps the registration; a refused registration or a runner token the server
-no longer takes waits `RETRY_SECONDS` before registering afresh.
+no longer takes waits `RETRY_SECONDS` before registering afresh. A vault that cannot
+be read is tried again after as long, never registered over, since a new registration
+replaces the desktop and ends its chats; switching off drops an entry that stays
+unreadable.
 `GET`/`PUT /api/private-servers/{server_id}/desktop-runner` (`{on}`) read and
 move the switch, answering `{on, state, detail, name}` (`state`: `off`,
 `starting`, `ready`, `failed`, `feature_off`, `signed_out`); the server's card

@@ -9,9 +9,10 @@ sandboxes) walks each pool whose cloud setting is on:
    touch each other's);
 2. reads the pool's demand and runners, revokes each sandbox enrollment token
    once used, and revokes (token and runner) any runner that enrolled with a
-   sandbox's token under another name or whose sandbox is gone;
-3. applies :func:`~.cloud_sandboxes.plan`: kills, then timeout extensions, then
-   starts. A start creates the sandbox, mints its one-use enrollment token and
+   sandbox's token under another name or whose sandbox is gone, which a provider
+   is believed on only once it has said so for a while (``Absences``);
+3. applies :func:`~.cloud_sandboxes.plan`: timeout extensions, then kills, then
+   starts. One the provider will not extend or stop never holds up the others. A start creates the sandbox, mints its one-use enrollment token and
    runs the runner in it; a runner that fails to start takes its sandbox down.
 
 A chat whose hold ran out has its sandbox suspended rather than killed when the
@@ -36,7 +37,7 @@ import hashlib
 import logging
 import secrets
 from dataclasses import dataclass, field, replace
-from typing import Any, Callable, Optional, Protocol
+from typing import Any, Awaitable, Callable, Iterable, Optional, Protocol
 
 import aiohttp
 
@@ -66,7 +67,7 @@ from kiro_crew.private_crews.pools.store_suspend import (
     SUSPENSION_BUSY,
     WAKING,
 )
-from kiro_crew.private_crews.pools.suspend import Suspender
+from kiro_crew.private_crews.pools.suspend import Suspender, is_gone
 from kiro_crew.private_crews.secret_box import SecretBoxError
 from kiro_crew.private_crews.store import StoreError
 
@@ -77,10 +78,10 @@ EXTRA_KEY = "pool_cloud_runners"
 PASS_SECONDS = 10.0
 LEADER_NAME = "cloud-sandboxes"
 LEADER_TTL_SECONDS = 60.0
+LEAD_RENEW_SECONDS = 20.0
 #: The actor sandbox tokens and audit rows name.
 ACTOR = "cloud-sandboxes"
-#: A runner enrolled this long ago whose sandbox is missing from the provider's list is revoked.
-_MISSING_GRACE_SECONDS = 120.0
+_PROVIDER_ERRORS = (ProviderError, aiohttp.ClientError, asyncio.TimeoutError)
 #: Recent stops a pool's status keeps.
 _STOPS_KEPT = 10
 #: The enrollment token's environment variable in the sandbox: ``runner_agent``'s,
@@ -170,6 +171,16 @@ class _PoolState:
     forks: tuple[LeaseFork, ...]
     #: How many of those are not asleep.
     copies_wanted: int
+    #: Sandboxes the provider did not list, each with the runner it enrolled.
+    unlisted: dict[str, str]
+
+
+async def _attempt(call: Awaitable[Any], problems: list[str]) -> None:
+    """One sandbox's provider call; a failure is noted, and the pass goes on."""
+    try:
+        await call
+    except _PROVIDER_ERRORS as exc:
+        problems.append(str(exc) or "the provider did not answer")
 
 
 def _sandbox_of(token_name: str) -> str:
@@ -208,6 +219,7 @@ class CloudRunners:
         self.actor = ACTOR
         self.sleep = asyncio.sleep
         self.forks = SandboxForks(self)
+        self._absences = cloud.Absences()
 
     # -- the loop --------------------------------------------------------------------------
     def wake(self) -> None:
@@ -236,8 +248,21 @@ class CloudRunners:
 
     async def tick(self) -> None:
         """One turn of the loop: a pass, if this process leads."""
-        if await self.ctx.store.call(self.lead.hold):
+        if not await self.ctx.store.call(self.lead.hold):
+            return
+        leading = asyncio.get_running_loop().create_task(self._stay_leader())
+        try:
             await self.pass_once()
+        finally:
+            leading.cancel()
+            await asyncio.gather(leading, return_exceptions=True)
+
+    async def _stay_leader(self) -> None:
+        """Keep the lead through a pass that outlasts it: a provider may answer slowly for
+        many sandboxes, and a lead that lapsed would let a second server start its own."""
+        while True:
+            await asyncio.sleep(LEAD_RENEW_SECONDS)
+            await self.ctx.store.call(self.lead.hold)
 
     async def run(self) -> None:
         while not self._closing:
@@ -313,8 +338,11 @@ class CloudRunners:
     async def _stop_all(self, pool_id: str, settings: CloudSettings, key: str, reason: str) -> None:
         provider = self.factory(self._client(settings), settings, key)
         await self.forks.stop_all(provider, pool_id)
+        problems: list[str] = []
         for box in await provider.list(self._tags(pool_id)):
-            await self.kill(provider, pool_id, box.id, reason)
+            await _attempt(self.kill(provider, pool_id, box.id, reason), problems)
+        if problems:
+            raise ProviderError(problems[-1])
         store = self.ctx.store
         for row in await store.call(store.suspensions, pool_id):
             self.suspender.lost(row.sandbox_id, pool_id)
@@ -325,7 +353,7 @@ class CloudRunners:
     async def _pool_pass(
         self, pool_id: str, settings: CloudSettings, key: str, status: PoolStatus
     ) -> str:
-        """One pool's pass; what went wrong suspending or resuming, or ``""``."""
+        """One pool's pass; what the provider would not do for one sandbox, or ``""``."""
         provider = self.factory(self._client(settings), settings, key)
         lifetime = settings.max_lifetime_minutes * 60.0
         store = self.ctx.store
@@ -343,12 +371,20 @@ class CloudRunners:
         boxes = [replace(b, started_at=max(b.started_at, woke.get(b.id, 0.0))) for b in boxes]
         boxes = await store.call(self.forks.among, pool_id, boxes, woke)
         await store.call(self.suspender.before_lifetime, pool_id, boxes, lifetime)
-        problem = await self.suspender.step(provider, pool_id, settings, boxes, most)
+        problems = [await self.suspender.step(provider, pool_id, settings, boxes, most)]
         state = await store.call(self._read, pool_id, {b.id for b in boxes})
         if state is None:
-            return problem
+            return problems[0]
+        missing = await self._missing(provider, pool_id, boxes, state)
         copies = await self.forks.tend(
-            provider, pool_id, settings, boxes, state.runners, asleep=state.asleep, woke=woke
+            provider,
+            pool_id,
+            settings,
+            boxes,
+            state.runners,
+            asleep=state.asleep,
+            woke=woke,
+            problems=problems,
         )
         # The copies are seen to; the rest is about the pool's own sandboxes.
         boxes = not_copies(boxes, state.forks, {*state.runners, *state.handed, *state.asleep})
@@ -356,7 +392,9 @@ class CloudRunners:
         for box in boxes:
             if box.paused and box.id not in state.asleep and box.id not in woke:
                 # Its chat ended while it was suspended.
-                await self.kill(provider, pool_id, box.id, cloud.KILL_LEASE_ENDED)
+                await _attempt(
+                    self.kill(provider, pool_id, box.id, cloud.KILL_LEASE_ENDED), problems
+                )
         # A copy coming back is left out: it was never in the demand (``demand_of``).
         copied = {f.sandbox_id for f in state.forks}
         coming = sum(
@@ -367,24 +405,51 @@ class CloudRunners:
         planned = cloud.plan(
             sandboxes=[b for b in boxes if not b.paused and b.id not in state.asleep],
             runners=state.runners,
-            # A chat coming back brings its own sandbox.
-            desired=max(0, state.desired - coming),
+            # A chat coming back brings its own sandbox, and one not listed has its own.
+            desired=max(0, state.desired - coming - missing),
             others_online=state.others_online,
             now=now,
             lifetime_seconds=lifetime,
             handed=state.handed,
         )
         status.suspended = sum(1 for step in state.asleep.values() if step == SUSPENDED)
-        for box_id, reason in planned.kill:
-            await self.kill(provider, pool_id, box_id, reason)
         for box_id, seconds in planned.extend:
-            await provider.extend(box_id, seconds)
+            await _attempt(provider.extend(box_id, seconds), problems)
+        for box_id, reason in planned.kill:
+            await _attempt(self.kill(provider, pool_id, box_id, reason), problems)
         status.running = planned.running - planned.booting + copies
         status.booting = planned.booting
         status.wanted = max(0, state.desired - state.others_online) + state.copies_wanted
         for _ in range(planned.start):
             await self._start(provider, pool_id, state.labels, status)
-        return problem
+        return next((p for p in problems if p), "")
+
+    async def _missing(
+        self, provider: Provider, pool_id: str, listed: Iterable[Sandbox], state: _PoolState
+    ) -> int:
+        """Revoke the runners whose sandbox is gone; how many unlisted ones may not be.
+
+        Revoking ends the chat, and its files with it, so a list that leaves a sandbox
+        out is not enough: the provider has to keep saying so, and say so of that one.
+        """
+        for box in listed:
+            self._absences.present(box.id)
+        left = 0
+        for box_id, runner_id in sorted(state.unlisted.items()):
+            if self._absences.absent(box_id, self.ctx.clock()) and await is_gone(provider, box_id):
+                await self.ctx.store.call(self._revoke, pool_id, box_id, runner_id)
+                state.runners.pop(box_id, None)
+            else:
+                left += 1
+        return left
+
+    def _revoke(self, pool_id: str, box_id: str, runner_id: str) -> None:
+        """Revoke the token of a sandbox that is gone and what enrolled with it (under the store)."""
+        store = self.ctx.store
+        for token in store.pool_tokens(pool_id):
+            if token.name == cloud.TOKEN_NAME_PREFIX + box_id:
+                store.revoke_pool_token(token.id, runners=True)
+        self.ctx.audit(ACTOR, "runner.cloud_revoke", runner_id, pool=pool_id, sandbox=box_id)
 
     @property
     def suspender(self) -> Suspender:
@@ -433,6 +498,7 @@ class CloudRunners:
             for lease in store.runner_leases(pool_id=pool_id, states=LEASE_PLACED, limit=10000)
         }
         runners: dict[str, SandboxRunner] = {}
+        unlisted: dict[str, str] = {}
         others = 0
         for runner in store.runners():
             if runner.pool_id != pool_id:
@@ -458,18 +524,21 @@ class CloudRunners:
                         active=False, online=False, busy=False, draining=True
                     )
                 continue
-            stray = runner.name != box_id or (
-                box_id not in listed and now - runner.created_at > _MISSING_GRACE_SECONDS
-            )
-            if stray:
+            if runner.name != box_id:
                 store.revoke_pool_token(token.id, runners=True)
                 self.ctx.audit(
                     ACTOR, "runner.cloud_revoke", runner.id, pool=pool_id, sandbox=box_id
                 )
                 continue
-            # The server was off: its runner gets as long to return as a lost one has,
-            # since stopping the sandbox takes the chat's folder with it.
-            online = online or self.lead.awaits(runner.last_seen_at, RUNNER_LOST_SECONDS)
+            if box_id not in listed:
+                unlisted[box_id] = runner.id
+            # Stopping the sandbox takes the chat's folder with it, so a busy runner has
+            # as long to return as a lost one, and so has any once the server was off.
+            online = (
+                online
+                or (runner.id in busy and now - runner.last_seen_at <= RUNNER_LOST_SECONDS)
+                or self.lead.awaits(runner.last_seen_at, RUNNER_LOST_SECONDS)
+            )
             runners[box_id] = SandboxRunner(
                 active=True, online=online, busy=runner.id in busy, draining=runner.draining
             )
@@ -482,6 +551,7 @@ class CloudRunners:
             asleep=asleep,
             forks=forks,
             copies_wanted=copies,
+            unlisted=unlisted,
         )
 
     async def kill(self, provider: Provider, pool_id: str, box_id: str, reason: str) -> None:

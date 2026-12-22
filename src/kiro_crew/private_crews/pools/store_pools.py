@@ -28,6 +28,7 @@ from typing import TYPE_CHECKING, Any, Callable, Iterable, Optional
 from kiro_crew.private_crews import ids
 from kiro_crew.private_crews.pools import desktop_pool, static_pool
 from kiro_crew.private_crews.pools.store_metrics import bump_in, observe_wait_in
+from kiro_crew.private_crews.store_runners import TOKEN_UNUSED
 
 if TYPE_CHECKING:
     import sqlite3
@@ -701,15 +702,20 @@ class PoolRecords:
         )
         return runner_id, secret
 
-    def rotate_runner_token(self, runner_id: str, overlap: float) -> str:
-        """A new token for the runner; the old one keeps working for ``overlap`` seconds."""
+    def rotate_runner_token(self, runner_id: str) -> str:
+        """A new token for the runner.
+
+        The one it uses now keeps working until the new one is first used
+        (``runner_for_token``): the answer that carries it may never arrive, and a
+        runner left without a token would lose its leases. One never used is replaced.
+        """
         secret = ids.new_secret(ids.RUNNER_TOKEN_PREFIX)
         now = self.clock()
         with self._tx() as db:
             db.execute(
-                "UPDATE runners SET prev_digest = digest, prev_until = ?, digest = ?,"
-                " rotated_at = ? WHERE id = ?",
-                (now + overlap, ids.secret_digest(secret), now, runner_id),
+                "UPDATE runners SET prev_digest = CASE WHEN prev_until = ? THEN prev_digest"
+                " ELSE digest END, prev_until = ?, digest = ?, rotated_at = ? WHERE id = ?",
+                (TOKEN_UNUSED, TOKEN_UNUSED, ids.secret_digest(secret), now, runner_id),
             )
             row = db.execute("SELECT pool_id FROM runners WHERE id = ?", (runner_id,)).fetchone()
             bump_in(db, "pcs_runner_token_rotations_total", str(row["pool_id"]) if row else "")

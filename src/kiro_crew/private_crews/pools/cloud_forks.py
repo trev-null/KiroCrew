@@ -182,11 +182,13 @@ class SandboxForks:
         *,
         asleep: Container[str],
         woke: dict[str, float],
+        problems: list[str],
     ) -> int:
         """Stop, keep and start the pool's copies; how many run now.
 
         One ``asleep`` is left to :mod:`.suspend` until it is back; ``woke`` says when
-        each that was suspended last came back.
+        each that was suspended last came back. What the provider refused for one copy
+        is added to ``problems``, and the others are still seen to.
         """
         store = self.ctx.store
         ends = {box.id: box.end_at for box in listed}
@@ -213,17 +215,21 @@ class SandboxForks:
                 lifetime_seconds=lifetime,
                 since=since,
             )
-            if not why and fork.state == FORK_FORKING:
-                pending.append(fork)
-            elif not why and not await self._keep_alive(provider, fork, ends, since, lifetime):
-                why = KILL_GONE
-            if why:
-                if fork.state == FORK_FORKING:
-                    # Only the oldest fork's copy is ever being prepared: this one.
-                    await self._cancel(pool_id)
-                await self._stop(provider, fork, why, ENDED_WHY)
-            else:
-                kept += 1
+            try:
+                if not why and fork.state == FORK_FORKING:
+                    pending.append(fork)
+                elif not why and not await self._keep_alive(provider, fork, ends, since, lifetime):
+                    why = KILL_GONE
+                if why:
+                    if fork.state == FORK_FORKING:
+                        # Only the oldest fork's copy is ever being prepared: this one.
+                        await self._cancel(pool_id)
+                    await self._stop(provider, fork, why, ENDED_WHY)
+                else:
+                    kept += 1
+            except _FAILURES as exc:
+                kept += 1  # it runs until the provider says otherwise
+                problems.append(str(exc) or "the provider did not answer")
         if pending and not self._busy(pool_id):
             self._making[pool_id] = asyncio.get_running_loop().create_task(
                 self._make(provider, pending[0])

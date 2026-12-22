@@ -260,8 +260,19 @@ async def _wait_placed(
     url: str, token: str, lease_id: str, lease: dict[str, Any], session_key: str
 ) -> dict[str, Any]:
     deadline = time.monotonic() + PLACE_WAIT_SECONDS
+    saving = False
     while lease.get("state") not in _PLACED:
         state = lease.get("state")
+        if state == "parked":
+            if not saving:
+                # Asked back, and put away again: the server says why.
+                detail = str(lease.get("detail") or "its runner could not be brought back")
+                raise SessionEnvironmentUnavailable(f"this chat's files are kept, but: {detail}")
+            # Its folder was still being saved when it was asked back.
+            lease = await pool_client.change_lease(url, token, lease_id, "resume")
+            saving = False
+            continue
+        saving = state == "saving"
         if state not in _WAITING:
             detail = str(lease.get("detail") or lease.get("end_reason") or state)
             raise SessionEnvironmentUnavailable(f"the chat's runner lease {state}: {detail}")
