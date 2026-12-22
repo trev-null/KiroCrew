@@ -25,7 +25,6 @@ import { NavigationLeaveGuardProvider } from '../components/NavigationLeaveGuard
 import { installScrollReveal } from '../lib/scrollReveal'
 import { newPortalQueryClient } from './queryClient'
 import { PortalApp } from './PortalApp'
-import { legacyHashRoute } from './routes'
 import '../index.css'
 
 initI18n()
@@ -42,12 +41,6 @@ const catalogReady = Promise.all([
 // The portal is a set of pages, not the chat app: pinch-zoom stays on (WCAG
 // 1.4.4), so the dashboard's page-zoom suppression is not installed here.
 installScrollReveal()
-
-// The portal before this one routed on the hash (`/#/crews`), and a server
-// still hands out `/#/set-password?token=...` links: move such an address onto
-// the path before the router reads it.
-const moved = legacyHashRoute(window.location.hash)
-if (moved) window.history.replaceState(null, '', moved)
 
 const queryClient = newPortalQueryClient()
 

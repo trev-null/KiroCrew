@@ -14,7 +14,7 @@ import { Btn } from '../components/ui'
 import { portalBranding } from './branding'
 import { BootScreen } from './GhostLoader'
 import { errorText, useMe, useServerInfo, useSignOutOnUnauthorized } from './queries'
-import { HOME, POOLS_SECTION, ROUTES } from './routes'
+import { HOME, ROUTES } from './routes'
 import { PortalShell } from './shell/PortalShell'
 import { SignInPage } from './pages/SignInPage'
 import { SetupPage } from './pages/SetupPage'
@@ -40,15 +40,11 @@ function MemberRoutes({ member }: { member: Member }) {
     <PortalShell member={member}>
       <Routes>
         <Route path={ROUTES.home} element={<HomePage member={member} />} />
-        <Route path={ROUTES.machines} element={<Navigate replace to={HOME} />} />
-        {/* The Crews pages are gone with hosted Crews: an old link lands home. */}
-        <Route path="/crews/*" element={<Navigate replace to={HOME} />} />
         <Route path={ROUTES.keys} element={<KeysPage />} />
         <Route path={ROUTES.secrets} element={<SecretsPage />} />
         <Route path={ROUTES.members} element={<AdminOnly member={member}><MembersPage self={member} /></AdminOnly>} />
         <Route path={ROUTES.runners} element={<AdminOnly member={member}><RunnersPage /></AdminOnly>} />
         <Route path={`${ROUTES.runners}/:id`} element={<AdminOnly member={member}><RunnerPage /></AdminOnly>} />
-        <Route path={ROUTES.pools} element={<Navigate replace to={`${ROUTES.runners}#${POOLS_SECTION}`} />} />
         <Route path={ROUTES.monitoring} element={<AdminOnly member={member}><MonitoringPage /></AdminOnly>} />
         <Route path={ROUTES.audit} element={<AdminOnly member={member}><AuditPage /></AdminOnly>} />
         <Route path={`${ROUTES.settings}/*`} element={<AdminOnly member={member}><SettingsPage /></AdminOnly>} />

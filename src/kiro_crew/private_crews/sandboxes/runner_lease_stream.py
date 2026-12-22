@@ -105,7 +105,7 @@ async def serve_work(
     channel = payload.get("channel")
     command = payload.get("command")
     if (
-        lease_id != item.get("crew_id")
+        lease_id != item.get("lease_id")
         or not isinstance(channel, str)
         or not isinstance(command, str)
     ):

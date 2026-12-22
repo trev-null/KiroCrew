@@ -1,5 +1,5 @@
 // <kc-set-password>: the page a one-time set-password link opens
-// (#/set-password?token=...). It names the account, takes the new password
+// (/set-password#token=...). It names the account, takes the new password
 // twice, and signs the person in. Fires `kc-password-set` with the member.
 // Attributes: `token`, `fullscreen`.
 

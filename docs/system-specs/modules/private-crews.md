@@ -103,14 +103,11 @@ provider id never holds `:`).
   enabled again in that time loses nothing. After it, the server's upkeep deletes
   them (audited `member.secrets_deleted`).
 
-A runner older than `lease_stop` answers that it does not know the work; the
-lease is still held, and its agents end when the hold does.
-
 ### Groups kept on the server (`store_member_groups`, `api_member_groups`)
 
 An admin also keeps groups by hand, beside the provider's: for a server with no
 groups claim, a local account, or a team the identity provider does not model.
-Each (`mg-` id, schema step 14) has a name unique on the server whatever its case
+Each (`mg-` id) has a name unique on the server whatever its case
 (1 to 64 characters, inner whitespace folded) and its members; a member's
 place in them is `members.local_groups_json`, beside the provider's
 `groups_json`, so every read of a member carries both and a sign-in, which
@@ -150,29 +147,11 @@ A **local account** is a member an admin creates on the server itself (section
 password instead of an identity provider and is otherwise a member like any
 other.
 
-## 3. Hosted Crews, withdrawn
-
-Earlier releases hosted Crews on the server: a sandbox per Crew on a registered
-runner, a relay to it under a wildcard Crew domain, run-as identities, shares,
-hosted sign-in and a Crew switcher. That was withdrawn
-([rfc-private-shared-crews](../../request-for-change/rfc-private-shared-crews.md),
-"Hosting withdrawn"). What remains of it is only what keeps an upgraded server starting:
-
-* **Config.** `crew_domain`, `region`, `sandboxes`, `limits` and `run_as` are
-  `config.RETIRED_KEYS`: a `server.json` holding one loads, with a warning
-  naming it, and the value is ignored. A settings section saved for
-  `sandboxes`, `limits` or `run_as` stays in the database and is never merged
-  (`private_crews.settings`).
-* **Schema.** The first schema step still creates the hosted Crews' tables
-  (`crews`, `shares`, `crew_keys`, `leases`, `viewer_sessions`, `tickets`,
-  `member_credentials`): a released step is never edited, so an upgraded
-  database keeps their rows, and nothing reads them (section 8, "Schema").
-* **Audit.** The portal still words the `crew.*` and `share.*` actions an
-  older server wrote (`AuditPage.ACTION_KEYS`).
+## 3. The public host
 
 The server serves only its public host: a request naming any other `Host` is
-421. It publishes no key set and mints no relay token, and it carries no relay
-frame protocol, Crew-host API, viewer leg or reconciler.
+421. It hosts no Crew: each Kiro Crew runs on its person's own computer, and the
+server gives it runners, shared folders and a place to sign in.
 
 ## 4. Runners
 
@@ -214,7 +193,7 @@ answer. Every runner makes itself non-dumpable
 Design and phases: [rfc-private-crews-runner-pools](../../request-for-change/rfc-private-crews-runner-pools.md).
 The package is `model` (settings, runner facts, requirements, demand: pure),
 `placement` (which runner, pure, seeded), `store_pools` (the `PoolRecords`
-mixin and schema step 2), `leases` (`LeaseService`), `runner_routes` (enrollment
+mixin and the pool tables), `leases` (`LeaseService`), `runner_routes` (enrollment
 and the runner-side routes) and `api` (the HTTP routes).
 
 - **A pool** (`p-` id) is an admin's record: name, members (people and groups;
@@ -252,8 +231,8 @@ and the runner-side routes) and `api` (the HTTP routes).
   across the pools given in order: a plan no pool can ever meet is refused
   `unsatisfiable` (409) with the missing fact, a person outside every pool gets
   `not_member` (403), and a plan with no free runner leaves the lease `waiting`.
-  A placed lease queues `lease_start` work (the work row's `crew_id` is the lease
-  id). The answer carries the lease's secret once (below). The runner's report turns it
+  A placed lease queues `lease_start` work (the work row names it in
+  `lease_id`). The answer carries the lease's secret once (below). The runner's report turns it
   `active`. `release` holds it for the pool's `hold.minutes` (or ends it past
   `hold.per_person`), `resume` makes it active on the same runner, `DELETE` ends
   it, queueing `lease_end`. An `aux` lease is a runner an agent borrows for a step:
@@ -359,12 +338,8 @@ and the runner-side routes) and `api` (the HTTP routes).
   not take a held lease back). Someone who is not the owner gets 404, secret or
   not. Listing, reading, holding, resuming and ending a lease take no secret (the
   portal and an administrator do those). A lease's `needs_secret` says whether it
-  has one. Two kinds do not: a shared folder's, which the server asks for itself
-  (`request(with_secret=False)`) and whose rule is "Shared folders", and one from
-  before schema step 16, which cleared the digests no gateway had kept; those
-  stay open to their owner until they end. A Kiro Crew older than this check does
-  not keep secrets: what it borrows or starts after the server is updated is
-  refused with a message to update.
+  has one. A shared folder's does not: the server asks for that lease itself
+  (`request(with_secret=False)`) and its rule is "Shared folders".
 - **Commands on a lease** (`pools.store_execs`, `LeaseService.exec`).
   `POST /api/v1/leases/{id}/exec` (the lease's owner only, admins included in
   that rule, with the lease's secret) queues `lease_exec` beside the lease's other work
@@ -588,7 +563,7 @@ and the runner-side routes) and `api` (the HTTP routes).
   The conversation moves and the old folder's files do not
   ([providers](providers.md#moving-a-started-chat-to-another-runner)).
 - **Harness sign-ins** (`private_crews.harness_profiles`,
-  `store_harness_profiles`, schema step 4). Each member keeps, per harness, the
+  `store_harness_profiles`). Each member keeps, per harness, the
   environment variables that sign it in (`GET /api/v1/me/harness-profile`,
   `PUT`/`DELETE .../{harness}`, API tokens allowed). Sealed with the server's
   secret box under `harness-profile:<member>:<harness>`; reads answer names and
@@ -621,7 +596,7 @@ and the runner-side routes) and `api` (the HTTP routes).
   row naming the server, and the chat's card signs in here and shares it
   with that server (`dashboard/chat_turn/sign_in_row.py`, `kas-auth.md`).
 - **Secrets for chats** (`private_crews.member_secrets`, `secret_kinds`,
-  `store_member_secrets`, schema step 17). A member keeps up to 50 secrets
+  `store_member_secrets`). A member keeps up to 50 secrets
   (256,000 characters in all), each sealed under
   `member-secret:<member>:<secret>`. A read answers the plain fields and a hint
   of each secret one, never a value, to that member alone. Kinds:
@@ -701,8 +676,8 @@ and the runner-side routes) and `api` (the HTTP routes).
   `DOCKER_HOST` at it, runs the command and stops the engine. The lease's
   isolation is chosen at placement and sent in `lease_start` (`isolation`); the
   agent keeps it beside the lease folder, outside what a snapshot packs.
-- **Runner settings** (`api_runners`, `store_runners.update_runner`, schema step
-  3). An admin names a runner, sets its slots (`capacity`, 1 to 256; a one-shot
+- **Runner settings** (`api_runners`, `store_runners.update_runner`).
+  An admin names a runner, sets its slots (`capacity`, 1 to 256; a one-shot
   runner stays at 1) and the isolations it is offered for (`settings.isolations`,
   a subset of what its agent supports, `invalid_isolations` otherwise; `null` goes
   back to the agent's primary). Placement adds the offered isolations to the
@@ -722,7 +697,7 @@ and the runner-side routes) and `api` (the HTTP routes).
   adopts any runner with no pool. It cannot be deleted (`static_pool`), shows
   `static: true` to an admin, and stays out of a member's list until a runner
   serves it.
-- **Desktops** (`pools.desktop_pool`, `pools.desktop_runners`, schema step 7).
+- **Desktops** (`pools.desktop_pool`, `pools.desktop_runners`).
   A member's own connected desktop client runs that member's own work: a
   chat (`workspace` lease) or an agent's step (`aux` lease) that asked for the
   pool named *Desktops*, which the server makes at the first desktop
@@ -1006,7 +981,7 @@ service that speaks it works; a self-hosted one may copy the disk only.
 
 ### Compute groups (`pools.compute_groups`, `pools.store_compute_groups`, `pools.api_compute_groups`)
 
-Pools are infrastructure; a **compute group** (`g-` id, schema step 8) is what
+Pools are infrastructure; a **compute group** (`g-` id) is what
 people are given. It has a unique name, either every pool but the desktops'
 (`all_pools`, so a pool made later joins it; the static runners' pool first,
 then the rest by name) or the pools it lists in order (at most 32, the
@@ -1016,11 +991,9 @@ place a lease on a pool when a group admitting them holds it
 (`leases.admits`, which every placement, preview and sweep reads); an admin may
 use every pool.
 
-- **Default.** The first start after step 8 makes one group, *Default*, from
-  what each pool shared before (`ensure_default_compute_group`, the `meta` row
-  `compute_groups_seeded` marking it done): every pool when all were open to
-  everyone; else the open ones, plus a group of its own name for each pool
-  narrowed to named people (one narrowed to nobody stays admins only). It is
+- **Default.** The first start makes one group, *Default*, holding every pool and
+  shared with everyone (`ensure_default_compute_group`, the `meta` row
+  `compute_groups_seeded` marking it done). It is
   never made again, so an admin may rename, narrow or remove it.
 - **Split.** A split group whose active runners are of several kinds (OS and
   architecture) is offered first as the whole group, `<group> · Any OS`
@@ -1050,7 +1023,7 @@ use every pool.
   ordinary lease would. A lease placed at once takes its hold and idle rules from
   the pool it lands on. A pool id named outright still works (clients before
   groups keep it), admitted by the same rule.
-- **Idle release.** A group's `max_idle_minutes` (schema step 10, 0 to
+- **Idle release.** A group's `max_idle_minutes` (0 to
   `model.MAX_IDLE_MINUTES`, 0 leaving it to each pool) caps how long a lease
   asked through it stays active once work on it stops, before the sweep
   releases it into its hold. A lease request may carry its own `idle_minutes`
@@ -1095,9 +1068,6 @@ A member whose status is not `active` can do neither.
   renaming the record renames both. Its lease is labelled `Session <name>` and its
   audit rows are `shared_session.*` (`folders.SESSION_ACTIONS`). The portal's Home
   lists *Shared sessions* and *Shared folders* apart, each only when it has rows.
-  A chat shared before the kinds existed was a folder whose only session the
-  owner made under the same title within a minute of it; the schema step
-  (`store_folders.FOLDER_KIND_SCHEMA`) turns those into shared sessions.
 - **Its lease.** Creating or opening a folder makes sure it has a live lease
   (`folders.ensure_lease`, one at a time per folder): a `held` or `parked` lease
   resumes, an ended or failed one is replaced by a new `workspace` request in the
@@ -1366,7 +1336,7 @@ The portal (`private_crews.portal`) is two things, both built only on this API.
 by `npm run build` into `kiro_crew/static/dist/` beside the dashboard's
 `index.html` and sharing its hashed `/assets` chunks. With `hosted_ui` on, the
 server answers every portal address (`portal.SPA_PATHS`: `/`, `/sign-in`,
-`/setup`, `/set-password`, `/keys`, `/machines` (which redirects to `/`), `/admin/...`)
+`/setup`, `/set-password`, `/keys`, `/admin/...`)
 with that page, the product name HTML-escaped into its
 `kirocrew-product-name` meta and its title, under the page's own
 Content-Security-Policy (`portal.page_policy`: scripts and connections
@@ -1403,11 +1373,9 @@ The server has no organization branding: `BrandingValueProvider`
 ([white-label](white-label.md)) carries only the product name and the stock
 `/logo.png` rail mark (`privateCrews/branding.ts`), so the white label stays
 stock and the ghosts are always drawn. The app routes among its addresses in the
-browser; a signed-in person lands on *Home* at `/` (`routes.HOME`). A link
-from before this page (`#/crews`, `#/tokens`, `#/admin/settings/<section>`,
-`#/open/<id>?path=`, `#/set-password?token=`) is moved onto today's path on
-load (a Crews or open link onto *Home*), so the one-time password link keeps
-its token in the fragment, out of the server's and a proxy's logs.
+browser; a signed-in person lands on *Home* at `/` (`routes.HOME`). The
+one-time password link (`/set-password#token=`) keeps its token in the fragment,
+out of the server's and a proxy's logs.
 
 An administrator whose server is not ready yet sees a setup card on *Home*
 (`SetupChecklist`): sign-in providers, a runner pool and an online runner in
@@ -1460,7 +1428,7 @@ to the `setTheme` allowlist and every default to those palettes.
 | `--shadow-sm` / `--shadow-md` / `--shadow-lg` | buttons and panels / cards and the sign-in and setup panels / dialogs, menus and toasts |
 | `--font-body` / `--mono` | the text face / code and IDs (not `setTheme` tokens) |
 
-The older `--kc-*` names keep working as aliases (`--kc-bg`, `--kc-surface` for
+Each also has a `--kc-*` name (`--kc-bg`, `--kc-surface` for
 `--card`, `--kc-surface-2` for `--bg-accent`, `--kc-surface-hover` for
 `--bg-hover`, `--kc-sidebar` for `--panel`, `--kc-fg` for `--text`,
 `--kc-fg-strong` for `--text-strong`, `--kc-muted`, `--kc-border`,
@@ -1469,7 +1437,7 @@ The older `--kc-*` names keep working as aliases (`--kc-bg`, `--kc-surface` for
 `--kc-danger`, `--kc-danger-fg`, `--kc-info`, `--kc-shadow-sm`, `--kc-shadow`
 for `--shadow-md`, `--kc-shadow-lg`, `--kc-font` for `--font-body`,
 `--kc-font-mono` for `--mono`), and **a `--kc-*` name wins over the dashboard
-token it aliases**: it names only these elements, so a page can keep a generic
+token it stands for**: it names only these elements, so a page can keep a generic
 `--bg` of its own and still give them another. What has no dashboard token stays
 `--kc-*` only: `--kc-accent-text`, `--kc-neutral`, `--kc-backdrop`, the radii,
 `--kc-space`, `--kc-font-size`, `--kc-content-width` and `--kc-sidebar-width`.
@@ -1510,7 +1478,7 @@ not `Secure`; every other server uses `__Host-pcs_session`.
 
 SAML 2.0 sign-in (`private_crews.saml`, `saml_metadata`, `web_auth_saml`,
 config read by `config_saml`). A provider entry with `"type": "saml"` (the
-default type is `"oidc"`, so older configs read unchanged) names its IdP by
+default type is `"oidc"`) names its IdP by
 exactly one of `metadata_url` (`https://`, read at sign-in and cached for an
 hour), `metadata_file` (absolute path, read at start), or inline
 `idp_entity_id` + `sso_url` + `idp_certificate` (PEM text or `file:/path`, one to
@@ -1929,9 +1897,6 @@ database (`settings` table, one JSON document per section):
 | `sign_in` | `auth.providers`, `auth.admins`, `auth.session_hours`, `auth.local_login` | `providers[*].client_secret` |
 | `users` | none: local accounts are records (below) | |
 
-A section saved for the retired `sandboxes`, `limits` or `run_as`, or for the
-removed `branding`, stays in the database and is never merged (section 3).
-
 Precedence is per section and whole: until a section is first saved in the
 portal it reads from `server.json`, so an operator's file keeps working; once
 saved, the saved document replaces the file's keys for that section, and the
@@ -2011,7 +1976,7 @@ Admins create local accounts in Settings → Users with a username (lower-case
 letters, digits, `.`, `_`, `-`), an optional email the person may also sign in
 with, a name and a role. The server never chooses or shows a password: creating
 an account, or resetting one, answers a one-time link
-`<public_url>/#/set-password?token=...` (72 hours, stored as a digest) for the
+`<public_url>/set-password#token=...` (72 hours, stored as a digest) for the
 admin to hand over. Following it, the person sets their password and is signed
 in. A reset also clears the old password and ends the person's sessions and
 every API token they hold, at once:
@@ -2043,51 +2008,19 @@ and keeps only the browser that made the change.
 
 The store's schema is the ordered list `store.MIGRATIONS`; a database records how
 many steps it has taken in `meta.schema` and takes the rest at open, each step
-in its own transaction. Step 1 is the whole schema as first released: the core
-records (members, API tokens, web sessions, runners, registration tokens and
-runner work, audit, each member's `email_verified`, `leader_leases`, and the
-indexes the hot lookups need), then the tables of `store_settings`
-(`settings`, `vault`) and `store_accounts` (`local_accounts`, `password_links`).
-The same step also creates the retired hosted Crews' tables (`crews`, `shares`,
-`crew_keys`, `leases`, `viewer_sessions`, `tickets`, `member_credentials`):
-nothing reads or writes them, and they stay because a released step is never
-edited, so an upgraded database keeps their rows (section 3). Step 2 is runner
-pools (`pools.store_pools.POOLS_SCHEMA`: pools, their members and tokens,
-runner leases, lease waits, lease snapshots, lease commands, and the runner
-columns `pool_id`, `facts`, `token_id`, `draining`, `ephemeral` and the
-rotation overlap) with the metrics export's counters and tokens
-(`pools.store_metrics.METRICS_SCHEMA`). Step 3 is the runner's `settings_json`
-(`store_runners.RUNNER_SETTINGS_SCHEMA`). Step 4 is each member's harness
-sign-ins (`store_harness_profiles.HARNESS_PROFILES_SCHEMA`). Step 5 is shared
-folders, their shares and their sessions (`store_folders.FOLDERS_SCHEMA`). Step 6
-(`store.API_TOKEN_SOURCE_SCHEMA`) adds each API token's `source` (`key`, made on
-*Keys*, or `connect`) and `platform`, marking a token made by a connect before it
-by that token's `token.create` audit row with `via: connect`. Step 7
-(`store_runners.DESKTOP_RUNNERS_SCHEMA`) adds the runner's `owner_id`, the member
-a desktop runner belongs to (section 4, "Desktops"). Step 8
-(`pools.store_compute_groups.COMPUTE_GROUPS_SCHEMA`) adds compute groups, their
-pools and their members, step 9 (`LEASE_BALANCE_SCHEMA`) the runner lease's
-`balance`, and step 10 (`GROUP_IDLE_SCHEMA`) a group's `max_idle_minutes`
-(section 4, "Compute groups"). Step 11
-(`store_runners.RUNNER_RETIRING_SCHEMA`) adds the runner's `retiring` (section 4,
-"Cleanup when a lease ends"). Step 12
-(`pools.store_cloud.POOL_CLOUD_SCHEMA`) adds `pool_cloud`, a pool's cloud
-sandbox provider and its sealed key (section 4, "Cloud sandbox pools"). Step 13 is each folder session's transcript
-(`store_folder_entries.FOLDER_ENTRIES_SCHEMA`). Step 14
-(`store_member_groups.MEMBER_GROUPS_SCHEMA`) adds `member_groups` and the
-member's `local_groups_json` (section 2, "Groups kept on the server"). Step 15
-(`store_folders.FOLDER_KIND_SCHEMA`) records whether a shared record is a folder
-or one chat. Step 16 (`pools.store_pools.LEASE_SECRETS_SCHEMA`) is where lease
-secrets start being checked (section 4). Step 17
-(`store_member_secrets.MEMBER_SECRETS_SCHEMA`) adds `member_secrets` (section 4,
-"Secrets for chats"). Step 18 (`pools.store_suspend.SUSPENSIONS_SCHEMA`) adds
-`lease_suspensions` (section 4, "Cloud sandbox pools"). Step 19
-(`pools.store_forks.LEASE_FORKS_SCHEMA`) adds `lease_forks`, the sandbox copy a
-lease was made on (section 4, "Forked sandboxes"). Step 20
-(`store_disabled_members.MEMBER_DISABLED_SCHEMA`) adds the member's `disabled_at`,
-the time of the upgrade for one already disabled (section 2, "Disabling a member").
-A new table or column is a new step at the end, never an edit to a released one. A database
-from a newer server (more steps than this one knows) is refused.
+in its own transaction. There is one step, the whole schema: the core records
+(members, API tokens, web sessions, audit, `leader_leases`, and the indexes the
+hot lookups need), then each records module's own tables, declared beside the
+code that reads them: `store_settings` (`settings`, `vault`), `store_accounts`
+(`local_accounts`, `password_links`), `store_member_groups`,
+`store_member_secrets`, `store_harness_profiles`, `store_runners` (runners,
+registration tokens, runner work), `pools.store_pools` (pools, their members and
+tokens, leases, waits, snapshots, commands), `pools.store_metrics`,
+`pools.store_compute_groups`, `pools.store_cloud`, `pools.store_suspend`,
+`pools.store_forks`, `store_folders` and `store_folder_entries`. Once a version
+has been released, a new table or column is a new step at the end, never an edit
+to a released one. A database with a step count this server does not know is
+refused.
 
 ### Portal
 

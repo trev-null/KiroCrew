@@ -42,7 +42,6 @@ CREATE TABLE IF NOT EXISTS member_groups (
     created_at REAL NOT NULL,
     updated_at REAL NOT NULL
 );
-ALTER TABLE members ADD COLUMN local_groups_json TEXT NOT NULL DEFAULT '[]';
 """
 
 #: The most groups a server keeps, and the longest name one has.
@@ -51,8 +50,7 @@ MAX_GROUP_NAME = 64
 #: The most members one write sets on a group.
 MAX_GROUP_MEMBERS = 2000
 
-#: Every table that holds grants as ``(grantee_type, grantee)``. The first step's
-#: retired ``shares`` table is left alone: nothing reads it.
+#: Every table that holds grants as ``(grantee_type, grantee)``.
 _GRANT_TABLES = ("folder_shares", "pool_members", "compute_group_members")
 
 

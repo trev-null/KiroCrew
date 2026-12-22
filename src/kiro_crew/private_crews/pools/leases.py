@@ -313,7 +313,7 @@ class LeaseService:
         parent_id: str = "",
         with_secret: bool = True,
     ) -> Requested:
-        if kind not in LEASE_KINDS or kind == "crew":
+        if kind not in LEASE_KINDS:
             raise LeaseError(400, "invalid_kind", "kind is workspace or aux")
         if not pools or len(pools) > 8 or len(set(pools)) != len(pools):
             raise LeaseError(400, "invalid_pools", "Name one to eight different pools, in order.")

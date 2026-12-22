@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import logging
 from pathlib import Path
 from typing import Any
 
@@ -10,7 +9,6 @@ import pytest
 
 from kiro_crew.private_crews import ids
 from kiro_crew.private_crews.config import (
-    RETIRED_KEYS,
     ConfigError,
     parse_config,
     resolve_secret,
@@ -88,25 +86,6 @@ def test_a_secret_is_never_inline(tmp_path: Path) -> None:
     raw["auth"]["providers"][0]["client_secret"] = "s3cr3t-value"
     with pytest.raises(ConfigError, match="reference"):
         parse_config(raw, tmp_path)
-
-
-def test_the_hosted_crews_settings_still_load_and_are_ignored(
-    tmp_path: Path, caplog: pytest.LogCaptureFixture
-) -> None:
-    """An upgraded server.json starts: each retired key is logged, never refused."""
-    old = {
-        "crew_domain": "not a domain",
-        "region": "us-east-1",
-        "sandboxes": {"profiles": [{"id": "k8s", "backend": "kubernetes"}]},
-        "limits": {"crews_per_member": 3},
-        "run_as": {"service_accounts": [{"id": "bot", "env": {"K": "inline"}}]},
-    }
-    assert set(old) == set(RETIRED_KEYS)
-    with caplog.at_level(logging.WARNING, logger="kiro_crew.private_crews.config"):
-        cfg = parse_config(minimal(**old), tmp_path)
-    assert cfg.public_url == ISSUER
-    for key in RETIRED_KEYS:
-        assert key in caplog.text
 
 
 def test_dev_login_is_loopback_only(tmp_path: Path) -> None:
@@ -230,46 +209,3 @@ def test_runner_work_is_claimed_once_and_superseded_by_newer_work(store: Store) 
     assert store.claim_work(runner.id) == []
     done = store.finish_work(runner.id, newer, True, {"ok": True})
     assert done is not None and done.state == "done"
-
-
-def test_the_token_source_step_finds_earlier_connected_tokens_by_their_audit_row(
-    tmp_path: Path,
-) -> None:
-    import sqlite3
-
-    from kiro_crew.private_crews.store import API_TOKEN_SOURCE_SCHEMA, DB_FILE, MIGRATIONS
-
-    step = MIGRATIONS.index(API_TOKEN_SOURCE_SCHEMA)
-    db = sqlite3.connect(tmp_path / DB_FILE)
-    db.execute("CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
-    for script in MIGRATIONS[:step]:
-        db.executescript(script)
-    db.execute("INSERT INTO meta VALUES ('schema', ?)", (str(step),))
-    db.execute(
-        "INSERT INTO members (id, provider, issuer, subject, created_at, last_seen_at)"
-        " VALUES ('m1', 'dev', 'dev', 'ada', 1, 1)"
-    )
-    for token_id, name in (("t1", "Kiro Crew on laptop"), ("t2", "ci")):
-        db.execute(
-            "INSERT INTO api_tokens (id, member_id, name, digest, created_at)"
-            " VALUES (?, 'm1', ?, ?, 1)",
-            (token_id, name, "digest-" + token_id),
-        )
-    db.execute(
-        "INSERT INTO audit (at, actor, action, target, detail_json)"
-        " VALUES (1, 'm1', 'token.create', 't1', '{\"via\": \"connect\"}')"
-    )
-    db.execute(
-        "INSERT INTO audit (at, actor, action, target, detail_json)"
-        " VALUES (1, 'm1', 'token.create', 't2', '{}')"
-    )
-    db.commit()
-    db.close()
-    store = Store.open(tmp_path)
-    try:
-        assert {t.id: (t.source, t.platform) for t in store.api_tokens("m1")} == {
-            "t1": ("connect", ""),
-            "t2": ("key", ""),
-        }
-    finally:
-        store.close()

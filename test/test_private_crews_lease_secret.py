@@ -7,7 +7,6 @@ from __future__ import annotations
 
 import asyncio
 import json
-import sqlite3
 from pathlib import Path
 from typing import Any
 
@@ -23,8 +22,6 @@ from private_crews_pool_helpers import (
     world,
 )
 
-from kiro_crew.private_crews.pools.store_pools import LEASE_SECRETS_SCHEMA
-from kiro_crew.private_crews.store import MIGRATIONS, SCHEMA_VERSION
 from kiro_crew.private_servers import (
     lease_secrets,
     lease_stream_contract,
@@ -171,21 +168,6 @@ async def test_a_shared_folders_lease_keeps_the_folders_own_rule(tmp_path: Path)
         assert status == 201, body
         lease = w.ctx.store.runner_lease(body["folder"]["lease_id"])
         assert lease is not None and not lease.needs_secret
-
-
-def test_a_lease_from_before_the_check_stays_open_to_its_owner(tmp_path: Path) -> None:
-    db = sqlite3.connect(":memory:")
-    step = MIGRATIONS.index(LEASE_SECRETS_SCHEMA)
-    assert step + 1 <= SCHEMA_VERSION
-    for script in MIGRATIONS[:step]:
-        db.executescript(script)
-    db.execute(
-        "INSERT INTO runner_leases (id, kind, owner_id, state, exec_digest, requested_at)"
-        " VALUES ('l-old', 'workspace', 'm-ada', 'active', 'abc', 1)"
-    )
-    db.executescript(LEASE_SECRETS_SCHEMA)
-    assert db.execute("SELECT exec_digest FROM runner_leases").fetchall() == [("",)]
-    db.close()
 
 
 # -- the gateway ---------------------------------------------------------------------------

@@ -17,7 +17,6 @@ import pytest
 from private_crews_cloud_helpers import FakeProvider, audit_rows, cloud_service, put_cloud
 from private_crews_pool_helpers import LINUX, World, lease_secret, pool_of, world
 
-from kiro_crew.private_crews import store as store_module
 from kiro_crew.private_crews.pools import cloud_forks
 from kiro_crew.private_crews.pools import cloud_sandboxes as cloud
 from kiro_crew.private_crews.pools import fork_leases
@@ -28,10 +27,8 @@ from kiro_crew.private_crews.pools.runner_routes import demand_of
 from kiro_crew.private_crews.pools.store_forks import (
     FORK_DONE,
     FORK_READY,
-    LEASE_FORKS_SCHEMA,
     LeaseFork,
 )
-from kiro_crew.private_crews.pools.store_suspend import SUSPENSIONS_SCHEMA
 
 LEASES = "/api/v1/leases"
 
@@ -559,23 +556,3 @@ async def test_a_sandbox_is_not_suspended_while_it_is_copied(tmp_path: Path, hol
         status, refused = await f.ask()
         assert (status, refused["error"]["code"]) == (409, "lease_not_running")
         assert "message" in refused["error"]["message"]
-
-
-def test_a_database_from_before_copies_takes_them(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    step = store_module.MIGRATIONS.index(LEASE_FORKS_SCHEMA)
-    # A released step keeps its place: this one comes after the suspensions'.
-    assert step > store_module.MIGRATIONS.index(SUSPENSIONS_SCHEMA)
-    with monkeypatch.context() as old:
-        old.setattr(store_module, "MIGRATIONS", store_module.MIGRATIONS[:step])
-        old.setattr(store_module, "SCHEMA_VERSION", step)
-        store = store_module.Store.open(tmp_path)
-        store.start_suspension("l-1", "p-1", "sbx1", "r-1")
-        store.close()
-    store = store_module.Store.open(tmp_path)
-    try:
-        assert store.open_forks() == [] and store.forking_sources() == set()
-        assert [row.lease_id for row in store.suspensions()] == ["l-1"]
-    finally:
-        store.close()

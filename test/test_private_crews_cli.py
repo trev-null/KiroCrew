@@ -201,12 +201,6 @@ def test_promote_needs_one_signed_in_member(
     assert "member.role" in audited
 
 
-@pytest.mark.parametrize("argv", [["join", "--help"], ["admin", "rotate-keys"]])
-def test_the_retired_crew_verbs_are_gone(argv: list[str]) -> None:
-    with pytest.raises(SystemExit):
-        parse(*argv)
-
-
 def test_runner_and_scaler_pass_the_rest_of_the_line_through(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

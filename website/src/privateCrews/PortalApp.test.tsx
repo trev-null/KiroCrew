@@ -82,13 +82,13 @@ describe('the portal', () => {
       http.get('*/api/v1/me', () => HttpResponse.json({ error: { code: 'unauthorized', message: '' } }, { status: 401 })),
       http.post('*/auth/password/link', () => HttpResponse.json({ username: 'sam', name: 'Sam Rivera', email: 'sam@acme.example' })),
     )
-    const view = renderPortal('/set-password?token=t-1')
+    const view = renderPortal('/set-password#token=t-1')
     expect(await screen.findByText('Hi, Sam Rivera')).toBeVisible()
     expect(screen.queryByText('Hi, sam')).toBeNull()
     view.unmount()
   })
 
-  it.each(['/crews', '/machines'])('lands a member on Home from %s, inside the shell', async route => {
+  it('lands a member on Home, inside the shell', async () => {
     server.use(
       http.get('*/api/v1/me', () => HttpResponse.json({ member: { ...ADA, role: 'member' }, csrf: 'c' })),
       http.get('*/api/v1/compute', () => HttpResponse.json({ choices: [] })),
@@ -97,9 +97,8 @@ describe('the portal', () => {
       http.get('*/api/v1/me/harness-profile', () => HttpResponse.json({ harnesses: [], suggested: {} })),
       http.get('*/api/v1/folders', () => HttpResponse.json({ error: { code: 'not_found', message: '' } }, { status: 404 })),
     )
-    const view = renderPortal(route)
+    const view = renderPortal('/')
     expect(await screen.findByTestId('home-page')).toBeVisible()
-    expect(screen.queryByRole('link', { name: 'Crews' })).toBeNull()
     expect(screen.queryByTestId('setup-checklist')).toBeNull()
     view.unmount()
   })

@@ -633,7 +633,7 @@ class RunnerAgent:
         )
         skipped: list[str] = []
         try:
-            if lease_id != item.get("crew_id") or not isinstance(command, str):
+            if lease_id != item.get("lease_id") or not isinstance(command, str):
                 raise SandboxError("the work names another lease")
             if isinstance(timeout, bool) or not isinstance(timeout, (int, float)):
                 raise SandboxError("the command has no timeout")
@@ -763,7 +763,7 @@ class RunnerAgent:
         raw_secrets = item.get("secrets")
         key = raw_secrets.get("snapshot_key") if isinstance(raw_secrets, dict) else None
         try:
-            if lease_id != item.get("crew_id"):
+            if lease_id != item.get("lease_id"):
                 raise SandboxError("the work names another lease")
             if action == ACTION_LEASE_START:
                 restore = str(payload.get("restore") or "")
