@@ -306,7 +306,7 @@ class SessionChannel:
         """:attr:`admit` for the member as they are now, not as they were when they attached."""
         store = self.ctx.store
         current = await store.call(store.member, client.member.id)
-        if current is None:
+        if current is None or not current.is_active:
             return False
         client.member = current
         return await self.admit(lease, current, frame)
@@ -320,7 +320,21 @@ class SessionChannel:
         slot = self._leases.get(lease.id)
         if slot is None:
             return
-        for client_id, client in list(slot.clients.items()):
+        await self._recheck(lease, slot, list(slot.clients.items()))
+
+    async def recheck_member(self, member_id: str) -> None:
+        """The same for what one member has open, on every lease."""
+        store = self.ctx.store
+        for lease_id, slot in list(self._leases.items()):
+            theirs = [(i, c) for i, c in slot.clients.items() if c.member.id == member_id]
+            lease = await store.call(store.runner_lease, lease_id) if theirs else None
+            if lease is not None:
+                await self._recheck(lease, slot, theirs)
+
+    async def _recheck(
+        self, lease: RunnerLease, slot: _Lease, clients: list[tuple[str, _Client]]
+    ) -> None:
+        for client_id, client in clients:
             if not await self._admits(lease, client):
                 await self._shut_out(slot, client_id, client)
             elif client.shut_out:

@@ -206,6 +206,8 @@ async def _prune_forever(ctx: ServerContext, interval: float) -> None:
             # One batch per call, so a large backlog never holds the event loop.
             while await ctx.store.call(ctx.store.prune):
                 await asyncio.sleep(0)
+            for member_id in await ctx.store.call(ctx.store.forget_disabled_members):
+                await ctx.store.call(ctx.audit, "upkeep", "member.secrets_deleted", member_id)
         except Exception:  # noqa: BLE001 - upkeep must outlive one failed pass
             logger.exception("private crews: pruning expired records failed")
         await asyncio.sleep(interval)

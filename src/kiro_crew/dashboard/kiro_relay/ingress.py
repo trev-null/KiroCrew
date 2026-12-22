@@ -73,7 +73,7 @@ from kiro_crew.dashboard.kiro_relay.limits import RemoteLimit, remote_limit_for
 from kiro_crew.dashboard.origin import request_is_unix_socket
 from kiro_crew.dashboard.relay_headers import without_relay_headers
 from kiro_crew.dashboard.urls import is_loopback
-from kiro_crew.relay_client.access_token import EmbedGrant
+from kiro_crew.relay_client.embed_grant import EmbedGrant
 
 logger = logging.getLogger(__name__)
 

@@ -63,11 +63,11 @@ def _read() -> dict[str, Any]:
 def _valid(row: Any, session: bool) -> bool:
     if not isinstance(row, dict):
         return False
-    if not _SERVER_RE.match(str(row.get("server", ""))):
+    if not _SERVER_RE.fullmatch(str(row.get("server", ""))):
         return False
-    if not _FOLDER_RE.match(str(row.get("folder", ""))):
+    if not _FOLDER_RE.fullmatch(str(row.get("folder", ""))):
         return False
-    return not session or bool(_SESSION_RE.match(str(row.get("session", ""))))
+    return not session or bool(_SESSION_RE.fullmatch(str(row.get("session", ""))))
 
 
 def _write(doc: dict[str, Any]) -> None:

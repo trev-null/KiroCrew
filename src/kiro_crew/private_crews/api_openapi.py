@@ -180,8 +180,8 @@ SETTINGS_SECTION = _obj(
     ("definition", "settings", "source", "file_sets", "secrets"),
 )
 ERROR = _obj(
-    {"error": _obj({"code": _STR, "message": _STR}, ("code", "message"))},
-    ("error",),
+    {"error": _obj({"code": _STR, "message": _STR}, ("code", "message")), "code": _STR},
+    ("error", "code"),
 )
 
 POOL = _obj(
@@ -672,7 +672,7 @@ def document(config: ServerConfig, routes: Iterable[Route]) -> dict[str, Any]:
                 "Browser calls authenticate with the session cookie and send the X-PCS-CSRF "
                 "header (the csrf value GET /api/v1/me returns) and a same-origin Origin on "
                 "every write. Programs send Authorization: Bearer pcs_pat_... instead. "
-                'Errors are {"error": {"code", "message"}}, the error object adding facts of '
+                'Errors are {"error": {"code", "message"}, "code"}, the error object adding facts of '
                 "its own where the caller can act on them. A success that names one record "
                 'answers it under its kind ({"lease": ...}); a list that can grow answers one '
                 "page, taking limit and cursor and answering next_cursor (null on the last "

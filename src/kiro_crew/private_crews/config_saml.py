@@ -112,12 +112,13 @@ def _metadata_url(value: str, field_name: str) -> str:
 
 def saml_provider(data: Mapping[str, Any], name: str) -> SamlProvider:
     """Validate one ``auth.providers`` entry whose ``type`` is ``saml``."""
-    from kiro_crew.private_crews.saml_metadata import SamlError, parse_idp_metadata, sso_url_allowed
-
     _known(data, name, _KEYS)
     provider_id = provider_id_of(data, name)
     if not signxml_available():
         raise ConfigError(missing_extra_message(name))
+    # After the check: this module needs lxml, which comes with signxml.
+    from kiro_crew.private_crews.saml_metadata import SamlError, parse_idp_metadata, sso_url_allowed
+
     metadata_url = _text(data, "metadata_url", name)
     metadata_file = _text(data, "metadata_file", name, limit=1024)
     entity_id = _text(data, "idp_entity_id", name, limit=1024)

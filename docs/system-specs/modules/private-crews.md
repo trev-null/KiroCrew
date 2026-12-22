@@ -62,7 +62,7 @@ do not change.
 | Field | Meaning |
 |---|---|
 | `role` | `member` or `admin`. Admins manage runners, pools, members, settings and the audit log. |
-| `status` | `active` or `disabled`. A disabled member's sessions and tokens stop working at once: every request reads the status. |
+| `status` | `active` or `disabled`. A disabled member's sessions and tokens stop working at once: every request reads the status. What runs for them stops too (below, "Disabling a member"). |
 | `groups` | The identity provider's groups claim (SAML: groups attribute), refreshed at each sign-in. A pool whose members name a group admits whoever holds it from the same provider now. |
 | `local_groups` | The groups an admin put the member in on this server (below, "Groups kept on the server"). A sign-in never changes them. |
 | `last_seen_at` | When the member last signed in, by any way (a provider, a local account's password, first-boot setup); `null` until then. |
@@ -81,6 +81,30 @@ corporate SAML and a partner OIDC, say) can each send a group named `eng`, and
 admitting one must not admit the other's members. The directory's groups and a
 pool's group members are therefore `<provider>:<group>` (`config.group_key`; a
 provider id never holds `:`).
+
+### Disabling a member (`pools.disabled_members`, `store_disabled_members`)
+
+`PATCH /api/v1/admin/members/{id}` with `status: disabled` records
+`members.disabled_at`, signs the member out, and wakes the lease sweep:
+
+- **Their leases.** A waiting lease leaves the line: back to its snapshot when it
+  has one, else ended. An active one is held for its own `hold_minutes`, as if
+  they had released it, though a limit on held leases never ends it. Its runner,
+  and that of a lease already held, gets one `lease_stop`: it ends the agents,
+  commands and leftover processes and takes the secrets back. The folder stays.
+  Enabled again within the hold, the member goes on from there; after it, the
+  lease is saved, suspended or ended as any other.
+- **Shared folders** they own or were shared are not held while others can use
+  them. Their `lease_stop` has `alone: false`: only the agents that run on that
+  member's sign-in end, with what the member had queued.
+- **Open connections** are shut out at once with `not_shared`, and are closed so
+  that they dial in again when the member is enabled.
+- **Stored sign-ins and secrets** stay for `KEPT_SECONDS` (7 days), so a member
+  enabled again in that time loses nothing. After it, the server's upkeep deletes
+  them (audited `member.secrets_deleted`).
+
+A runner older than `lease_stop` answers that it does not know the work; the
+lease is still held, and its agents end when the hold does.
 
 ### Groups kept on the server (`store_member_groups`, `api_member_groups`)
 
@@ -733,8 +757,11 @@ and the runner-side routes) and `api` (the HTTP routes).
 - **The runner image** (`deploy/private-crews/Dockerfile.runner`, entry point
   `runner-entrypoint.sh`). The Kiro Crew image plus Docker, Podman,
   fuse-overlayfs, slirp4netns and pasta, with subordinate ids for `kirocrew`,
-  and the `aws` command line, so the same image runs the pool scaler. At
-  start it picks the engine leases run in: the host's Docker when its socket is
+  and the `aws` command line, so the same image runs the pool scaler. Its build
+  ends with `kirocrew-image-check` (`check-image.sh`), which starts each program a
+  runner and its leases rely on, as the user leases run as, and names any that
+  fails; `docker-smoke.yml` runs it on the finished image with `--engine`, which
+  also has Kiro's engine answer. At start it picks the engine leases run in: the host's Docker when its socket is
   mounted, else its own `dockerd` (when the container is privileged or runs
   under Sysbox), else rootless Podman as `kirocrew` (when the host lets the
   container nest one), else none; `KIROCREW_RUNNER_ENGINE` overrides the pick.
@@ -1099,8 +1126,8 @@ A member whose status is not `active` can do neither.
   message is answered the same way at once (an older gateway would otherwise dial
   a refused lease for ever), but no host frame reaches it and the host is told it
   left. Shared again, its leg is closed, so it dials back in and is replayed what
-  it missed. A member who lost access another way (a group, a disabled account) is
-  shut out on their next frame. Harness work for a lease that has ended is
+  it missed. A member who lost access another way (a group) is shut out on
+  their next frame, and a disabled one at once (section 2, "Disabling a member"). Harness work for a lease that has ended is
   answered `lease_not_running`. Whoever
   may open the folder also reads its lease (`GET /api/v1/leases/{id}`, the one
   lease route that takes them), since their client waits for it to be placed
@@ -1267,8 +1294,9 @@ browser authenticates with the session cookie `__Host-pcs_session` (and sends
 authenticates with `Authorization: Bearer pcs_pat_...`, a member API token.
 The API keeps one set of shapes, pinned by `test_private_crews_api.py`:
 
-- **Errors** are `{"error": {"code", "message"}}`, nothing else at the top
-  level, from every route including `/runner/v1` (`api_common.error_response`).
+- **Errors** are `{"error": {"code", "message"}, "code"}`, the code again beside
+  the error as every Kiro Crew refusal has it, from every route including
+  `/runner/v1` (`api_common.error_response`).
 - **One object** answers wrapped under its name: `{"server": Info}`,
   `{"setup": SetupState}`, `{"section": SettingsSection}`, `{"metrics": Metrics}`,
   `{"lease": Lease}`, never bare. Each is a named schema in the OpenAPI document.
@@ -2055,8 +2083,10 @@ secrets start being checked (section 4). Step 17
 "Secrets for chats"). Step 18 (`pools.store_suspend.SUSPENSIONS_SCHEMA`) adds
 `lease_suspensions` (section 4, "Cloud sandbox pools"). Step 19
 (`pools.store_forks.LEASE_FORKS_SCHEMA`) adds `lease_forks`, the sandbox copy a
-lease was made on (section 4, "Forked sandboxes"). A new table or
-column is a new step at the end, never an edit to a released one. A database
+lease was made on (section 4, "Forked sandboxes"). Step 20
+(`store_disabled_members.MEMBER_DISABLED_SCHEMA`) adds the member's `disabled_at`,
+the time of the upgrade for one already disabled (section 2, "Disabling a member").
+A new table or column is a new step at the end, never an edit to a released one. A database
 from a newer server (more steps than this one knows) is refused.
 
 ### Portal

@@ -22,7 +22,7 @@ from urllib.parse import quote, unquote_to_bytes
 # under it, and only on a request it hands over; the relay drops any a client
 # sends, and the client-sent strip drops any that arrive any other way.
 from kiro_crew.dashboard.relay_headers import RELAY_HEADER_PREFIX
-from kiro_crew.relay_client.access_token import EmbedGrant
+from kiro_crew.relay_client.embed_grant import EmbedGrant
 from kiro_crew.relay_client.protocol import is_display_email, is_display_name
 from kiro_crew.shared_crew.contracts import Provenance, Transport
 

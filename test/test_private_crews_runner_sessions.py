@@ -23,6 +23,7 @@ from private_crews_pool_helpers import (
 
 from kiro_crew.private_crews import harness_profiles
 from kiro_crew.private_servers import session_host_contract as contract
+from kiro_crew.testing.wait import FALLBACK_TIMEOUT_SECS, async_wait_until
 
 # -- harness sign-in profiles --------------------------------------------------------------
 
@@ -104,7 +105,7 @@ async def _ada_token(w: World) -> str:
 
 
 async def _next(ws: Any) -> dict[str, Any]:
-    msg = await asyncio.wait_for(ws.receive(), timeout=5)
+    msg = await asyncio.wait_for(ws.receive(), timeout=FALLBACK_TIMEOUT_SECS)
     return dict(json.loads(msg.data))
 
 
@@ -261,10 +262,8 @@ async def test_the_session_host_runs_the_harness_signed_in_and_replays_its_histo
             try:
                 client_path = contract.CLIENT_PATH.format(lease_id=lease["id"])
                 auth = {"Authorization": f"Bearer {token}", **lease["secret"]}
-                for _ in range(100):  # the host leg dials in the background
-                    if host.ws is not None:
-                        break
-                    await asyncio.sleep(0.05)
+                # The host leg dials in the background.
+                await async_wait_until(lambda: host.ws is not None)
                 client = await w.client.ws_connect(client_path, headers=auth)
                 await client.send_str(json.dumps({"type": "hello", "since": 0}))
 

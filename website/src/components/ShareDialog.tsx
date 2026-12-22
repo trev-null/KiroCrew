@@ -141,6 +141,7 @@ function ShareDialog({ target }: { target: ShareTarget }) {
   const failed = save.error ?? stop.error ?? (existing.isError ? existing.error : null)
   return (
     <Modal
+      deferInitialFocus
       open
       onClose={closeShareDialog}
       title={title}

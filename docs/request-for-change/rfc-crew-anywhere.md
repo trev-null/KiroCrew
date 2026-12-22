@@ -202,7 +202,7 @@ routes ([rfc-private-shared-crews](rfc-private-shared-crews.md)):
 - **Relay-verified grants.** A hosted Crew is embedded through the server's relay,
   not a link token. The server's ES256 access token carries `embed_origin` and
   `embed_components`; the relay client reads them only from a token that verified
-  (`relay_client.access_token.embed_grant`) and stamps them beside the caller, and
+  (`relay_client.embed_grant.embed_grant`) and stamps them beside the caller, and
   `policy.enforce_relay_embed` applies the same rules as section 6.2 against the
   Crew's own live config. A client-sent copy of the stamp never survives.
 

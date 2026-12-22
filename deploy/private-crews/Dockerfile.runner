@@ -27,6 +27,7 @@
 #   - `kirocrew`, `kirocrew-nested-run`, `docker`, `dockerd` and `podman` are on PATH;
 #   - `python3 -I -c 'import kiro_crew'` works: a chat's agent reaches its tools
 #     (sessions, subagents, the board...) through a bridge run that way in its lease;
+#     `kirocrew-image-check` starts each of these programs and says which one fails;
 #   - the image starts as root, so the entrypoint can start dockerd; the runner
 #     itself and every lease command run as kirocrew.
 ARG KIROCREW_IMAGE=ghcr.io/kirodotdev/kirocrew:stable
@@ -51,7 +52,6 @@ RUN dnf install -y --setopt=install_weak_deps=False docker iptables-nft spal-rel
         procps-ng \
         awscli-2 \
     && dnf clean all \
-    && command -v dockerd && command -v podman && command -v newuidmap && command -v aws \
     && usermod -aG docker kirocrew \
     && { grep -q '^kirocrew:' /etc/subuid || echo 'kirocrew:100000:65536' >> /etc/subuid; } \
     && { grep -q '^kirocrew:' /etc/subgid || echo 'kirocrew:100000:65536' >> /etc/subgid; }
@@ -64,6 +64,9 @@ RUN mkdir -p /etc/containers \
 
 COPY --chmod=0755 deploy/private-crews/runner-entrypoint.sh /usr/local/bin/kirocrew-runner-entrypoint
 COPY --chmod=0755 deploy/private-crews/nested-run.sh /usr/local/bin/kirocrew-nested-run
+COPY --chmod=0755 deploy/private-crews/check-image.sh /usr/local/bin/kirocrew-image-check
+# As the user leases run as: a program only root can start is no use to them.
+RUN runuser -u kirocrew -- kirocrew-image-check
 
 WORKDIR /home/kirocrew
 # A runner dials out to the server; it publishes no port.

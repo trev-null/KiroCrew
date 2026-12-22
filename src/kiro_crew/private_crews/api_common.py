@@ -93,9 +93,14 @@ class ApiError(Exception):
 def error_response(
     status: int, code: str, message: str, detail: Optional[Mapping[str, Any]] = None
 ) -> web.Response:
-    """The one refusal body every route of the server answers."""
+    """The one refusal body every route of the server answers.
+
+    ``code`` is beside ``error`` as well as in it, where every Kiro Crew refusal has it.
+    """
     error = {**(detail or {}), "code": code, "message": message}
-    return web.json_response({"error": error}, status=status, headers={"Cache-Control": "no-store"})
+    return web.json_response(
+        {"error": error, "code": code}, status=status, headers={"Cache-Control": "no-store"}
+    )
 
 
 def not_found(what: str) -> ApiError:

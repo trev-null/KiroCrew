@@ -28,6 +28,7 @@ from kiro_crew.private_crews.sandboxes.runners import (
     RunnerQueue,
 )
 from kiro_crew.private_crews.store import Store
+from kiro_crew.testing.wait import FALLBACK_TIMEOUT_SECS
 
 pytestmark = pytest.mark.asyncio
 
@@ -209,7 +210,7 @@ async def test_the_long_poll_wakes_when_work_is_queued(tmp_path: Path) -> None:
         poll = asyncio.ensure_future(world.post(POLL_PATH, {"wait": 30}, token=token))
         await asyncio.sleep(0)
         world.queue_work(runner_id)
-        status, answer = await asyncio.wait_for(poll, timeout=10)
+        status, answer = await asyncio.wait_for(poll, timeout=FALLBACK_TIMEOUT_SECS)
         assert status == 200
         assert [(w["crew_id"], w["action"]) for w in answer["work"]] == [(LEASE, ACTION_LEASE_END)]
 

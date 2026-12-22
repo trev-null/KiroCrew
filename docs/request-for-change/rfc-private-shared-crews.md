@@ -325,7 +325,7 @@ machine's owner connects a server.
 |---|---|---|
 | `private_servers/` | Client, vault store, connect flows, pool and folder choices, the runner session relay, `runner_run`, sign-in sharing, the remote sign-in, the desktop runner, idle release, sharing and the transcript mirror. | A connected server. |
 | `dashboard/handlers/private_server*.py`, `private_servers.py` | The owner's routes; every one is in `teammate_access.PRIVATE_SERVER_PATH_PREFIXES`, refused to a teammate on any transport, since the stored token acts as the owner. | Owner only. |
-| `coder/session_launch.py`, `acp/runtime_remote_engine.py` | Providers `private_server_pool` and `private_server_folder`; a chat on one goes to the runtime arm with any harness. | Session Environments on. |
+| `coder/session_launch.py`, `acp/remote_engine.py` | Providers `private_server_pool` and `private_server_folder`; a chat on one goes to the runtime arm with any harness. | Session Environments on. |
 | `dashboard/chat_turn/sign_in_row.py`, `pages/chat/HarnessSignInAgain.tsx` | A signed-out harness row names its server and signs in again in place. | A turn that ends signed out. |
 | `dashboard/handlers/harness_remote_login.py` | The account sign-in for remote servers (`claude setup-token`) and its vault entry. | A harness declaring `remote_login_*`. |
 | `website/src/components/ShareDialog.tsx`, `chat-sidebar/sharedRows.ts` | Share from the right-click menu; what others shared, in the sessions list. | A connected server. |

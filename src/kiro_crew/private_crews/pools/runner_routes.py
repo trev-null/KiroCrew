@@ -51,8 +51,8 @@ ROTATE_OVERLAP_SECONDS = TOKEN_OVERLAP_SECONDS
 ROTATE_AFTER_SECONDS = 24 * 3600.0
 
 
-def _json(body: dict[str, Any], status: int = 200) -> web.Response:
-    return web.json_response(body, status=status, headers={"Cache-Control": "no-store"})
+def _json(body: dict[str, Any]) -> web.Response:
+    return web.json_response(body, headers={"Cache-Control": "no-store"})
 
 
 def _error(status: int, code: str, message: str) -> web.Response:

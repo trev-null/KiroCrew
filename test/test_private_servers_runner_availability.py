@@ -90,7 +90,7 @@ async def test_a_start_past_waiting_drops_the_reading(monkeypatch: pytest.Monkey
 async def test_a_pool_with_no_runner_online_names_that_when_the_wait_runs_out(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(runner_session, "PLACE_WAIT_SECONDS", -1)
+    monkeypatch.setattr(runner_session, "PLACE_WAIT_SECONDS", 0)
     with pytest.raises(SessionEnvironmentUnavailable, match="no runner came online"):
         await runner_session._wait_placed(
             "https://s", "t", "l-1", _waiting(runners_online=0, capacity=0, in_use=0), KEY

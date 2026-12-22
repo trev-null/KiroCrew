@@ -49,6 +49,7 @@ function GroupDialog({ group, open, members, onClose }: { group: MemberGroup | n
 
   return (
     <Modal
+      deferInitialFocus
       open={open}
       onClose={close}
       title={group ? i18nT('privateCrews.memberGroups.edit_title', { name: group.name }) : i18nT('privateCrews.memberGroups.add')}
@@ -116,9 +117,9 @@ function GroupRow({ group, onEdit, onDelete }: { group: MemberGroup; onEdit: () 
             <Pencil size={13} className="shrink-0 text-muted" />
             <span>{i18nT('privateCrews.memberGroups.edit')}</span>
           </DropdownMenuItem>
-          <DropdownMenuItem onSelect={onDelete} className="text-danger">
-            <Trash2 size={13} className="shrink-0" />
-            <span>{i18nT('privateCrews.memberGroups.delete')}</span>
+          <DropdownMenuItem onSelect={onDelete}>
+            <Trash2 size={13} className="shrink-0 text-danger" />
+            <span className="text-danger">{i18nT('privateCrews.memberGroups.delete')}</span>
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>

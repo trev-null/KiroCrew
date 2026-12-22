@@ -5216,7 +5216,7 @@ jobs:
           fi
           # vitest runs with cwd=website and only covers website/src; the
           # Electron shell specs belong to electron-test, which stays always-on.
-          sed -n 's#^website/##p' "$TARGETS_FILE.all" | grep -v '^electron/' > "$TARGETS_FILE" || true
+          sed -n -e 's#^website/##p' -e 's#^packages/#../packages/#p' "$TARGETS_FILE.all" | grep -v '^electron/' > "$TARGETS_FILE" || true
           if [ ! -s "$TARGETS_FILE" ]; then
             echo "::warning::no in-scope cross-surface specs resolved -- running the FULL frontend suite."
             echo "reduced=false" >> "$GITHUB_OUTPUT"

@@ -177,6 +177,8 @@ STDLIB_CONNECT_SITES = {
         "the skill's ledger, in its own process"
     ),
     "onboarding_scan.py": "a private snapshot of another agent's database",
+    "private_crews/store.py": "a Private Shared Crews server's own database",
+    "private_crews/store_checkpoint.py": "a Private Shared Crews server's own database",
     "research_lab_state.py": (
         "Research Lab's old campaigns database, copied once into the app's data directory"
     ),

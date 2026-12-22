@@ -4,7 +4,7 @@
  * scrape tokens a Prometheus or CloudWatch agent reads `/metrics` with. The
  * numbers are the same ones `/metrics` exports.
  */
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { KeyRound, Plus, Trash2 } from 'lucide-react'
 import { CopyCommand } from '../../components/agentHarness/CopyCommand'
@@ -54,6 +54,15 @@ function counterTotals(counters: MetricsCounter[]): { name: string; label: strin
   }))
 }
 
+/** A column heading over numbers: right-aligned, as its cells are. */
+function NumberHead({ children }: { children: ReactNode }) {
+  return <TableHead><div className="text-right">{children}</div></TableHead>
+}
+
+function NumberCell({ warn, title, children }: { warn?: boolean; title?: string; children: ReactNode }) {
+  return <TableCell title={title}><div className={`text-right tabular-nums ${warn ? 'text-warn-text' : ''}`}>{children}</div></TableCell>
+}
+
 function PoolTable({ data }: { data: MetricsSnapshot }) {
   return (
     <div className={BOX}>
@@ -61,30 +70,30 @@ function PoolTable({ data }: { data: MetricsSnapshot }) {
         <TableHeader>
           <TableRow>
             <TableHead>{i18nT('privateCrews.monitoring.pool')}</TableHead>
-            <TableHead className="text-right">{i18nT('privateCrews.pools.waiting')}</TableHead>
-            <TableHead className="text-right">{i18nT('privateCrews.monitoring.oldest_wait')}</TableHead>
-            <TableHead className="text-right">{i18nT('privateCrews.monitoring.p50')}</TableHead>
-            <TableHead className="text-right">{i18nT('privateCrews.monitoring.p95')}</TableHead>
-            <TableHead className="text-right">{i18nT('privateCrews.monitoring.runners')}</TableHead>
-            <TableHead className="text-right">{i18nT('privateCrews.monitoring.slots')}</TableHead>
-            <TableHead className="text-right">{i18nT('privateCrews.pools.desired')}</TableHead>
+            <NumberHead>{i18nT('privateCrews.pools.waiting')}</NumberHead>
+            <NumberHead>{i18nT('privateCrews.monitoring.oldest_wait')}</NumberHead>
+            <NumberHead>{i18nT('privateCrews.monitoring.p50')}</NumberHead>
+            <NumberHead>{i18nT('privateCrews.monitoring.p95')}</NumberHead>
+            <NumberHead>{i18nT('privateCrews.monitoring.runners')}</NumberHead>
+            <NumberHead>{i18nT('privateCrews.monitoring.slots')}</NumberHead>
+            <NumberHead>{i18nT('privateCrews.pools.desired')}</NumberHead>
           </TableRow>
         </TableHeader>
         <TableBody>
           {data.pools.map(p => (
             <TableRow key={p.id} data-testid="metrics-pool">
-              <TableCell className="font-medium text-text-strong">{p.name}</TableCell>
-              <TableCell className={`text-right tabular-nums ${p.waiting ? 'text-warn-text' : ''}`}>{fmtNumber(p.waiting)}</TableCell>
-              <TableCell className="text-right tabular-nums">{p.waiting ? seconds(p.oldest_wait_seconds) : '—'}</TableCell>
-              <TableCell className="text-right tabular-nums">{seconds(p.wait_p50_seconds)}</TableCell>
-              <TableCell className="text-right tabular-nums">{seconds(p.wait_p95_seconds)}</TableCell>
-              <TableCell className="text-right tabular-nums" title={i18nT('privateCrews.monitoring.runners_title', {
+              <TableCell><span className="font-medium text-text-strong">{p.name}</span></TableCell>
+              <NumberCell warn={p.waiting > 0}>{fmtNumber(p.waiting)}</NumberCell>
+              <NumberCell>{p.waiting ? seconds(p.oldest_wait_seconds) : '—'}</NumberCell>
+              <NumberCell>{seconds(p.wait_p50_seconds)}</NumberCell>
+              <NumberCell>{seconds(p.wait_p95_seconds)}</NumberCell>
+              <NumberCell title={i18nT('privateCrews.monitoring.runners_title', {
                 busy: fmtNumber(p.runners.busy), draining: fmtNumber(p.runners.draining), offline: fmtNumber(p.runners.offline),
               })}>
                 {i18nT('privateCrews.monitoring.online_of', { online: fmtNumber(p.runners.online), total: fmtNumber(p.runners.online + p.runners.offline) })}
-              </TableCell>
-              <TableCell className="text-right tabular-nums">{i18nT('privateCrews.runners.load', { used: fmtNumber(p.used_slots), capacity: fmtNumber(p.capacity_slots) })}</TableCell>
-              <TableCell className="text-right tabular-nums">{fmtNumber(p.desired_runners)}</TableCell>
+              </NumberCell>
+              <NumberCell>{i18nT('privateCrews.runners.load', { used: fmtNumber(p.used_slots), capacity: fmtNumber(p.capacity_slots) })}</NumberCell>
+              <NumberCell>{fmtNumber(p.desired_runners)}</NumberCell>
             </TableRow>
           ))}
         </TableBody>
@@ -158,6 +167,7 @@ function ScrapeTokens() {
         </div>
       )}
       <Modal
+        deferInitialFocus
         open={adding}
         onClose={close}
         title={i18nT('privateCrews.monitoring.add_token')}

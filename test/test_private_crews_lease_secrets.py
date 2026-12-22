@@ -5,7 +5,6 @@ Spec: ``docs/system-specs/modules/private-crews.md``, "Secrets for chats".
 
 from __future__ import annotations
 
-import asyncio
 import json
 import os
 import subprocess
@@ -23,6 +22,7 @@ from kiro_crew.private_crews.sandboxes.runner_lease_shell import LeaseShell
 from kiro_crew.private_crews.sandboxes.session_host import SessionHost
 from kiro_crew.private_servers import session_host_contract as contract
 from kiro_crew.testing.synthetic_credentials import github_classic
+from kiro_crew.testing.wait import FALLBACK_TIMEOUT_SECS, async_wait_until
 
 TOKEN = github_classic()
 posix = pytest.mark.skipif(sys.platform == "win32", reason="Windows places copies, not links")
@@ -115,7 +115,7 @@ def test_git_signs_in_with_the_token_and_never_commits_a_placed_file(tmp_path: P
             capture_output=True,
             text=True,
             encoding="utf-8",
-            timeout=30,
+            timeout=FALLBACK_TIMEOUT_SECS,
             check=True,
         )
         return done.stdout
@@ -186,10 +186,7 @@ async def test_a_chat_starts_with_its_secrets_and_a_change_reaches_its_next_mess
         async with aiohttp.ClientSession() as http:
             host.start(http)
             try:
-                for _ in range(200):
-                    if host.ws is not None:
-                        break
-                    await asyncio.sleep(0.05)
+                await async_wait_until(lambda: host.ws is not None)
                 client = await w.client.ws_connect(
                     contract.CLIENT_PATH.format(lease_id=lease["id"]),
                     headers={"Authorization": f"Bearer {token}", **lease["secret"]},

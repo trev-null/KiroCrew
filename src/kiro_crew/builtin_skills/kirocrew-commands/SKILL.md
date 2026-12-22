@@ -310,13 +310,9 @@ grants and eval commands.
 
 Read `references/security-and-governance.md` for the governance policy commands.
 
-## Cloud (Bring-Your-Own AWS)
+## Cloud (Bring-Your-Own AWS) and Private Shared Crews
 
-Read `references/cloud-network-desktop.md` for the `kirocrew cloud` commands.
-
-## Private Shared Crews (self-hosted)
-
-Read `references/cloud-network-desktop.md` for the `kirocrew private-crews` commands.
+Read `references/cloud-network-desktop.md` for `kirocrew cloud` and `private-crews`.
 
 ## Tailnet (Tailscale)
 
