@@ -3782,7 +3782,7 @@ export const SETTINGS_REGISTRY: SettingEntry[] =
     "id": "embedding.let-hosts-restyle-the-frame",
     "label": "Let hosts restyle the frame",
     "labelKey": "pages.settings.embedding.theme_overrides_label",
-    "description": "A host may send colour tokens from the theme allowlist. They apply only inside its frame and are never saved.",
+    "description": "A host may send color tokens from the theme allowlist. They apply only inside its frame and are never saved.",
     "tab": "embedding",
     "type": "toggle",
     "occurrence": 1,

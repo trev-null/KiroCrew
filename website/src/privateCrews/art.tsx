@@ -83,7 +83,7 @@ const TONE: Partial<Record<NonNullable<Stat['tone']>, string>> = { warn: 'text-w
  * and ADMINISTRATORS at the card's own size needs 114px: the smaller step keeps
  * a one-word label on one line until the row has room for the full size.
  */
-export const STAT_LABEL_NARROW = 'text-[11px] @[22rem]/stats:text-[13px]'
+export const statLabelNarrow = 'text-[11px] @[22rem]/stats:text-[13px]'
 
 /** A row of the dashboard's `StatCard`s, rising in one after another. */
 export function StatRow({ stats, testId = 'stat-row' }: { stats: Stat[]; testId?: string }) {
@@ -105,7 +105,7 @@ export function StatRow({ stats, testId = 'stat-row' }: { stats: Stat[]; testId?
             colorClass={s.tone ? TONE[s.tone] : undefined}
             title={s.hint}
             delay={i * 60}
-            labelClassName={STAT_LABEL_NARROW}
+            labelClassName={statLabelNarrow}
           />
         ))}
       </div>

@@ -60,10 +60,10 @@ export {
 export const BRAND_ACCENT_META = 'kirocrew-brand-accent'
 export const BRAND_ACCENT_STYLE_ID = 'kc-brand-accent'
 
-const NOT_HIGH_CONTRAST = ':not([data-theme^="highcontrast-"])'
-const MODE_SELECTOR: Record<BrandAccentMode, string> = {
-  dark: `html:not([data-mode="light"])${NOT_HIGH_CONTRAST}`,
-  light: `html[data-mode="light"]${NOT_HIGH_CONTRAST}`,
+const notHighContrast = ':not([data-theme^="highcontrast-"])'
+const modeSelector: Record<BrandAccentMode, string> = {
+  dark: `html:not([data-mode="light"])${notHighContrast}`,
+  light: `html[data-mode="light"]${notHighContrast}`,
 }
 
 /** The backgrounds accent text sits on, per mode: the rail and its active row. */
@@ -108,7 +108,7 @@ function navTokens(color: string, mode: BrandAccentMode): Record<string, string>
 
 function block(mode: BrandAccentMode, family: BrandAccentFamily, extra: Record<string, string> = {}): string {
   const body = Object.entries({ ...family, ...extra }).map(([k, v]) => `${k}:${v}`).join(';')
-  return `${MODE_SELECTOR[mode]}{${body}}`
+  return `${modeSelector[mode]}{${body}}`
 }
 
 /** The stylesheet text that paints *color* as the accent, or `null` for a value that is not `#rrggbb`. */
