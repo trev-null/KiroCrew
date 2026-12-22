@@ -219,7 +219,6 @@ class CloudRunners:
         self.actor = ACTOR
         self.sleep = asyncio.sleep
         self.forks = SandboxForks(self)
-        self._absences = cloud.Absences()
 
     # -- the loop --------------------------------------------------------------------------
     def wake(self) -> None:
@@ -433,10 +432,12 @@ class CloudRunners:
         out is not enough: the provider has to keep saying so, and say so of that one.
         """
         for box in listed:
-            self._absences.present(box.id)
+            self.suspender.absences.present(box.id)
         left = 0
         for box_id, runner_id in sorted(state.unlisted.items()):
-            if self._absences.absent(box_id, self.ctx.clock()) and await is_gone(provider, box_id):
+            if self.suspender.absences.absent(box_id, self.ctx.clock()) and await is_gone(
+                provider, box_id
+            ):
                 await self.ctx.store.call(self._revoke, pool_id, box_id, runner_id)
                 state.runners.pop(box_id, None)
             else:

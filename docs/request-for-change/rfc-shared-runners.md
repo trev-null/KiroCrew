@@ -4,7 +4,7 @@ status: draft
 author: kyonz
 created: 2026-12-22
 last-audited: 2026-12-22
-audited-at: 2b3814e653
+audited-at: 1b8a64e819
 doc-pr: null
 implementation-prs: []
 tracking-issues: []
@@ -17,7 +17,7 @@ superseded-by: []
 > **Status:** `draft`. Acceptance requested from a maintainer. Nothing here is on
 > upstream main. A complete reference implementation is on a fork
 > (`trev-null/KiroCrew`), and §5 to §8 describe that code as read at the fork's
-> `2b3814e653`. Statements about what Kiro Crew does today were read at upstream's
+> `1b8a64e819`. Statements about what Kiro Crew does today were read at upstream's
 > `f79206f31b`. §9 lists what has run for real, what has run only against
 > stand-ins, and what is not built.
 >
@@ -193,7 +193,7 @@ then delete them. Administrators set each limit. A person can only shorten the f
 | A running agent and its files | Runner | While work runs, then 30 idle minutes |
 | Files of a held lease | Runner | 60 more minutes; a person may ask for up to 8 hours |
 | Files after the hold, runner pool | Server, encrypted snapshot | **Deleted.** 14 days if the administrator turns snapshots on |
-| Files after the hold, cloud sandbox pool | Paused sandbox | 3 days, for at most 3 chats per person per pool |
+| Files after the hold, cloud sandbox pool | Paused sandbox, then an encrypted snapshot on the server | 3 days paused, for at most 3 chats per person per pool, then 14 days as a snapshot |
 | Conversation of a private runner chat | Lease folder, and the person's computer once it has received it | As the files above; on the computer, as any chat |
 | Shared conversation | Server | The newest 2,000 entries, until sharing stops. No time limit |
 | Sign-ins and secrets | Server, sealed | Until the person deletes them, or 7 days after they are disabled |
@@ -350,7 +350,7 @@ design:
 | `aux` | Whether agents may borrow here, and how many at once | on, 2 |
 | `autoscale` | `min`, `max`, `spare`, `slots_per_runner` | not scaled |
 | `cleanup` | Purge the lease's leftovers; retire the runner in a scaled pool | both on |
-| `snapshots` | Save the folder when a hold ends, and for how long | off, 14 days |
+| `snapshots` | Save the folder when an idle lease would otherwise end, and for how long. Cloud sandbox pools have their own setting (§5.9) | off, 14 days |
 
 **Compute groups** are what people see. A group names some pools, or all of them, and
 who may use it. It can be split by kind, so one group offers *Any OS*, *Linux* and
@@ -511,6 +511,11 @@ token remains in the paused memory and is revoked with the sandbox. The next mes
 brings the same sandbox back, for the same lease only, and restarts the agents with the
 sign-ins the server holds then. Files and the conversation survive. Processes do not.
 The default is 3 days and 3 chats per person per pool; 0 days turns it off.
+
+Before each suspension the chat's folder is also saved as a snapshot (§5.4), on by
+default. When the sandbox is purged or lost, the chat stays parked on that snapshot for
+`snapshot_days` more (14 by default, 0 saves none) and resumes in a new sandbox. A folder
+that cannot be saved is suspended without a new snapshot.
 
 **Copies** (`pools/cloud_forks.py`). `session_create` with `fork_sandbox` opens a
 session in a copy of the chat's cloud sandbox, so one set-up serves many sessions.
@@ -730,10 +735,10 @@ Phase 9 needs only 1.
    the lease is a container (§5.6)? What about a `process` lease on a one-lease runner?
 6. **Should sharing say that prompts and replies go to the server** before the first post, or
    is choosing *Share* enough? Recommended: say it.
-7. **How long should data live by default** (§2.3)? Recommended: turn snapshots on for cloud
-   sandbox pools, and give shared transcripts an administrator-set limit. Whether other
-   runner pools should also save by default, so that work finished overnight survives to the
-   next day, is open.
+7. **How long should data live by default** (§2.3)? Snapshots are on by default for cloud
+   sandbox pools and off for other runner pools. Recommended: keep the first, and give
+   shared transcripts an administrator-set limit. Whether other runner pools should also save
+   by default, so that work finished overnight survives to the next day, is open.
 8. **How should a sign-in be kept from the agents that use it** (§2.3)? Recommended: keep it
    out of the lease's container. A proxy on the runner adds it to each request to the model,
    so neither the agent nor anyone else's agent in a shared folder can read it. Not built. It
