@@ -1,7 +1,7 @@
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, type QueryClient } from '@tanstack/react-query'
 import { useEffect, useMemo, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
-import { api, type RunnerAvailability, type SessionEnvironmentStartStage } from '../api/client'
+import { api, type RunnerAvailability, type SessionEnvironmentStartStage, type SlotEnvironment } from '../api/client'
 import { ApiError, apiErrorCode } from '../api/apiError'
 import { fmtElapsed, fmtNumber } from '../i18n/format'
 
@@ -58,6 +58,48 @@ export function runnerAvailabilityNote(
 }
 
 export const slotEnvironmentQueryKey = (slot: string) => ['slot-environment', slot] as const
+
+/** Name the place a chat is about to be bound to, while `api.setChatSlotEnvironment`
+ *  is out, so the chat never reads as this machine meanwhile. Follow it with
+ *  `publishSlotEnvironment`, or with a reset of the query when the save fails. */
+export async function expectSlotEnvironment(
+  queryClient: QueryClient, slot: string, expected: Pick<SlotEnvironment, 'provider' | 'profile' | 'runs_on'>,
+): Promise<void> {
+  const queryKey = slotEnvironmentQueryKey(slot)
+  await queryClient.cancelQueries({ queryKey })
+  queryClient.setQueryData<SlotEnvironment>(queryKey, (old) => ({ ...old, profiles: old?.profiles ?? [], ...expected }))
+}
+
+/** Land a saved environment choice in every reader of `slot`'s query. Whoever
+ *  calls `api.setChatSlotEnvironment` calls this with its answer: the record a
+ *  mounted chat already read names the old place, and nothing else re-reads it. */
+export async function publishSlotEnvironment(
+  queryClient: QueryClient, slot: string, result: { profile: string | null; applies: string },
+): Promise<void> {
+  const queryKey = slotEnvironmentQueryKey(slot)
+  // A read started before the switch would land the old choice over this one.
+  await queryClient.cancelQueries({ queryKey })
+  const old = queryClient.getQueryData<SlotEnvironment>(queryKey)
+  const row = old?.profiles?.find((p) => p.id === result.profile)
+  if (old?.profile === result.profile && result.applies !== 'next_message') {
+    // Already named (`expectSlotEnvironment`): only the read is owed.
+    void queryClient.invalidateQueries({ queryKey })
+    return
+  }
+  if (old && result.applies !== 'next_message' && result.profile !== null && !row) {
+    // A choice the record does not list (a shared session) has no name here yet:
+    // drop the record, so the chat shows no place until the read names it.
+    void queryClient.resetQueries({ queryKey })
+    return
+  }
+  if (old) {
+    queryClient.setQueryData<SlotEnvironment>(queryKey, result.applies === 'next_message'
+      ? { ...old, next: result.profile === old.profile ? null : { profile: result.profile } }
+      // The name and runner on record belong to the previous choice.
+      : { ...old, profile: result.profile, provider: row?.provider ?? null, profile_name: null, runs_on: null })
+  }
+  void queryClient.invalidateQueries({ queryKey })
+}
 
 /** The read's plain non-owner refusal (a Shared Crew guest): the same answer on
  *  every attempt, and read as "this chat runs here". */

@@ -16,7 +16,7 @@
  */
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQueries, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
 import { Folder, MessageSquare, MessageSquarePlus } from 'lucide-react'
 import { api, type PrivateServer, type PrivateServerFolder, type PrivateServerFolderSession } from '../api/client'
@@ -28,6 +28,7 @@ import { fmtRelative } from '../i18n/format'
 import Clickable from './Clickable'
 import ErrorNotice from './ErrorNotice'
 import { Btn, PanelSectionHeader } from './ui'
+import { expectSlotEnvironment, publishSlotEnvironment, slotEnvironmentQueryKey } from './sessionEnvironmentHooks'
 import { SHARES_KEY, useSharing } from './ShareDialog'
 
 export const foldersKey = (serverId: string) => ['private-servers', serverId, 'folders'] as const
@@ -38,6 +39,27 @@ export const TEAMMATE_CHATS_KEY = [...SHARES_KEY, 'chats'] as const
 /** The folder's picker id, as the server's environment rows name it. */
 const choiceId = (serverId: string, folderId: string) => `${serverId}_${folderId}`
 
+/** A folder's lease is on its runner in these states (`folder_choices.PLACED_LEASE_STATES`). */
+const PLACED = ['active', 'held']
+
+/** Bind the new chat, already on screen, to the folder. Its chip names the folder's
+ *  pool and runner as the sidebar lists them until the gateway answers. */
+async function placeChat(queryClient: QueryClient, slot: string, serverId: string, folderId: string, session?: string) {
+  const profile = choiceId(serverId, folderId)
+  const folder = queryClient.getQueryData<{ folders: PrivateServerFolder[] }>(foldersKey(serverId))?.folders.find(f => f.id === folderId)
+  if (folder?.pool_name) {
+    const runner = PLACED.includes(folder.lease_state ?? '') ? folder.runner_name ?? '' : ''
+    await expectSlotEnvironment(queryClient, slot, { profile, provider: 'private_server_folder', runs_on: { pool: folder.pool_name, runner, server: '' } })
+  }
+  try {
+    await publishSlotEnvironment(queryClient, slot, await api.setChatSlotEnvironment(slot, profile, session))
+  } catch (error) {
+    // Not bound: the chat stays on this machine, so read that back.
+    void queryClient.resetQueries({ queryKey: slotEnvironmentQueryKey(slot) })
+    throw error
+  }
+}
+
 /** Start a chat in a shared folder, or continue one of its sessions; `localFolderId` is the sidebar folder to file it in. */
 export function useOpenInChat(serverId: string) {
   const queryClient = useQueryClient()
@@ -47,7 +69,7 @@ export function useOpenInChat(serverId: string) {
   return useMutation({
     mutationFn: async ({ folderId, session, title, localFolderId }: { folderId: string; session?: string; title?: string; localFolderId?: string }) => {
       const view = await createChatForView(dispatch, store.getState, { defaultFolder: false, folder_id: localFolderId })
-      await api.setChatSlotEnvironment(view.slot.key, choiceId(serverId, folderId), session)
+      await placeChat(queryClient, view.slot.key, serverId, folderId, session)
       if (session) {
         // The chat carries the shared session's name, as the sidebar lists it.
         if (title) await api.renameSlot(view.slot.key, title)
