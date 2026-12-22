@@ -3,7 +3,7 @@
 ``POST /api/v1/leases`` answers the lease's secret (``pcs_lx_``) once, and the
 gateway that asked keeps it. A member token names the person; the secret names
 the gateway the lease belongs to. Everything that reaches inside the lease (a
-command and its output, files in and out, a stream, the session channel) takes
+command and its output, files in and out, the session channel) takes
 both, so a member token on its own opens none of its owner's running workspaces.
 
 Seeing, holding, resuming and ending a lease take no secret: the portal and an

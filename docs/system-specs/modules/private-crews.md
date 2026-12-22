@@ -165,7 +165,7 @@ gets in an owner-only state file (in memory only with `--ephemeral`), then
 long-polls `POST /runner/v1/poll` (at most 25 s, woken when work is queued) and
 answers with `POST /runner/v1/report`; every body is bounded and every decision
 audited. The work it is handed is a pool lease's: `lease_start`, `lease_exec`,
-`lease_save`, `lease_end` and `lease_stream` (`pools.leases.LEASE_ACTIONS`).
+`lease_save`, `lease_suspend` and `lease_end` (`pools.leases.LEASE_ACTIONS`).
 Queued work never holds a secret: a snapshot's key is read only when the runner
 claims the work, and travels in that one poll answer (`secrets`). The agent
 reports every item of a poll before it polls again, so work a runner still holds
@@ -330,7 +330,7 @@ and the runner-side routes) and `api` (the HTTP routes).
   `exec_secret` (`pcs_lx_`) once and the server keeps its SHA-256
   (`runner_leases.exec_digest`). Everything that reaches inside the lease takes
   it in `X-Kirocrew-Lease-Secret` beside the owner's member token: `.../exec` and
-  its results, `.../uploads`, `.../collected`, `.../stream` and `.../session`. So
+  its results, `.../uploads`, `.../collected` and `.../session`. So
   a member token alone opens none of its owner's running workspaces. Without it,
   or with a wrong one, an HTTP call is refused 403 `lease_secret_required`; a
   WebSocket is accepted, sent one `error` frame with that code and closed, because
@@ -493,10 +493,7 @@ and the runner-side routes) and `api` (the HTTP routes).
   (`ENV_METHODS`): it refreshes an active lease and takes a held one back
   (`SessionChannel._keep_placed`), since a chat's leg stays attached across an
   idle hold and its next message must not run held until the hold ends the
-  lease and a new one is asked for. `GET /api/v1/leases/{id}/stream` is the plain
-  command form: one command's stdio spliced to the owner over the runner's
-  `/runner/v1/streams/{channel}` (`lease_stream` work, tag-byte frames,
-  `private_servers.lease_stream_contract`).
+  lease and a new one is asked for.
 - **A runner chat's own Kiro Crew** (`sandboxes.session_crew.LeaseCrew`,
   `private_servers.lease_gateway`). A chat that names itself in `crew` on its
   start frames (title, agent, approval mode; with `session/new`, `session/load`
@@ -629,8 +626,8 @@ and the runner-side routes) and `api` (the HTTP routes).
     changed or removed variable is stopped once it has no turn, and the next
     prompt starts it again with the conversation loaded. The harness's own
     sign-in wins over a secret of the same name.
-  - **Not covered.** A borrowed step (`runner_run`), `lease_exec`,
-    `lease_stream` and chats on the person's own computer get none.
+  - **Not covered.** A borrowed step (`runner_run`), `lease_exec`
+    and chats on the person's own computer get none.
   - **Managing them.** The portal's *Secrets* page (`/secrets`), the server's
     card in Settings > Session Environments
     (`dashboard/handlers/private_server_secrets.py`), and a chat's
@@ -1308,7 +1305,7 @@ password sign-in the portal posts to; `/connect` the client approval page;
 | `GET /api/v1/compute`, `POST /api/v1/compute/preview` | member | `{choices}`: where they may run work; where a lease would go |
 | `GET/POST /api/v1/leases`, `GET/PATCH/DELETE .../{lease_id}` (`PATCH` sets `hold_minutes` and `label`), `POST .../release`, `.../resume`, `.../exec`, `GET .../exec/{exec_id}` | member (their own leases; `scope=all` for an admin) | runner leases (section 4) |
 | `POST /api/v1/leases/{id}/uploads`, `GET .../exec/{exec_id}/collected` | the lease's owner, with its secret | files around a command |
-| `GET /api/v1/leases/{id}/session`, `GET .../stream` | the lease's owner, with its secret (session: also whoever may open the lease's shared folder) | a chat's session channel; one command's stdio |
+| `GET /api/v1/leases/{id}/session` | the lease's owner, with its secret, or whoever may open the lease's shared folder | a chat's session channel |
 | `GET/POST /api/v1/folders`, `GET/PATCH/DELETE .../{folder_id}`, `POST .../open`, `PUT .../shares`, `GET/POST .../sessions`, `PATCH .../sessions/{session_id}`, `GET/POST .../sessions/{session_id}/entries` | member (open, sessions and entries: who it is shared with; rename, shares, delete: the owner or an admin) | shared folders (section 4) |
 | `GET/PATCH /api/v1/admin/members` | admin | list, change role or status |
 | `GET/POST /api/v1/admin/groups`, `PATCH/DELETE .../{group_id}` | admin (writes: session only) | groups kept on the server (section 2) |
@@ -1782,7 +1779,7 @@ batches, yielding between them. The order is the seam each part codes against:
    only its setup) and sign-in middlewares; the setup, sign-in, API and connect
    page routes register.
 3. `sandboxes.install` (the runner API and the pools' services: leases,
-   snapshots, transfers, metrics, session channels and command streams) and
+   snapshots, transfers, metrics and session channels) and
    `portal.install` run last; a middleware they append runs with the member
    already on the request.
 
@@ -1796,8 +1793,7 @@ elements), plus HSTS on an `https://` server. Request bodies are capped at
 Runner API, authenticated by the runner's own token: `POST /runner/v1/register`,
 `/poll`, `/report`, `/rotate` and `/drain`; `PUT`/`GET /runner/v1/snapshots/{id}`;
 the lease transfers under `/runner/v1/leases/{id}/`; the session host's
-`GET /runner/v1/leases/{id}/host` and a command stream's
-`GET /runner/v1/streams/{channel}`. A pool's scale token reads
+`GET /runner/v1/leases/{id}/host`. A pool's scale token reads
 `GET /runner/v1/pools/{id}/scale`.
 
 ## 6. Security properties
@@ -2124,7 +2120,7 @@ responsive, not how many runners or people one process serves.
 | Runner long polls (`/runner/v1/poll`) | one open request per runner, answered within 25 s or when work is queued | a token check, the runner's facts and seen time written, work claimed |
 | Runner reports (`/runner/v1/report`) | one per finished work item | the lease or command row written, the lease service woken |
 | The lease sweep | every `SWEEP_SECONDS` and on every change, on the leader only | holds, idle leases, lost runners and waiting leases, in indexed reads |
-| Session channels and command streams | one host leg per workspace lease with a chat on it, one leg per attached client; one pair per command stream | frames spliced between two WebSockets, no store call per frame |
+| Session channels | one host leg per workspace lease with a chat on it, one leg per attached client | frames spliced between two WebSockets, no store call per frame |
 | Members' pool and lease reads | per client and portal page | `GET /api/v1/compute`, `GET /api/v1/leases` |
 | Transfers and snapshots | per command upload or collect (64 MiB each at most), per saved hold | bytes streamed to and from disk under the server's home |
 | Sign-ins | per person | a provider round trip, or a scrypt hash off the loop |
@@ -2156,7 +2152,7 @@ short:
 
 The limit is then the loop's single core. `test/test_private_crews_scale.py`
 pins each of these properties. Give the process an open-file limit well above
-the runners plus the live session channels and streams (each holds a socket),
+the runners plus the live session channels (each holds a socket),
 and the store on a local SSD.
 
 ### One node per database
@@ -2168,7 +2164,7 @@ memory, so a second process would not see it:
 |---|---|
 | Runner long-poll wakes | an `asyncio.Event` |
 | Sign-in rate limits, pending sign-ins, the SAML replay set, pending connect codes | dictionaries |
-| Lease session channels and command streams (`pools.session_channel`, `pools.streams`) | splice two WebSockets |
+| Lease session channels (`pools.session_channel`) | splice two WebSockets |
 
 Two processes may still share the file on one host for a moment (an old and a
 new server overlapping during a restart). The lease sweep runs only while its

@@ -91,7 +91,6 @@ from kiro_crew.private_crews.pools.store_pools import (
 )
 from kiro_crew.private_crews.store import GRANTEE_GROUP, GRANTEE_MEMBER, Member, Runner
 from kiro_crew.private_crews.store_runners import STATUS_RETIRED
-from kiro_crew.private_servers import lease_stream_contract
 
 logger = logging.getLogger(__name__)
 
@@ -110,8 +109,6 @@ ACTION_LEASE_START = "lease_start"
 ACTION_LEASE_END = "lease_end"
 ACTION_LEASE_SAVE = "lease_save"
 ACTION_LEASE_EXEC = "lease_exec"
-#: A live command stream into the lease (``pools.streams``); nothing to record when it ends.
-ACTION_LEASE_STREAM = lease_stream_contract.ACTION
 LEASE_ACTIONS = (
     ACTION_LEASE_START,
     ACTION_LEASE_END,
@@ -119,7 +116,6 @@ LEASE_ACTIONS = (
     suspend.ACTION_LEASE_SUSPEND,
     ACTION_LEASE_STOP,
     ACTION_LEASE_EXEC,
-    ACTION_LEASE_STREAM,
 )
 #: Bounds of one command run in a lease's folder.
 MAX_EXEC_SECONDS = 1800
@@ -212,9 +208,8 @@ class LeaseService:
 
     def __init__(self, ctx: ServerContext, queue: Any) -> None:
         self.ctx = ctx
-        #: The live links into a lease, set by ``sandboxes.install``
-        #: (``pools.streams.LeaseStreams``, ``pools.session_channel.SessionChannel``).
-        self.streams: Any = None
+        #: The live link into a lease, set by ``sandboxes.install``
+        #: (``pools.session_channel.SessionChannel``).
         self.sessions: Any = None
         self.queue = queue
         self.suspender = suspend.Suspender(self)
@@ -1066,7 +1061,7 @@ class LeaseService:
         if action == ACTION_LEASE_EXEC:
             self._exec_reported(lease, runner_id, ok, detail, outcome or {})
             return
-        if action in (ACTION_LEASE_STREAM, ACTION_LEASE_STOP):
+        if action == ACTION_LEASE_STOP:
             return
         if lease is None or lease.runner_id != runner_id:
             return

@@ -23333,7 +23333,6 @@
       "harness_profile_remove": "하네스 로그인을 제거함",
       "harness_profile_set": "하네스 로그인을 설정함",
       "lease_session_attach": "러너에서 채팅을 열었음",
-      "lease_stream": "러너에서 실시간 명령을 실행함",
       "metrics_token_create": "메트릭 토큰을 만들었습니다",
       "metrics_token_revoke": "메트릭 토큰을 취소했습니다",
       "lease_failed": "러너 임대를 잃음",

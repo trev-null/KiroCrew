@@ -23864,7 +23864,6 @@
       "harness_profile_remove": "hat eine Harness-Anmeldung entfernt",
       "harness_profile_set": "hat eine Harness-Anmeldung festgelegt",
       "lease_session_attach": "hat einen Chat auf einem Runner geöffnet",
-      "lease_stream": "hat einen Live-Befehl auf einem Runner ausgeführt",
       "metrics_token_create": "hat ein Metrik-Token erstellt",
       "metrics_token_revoke": "hat ein Metrik-Token widerrufen",
       "lease_failed": "hat eine Runner-Lease verloren",

@@ -24395,7 +24395,6 @@
       "harness_profile_remove": "a retiré une connexion de harness",
       "harness_profile_set": "a défini une connexion de harness",
       "lease_session_attach": "a ouvert un chat sur un runner",
-      "lease_stream": "a exécuté une commande en direct sur un runner",
       "metrics_token_create": "a créé un jeton de métriques",
       "metrics_token_revoke": "a révoqué un jeton de métriques",
       "lease_failed": "a perdu un bail de runner",

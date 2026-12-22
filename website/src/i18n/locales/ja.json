@@ -23333,7 +23333,6 @@
       "harness_profile_remove": "ハーネスのサインインを削除しました",
       "harness_profile_set": "ハーネスのサインインを設定しました",
       "lease_session_attach": "ランナーでチャットを開きました",
-      "lease_stream": "ランナーでライブコマンドを実行しました",
       "metrics_token_create": "メトリクストークンを作成しました",
       "metrics_token_revoke": "メトリクストークンを取り消しました",
       "lease_failed": "ランナーのリースを失いました",

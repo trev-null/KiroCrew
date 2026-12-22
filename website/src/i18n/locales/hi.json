@@ -23864,7 +23864,6 @@
       "harness_profile_remove": "एक हार्नेस साइन-इन हटाया",
       "harness_profile_set": "एक हार्नेस साइन-इन सेट किया",
       "lease_session_attach": "रनर पर एक चैट खोली",
-      "lease_stream": "रनर पर एक लाइव कमांड चलाया",
       "metrics_token_create": "मेट्रिक्स टोकन बनाया",
       "metrics_token_revoke": "मेट्रिक्स टोकन रद्द किया",
       "lease_failed": "एक रनर लीज़ खो दी",

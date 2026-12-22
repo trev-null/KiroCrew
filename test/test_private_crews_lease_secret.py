@@ -24,7 +24,6 @@ from private_crews_pool_helpers import (
 
 from kiro_crew.private_servers import (
     lease_secrets,
-    lease_stream_contract,
     pool_client,
     runner_run,
     runner_session,
@@ -125,14 +124,9 @@ async def test_seeing_and_ending_a_lease_takes_no_secret(tmp_path: Path) -> None
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("contract_path", ["session", "stream"])
 async def test_a_socket_without_the_secret_is_told_so_and_closed(
-    tmp_path: Path, contract_path: str
+    tmp_path: Path,
 ) -> None:
-    paths = {
-        "session": session_host_contract.CLIENT_PATH,
-        "stream": lease_stream_contract.OWNER_PATH,
-    }
     async with world(tmp_path) as w:
         asked = await _asked(w)
         lease_id = asked["lease"]["id"]
@@ -141,7 +135,7 @@ async def test_a_socket_without_the_secret_is_told_so_and_closed(
         token = await _token(w.ada)
         for shown in ({}, {LEASE_SECRET_HEADER: "pcs_lx_wrong"}):
             ws = await w.client.ws_connect(
-                paths[contract_path].format(lease_id=lease_id),
+                session_host_contract.CLIENT_PATH.format(lease_id=lease_id),
                 headers={"Authorization": f"Bearer {token}", **shown},
             )
             frame = json.loads((await asyncio.wait_for(ws.receive(), FALLBACK_TIMEOUT_SECS)).data)

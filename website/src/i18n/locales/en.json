@@ -10775,7 +10775,6 @@
       "harness_profile_remove": "removed a harness sign-in",
       "harness_profile_set": "set a harness sign-in",
       "lease_session_attach": "opened a chat on a runner",
-      "lease_stream": "ran a live command on a runner",
       "metrics_token_create": "made a metrics token",
       "metrics_token_revoke": "revoked a metrics token",
       "lease_failed": "lost a runner lease",

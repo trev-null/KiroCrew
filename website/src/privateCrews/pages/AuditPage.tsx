@@ -58,7 +58,6 @@ export const ACTION_KEYS: Readonly<Record<string, string>> = {
   'lease.stop': 'privateCrews.auditAction.lease_stop',
   'lease.suspend': 'privateCrews.auditAction.lease_suspend',
   'lease.session_attach': 'privateCrews.auditAction.lease_session_attach',
-  'lease.stream': 'privateCrews.auditAction.lease_stream',
   'lease.upload': 'privateCrews.auditAction.lease_upload',
   'member_group.create': 'privateCrews.auditAction.member_group_create',
   'member_group.delete': 'privateCrews.auditAction.member_group_delete',
