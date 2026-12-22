@@ -34,6 +34,8 @@ class FakeProvider:
         #: The suspend and resume calls, in order, and the error the next ones raise.
         self.calls: list[tuple[str, str]] = []
         self.fails: dict[str, Exception] = {}
+        #: Whether a connect that fails brings the sandbox back all the same.
+        self.late = False
         #: Sandboxes that are there but that the provider says it does not have.
         self.denied: set[str] = set()
         self._copies: dict[str, str] = {}
@@ -101,7 +103,13 @@ class FakeProvider:
         self._call("keep", sandbox_id)
 
     async def connect(self, sandbox_id: str, seconds: int) -> None:
-        self._call("connect", sandbox_id, False)
+        try:
+            self._call("connect", sandbox_id, False)
+        except ProviderError:
+            if self.late:
+                box, tags = self.boxes[sandbox_id]
+                self.boxes[sandbox_id] = (replace(box, paused=False), tags)
+            raise
 
     async def exists(self, sandbox_id: str) -> bool:
         return sandbox_id in self.boxes and sandbox_id not in self.denied

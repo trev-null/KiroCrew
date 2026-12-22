@@ -78,6 +78,10 @@ QUIET_SECONDS = 300.0
 #: How long the provider has to pause a sandbox, or to bring it back and its runner to
 #: start the lease again; asked every pass.
 PROVIDER_SECONDS = 600.0
+#: How long a chat waits for the pool to run fewer sandboxes before it is parked again:
+#: short of ``session_wake.WAKE_WAIT_SECONDS``, so who sent the message is told why, and
+#: of :data:`PROVIDER_SECONDS`, so one let in at the end still has time to come back.
+FULL_WAIT_SECONDS = 240.0
 #: A busy chat's sandbox is suspended this long before its lifetime would kill it.
 LIFETIME_MARGIN_SECONDS = 120.0
 #: A suspended sandbox found running for this long is paused again.
@@ -402,20 +406,35 @@ class Suspender:
                 missing = self._absences.absent(row.sandbox_id, self.ctx.clock())
             else:
                 self._absences.present(row.sandbox_id)
+            # A connect that failed here may have brought it back all the same.
+            up = box is not None and not box.paused
             try:
                 if missing and await _gone(provider, row.sandbox_id):
                     self._fail(row, GONE_DETAIL)
                     continue
-                if row.state == RESUMING and most and running >= most:
-                    # Its turn comes when a sandbox stops; waiting is not failing.
-                    self.ctx.store.move_suspension(row.lease_id, (RESUMING,), RESUMING)
+                if row.state == RESUMING and most and running >= most and not up:
+                    self._wait_for_room(row, settings, most)
                     continue
-                if await self._advance(provider, row, settings, box):
+                if await self._advance(provider, row, settings, box) and not up:
                     running += 1
             except _PROVIDER_ERRORS as exc:
+                if row.state == RESUMING and not up:
+                    # It may be coming up: another let in now could be one too many.
+                    running += 1
                 problem = str(exc) or "the provider did not answer"
                 self._overdue(row, settings, problem)
         return problem
+
+    def _wait_for_room(self, row: Suspension, settings: CloudSettings, most: int) -> None:
+        """The pool runs all the sandboxes it may: the chat waits for one to stop, for a while."""
+        why = f"This pool is running all the sandboxes it may ({most})."
+        if self.ctx.clock() - row.changed_at > FULL_WAIT_SECONDS:
+            detail = f"{why} This chat's files are kept: try again once another chat has ended."
+            self._park_again(row, settings, detail)
+            return
+        self.ctx.store.update_lease(
+            row.lease_id, expect=(LEASE_STARTING,), detail=f"{why} Waiting for one to stop."
+        )
 
     def unreached(self, pool_id: str, settings: CloudSettings, why: str) -> None:
         """The provider could not be asked on this pass.
