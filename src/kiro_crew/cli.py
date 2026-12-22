@@ -602,7 +602,7 @@ def main() -> None:
     from kiro_crew.connected_computers.cli import register_parser as register_connected_computer
 
     register_connected_computer(sub)
-    from kiro_crew.embedding.cli import register_parser as register_embed
+    from kiro_crew.embed.cli import register_parser as register_embed
 
     register_embed(sub)
     cli_parser_admin.register_pod_parser(sub)
@@ -617,7 +617,7 @@ def main() -> None:
     cli_parser_gateway.register_kas_parser(sub)
     cli_parser_admin.register_cloud_parser(sub)
     cli_parser_admin.register_crew_bundle_parser(sub)
-    cli_parser_private_crews.register_private_crews_parser(sub)
+    cli_parser_kirocrew_server.register_kirocrew_server_parser(sub)
     cli_parser_gateway.register_logs_parser(sub)
     cli_parser_gateway.register_token_parser(sub)
     cli_parser_gateway.register_grants_parser(sub)
@@ -1380,10 +1380,10 @@ def main() -> None:
             sys.exit(handle_cloud(args))
         finally:  # a verb can also end in sys.exit(1)
             print_cloud_held_back_line()
-    elif args.command == "private-crews":
-        from kiro_crew.cli_private_crews import run as private_crews_cmd
+    elif args.command == "server":
+        from kiro_crew.cli_kirocrew_server import run as kirocrew_server_cmd
 
-        sys.exit(private_crews_cmd(args))
+        sys.exit(kirocrew_server_cmd(args))
     elif args.command == "crew-bundle":
         from kiro_crew.crew_packaging.build import main as crew_bundle_main
 
@@ -1399,7 +1399,7 @@ def main() -> None:
 
         _token(args)
     elif args.command == "embed":
-        from kiro_crew.embedding.cli import run as embed_cmd
+        from kiro_crew.embed.cli import run as embed_cmd
 
         sys.exit(embed_cmd(args))
     elif args.command == "grants":
@@ -1496,7 +1496,7 @@ from kiro_crew import (  # noqa: E402
     cli_parser_admin,
     cli_parser_agent,
     cli_parser_gateway,
-    cli_parser_private_crews,
+    cli_parser_kirocrew_server,
 )
 from kiro_crew.cli_bench import bench_cmd, register_bench_parser  # noqa: E402
 from kiro_crew.cli_chat_stdin import StdinMessageError, resolve_chat_message  # noqa: E402

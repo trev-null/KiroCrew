@@ -134,18 +134,18 @@ export const QUOTED_OPERAND_CONFIRM_KEYS = [
   'components.share.stop_title', // names a person's chat or folder
   'pages.schedulePage.delete_named_job', // ASCII quotes → locale pair #5725
   // The server's own confirms: every name in them was typed by a person.
-  'privateCrews.groups.delete_title',
-  'privateCrews.home.disconnect_title',
-  'privateCrews.keys.revoke_title',
-  'privateCrews.machines.end_title',
-  'privateCrews.memberGroups.delete_title',
-  'privateCrews.members.disable_title',
-  'privateCrews.monitoring.revoke_title',
-  'privateCrews.pools.delete_title',
-  'privateCrews.pools.revoke_title',
-  'privateCrews.runners.remove_title',
-  'privateCrews.signInSettings.remove_title',
-  'privateCrews.users.reset_title',
+  'kiroCrewServer.groups.delete_title',
+  'kiroCrewServer.home.disconnect_title',
+  'kiroCrewServer.keys.revoke_title',
+  'kiroCrewServer.machines.end_title',
+  'kiroCrewServer.memberGroups.delete_title',
+  'kiroCrewServer.members.disable_title',
+  'kiroCrewServer.monitoring.revoke_title',
+  'kiroCrewServer.pools.delete_title',
+  'kiroCrewServer.pools.revoke_title',
+  'kiroCrewServer.runners.remove_title',
+  'kiroCrewServer.signInSettings.remove_title',
+  'kiroCrewServer.users.reset_title',
 ]
 
 /**

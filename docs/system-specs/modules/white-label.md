@@ -5,7 +5,7 @@ Owner: `kiro_crew.white_label` and `config.sections_white_label` (the
 
 Branding is the white-label half of **Crew Anywhere**, the umbrella name for bringing a
 hosted Kiro Crew into other organisations' consoles: Branding renames and re-themes a
-hosted dashboard, and Embedding (a separate spec) lets another console embed parts
+hosted dashboard, and Embed (a separate spec) lets another console embed parts
 of it. Code and config keep descriptive names: `dashboard.white_label`,
 `kiro_crew/white_label/`.
 
@@ -189,7 +189,7 @@ The dashboard reads the white label from two places and nowhere else:
   catalog (the About hero, the update rows, the default card author), which used
   to hardcode the stock name. `UPSTREAM_PRODUCT_NAME` stays the stock name
   whatever is set: it is only for attribution.
-- **A host without a gateway**, the Private Shared Crews portal, has no branding
+- **A host without a gateway**, the Kiro Crew Server portal, has no branding
   route to read and no branding of its own: it hands `BrandingValueProvider`
   (`website/src/hooks/useBranding.tsx`) the product name and the stock rail
   mark, so every reader below sees the stock white label.

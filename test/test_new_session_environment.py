@@ -20,8 +20,8 @@ from kiro_crew.dashboard.chat_fork import ForkResult, fork_slot, resolve_fork_so
 from kiro_crew.dashboard.chat_utils import effective_session_key, slot_history_key
 from kiro_crew.dashboard.handlers.session_control import api_session_control_create
 
-POOL = "private_server_pool"
-FOLDER = "private_server_folder"
+POOL = "connected_server_pool"
+FOLDER = "connected_server_folder"
 RUNNER_TYPE = "ps-0123456789ab_g-abcdefghijklmnop-abcdefgh"
 SHARED_FOLDER = "ps-0123456789ab_f-abcdefghijklmnop"
 
@@ -285,7 +285,7 @@ def test_a_created_session_starts_on_a_lease_of_its_own(tmp_path, monkeypatch):
     from types import SimpleNamespace
 
     from kiro_crew.coder.session_launch import prepare_for_session
-    from kiro_crew.private_servers import idle, pool_client, store
+    from kiro_crew.connected_servers import idle, pool_client, store
 
     asked: list[dict] = []
 

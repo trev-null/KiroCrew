@@ -194,10 +194,10 @@ export const PANEL_TAB_MAP: Record<string, PanelTarget> = {
   // `telemetry.enabled` resolves to a deep link into the control rather than a
   // CLI command the user has to paste.
   'PrivacyPanel.tsx': 'privacy',
-  'EmbeddingPanel.tsx': 'embedding',
+  'EmbedPanel.tsx': 'embed',
   // Its host keys form and Try it card are part of the same tab.
-  'EmbeddingHosts.tsx': 'embedding',
-  'EmbeddingTryIt.tsx': 'embedding',
+  'EmbedHosts.tsx': 'embed',
+  'EmbedTryIt.tsx': 'embed',
   // Every per-channel panel (standalone or fan-out) carries a labelSuffix:
   // it disambiguates same-label rows across channels ("Folder name (Teams)")
   // AND makes the derived ids order-stable — occurrence-numbered ids

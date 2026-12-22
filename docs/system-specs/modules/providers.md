@@ -118,9 +118,9 @@ without a Coder command.
 
 ### A connected server's runners
 
-A connected Private Shared Crews server lends its runners through Session
-Environments ([private-crews](private-crews.md), section 4), behind its two
-switches (`private_servers/flag.py`): the developer flag
+A connected Kiro Crew Server lends its runners through Session
+Environments ([kirocrew-server](kirocrew-server.md), section 4), behind its two
+switches (`connected_servers/flag.py`): the developer flag
 (`session_environments_enabled`) and the Feature Preview,
 `dashboard.feature_previews.session_environments`
 (`mc-preview-session-environments`), read live per call. Server runners have no
@@ -132,20 +132,20 @@ folder. A chat waiting for a free runner is in the start stage
   on the server.
   Settings > Session Environments offers *Kiro Crew Server* as a
   fourth Provider choice, beside Coder, Sprites and boxd, while the build shows
-  private servers. Choosing it replaces the Configure, Verify and Manage steps
-  with *Remote servers* (`RemoteServerEnvironments.tsx`, rendered by
+  Kiro Crew Servers. Choosing it replaces the Configure, Verify and Manage steps
+  with *Kiro Crew Servers* (`ConnectedServerEnvironments.tsx`, rendered by
   `SessionEnvironmentsCard.tsx`), and the card opens on it by itself when no
   machine provider has anything saved and a server is connected. It lists one
-  card per Private Shared Crews server
+  card per Kiro Crew Server
   you signed in to, named by the server's address with who you are signed in as
   under it, with a read-only list of the runners it lends you
-  (`GET /api/private-servers/{server_id}/pools`). There is no profile to build:
+  (`GET /api/connected-servers/{server_id}/pools`). There is no profile to build:
   the card has one *Share my agent sign-ins* switch, which sends this computer's
   own setup (the sign-ins in Settings > Agent Harness) to that server or takes
-  it back, and lists which harnesses that covers (`PrivateServerHarnessSignIns`).
+  it back, and lists which harnesses that covers (`ConnectedServerHarnessSignIns`).
   With no server yet the section opens on the sign-in steps, so there is nothing
   to add first. Sign-in, *Connect again* and *Connect a server* open in place
-  (`ConnectPrivateServerDialog` with `inline`), never in a modal, and the
+  (`ConnectServerDialog` with `inline`), never in a modal, and the
   sign-in step says what sharing sends before the person signs in.
 
 ### Placement and the tool fence
@@ -158,13 +158,13 @@ changes. The whole-Crew Fargate lane (`cloud/fargate_engine.py`) is not a sessio
 host, and engine-in-guest was rejected for these profiles: both put memory and
 approvals out of the gateway's reach.
 
-One choice is the exception, at the person's request: a connected Private Shared
-Crews server's **runner pool** (provider `private_server_pool`, rows from
-`private_servers/pool_choices.py` while those switches are on). Its
+One choice is the exception, at the person's request: a connected Kiro Crew
+Server's **runner pool** (provider `connected_server_pool`, rows from
+`connected_servers/pool_choices.py` while those switches are on). Its
 point is a chat that keeps running while this computer is offline, so the
-harness runs on the runner (`private-crews.md`, "A chat on a runner pool"),
+harness runs on the runner (`kirocrew-server.md`, "A chat on a runner pool"),
 signed in with the sign-in the person keeps on that server, never a key of this
-gateway. `prepare_runner_session` (`private_servers/runner_session.py`) takes a
+gateway. `prepare_runner_session` (`connected_servers/runner_session.py`) takes a
 `workspace` lease and records it on the chat. While the lease waits, the
 server's lease view carries `availability` (the first pool's runners online, free
 and in use, whether it autoscales, the lease's place in that pool's line in the
@@ -174,7 +174,7 @@ order the sweep places, and the typical wait); the gateway checks its shape
 it under `waiting_for_runner` and the chat footer says it under that step: a pool
 with no runner online and no autoscaling at once, with "pick another pool", in
 the warning colour. A wait that runs out on such a pool names that. `attach_runner_engine`
-(`private_servers/runner_engine.py`) swaps the harness argv for a loopback pipe
+(`connected_servers/runner_engine.py`) swaps the harness argv for a loopback pipe
 client (`acp/remote_engine.py`; its relay key is written to the process's
 private-state directory, allocated before the sandbox is built, since the
 scratch directory exists only inside the launch) bridged to the lease's session channel
@@ -188,11 +188,11 @@ for a workspace's, and `acp_lifecycle.start` sends it to the runtime arm whateve
 its backend, since only that arm can pipe to a runner
 (`session_environment.session_runs_on_server_runner`). It gets a runtime of its
 own and is never placed on a shared local process.
-A **shared folder** on that server (provider `private_server_folder`, rows from
-`private_servers/folder_choices.py`) runs the same way on the folder's own
+A **shared folder** on that server (provider `connected_server_folder`, rows from
+`connected_servers/folder_choices.py`) runs the same way on the folder's own
 lease: `prepare_folder_session` opens the folder, starts or reuses a folder
 session, sends its id as the wire session key and asks the host to join the
-session it already runs (`private-crews.md`, "Shared folders").
+session it already runs (`kirocrew-server.md`, "Shared folders").
 
 The guest runs `remote_session/workspace_tools.py`, a stdlib-only MCP server
 (`read_file`, `write_file`, `edit_file`, `list_directory`, `glob`, `grep`,

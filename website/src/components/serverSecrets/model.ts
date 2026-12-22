@@ -1,6 +1,6 @@
 /**
- * The secrets a Private Shared Crews server keeps for one person: their shape on
- * the wire (`private_crews/member_secrets.py`), each kind's fields, and what a
+ * The secrets a Kiro Crew Server keeps for one person: their shape on
+ * the wire (`kirocrew_server/member_secrets.py`), each kind's fields, and what a
  * form sends. No value ever comes back: a secret field answers a hint only.
  */
 export type SecretKind = 'github' | 'aws' | 'env' | 'file'

@@ -373,7 +373,7 @@ def _make_csrf_middleware(
         request: web.Request,
         handler: object,
     ) -> web.StreamResponse:
-        from kiro_crew.embedding.policy import is_host_key_mint
+        from kiro_crew.embed.policy import is_host_key_mint
 
         guarded = (
             request.method not in _CSRF_SAFE_METHODS
@@ -390,7 +390,7 @@ def _make_csrf_middleware(
             # another site can send it, and token auth reads only its bearer.
             and not _judged_by_its_bearer(request)
             # A host backend's embed mint carries no cookie and no Origin; its
-            # handler authenticates the host key in the bearer (embedding/policy.py).
+            # handler authenticates the host key in the bearer (embed/policy.py).
             and not is_host_key_mint(request)
         )
         if guarded and not check_origin(request, require=True, fallback_header="Referer"):

@@ -87,7 +87,7 @@ def never_fits_error(total_gb: float, alone_gb: float) -> str:
     """
     if total_gb < 0 or alone_gb <= total_gb:
         return ""
-    from kiro_crew.private_servers.hosted_sessions import HOSTED
+    from kiro_crew.connected_servers.hosted_sessions import HOSTED
 
     # Only a gateway inside a runner's lease holds one, and a cloud sandbox is one.
     elsewhere = (

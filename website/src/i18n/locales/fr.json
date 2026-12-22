@@ -8885,10 +8885,10 @@
       "message_normal": "YOLO a été déplacé dans Paramètres > Sécurité, où il est désactivé. La politique de ton organisation n'autorise pas Confiance, donc tes discussions restent en Normal et demandent avant chaque outil.",
       "dismiss_failed": "Impossible d’enregistrer la fermeture de cet avis : il peut réapparaître."
     },
-    "privateServers": {
+    "connectedServers": {
       "connect_button": "Connecter un serveur",
-      "connect_title": "Se connecter à un serveur privé",
-      "connect_desc": "Saisis l’adresse du serveur Crew de ton organisation. Ton administrateur peut te la donner.",
+      "connect_title": "Se connecter à un serveur {{productName}}",
+      "connect_desc": "Saisis l’adresse du serveur {{productName}} de ton organisation. Ton administrateur peut te la donner.",
       "address_label": "Adresse du serveur",
       "continue": "Continuer",
       "sign_in_desc": "Connecte-toi à {{name}} dans un nouvel onglet, puis autorise {{productName}} à utiliser ton compte.",
@@ -8906,9 +8906,9 @@
       "disconnect_title": "Se déconnecter de « {{name}} » ?",
       "disconnect_body": "{{productName}} se déconnecte du serveur et l'oublie. Les chats ne pourront plus utiliser ses runners tant que tu ne te reconnecteras pas.",
       "signed_out": "{{name}} n'accepte plus cette connexion. Reconnecte-toi pour utiliser ses runners.",
-      "list_failed": "Impossible de charger tes serveurs privés.",
+      "list_failed": "Impossible de charger tes serveurs {{productName}}.",
       "refusal_invalid_url": "Saisis l’adresse du serveur, par exemple https://shared.example.com.",
-      "refusal_not_a_server": "Cette adresse n’est pas un serveur Crew. Vérifie-la avec ton administrateur.",
+      "refusal_not_a_server": "Cette adresse n’est pas un serveur {{productName}}. Vérifie-la avec ton administrateur.",
       "refusal_unreachable": "Impossible de joindre ce serveur. Vérifie l’adresse et ton réseau.",
       "refusal_signed_out": "Le serveur n’accepte plus cette connexion. Reconnecte-toi.",
       "refusal_flow_expired": "Cette connexion a expiré. Recommence.",
@@ -8927,7 +8927,7 @@
       "harness_not_shared": "Non partagé",
       "share_notice": "La connexion ne partage encore rien. Activer le partage envoie tes connexions d'agent d'Agent Harness (clés d'API et jetons de compte) à {{name}}, pour que les chats sur ses runners se connectent en ton nom."
     },
-    "privateServerDesktopRunner": {
+    "connectedServerDesktopRunner": {
       "label": "Exécuter mon travail sur cet ordinateur",
       "hint": "Un chat ou une étape que toi ou ton agent envoie à ton ordinateur sur ce serveur s'exécute ici, en ton nom. Seul ton propre travail arrive ici.",
       "ready": "Prêt en tant que {{name}}",
@@ -8935,7 +8935,7 @@
       "signed_out": "Reconnecte-toi pour exécuter du travail ici.",
       "failed": "Le serveur n'a pas accepté cet ordinateur. Nouvel essai dans quelques minutes."
     },
-    "privateServerIdle": {
+    "connectedServerIdle": {
       "label": "Libérer un runner après la fin du travail (minutes)",
       "hint": "Rends un runner à ce serveur plus tôt une fois ton travail terminé. Laisse vide pour utiliser la limite du serveur.",
       "server_after": "Ce serveur le libère après {{n}} minutes au plus.",
@@ -14195,13 +14195,13 @@
         "title": "Crédits"
       },
       "remoteSignIn": {
-        "title": "Connexion pour les serveurs distants",
+        "title": "Connexion pour les serveurs {{productName}}",
         "signed_in": "Connecté",
         "not_signed_in": "Non connecté",
         "sign_in": "Se connecter avec ton compte {{name}}",
         "sign_in_again": "Se reconnecter",
         "remove": "Supprimer",
-        "remove_label": "Supprimer la connexion {{name}} pour les serveurs distants",
+        "remove_label": "Supprimer la connexion {{name}} pour les serveurs {{productName}}",
         "open_page": "Ouvrir la page de connexion",
         "code_label": "Code de la page de connexion, si elle en affiche un",
         "send_code": "Envoyer le code",
@@ -20988,7 +20988,7 @@
         "pick_color": "Choisir une couleur de marque",
         "saving": "Enregistrement…"
       },
-      "embedding": {
+      "embed": {
         "owner_only": "Seul le propriétaire de ce Crew peut gérer l'intégration.",
         "load_failed": "Impossible de charger les paramètres d'intégration.",
         "save_failed": "Impossible d'enregistrer les paramètres d'intégration.",
@@ -22595,7 +22595,7 @@
       "branding": {
         "label": "Image de marque"
       },
-      "embedding": {
+      "embed": {
         "label": "Intégration"
       }
     },
@@ -23553,8 +23553,8 @@
     "managementHintBoxd": "Chaque chat a sa propre machine boxd, qui garde ses fichiers et se met en veille quand elle est inactive. Si tu archives le chat, la machine se met en veille, et 7 jours plus tard la machine et ses fichiers sont retirés.",
     "computeSurvivesStopMicroVm": "Pas sûr ? Laisse-le activé, sauf si les fichiers de ce modèle sont perdus quand un espace de travail s’arrête.",
     "checkCoderLogin": "Pour te connecter, lance <code>coder login</code> dans un terminal de cette machine.",
-    "remoteServer": {
-      "title": "Serveurs distants",
+    "connectedServer": {
+      "title": "Serveurs {{productName}}",
       "pools": "Runners",
       "noPools": "Aucun runner utilisable sur {{name}}.",
       "free": "{{free}} libres"
@@ -24327,7 +24327,7 @@
       "message": "L'accès de cette console n'inclut pas {{component}}. Demande à l'administrateur de {{productName}} de l'autoriser."
     }
   },
-  "privateCrews": {
+  "kiroCrewServer": {
     "account": {
       "dark": "Mode sombre",
       "light": "Mode clair",

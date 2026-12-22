@@ -4,7 +4,7 @@ status: draft
 author: kyonz
 created: 2026-12-22
 last-audited: 2026-12-22
-audited-at: 1e9ac4afb6
+audited-at: 785b446463
 doc-pr: null
 implementation-prs: []
 tracking-issues: []
@@ -17,7 +17,7 @@ superseded-by: []
 - Status: `draft`. Acceptance requested from a maintainer. Nothing of this is on
   upstream main.
 - A complete reference implementation exists on a fork (`trev-null/KiroCrew`).
-  This document describes that code, read at the fork's `1e9ac4afb6`, and cites it
+  This document describes that code, read at the fork's `785b446463`, and cites it
   by module and symbol. Section 9 says what has run for real, what has only run
   against stand-ins, and what is not built.
 - The design was written up after it was built. Accepting it does not accept the
@@ -31,8 +31,8 @@ the agent stops, and a team has no way to offer its people a shared set of
 machines to run agents on.
 
 This RFC adds **runners**. A runner is a machine, container or cloud sandbox
-running `kirocrew private-crews runner`. It dials out to a **Kiro Crew Server** the
-organization hosts itself (`kirocrew private-crews serve`), and the server lends
+running `kirocrew server runner`. It dials out to a **Kiro Crew Server** the
+organization hosts itself (`kirocrew server serve`), and the server lends
 it to people as **leases**. In a person's Kiro Crew, the server is one more
 Session Environments provider: they pick where a chat runs, and the chat's agent
 runs there and keeps going while their computer is off.
@@ -227,10 +227,10 @@ a person does not take back what they have already received.
 
 | Term | Meaning |
 |---|---|
-| Server | Kiro Crew Server: `kirocrew private-crews serve`, one process with one SQLite database. |
+| Server | Kiro Crew Server: `kirocrew server serve`, one process with one SQLite database. |
 | Member | A person the server knows, keyed by identity provider, issuer and subject. |
 | Client | A person's own gateway, connected to a server with a member token. |
-| Runner | A machine, container or cloud sandbox running `kirocrew private-crews runner`. |
+| Runner | A machine, container or cloud sandbox running `kirocrew server runner`. |
 | Runner pool | Runners that share settings: isolation, holds, limits, scaling, cleanup. |
 | Compute group | What an administrator shares with people: a name over one or more pools. |
 | Lease | One slot on one runner, for one owner. |
@@ -271,7 +271,7 @@ workspace-tool route needs KAS.
 
 The server signs people in, keeps pools, leases and shares, and passes frames
 between two WebSockets. It runs no agent and hosts no Crew. Server code is under
-`kiro_crew.private_crews`, the client under `kiro_crew.private_servers`.
+`kiro_crew.kirocrew_server`, the client under `kiro_crew.connected_servers`.
 
 - **Sign-in.** OpenID Connect, SAML 2.0, or local accounts with scrypt-hashed
   passwords. An email counts only when the provider verified it, so nobody can
@@ -384,7 +384,7 @@ Limits an operator must know:
 The gateway takes a `workspace` lease and starts a pipe in the harness's place. The
 runner's **session host** starts the real harness in the lease and speaks ACP to
 it. The server splices the two WebSockets
-(`private_servers/session_host_contract.py` is the whole contract).
+(`connected_servers/session_host_contract.py` is the whole contract).
 
 - **Disconnects.** The session host numbers what the harness says and keeps it in
   the lease folder. A gateway that comes back asks for everything after the last
@@ -450,7 +450,7 @@ a value the next call passes back.
 
 **Scaled by the organization.** A pool publishes how many runners it wants, which
 ones hold leases and must not be removed, and which are retired. `kirocrew
-private-crews scaler` applies that to an ECS service or an EC2 Auto Scaling group,
+server scaler` applies that to an ECS service or an EC2 Auto Scaling group,
 and KEDA can read it on Kubernetes. The server never holds a credential for these.
 
 **Cloud sandboxes.** A pool can instead point at E2B, or a self-hosted service that
@@ -487,8 +487,8 @@ A connected computer registers as a runner for its own person, and no one else's
 lease can be placed on it. A conductor can then use that person's own
 machine beside the organization's. It runs with `process` isolation, as the person,
 in that computer's own sandbox at the level the person set for their agents, and does
-not start where that sandbox is required and missing. `runner_run` uses it only when asked by name, and a
-shared folder may not live there.
+not start where that sandbox is required and missing. `runner_run` uses it only when
+asked by name, and a shared folder may not live there.
 
 It is on by default for each connected server, with a switch on the server's card.
 The server's operator controls placement, so connecting a server means trusting it
@@ -515,9 +515,9 @@ shared with can continue its chats there.
 
 | Area | Change | Active when |
 |---|---|---|
-| `kiro_crew.private_crews` | The server, runner and scaler | Only from their own commands |
-| `kiro_crew.private_servers`, `dashboard/handlers/private_server*.py` | The client and its owner-only routes | A server is connected |
-| `coder/session_launch.py`, `acp/remote_engine.py` | Two providers, `private_server_pool` and `private_server_folder`, and the pipe that replaces a local harness | A chat is placed on one |
+| `kiro_crew.kirocrew_server` | The server, runner and scaler | Only from their own commands |
+| `kiro_crew.connected_servers`, `dashboard/handlers/connected_server*.py` | The client and its owner-only routes | A server is connected |
+| `coder/session_launch.py`, `acp/remote_engine.py` | Two providers, `connected_server_pool` and `connected_server_folder`, and the pipe that replaces a local harness | A chat is placed on one |
 | `dashboard/handlers/runner_host.py` | Lets a session host hand a conversation to the gateway in its lease | Internal secret only |
 | MCP | `runner_targets`, `runner_run`, `server_secrets`; `fork_sandbox` on `session_create` | Session Environments on; `fork_sandbox` needs a cloud sandbox |
 | Website | The provider's settings, the run-location picker, sharing, and a separate portal entry | A server is connected; the portal ships apart |

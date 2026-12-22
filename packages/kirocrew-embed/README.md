@@ -12,9 +12,9 @@ at `/embed-sdk/kirocrew-embed.js`.
 
 ## 1. Turn embedding on in the Crew
 
-In the dashboard, open **Settings > Embedding** (owner only):
+In the dashboard, open **Settings > Embed** (owner only):
 
-1. Turn on **Allow embedding**.
+1. Turn on **Allow embeds**.
 2. Add your console's origin to **Allowed origins**, e.g.
    `https://console.example.com`. Origins are exact: `https://` (or `http://`
    only for `localhost` / `127.0.0.1`), no path, no wildcard.
@@ -143,14 +143,14 @@ await crew.setTheme({ brand: '#7c3aed' })
 - **`brand`** (`#rrggbb`) derives the whole accent family (`--accent`,
   `--accent-fg`, `--accent-hover`, `--accent-subtle`, `--accent-glow`, `--ring`)
   with the same formula the Crew's own Settings > Branding colour and the
-  Private Shared Crews portal use, adjusted to stay readable in the mode. With a
+  Kiro Crew Server portal use, adjusted to stay readable in the mode. With a
   `system` mode it follows the browser's scheme at the moment the theme is sent.
   `brandTokens(color, mode)` returns the same tokens for your own CSS.
 - **`tokens`** are the theme variables of the dashboard's theming contract
   (`--bg`, `--card`, `--text`, `--muted`, `--border`, `--accent`, `--ok`,
   `--danger`, …). They win over the ones `brand` derives.
 
-The Private Shared Crews portal's web components read the same token names, so
+The Kiro Crew Server portal's web components read the same token names, so
 one set of values styles the portal elements (set them on an ancestor) and the
 embedded frames (pass them here) alike.
 
@@ -177,7 +177,7 @@ Crew's owner can turn token overrides off; a mode is always accepted.
 `examples/host.html` frames two components side by side and themes them from
 the host page. Serve it from an allowed origin (for local trials,
 `http://localhost:<port>`), then open it with
-`?base=<gateway>&token=<token>` (a token from Settings > Embedding > Try it).
+`?base=<gateway>&token=<token>` (a token from Settings > Embed > Try it).
 
 ## Development
 

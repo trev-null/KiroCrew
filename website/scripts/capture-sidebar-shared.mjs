@@ -45,22 +45,22 @@ const slots = [
 ]
 
 const answers = {
-  '/api/private-servers': { servers: [{ id: SID, url: 'https://crew.corp.example', name: 'Corp', signedIn: true, member: person('Me') }] },
-  '/api/private-servers/shares': {
+  '/api/connected-servers': { servers: [{ id: SID, url: 'https://crew.corp.example', name: 'Corp', signedIn: true, member: person('Me') }] },
+  '/api/connected-servers/shares': {
     enabled: true, folders: ['websiteF'], sessions: ['chat-4-400'],
     joined: { 'chat-4-400': { server: SID, folder: 'f-own', session: 'fs-own' } },
   },
-  '/api/private-servers/shares/chats': {
+  '/api/connected-servers/shares/chats': {
     folders: { websiteF: { serverId: SID, folderId: 'f-web', sessions: [session('fs-mate', 'f-web', 'Tidy the footer links', 'Bea', 900)] } },
   },
-  [`/api/private-servers/${SID}/folders`]: {
+  [`/api/connected-servers/${SID}/folders`]: {
     pools: [],
     folders: [
       shared({ id: SITE, name: 'Mobile app', owner: person('Cy') }),
       shared({ id: LAUNCH, name: launch.title, owner: person('Ada'), kind: 'session', session: launch }),
     ],
   },
-  [`/api/private-servers/${SID}/folders/${SITE}/sessions`]: {
+  [`/api/connected-servers/${SID}/folders/${SITE}/sessions`]: {
     sessions: [session('fs-1', SITE, 'Crash on cold start', 'Cy', 1200), session('fs-2', SITE, 'Push notification copy', 'Bea', 5400)],
   },
 }

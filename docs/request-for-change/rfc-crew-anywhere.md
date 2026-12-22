@@ -16,12 +16,12 @@ superseded-by: []
 
 - Status: `draft`. Acceptance requested from a maintainer. Nothing of it is on
   main at `cb92d48181`. A reference implementation exists on a fork
-  (`trev-null/KiroCrew` at `d22a597e6`), described by its specs
-  `docs/system-specs/modules/white-label.md` and `embedding.md` and the operator
-  guide `src/kiro_crew/docs/embedding.md`; this document proposes how it would land
+  (`trev-null/KiroCrew` at `785b446463`), described by its specs
+  `docs/system-specs/modules/white-label.md` and `embed.md` and the operator
+  guide `src/kiro_crew/docs/embed.md`; this document proposes how it would land
   upstream, in the phases of section 9.
 - Upstream code read at `cb92d48181`. The fork's code is cited by symbol at
-  `d22a597e6`.
+  `785b446463`.
 - Two halves, one name. **Branding** changes how a Crew's dashboard looks.
   **Embed** lets another web console frame chosen dashboard components. Each
   half ships and can be refused on its own.
@@ -39,9 +39,9 @@ forking the frontend.
   The served `index.html` and `manifest.json` are patched before the dashboard
   holds a token, so the tab, icon and installed app show the brand from the first
   paint.
-- **Embed** (`dashboard.embedding`, off by default): an owner lists the
+- **Embed** (`dashboard.embed`, off by default): an owner lists the
   origins that may frame the Crew and the components they may show (`chat`,
-  `sessions`, `settings`, `projects`, `channels`). The embedding console's
+  `sessions`, `settings`, `projects`, `channels`). The host console's
   backend holds a host key, mints a short-lived link per page load, and frames
   `/embed/<component>`. The frame and the host talk over a versioned
   `postMessage` protocol, `kirocrew-embed/1`, wrapped by a small SDK
@@ -104,7 +104,7 @@ its own name and help desk.
 | Term | Meaning |
 |---|---|
 | Branding | The `dashboard.white_label` section and what it paints. |
-| Host | The embedding product: its backend (holds a host key) and its page (holds a frame). |
+| Host | The console that embeds: its backend (holds a host key) and its page (holds a frame). |
 | Host key | `kce_<id>_<secret>`, shown once, stored as a SHA-256, scoped to the host's origins. |
 | Link token | A 5-minute token in the frame's first URL, exchanged for an HttpOnly session cookie. |
 | Component | One of `chat`, `sessions`, `settings`, `projects`, `channels`. |
@@ -142,7 +142,7 @@ its own name and help desk.
 
 ### 6.2 Embed
 
-- **Off by default.** With `dashboard.embedding.enabled` false nothing can be
+- **Off by default.** With `dashboard.embed.enabled` false nothing can be
   minted, every embed session ends at its next request, and no response gains a
   frame ancestor. Only a literal `true` turns it on.
 - **Minting.** `POST /api/embed/tokens` takes an owner dashboard session or a host
@@ -151,7 +151,7 @@ its own name and help desk.
   host.
 - **Scope.** `policy.enforce_embed_scope` runs in every middleware branch that
   admits a token. It re-checks the claims against the live config, refuses the
-  owner-admin surface with 403 `embed_scope` (embedding, host keys, tokens,
+  owner-admin surface with 403 `embed_scope` (Embed, host keys, tokens,
   white label, secrets, security, governance writes, Shared Crew access, instances,
   config writes), and only then publishes the frame origin.
 - **Framing.** `frame-ancestors` gains exactly one origin, only for a request
@@ -184,7 +184,7 @@ its own name and help desk.
 
 Compatible. With no `dashboard.white_label` the served shell and manifest are byte
 for byte as built and every reader sees the stock value. With
-`dashboard.embedding` absent or off, no route mints, no response gains a frame
+`dashboard.embed` absent or off, no route mints, no response gains a frame
 ancestor, and no cookie changes. An older gateway that sends no `white_label` in
 its branding answer is the stock dashboard to a newer frontend. A frame without an
 embed token behaves as the IDE plugins' frame does today. Removes nothing.
@@ -194,7 +194,7 @@ embed token behaves as the IDE plugins' frame does today. Removes nothing.
 | Threat | Control |
 |---|---|
 | Clickjacking | One extra ancestor, only from verified claims, only while the live config allows it; every other response keeps `'self'` and `X-Frame-Options: DENY`. |
-| Host key leak | Shown once, SHA-256 at rest in a `HIDDEN` crew-home leaf (`embedding/`), constant-time compare, scoped to the host's origins, dies with the host. |
+| Host key leak | Shown once, SHA-256 at rest in a `HIDDEN` crew-home leaf (`embed/`), constant-time compare, scoped to the host's origins, dies with the host. |
 | Token in the URL | A 5-minute link, exchanged for an HttpOnly cookie on first request and stripped from the address; `Referrer-Policy: strict-origin-when-cross-origin`. |
 | Scope escalation from the frame or the host page | `embed_scope` refusal in every admitting branch; an embed session cannot mint another. |
 | Stale grant | Live re-check on every request and refresh; TTL ceiling. |
@@ -202,7 +202,7 @@ embed token behaves as the IDE plugins' frame does today. Removes nothing.
 | A brand asset as an attack | Sniffed bytes, no SVG, 1 MiB cap, `sandbox` CSP on the read. |
 | Mistaking cosmetics for control | `hidden_surfaces` is documented, named and tested as cosmetic. |
 
-The `embedding/` host store and the `white_label/` assets are new crew-home
+The `embed/` host store and the `white_label/` assets are new crew-home
 leaves; `test_sandbox_governance_mask.py` places each in exactly one disposition.
 
 ## 9. Migration plan
@@ -248,15 +248,15 @@ Phases 1 and 3 are independent of each other.
 4. **The SDK package.** Who publishes `kirocrew-embed`, under which npm name, and
    on what versioning tie to the protocol version?
 5. **The name.** "Crew Anywhere" is the umbrella; the code keeps descriptive
-   names (`white_label`, `embedding`). Is a user-facing umbrella name wanted at all,
+   names (`white_label`, `embed`). Is a user-facing umbrella name wanted at all,
    or should the dashboard say only "Branding" and "Embed"?
 
 ## 12. Testing and verification
 
 Backend: `test_white_label_config.py`, `test_white_label_assets.py`,
 `test_white_label_shell.py`, `test_white_label_routes.py`;
-`test_embedding_config.py`, `test_embedding_tokens.py`, `test_embedding_routes.py`,
-`test_embedding_hosts.py`, `test_embedding_cli.py` and `test_embed_sdk.py`.
+`test_embed_config.py`, `test_embed_tokens.py`, `test_embed_routes.py`,
+`test_embed_hosts.py`, `test_embed_cli.py` and `test_embed_sdk.py`.
 Frontend: the brand accent's contrast and parity tests, `embedProtocolParity.test.ts`,
 and the frame's host-channel tests. Each phase's PR carries a browser run: a mock
 console on another origin frames a component, themes it, and loses it when the

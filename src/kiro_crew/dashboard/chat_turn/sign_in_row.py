@@ -10,10 +10,10 @@ the sign-in inline, read from the chat rather than from the error:
 * ``signInCommand``: the terminal command that signs that harness in on this
   machine, when it declares one
   (:attr:`~kiro_crew.agent_sdk.host_auth.AgentAuthDeclaration.terminal_sign_in`).
-* ``server`` and ``serverName``: set when the chat runs on a connected Private
-  Shared Crews server's runner (a pool or a shared folder). There the harness runs
+* ``server`` and ``serverName``: set when the chat runs on a connected Kiro
+  Crew Server's runner (a pool or a shared folder). There the harness runs
   on the sign-in this computer shared with that server
-  (``private_servers.harness_profile``), if any, so the fix is to sign in here and
+  (``connected_servers.harness_profile``), if any, so the fix is to sign in here and
   share it with the server, whatever the harness: the row takes the
   ``sign_in_required`` kind, never the Kiro sign-in card or kiro-cli's commands,
   which would fix this computer's own sign-in and not the server's. Its prose
@@ -72,7 +72,7 @@ def runner_server(session_key: str) -> Optional[tuple[str, str]]:
     folder's choice id names its server. ``None`` for a chat on this machine or on
     any other environment, and when the choice cannot be read.
     """
-    from kiro_crew.private_servers import folder_choices, pool_choices, store
+    from kiro_crew.connected_servers import folder_choices, pool_choices, store
     from kiro_crew.session_environment import _choices
 
     try:

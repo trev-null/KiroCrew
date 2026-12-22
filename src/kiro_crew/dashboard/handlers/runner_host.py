@@ -2,7 +2,7 @@
 
 ``POST /api/runner-host/adopt`` hands this gateway a conversation.
 
-Only a runner chat's own gateway is ever asked (``private_servers.lease_gateway``),
+Only a runner chat's own gateway is ever asked (``connected_servers.lease_gateway``),
 by the session host that runs the chat's harness in the same lease. The answer is
 the chat this gateway keeps for the conversation and the signed identity its tool
 servers prove to it, so the tools the host gives the harness act as that chat.
@@ -28,8 +28,8 @@ from typing import TYPE_CHECKING, Any
 
 from aiohttp import web
 
+from kiro_crew.connected_servers import hosted_sessions
 from kiro_crew.dashboard.handlers._shared import read_bounded_json, string_field_error
-from kiro_crew.private_servers import hosted_sessions
 
 if TYPE_CHECKING:
     from kiro_crew.dashboard.state import DashboardState

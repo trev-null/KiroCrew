@@ -31,7 +31,7 @@ from kiro_crew.dashboard.routes import (
     chat,
     connections,
     crew_api,
-    embedding,
+    embed,
     local_authorization,
     memory,
     messaging,
@@ -64,7 +64,7 @@ _REGISTRARS: tuple[tuple[str, object], ...] = (
     ("crew_api", crew_api.register),
     ("local_authorization", local_authorization.register),
     ("white_label", white_label.register),
-    ("embedding", embedding.register),
+    ("embed", embed.register),
 )
 
 REGISTRAR_NAMES: tuple[str, ...] = tuple(name for name, _ in _REGISTRARS)

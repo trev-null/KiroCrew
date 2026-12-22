@@ -720,16 +720,16 @@ curl -v https://authproxy.us-east-1.kiroservice.kiro.aws.dev/.well-known/jwks.js
 
 A JSON document with a `keys` list means the host can reach it.
 
-## Private Shared Crews servers
+## Kiro Crew Servers
 
-An organization that runs its own Private Shared Crews server (`kirocrew
-private-crews serve`) signs its people in with its own identity provider and
+An organization that runs its own Kiro Crew Server (`kirocrew
+server serve`) signs its people in with its own identity provider and
 lends their Kiro Crew its runner pools: machines the organization runs, where
 your chats can keep working while this computer is offline. The server hosts no
 Crew of its own; your Crew is this one.
 
-**Connect.** Settings → Session Environments → Kiro Crew Server → *Connect to a private
-server*. Type the server's address (`https://crews.example.com`); Kiro Crew
+**Connect.** Settings → Session Environments → Kiro Crew Server → *Connect to a Kiro Crew
+Server*. Type the server's address (`https://crews.example.com`); Kiro Crew
 reads the server's name from it. *Sign in* opens the server's own
 sign-in page in a new tab (your organization's single sign-on, a password, or
 whatever the server offers), which then asks *Allow Kiro Crew on <this
@@ -745,7 +745,7 @@ computer> to use your account?*. Allow, and:
 
 The server creates an API token named after this computer, listed under your
 tokens there; Kiro Crew keeps it in its secrets vault, never in `config.json`
-(which records only the server's address and name, `private_servers.servers`).
+(which records only the server's address and name, `connected_servers.servers`).
 
 **What a connected server gives you.** The server's runner pools show in the
 place you pick where a chat runs, and a chat's agent can borrow a runner for a

@@ -8702,10 +8702,10 @@
       "message_normal": "YOLO, Ayarlar > Güvenlik bölümüne taşındı ve orada kapalı. Kuruluşunuzun politikası Güven'e izin vermiyor, bu yüzden sohbetleriniz Normal'de kalır ve her araçtan önce sorar.",
       "dismiss_failed": "Bu bildirimi kapattığınız kaydedilemedi, bu yüzden yeniden görünebilir."
     },
-    "privateServers": {
+    "connectedServers": {
       "connect_button": "Sunucu bağla",
-      "connect_title": "Özel sunucuya bağlan",
-      "connect_desc": "Kuruluşunuzun Crew sunucusunun adresini girin. Yöneticiniz size verebilir.",
+      "connect_title": "{{productName}} sunucusuna bağlan",
+      "connect_desc": "Kuruluşunuzun {{productName}} sunucusunun adresini girin. Yöneticiniz size verebilir.",
       "address_label": "Sunucu adresi",
       "continue": "Devam",
       "sign_in_desc": "Yeni bir sekmede {{name}} oturumunu açın, ardından {{productName}} uygulamasının hesabınızı kullanmasına izin verin.",
@@ -8723,9 +8723,9 @@
       "disconnect_title": "“{{name}}” bağlantısı kesilsin mi?",
       "disconnect_body": "{{productName}} sunucudan çıkış yapar ve sunucuyu unutur. Yeniden bağlanana kadar sohbetler çalıştırıcılarını kullanamaz.",
       "signed_out": "{{name}} artık bu oturumu kabul etmiyor. Çalıştırıcılarını kullanmak için yeniden bağlanın.",
-      "list_failed": "Özel sunucularınız yüklenemedi.",
+      "list_failed": "{{productName}} sunucularınız yüklenemedi.",
       "refusal_invalid_url": "Sunucunun adresini girin, örneğin https://shared.example.com.",
-      "refusal_not_a_server": "Bu adres bir Crew sunucusu değil. Yöneticinizle kontrol edin.",
+      "refusal_not_a_server": "Bu adres bir {{productName}} sunucusu değil. Yöneticinizle kontrol edin.",
       "refusal_unreachable": "Bu sunucuya ulaşılamıyor. Adresi ve ağınızı kontrol edin.",
       "refusal_signed_out": "Sunucu artık bu oturumu kabul etmiyor. Yeniden bağlanın.",
       "refusal_flow_expired": "Bu oturum açma işleminin süresi doldu. Yeniden başlayın.",
@@ -8744,7 +8744,7 @@
       "harness_not_shared": "Paylaşılmadı",
       "share_notice": "Bağlanmak henüz hiçbir şey paylaşmaz. Paylaşımı açınca Agent Harness'taki ajan oturumlarınız (API anahtarları ve hesap belirteçleri) {{name}} sunucusuna gönderilir; böylece oradaki çalıştırıcılardaki sohbetler sizin adınıza oturum açar."
     },
-    "privateServerDesktopRunner": {
+    "connectedServerDesktopRunner": {
       "label": "İşimi bu bilgisayarda çalıştır",
       "hint": "Siz veya ajanınız bu sunucuda masaüstünüze bir sohbet ya da adım gönderdiğinde, burada sizin adınıza çalışır. Buraya yalnızca kendi işiniz gelir.",
       "ready": "{{name}} olarak hazır",
@@ -8752,7 +8752,7 @@
       "signed_out": "Burada iş çalıştırmak için yeniden bağlan.",
       "failed": "Sunucu bu bilgisayarı kabul etmedi. Birkaç dakika içinde yeniden dener."
     },
-    "privateServerIdle": {
+    "connectedServerIdle": {
       "label": "İş bitince çalıştırıcıyı bırak (dakika)",
       "hint": "İşiniz bitince çalıştırıcıyı bu sunucuya daha erken geri verin. Sunucunun sınırını kullanmak için boş bırakın.",
       "server_after": "Bu sunucu onu en fazla {{n}} dakika sonra bırakır.",
@@ -14656,13 +14656,13 @@
         "upgrade": "Python ortamını yükselt"
       },
       "remoteSignIn": {
-        "title": "Uzak sunucular için oturum açma",
+        "title": "{{productName}} sunucuları için oturum açma",
         "signed_in": "Oturum açıldı",
         "not_signed_in": "Oturum açılmadı",
         "sign_in": "{{name}} hesabınla oturum aç",
         "sign_in_again": "Yeniden oturum aç",
         "remove": "Kaldır",
-        "remove_label": "Uzak sunucular için {{name}} oturumunu kaldır",
+        "remove_label": "{{productName}} sunucuları için {{name}} oturumunu kaldır",
         "open_page": "Oturum açma sayfasını aç",
         "code_label": "Oturum açma sayfası gösterirse oradaki kod",
         "send_code": "Kodu gönder",
@@ -22110,7 +22110,7 @@
         "pick_color": "Marka rengi seç",
         "saving": "Kaydediliyor…"
       },
-      "embedding": {
+      "embed": {
         "owner_only": "Gömmeyi yalnızca bu Crew'un sahibi yönetebilir.",
         "load_failed": "Gömme ayarları yüklenemedi.",
         "save_failed": "Gömme ayarları kaydedilemedi.",
@@ -22952,8 +22952,8 @@
     "workspaces": "Çalışma alanları",
     "workspacesError": "Çalışma alanı listesi okunamadı.",
     "workspacesNone": "{{productName}} için henüz çalışma alanı yok.",
-    "remoteServer": {
-      "title": "Uzak sunucular",
+    "connectedServer": {
+      "title": "{{productName}} sunucuları",
       "pools": "Çalıştırıcılar",
       "noPools": "{{name}} üzerinde kullanabileceğiniz çalıştırıcı yok.",
       "free": "{{free}} boş"
@@ -23195,7 +23195,7 @@
       "branding": {
         "label": "Marka"
       },
-      "embedding": {
+      "embed": {
         "label": "Gömme"
       }
     }
@@ -23796,7 +23796,7 @@
       "message": "Bu konsolun erişimi {{component}} içermiyor. {{productName}} yöneticisinden izin vermesini isteyin."
     }
   },
-  "privateCrews": {
+  "kiroCrewServer": {
     "account": {
       "dark": "Koyu mod",
       "light": "Açık mod",

@@ -938,7 +938,7 @@ async def _run_impl(self: RunEventCoordinator, info: SubagentInfo) -> None:
             self._forget_finished_live_state(info)
             # The runners this sub-agent borrowed for its steps (runner_run) go back
             # to their pools now, not when their holds run out. In the background.
-            from kiro_crew.private_servers.runner_run import release_chat_borrows_soon
+            from kiro_crew.connected_servers.runner_run import release_chat_borrows_soon
 
             release_chat_borrows_soon(session_key)
             if info._remote_workspace:

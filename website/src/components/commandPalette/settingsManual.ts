@@ -582,7 +582,7 @@ export const SETTINGS_MANUAL: ManualSettingEntry[] = [
     occurrence: 1,
     settingId: 'connections-oauth-client-google',
   },
-  // Settings > Branding and Settings > Embedding fields whose control is a list
+  // Settings > Branding and Settings > Embed fields whose control is a list
   // of checkboxes or a file picker, which no Settings* primitive shapes. Each
   // anchors on its SettingsField's `data-setting-label`.
   {
@@ -610,10 +610,10 @@ export const SETTINGS_MANUAL: ManualSettingEntry[] = [
     occurrence: 1,
   },
   {
-    id: 'embedding.components',
-    labelKey: 'pages.settings.embedding.components_label',
-    descriptionKey: 'pages.settings.embedding.components_description',
-    tab: 'embedding',
+    id: 'embed.components',
+    labelKey: 'pages.settings.embed.components_label',
+    descriptionKey: 'pages.settings.embed.components_description',
+    tab: 'embed',
     type: 'input',
     occurrence: 1,
   },

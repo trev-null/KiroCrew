@@ -8559,10 +8559,10 @@
       "message_normal": "YOLO は「設定 > セキュリティ」に移動し、オフになっています。組織のポリシーで信頼が許可されていないため、チャットは標準のままで、ツールごとに確認します。",
       "dismiss_failed": "この通知を閉じたことを保存できませんでした。再び表示される場合があります。"
     },
-    "privateServers": {
+    "connectedServers": {
       "connect_button": "サーバーに接続",
-      "connect_title": "プライベートサーバーに接続",
-      "connect_desc": "組織の Crew サーバーのアドレスを入力してください。管理者に確認できます。",
+      "connect_title": "{{productName}} サーバーに接続",
+      "connect_desc": "組織の {{productName}} サーバーのアドレスを入力してください。管理者に確認できます。",
       "address_label": "サーバーのアドレス",
       "continue": "続行",
       "sign_in_desc": "新しいタブで {{name}} にサインインし、{{productName}} によるアカウントの使用を許可してください。",
@@ -8580,9 +8580,9 @@
       "disconnect_title": "「{{name}}」との接続を解除しますか？",
       "disconnect_body": "{{productName}} はサーバーからサインアウトし、サーバーの登録を削除します。再接続するまで、チャットはそのランナーを使えません。",
       "signed_out": "{{name}} はこのサインインを受け付けなくなりました。ランナーを使うには再接続してください。",
-      "list_failed": "プライベートサーバーを読み込めませんでした。",
+      "list_failed": "{{productName}} サーバーを読み込めませんでした。",
       "refusal_invalid_url": "サーバーのアドレスを入力してください（例: https://shared.example.com）。",
-      "refusal_not_a_server": "そのアドレスは Crew サーバーではありません。管理者に確認してください。",
+      "refusal_not_a_server": "そのアドレスは {{productName}} サーバーではありません。管理者に確認してください。",
       "refusal_unreachable": "そのサーバーに接続できません。アドレスとネットワークを確認してください。",
       "refusal_signed_out": "サーバーはこのサインインを受け付けなくなりました。再接続してください。",
       "refusal_flow_expired": "このサインインは期限切れです。最初からやり直してください。",
@@ -8601,7 +8601,7 @@
       "harness_not_shared": "未共有",
       "share_notice": "接続しただけでは何も共有されません。共有をオンにすると、Agent Harness のエージェントのサインイン（API キーとアカウントトークン）が {{name}} に送られ、そのランナー上のチャットがあなたとしてサインインします。"
     },
-    "privateServerDesktopRunner": {
+    "connectedServerDesktopRunner": {
       "label": "このコンピューターで自分の作業を実行",
       "hint": "あなたまたはエージェントがこのサーバーでチャットやステップをデスクトップに送ると、ここであなたとして実行されます。届くのはあなた自身の作業だけです。",
       "ready": "{{name}} として準備完了",
@@ -8609,7 +8609,7 @@
       "signed_out": "ここで作業を実行するには再接続してください。",
       "failed": "サーバーがこのコンピューターを受け付けませんでした。数分後に再試行します。"
     },
-    "privateServerIdle": {
+    "connectedServerIdle": {
       "label": "作業が止まったらランナーを解放（分）",
       "hint": "作業が止まったらランナーを早めにこのサーバーへ返します。空欄の場合はサーバーの上限を使います。",
       "server_after": "このサーバーは最長 {{n}} 分後に解放します。",
@@ -13519,13 +13519,13 @@
         "title": "クレジット"
       },
       "remoteSignIn": {
-        "title": "リモートサーバー用のサインイン",
+        "title": "{{productName}} サーバー用のサインイン",
         "signed_in": "サインイン済み",
         "not_signed_in": "未サインイン",
         "sign_in": "{{name}} アカウントでサインイン",
         "sign_in_again": "もう一度サインイン",
         "remove": "削除",
-        "remove_label": "リモートサーバー用の {{name}} サインインを削除",
+        "remove_label": "{{productName}} サーバー用の {{name}} サインインを削除",
         "open_page": "サインインページを開く",
         "code_label": "サインインページに表示されたコード（表示された場合）",
         "send_code": "コードを送信",
@@ -20048,7 +20048,7 @@
         "pick_color": "ブランドカラーを選択",
         "saving": "保存中…"
       },
-      "embedding": {
+      "embed": {
         "owner_only": "埋め込みを管理できるのはこの Crew の所有者だけです。",
         "load_failed": "埋め込みの設定を読み込めませんでした。",
         "save_failed": "埋め込みの設定を保存できませんでした。",
@@ -21563,7 +21563,7 @@
       "branding": {
         "label": "ブランディング"
       },
-      "embedding": {
+      "embed": {
         "label": "埋め込み"
       }
     },
@@ -22505,8 +22505,8 @@
     "managementHintBoxd": "各チャットは専用の boxd マシンを持ち、ファイルを保持し、アイドル時は休止します。チャットをアーカイブするとマシンは休止し、7 日後にマシンとそのファイルを削除します。",
     "computeSurvivesStopMicroVm": "わからない場合は、ワークスペースの停止でこのテンプレートのファイルが失われない限り、オンのままにしてください。",
     "checkCoderLogin": "サインインするには、このマシンのターミナルで <code>coder login</code> を実行します。",
-    "remoteServer": {
-      "title": "リモートサーバー",
+    "connectedServer": {
+      "title": "{{productName}} サーバー",
       "pools": "ランナー",
       "noPools": "{{name}} で使えるランナーはありません。",
       "free": "空き {{free}}"
@@ -23265,7 +23265,7 @@
       "message": "このコンソールのアクセス権には{{component}}が含まれていません。{{productName}} の管理者に許可を依頼してください。"
     }
   },
-  "privateCrews": {
+  "kiroCrewServer": {
     "account": {
       "dark": "ダークモード",
       "light": "ライトモード",

@@ -3,7 +3,7 @@
  *
  * Importing this module defines `<kiro-crew-embed>` (where custom elements
  * exist); `mount()` is the imperative form. Protocol and security model:
- * docs/system-specs/modules/embedding.md in the Kiro Crew repository.
+ * docs/system-specs/modules/embed.md in the Kiro Crew repository.
  */
 import { defineKiroCrewEmbedElement } from './element'
 

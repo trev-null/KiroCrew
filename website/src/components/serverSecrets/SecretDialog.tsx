@@ -116,7 +116,7 @@ export function SecretDialog({ api, saved, refusal, onSaved, onClose }: {
         {SECRET_FIELDS[kind].map((f, i) => {
           const label = t(FIELD_KEYS[f.name])
           return (
-            <SettingsField /* no-config-key: a secret on a private server, not a gateway config path */
+            <SettingsField /* no-config-key: a secret on a Kiro Crew Server, not a gateway config path */
               key={`${kind}-${f.name}`}
               label={f.required ? label : t('components.serverSecrets.optional', { label })}
               controlId={`server-secret-${f.name}`}
@@ -125,7 +125,7 @@ export function SecretDialog({ api, saved, refusal, onSaved, onClose }: {
             </SettingsField>
           )
         })}
-        <SettingsField /* no-config-key: a secret on a private server, not a gateway config path */ label={t('components.serverSecrets.name')} controlId="server-secret-name">
+        <SettingsField /* no-config-key: a secret on a Kiro Crew Server, not a gateway config path */ label={t('components.serverSecrets.name')} controlId="server-secret-name">
           <Input id="server-secret-name" value={name} placeholder={fallback} maxLength={64} autoComplete="off" onChange={e => setName(e.target.value)} />
         </SettingsField>
       </form>

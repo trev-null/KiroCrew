@@ -299,6 +299,21 @@ from kiro_crew.config.sections_computer_use import (  # noqa: F401
     ComputerUseLiveConfig,
     computer_use_live_max_fps_resolution,
 )
+from kiro_crew.config.sections_connected_servers import (  # noqa: F401
+    _SERVER_TEXT_CONTROL_RE,
+    MAX_CONNECTED_SERVERS,
+    MAX_IDLE_MINUTES,
+    MAX_SERVER_NAME_CHARS,
+    MAX_SERVER_URL_CHARS,
+    SERVER_ID_RE,
+    ConnectedServersConfig,
+    connected_server_rows,
+    connected_servers_config_from,
+    desktop_runner_off_ids,
+    idle_minutes_of,
+    normalize_server_url,
+    server_id_for,
+)
 from kiro_crew.config.sections_dashboard import (  # noqa: F401
     _MANAGED_SERVICE_ENV,
     ALL_CHATS_CHOICES,
@@ -398,16 +413,16 @@ from kiro_crew.config.sections_defaults import (  # noqa: F401
     SectionReader,
     _report_clamp,
 )
-from kiro_crew.config.sections_embedding import (  # noqa: F401
+from kiro_crew.config.sections_embed import (  # noqa: F401
+    EMBED_FIELDS,
     EMBED_TOKEN_TTL_BOUNDS,
-    EMBEDDING_FIELDS,
-    EmbeddingConfig,
-    EmbeddingConfigError,
+    EmbedConfig,
+    EmbedConfigError,
     _components_from,
     _origins_from,
-    embedding_config_dict,
-    embedding_config_from,
-    validate_embedding_update,
+    embed_config_dict,
+    embed_config_from,
+    validate_embed_update,
 )
 from kiro_crew.config.sections_files import (  # noqa: F401
     DEFAULT_DIFF_CACHE_MAX_BYTES,
@@ -495,21 +510,6 @@ from kiro_crew.config.sections_limits import (  # noqa: F401
     crew_autocompact_pct_refusal,
     parse_autocompact_pct,
     read_warm_task_brief_away_minutes,
-)
-from kiro_crew.config.sections_private_servers import (  # noqa: F401
-    _SERVER_TEXT_CONTROL_RE,
-    MAX_IDLE_MINUTES,
-    MAX_PRIVATE_SERVERS,
-    MAX_SERVER_NAME_CHARS,
-    MAX_SERVER_URL_CHARS,
-    SERVER_ID_RE,
-    PrivateServersConfig,
-    desktop_runner_off_ids,
-    idle_minutes_of,
-    normalize_server_url,
-    private_server_rows,
-    private_servers_config_from,
-    server_id_for,
 )
 from kiro_crew.config.sections_session import (  # noqa: F401
     BOT_MAX_WORKERS_CONDUCTING,
@@ -720,7 +720,7 @@ _OWNERS = (
     "kiro_crew.config.sections_session",
     "kiro_crew.config.sections_limits",
     "kiro_crew.config.sections_tailnet",
-    "kiro_crew.config.sections_embedding",
+    "kiro_crew.config.sections_embed",
     "kiro_crew.config.sections_shared_crew",
     "kiro_crew.config.sections_white_label",
     "kiro_crew.config.sections_dashboard",
@@ -734,7 +734,7 @@ _OWNERS = (
     "kiro_crew.config.sections_files",
     "kiro_crew.config.sections_decisions",
     "kiro_crew.config.sections_telemetry",
-    "kiro_crew.config.sections_private_servers",
+    "kiro_crew.config.sections_connected_servers",
 )
 for _owner in _OWNERS:
     _importlib.import_module(_owner)

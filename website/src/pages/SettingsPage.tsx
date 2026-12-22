@@ -81,8 +81,8 @@ const PeoplePanel = lazy(() =>
 const BrandingPanel = lazy(() =>
   import('./settings/BrandingPanel').then(m => ({ default: m.BrandingPanel })),
 )
-const EmbeddingPanel = lazy(() =>
-  import('./settings/EmbeddingPanel').then(m => ({ default: m.EmbeddingPanel })),
+const EmbedPanel = lazy(() =>
+  import('./settings/EmbedPanel').then(m => ({ default: m.EmbedPanel })),
 )
 const AboutPanel = lazy(() =>
   import('./settings/AboutPanel').then(m => ({ default: m.AboutPanel })),
@@ -148,7 +148,7 @@ function buildTabs() {
     { key: 'instances', tile: 'var(--tile-gray)', label: i18nT('settings.tabs.instances.label'), icon: <Server size={16} />, group: GROUP_SYSTEM },
     { key: 'people', tile: 'var(--tile-teal)', label: i18nT('sharedCrew.settings_tab_label'), icon: <Users size={16} />, group: GROUP_SYSTEM },
     // Owner only: which dashboard components another console may frame.
-    { key: 'embedding', tile: 'var(--tile-indigo)', label: i18nT('settings.tabs.embedding.label'), icon: <AppWindow size={16} />, group: GROUP_SYSTEM },
+    { key: 'embed', tile: 'var(--tile-indigo)', label: i18nT('settings.tabs.embed.label'), icon: <AppWindow size={16} />, group: GROUP_SYSTEM },
     { key: 'privacy', tile: 'var(--tile-blue)', label: i18nT('privacyDisclosure.settingsLabel'), icon: <Fingerprint className="lucide-inline" />, group: GROUP_SYSTEM },
     // Owner only: the white label rebrands the dashboard for everyone on it.
     { key: 'branding', tile: 'var(--tile-pink)', label: i18nT('settings.tabs.branding.label'), icon: <Paintbrush size={16} />, group: GROUP_SYSTEM },
@@ -303,7 +303,7 @@ export default function SettingsPage() {
   // People exists only while the gateway reports the Shared Crew preview
   // (`KIROCREW_SHARED_CREW_PREVIEW=1`); a browser setting cannot turn it on.
   const sharedCrew = useSharedCrewCapabilities()
-  // Branding and Embedding configure the Crew itself, so a teammate gets
+  // Branding and Embed configure the Crew itself, so a teammate gets
   // neither tab (each panel also says so).
   const { notOwner } = useViewerIsNotOwner()
   const sharedCrewPreview = sharedCrewPreviewOn(sharedCrew.capabilities)
@@ -319,7 +319,7 @@ export default function SettingsPage() {
     && (t.key !== 'session-environments' || sessionEnvironmentsPreview)
     && (t.key !== 'people' || sharedCrewPreview)
     && (t.key !== 'branding' || !notOwner)
-    && (t.key !== 'embedding' || !notOwner),
+    && (t.key !== 'embed' || !notOwner),
   )
   // Review nudge: dot on the Security entry while a settings file edited outside
   // the dashboard waits for Apply or Discard there.
@@ -473,9 +473,9 @@ export default function SettingsPage() {
             <BrandingPanel />
           </Suspense>
         )}
-        {tab === 'embedding' && !notOwner && (
+        {tab === 'embed' && !notOwner && (
           <Suspense fallback={<ContentSkeleton rows={6} />}>
-            <EmbeddingPanel />
+            <EmbedPanel />
           </Suspense>
         )}
         {tab === 'security' && <GuideTrustRootRegion><SecurityPanel basePath={SETTINGS_BASE_PATH} /></GuideTrustRootRegion>}

@@ -1053,7 +1053,7 @@ def generate_refresh_token(
     which is every caller that does not opt in.
 
     ``extra_claims`` adds string claims an embedded session carries
-    (``embedding.claims.EMBED_CLAIMS``); a key this function sets itself is never
+    (``embed.claims.EMBED_CLAIMS``); a key this function sets itself is never
     overridden by one.
     """
     if require_peer and not peer_key:
