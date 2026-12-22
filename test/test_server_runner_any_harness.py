@@ -8,6 +8,7 @@ per-chat ``AcpClient`` arm (which cannot pipe to a runner) must not take it.
 
 import asyncio
 from types import SimpleNamespace
+from typing import Any
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -172,3 +173,28 @@ async def test_a_fresh_runner_runtime_writes_its_relay_key_to_a_window_of_its_ow
     assert str(key_dir) in wrapped["kwargs"]["extra_private_dirs"]  # type: ignore[index]
     assert "kiro_crew.remote_session.client" in wrapped["argv"]  # type: ignore[operator]
     assert key_dir != runtime.work_scratch_dir
+
+
+def test_a_runner_chat_is_never_sent_the_servers_that_stay_on_this_computer() -> None:
+    """The pipe client drops them, so a start that named one waited for it in vain."""
+    from kiro_crew.acp.mcp_session_report import required_managed_servers
+    from kiro_crew.acp.runtime_remote_workspace import (
+        _remote_session_servers,
+        _remote_workspace_agents,
+    )
+    from kiro_crew.private_servers.runner_mcp_tunnel import _local_only_servers
+
+    stays = sorted(_local_only_servers())
+    servers = [{"name": name} for name in ("kirocrew-core", *stays)]
+    agents = [{"id": "crew", "mcpServers": {str(s["name"]): {} for s in servers}}]
+
+    def required(remote_engine: object) -> tuple[str, ...]:
+        runtime: Any = SimpleNamespace(_remote_engine=remote_engine, _remote_workspace=None)
+        sent = {
+            "mcpServers": _remote_session_servers(runtime, list(servers)),
+            "_meta": {"kiro": {"customAgents": _remote_workspace_agents(runtime, agents, [])}},
+        }
+        return required_managed_servers(sent, "crew")
+
+    assert required(object()) == ("kirocrew-core",)
+    assert set(required(None)) == {"kirocrew-core", *stays}

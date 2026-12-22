@@ -236,3 +236,37 @@ async def test_a_group_caps_how_long_a_lease_stays_once_work_stops(tmp_path: Pat
         assert await idle(None) == 10
         assert await idle(5) == 5
         assert await idle(60) == 10
+
+
+@pytest.mark.asyncio
+async def test_a_lease_that_waited_takes_the_rules_of_the_pool_it_lands_on(tmp_path: Path) -> None:
+    async with world(tmp_path) as w:
+        full = await pool_of(w, hold={"minutes": 60}, idle_minutes=30)
+        second = {"minutes": 0, "max_minutes": 5}
+        status, body, _ = await w.admin.post(
+            "/api/v1/admin/pools",
+            {"name": "Cloud", "settings": {"hold": second, "idle_minutes": 7}},
+        )
+        assert status == 201, body
+        cloud = body["pool"]
+
+        async def ask(**asked: Any) -> str:
+            pools = [full["id"], cloud["id"]]
+            status, body, _ = await w.ada.post(
+                "/api/v1/leases", {"kind": "workspace", "pools": pools, **asked}
+            )
+            assert status == 201 and body["lease"]["state"] == "waiting", body
+            return str(body["lease"]["id"])
+
+        asleep = await enroll_token(w, full["id"])
+        await w.enroll(asleep["secret"], "off", LINUX)
+        w.pass_time(3600)
+        plain, chosen = await ask(), await ask(hold_minutes=45, idle_minutes=3)
+        token = await enroll_token(w, cloud["id"])
+        await w.enroll(token["secret"], "cloud-1", LINUX)
+        w.leases.sweep()
+
+        for lease_id, hold, idle in ((plain, 0, 7), (chosen, 5, 3)):
+            lease = w.ctx.store.runner_lease(lease_id)
+            assert lease is not None and lease.pool_id == cloud["id"]
+            assert (lease.hold_minutes, lease.idle_minutes) == (hold, idle)

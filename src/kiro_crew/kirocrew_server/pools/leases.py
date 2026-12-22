@@ -441,10 +441,6 @@ class LeaseService:
                 + ".",
                 plan=result.to_public(),
             )
-        if result.placed:
-            # A group holds pools with rules of their own: the one it lands on sets them.
-            landed = store.pool(result.pool)
-            settings = pool_settings(landed) if landed is not None else settings
         exec_secret = ids.new_secret(ids.LEASE_EXEC_PREFIX) if with_secret else ""
         lease = store.create_lease(
             kind=kind,
@@ -455,8 +451,8 @@ class LeaseService:
             parent_id=parent_id if kind == LEASE_AUX else "",
             label=label,
             hold_minutes=model.hold_minutes(settings, hold_minutes),
-            # The pool's, a group's and the person's own: the shortest one set.
-            idle_minutes=model.tightest_idle(settings.idle_minutes, idle_cap, idle_minutes or 0),
+            # A group's and the person's own; the pool it lands on adds its own.
+            idle_minutes=model.tightest_idle(idle_cap, idle_minutes or 0),
             exec_secret=exec_secret,
             balance=balance,
         )
@@ -464,6 +460,24 @@ class LeaseService:
         if result.placed:
             result = self._place_in_turn(lease, member, result)
         return Requested(store.runner_lease(lease.id) or lease, result, exec_secret)
+
+    def _landing_rules(self, lease: RunnerLease, pool_id: str) -> dict[str, int]:
+        """The hold and the idle limit ``lease`` has in ``pool_id``, the pool it lands on.
+
+        It may have asked for several pools, or a group of them, each with rules of
+        its own, and one that waits lands later than it was asked for.
+        """
+        store = self.ctx.store
+        landed, before = store.pool(pool_id), store.pool(lease.pool_id or lease.pools[0])
+        settings = pool_settings(landed) if landed else model.PoolSettings()
+        asked: Optional[int] = lease.hold_minutes
+        if before is not None and asked == pool_settings(before).hold.minutes:
+            # Nobody chose it: it is what the pool asked for first gives.
+            asked = None
+        return {
+            "hold_minutes": model.hold_minutes(settings, asked),
+            "idle_minutes": model.tightest_idle(settings.idle_minutes, lease.idle_minutes),
+        }
 
     def _place(self, lease: RunnerLease, member: Member, result: Plan) -> Optional[RunnerLease]:
         """Put ``lease`` on the runner ``result`` chose; ``None`` if another writer moved it."""
@@ -479,6 +493,7 @@ class LeaseService:
             state=LEASE_STARTING,
             pool_id=result.pool,
             runner_id=result.runner,
+            **self._landing_rules(lease, result.pool),
             detail="",
             last_active_at=now,
         )
