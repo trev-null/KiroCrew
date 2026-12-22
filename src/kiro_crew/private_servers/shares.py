@@ -13,7 +13,8 @@ people it is shared with. One JSON file under the data home holds the links:
   is linked here on its first turn after the folder was shared, and one opened from
   the sessions list when it is opened. ``seen`` is the
   newest entry of that session copied into the chat, and ``told`` the newest its
-  agent was handed (:mod:`.incoming`).
+  agent was handed (:mod:`.incoming`); ``title`` and ``named`` are the session's and
+  the chat's names when they were last settled (:mod:`.shared_titles`).
 
 Every function here is blocking and serialized by one lock; callers on the event
 loop run them in a thread.
@@ -157,6 +158,17 @@ def note_mark(slot_key: str, session_id: str, mark: str, seq: int) -> None:
         _write(doc)
 
 
+def note_title(slot_key: str, session_id: str, title: str, named: str) -> None:
+    """Record the names ``session_id`` and the chat have now that they were settled."""
+    with _LOCK:
+        doc = _read()
+        row = doc["sessions"].get(slot_key)
+        if row is None or row.get("session") != session_id:
+            return
+        row["title"], row["named"] = title, named
+        _write(doc)
+
+
 def mark_of(link: dict[str, Any], mark: str) -> int:
     """The ``seen``, ``told`` or ``joined`` mark a session link carries, 0 when it has none."""
     value = link.get(mark)
@@ -194,6 +206,7 @@ __all__ = [
     "mark_of",
     "note_mark",
     "note_through",
+    "note_title",
     "path",
     "session_link",
     "unlink_remote_folder",
