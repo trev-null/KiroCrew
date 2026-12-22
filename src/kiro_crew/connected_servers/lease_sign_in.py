@@ -28,13 +28,15 @@ import os
 import signal
 import sys
 from pathlib import Path
-from typing import Callable, Iterator, Optional
+from typing import Iterator, Optional
 
 #: Stands for the listener's address, whose port is not known before it listens, in the
 #: environment and command a harness is started with. No service is on port 1.
 LEASE_BASE = "http://127.0.0.1:1"
 #: What a shell exits with for a program it did not find; the session host reads it so.
 NOT_FOUND = 127
+#: How long a harness asked to end has; under the wait of :meth:`LeaseShell.stop`.
+_END_SECONDS = 5.0
 _CHUNK = 64 * 1024
 _LOOPBACK = "0100007F" if sys.byteorder == "little" else "7F000001"
 _NO_PROXY = ("NO_PROXY", "no_proxy")
@@ -201,40 +203,33 @@ def _read_key() -> str:
     return line.decode("ascii", "replace").strip()
 
 
-def _end_with_parent() -> Optional[Callable[[], None]]:
-    """What has the harness end when this program is killed (Linux), run as it starts."""
-    if not sys.platform.startswith("linux"):
-        return None
-    import ctypes
-
-    prctl = getattr(ctypes.CDLL(None), "prctl", None)
-    if prctl is None:
-        return None
-    pr_set_pdeathsig = 1
-    return lambda: prctl(pr_set_pdeathsig, int(signal.SIGTERM), 0, 0, 0)
-
-
 async def run(argv: list[str], connect: str, key: str, *, check: bool) -> int:
     listener = SignInListener(connect, key, check=check)
     await listener.start()
     command = [at(listener.base, part) for part in argv]
     env = direct({name: at(listener.base, value) for name, value in os.environ.items()})
     try:
-        proc = await asyncio.create_subprocess_exec(
-            *command, env=env, preexec_fn=_end_with_parent()
-        )
+        proc = await asyncio.create_subprocess_exec(*command, env=env)
     except FileNotFoundError:
         print(f"{command[0]} was not found", file=sys.stderr)
         return NOT_FOUND
     listener.root = proc.pid
 
     def end() -> None:
+        # Whoever stops this program ends it by force soon after, and the harness is to be
+        # gone by then. Ended unasked, this program leaves the harness a closed stdin.
         with contextlib.suppress(ProcessLookupError):
             proc.terminate()
+        loop.call_later(_END_SECONDS, force)
 
+    def force() -> None:
+        with contextlib.suppress(ProcessLookupError):
+            proc.kill()
+
+    loop = asyncio.get_running_loop()
     if sys.platform != "win32":
         for number in (signal.SIGTERM, signal.SIGINT):
-            asyncio.get_running_loop().add_signal_handler(number, end)
+            loop.add_signal_handler(number, end)
     code = await proc.wait()
     listener.close()
     return code if code >= 0 else 128 - code

@@ -105,6 +105,7 @@ def refusal(status: int, message: str, *, kind: Optional[str] = None) -> web.Res
         {
             "type": "error",
             "error": {"type": sort, "message": message},
+            "code": sort,
             "__type": "AccessDeniedException" if status in (401, 403) else "ServiceException",
             "message": message,
         },
