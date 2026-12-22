@@ -9,34 +9,19 @@ A lease in a container runs :func:`main` with the image's own Kiro Crew
 (:func:`container_argv`), so the engine is the one baked into the image. A lease on the
 runner itself runs the runner's engine (:func:`engine_argv`).
 
-Where the engine is not there but kiro-cli is (a lease image that predates the engine
-in the image), kiro-cli serves the chat; with neither, the engine is downloaded.
+Where the engine is not there, it is downloaded.
 """
 
 from __future__ import annotations
 
 import os
-import shutil
 import sys
 import tempfile
 from pathlib import Path
-from typing import Optional
 
 from kiro_crew.private_crews.sandboxes.base import SandboxError
 
-_KIRO_CLI = "kiro-cli"
-#: Run by the image's python: the image may carry a Kiro Crew without this module.
-_CONTAINER_START = f"""\
-import os, sys
-try:
-    from kiro_crew.private_crews.sandboxes.lease_kas_engine import main
-except ImportError:
-    try:
-        os.execvp({_KIRO_CLI!r}, [{_KIRO_CLI!r}, "acp"])
-    except FileNotFoundError:
-        sys.exit("this lease image has neither Kiro Crew's engine nor kiro-cli")
-main()
-"""
+_CONTAINER_START = "from kiro_crew.private_crews.sandboxes.lease_kas_engine import main\nmain()\n"
 
 
 def container_argv() -> list[str]:
@@ -44,10 +29,10 @@ def container_argv() -> list[str]:
     return ["python3", "-I", "-c", _CONTAINER_START]
 
 
-def engine_argv(path: Optional[str] = None) -> list[str]:
-    """The engine's command on this machine, installing it when nothing here can serve.
+def engine_argv() -> list[str]:
+    """The engine's command on this machine, installing it when it is not here.
 
-    Blocking: it may download the engine. ``path`` is where kiro-cli is looked up.
+    Blocking: it may download the engine.
     """
     from kiro_crew.acp import kas_bundle, kas_engine_install, kas_key_preload
     from kiro_crew.acp.kas_transport import build_kas_bundle_argv
@@ -55,9 +40,6 @@ def engine_argv(path: Optional[str] = None) -> list[str]:
 
     bundle = kas_bundle.installed_bundle()
     if bundle is None:
-        kiro_cli = shutil.which(_KIRO_CLI, path=path)
-        if kiro_cli is not None:
-            return [kiro_cli, "acp"]
         try:
             bundle = kas_engine_install.install_pinned_engine(
                 KiroCrewConfig.load().agent.kas_bundle_url, caller="spawn"

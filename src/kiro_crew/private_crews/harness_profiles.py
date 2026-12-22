@@ -47,7 +47,7 @@ from kiro_crew.private_crews.api_common import (
 from kiro_crew.private_crews.context import ServerContext
 from kiro_crew.private_crews.secret_box import SecretBox, SecretBoxError
 
-#: A harness id as a client names it (``kiro``, ``claude``, ``codex``, ...).
+#: A harness id as a client names it (``kas``, ``claude``, ``codex``, ...).
 HARNESS_RE = re.compile(r"[a-z][a-z0-9_-]{0,31}")
 NAME_RE = re.compile(r"[A-Z][A-Z0-9_]{0,63}")
 MAX_VARIABLES = 8
@@ -57,8 +57,6 @@ REFUSED_NAMES = frozenset(
     {"PATH", "HOME", "SHELL", "USER", "LOGNAME", "PWD", "TMPDIR", "IFS", "ENV", "BASH_ENV"}
 )
 REFUSED_PREFIXES = ("LD_", "DYLD_", "PYTHON", "NODE_", "KIROCREW_", "GIT_", "SSH_")
-#: The stored ids of Kiro: every chat runs on ``kas``, and ``kiro`` is read as it.
-_KIRO_IDS = ("kas", "kiro")
 _BOX_KEY = "private_crews.harness_profiles.box"
 
 
@@ -125,22 +123,14 @@ def store_profile(
 
 
 def env_for(ctx: ServerContext, member_id: str, harness: str) -> Optional[dict[str, str]]:
-    """``member_id``'s sign-in for ``harness``, or None (runs under the store).
-
-    Kiro is one harness under two ids (:data:`_KIRO_IDS`): a sign-in kept under
-    either serves both, the asked id first.
-    """
+    """``member_id``'s sign-in for ``harness``, or None (runs under the store)."""
     if not HARNESS_RE.fullmatch(harness or ""):
         return None
-    ids = [harness, *(i for i in _KIRO_IDS if i != harness)] if harness in _KIRO_IDS else [harness]
-    for kept_as in ids:
-        stored = ctx.store.harness_profile(member_id, kept_as)
-        if stored is not None:
-            break
-    else:
+    stored = ctx.store.harness_profile(member_id, harness)
+    if stored is None:
         return None
     try:
-        env = json.loads(box_of(ctx).open(stored.sealed, context_for(member_id, kept_as)))
+        env = json.loads(box_of(ctx).open(stored.sealed, context_for(member_id, harness)))
     except (SecretBoxError, ValueError):
         return None
     if not isinstance(env, dict):
@@ -181,7 +171,7 @@ _PROFILE: dict[str, Any] = {
 def _harness(request: web.Request) -> str:
     harness = request.match_info["harness"]
     if not HARNESS_RE.fullmatch(harness):
-        raise ApiError(400, "invalid_harness", "Name a harness such as kiro or claude.")
+        raise ApiError(400, "invalid_harness", "Name a harness such as kas or claude.")
     return harness
 
 
