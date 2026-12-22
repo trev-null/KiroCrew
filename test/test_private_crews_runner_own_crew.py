@@ -11,6 +11,7 @@ from __future__ import annotations
 import asyncio
 import json
 import re
+import socket
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -926,6 +927,34 @@ def test_a_restarted_lease_gateway_keeps_its_port(tmp_path: Path) -> None:
     from kiro_crew.private_servers import lease_gateway
 
     assert lease_gateway.pick_port(tmp_path) == lease_gateway.pick_port(tmp_path)
+
+
+def test_a_lease_gateway_that_had_connections_keeps_its_port(tmp_path: Path) -> None:
+    from kiro_crew.private_servers import lease_gateway
+
+    port = lease_gateway.pick_port(tmp_path)
+    with socket.socket() as gateway:
+        if sys.platform != "win32":
+            gateway.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        gateway.bind(("127.0.0.1", port))
+        gateway.listen()
+        with socket.create_connection(("127.0.0.1", port)) as tool:
+            served, _addr = gateway.accept()
+            # Closed from this side first, as a gateway that stops does: the system
+            # keeps such a connection's port for a while.
+            served.close()
+            assert tool.recv(1) == b""
+    assert lease_gateway.pick_port(tmp_path) == port
+
+
+def test_a_lease_gateway_does_not_take_a_port_in_use(tmp_path: Path) -> None:
+    from kiro_crew.private_servers import lease_gateway
+
+    port = lease_gateway.pick_port(tmp_path)
+    with socket.socket() as other:
+        other.bind(("127.0.0.1", port))
+        other.listen()
+        assert lease_gateway.pick_port(tmp_path) != port
 
 
 @pytest.mark.asyncio
