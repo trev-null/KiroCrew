@@ -51,6 +51,7 @@ DOMAIN_MODULES: tuple[str, ...] = (
     "permissions",
     "runner_pools",
     "server_secrets",
+    "result",
     # Last: the tools installed apps declare. A core name always wins over an app's.
     "app_tools",
 )

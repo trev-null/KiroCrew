@@ -42,3 +42,19 @@ describe('legacy Private servers tab', () => {
     expect(legacySettingsMove('private-servers', undefined, null)).toEqual({ path: '/settings/session-environments' })
   })
 })
+
+describe('rows that left Feature previews', () => {
+  const advanced = '/settings/chat/advanced'
+  it.each([
+    ['key:agent.kas_auto_background', 'key:agent.kas_auto_background'],
+    ['developer.move-long-commands-to-the-background-automatically', 'chat.move-long-commands-to-the-background-automatically'],
+    ['developer.kiro-agent-background-jobs', 'chat.move-long-commands-to-the-background-automatically'],
+  ])('forwards %s to Chat > Advanced', (highlight, id) => {
+    expect(legacySettingsMove('developer', 'feature-previews', null, highlight)).toEqual({ path: advanced, highlight: id })
+  })
+
+  it('leaves a preview that is still there on its own page', () => {
+    expect(legacySettingsMove('developer', 'feature-previews', null, 'developer.kiro-agent-sub-agents')).toBeNull()
+    expect(legacySettingsMove('developer', 'feature-previews', null, null)).toBeNull()
+  })
+})

@@ -4,7 +4,7 @@ status: draft
 author: kyonz
 created: 2026-12-22
 last-audited: 2026-12-22
-audited-at: 1b8074ae80
+audited-at: 884af026bb
 doc-pr: null
 implementation-prs: []
 tracking-issues: []
@@ -17,7 +17,7 @@ superseded-by: []
 - Status: `draft`. Acceptance requested from a maintainer. Nothing of this is on
   upstream main.
 - A complete reference implementation exists on a fork (`trev-null/KiroCrew`).
-  This document describes that code, read at the fork's `1b8074ae80`, and cites it
+  This document describes that code, read at the fork's `884af026bb`, and cites it
   by module and symbol. Section 9 says what has run for real, what has only run
   against stand-ins, and what is not built.
 - The design was written up after it was built. Accepting it does not accept the
@@ -416,7 +416,9 @@ server's card sends the sign-ins this computer already has for its harnesses. Th
 server seals them per member and harness, never returns a value, and adds them only
 to the frames that start or prompt that sender's session. Turning the switch off
 deletes them. Claude Code can be shared through `claude setup-token` rather than an
-API key. If a sign-in expires, the chat offers to sign in again and shares the new
+API key. Kiro has no sign-in that can move to another machine, so it needs an API key.
+If its engine asks for a token without one, the runner refuses and the turn asks the
+person to sign in. If a sign-in expires, the chat offers to sign in again and shares the new
 one.
 
 Members can also store secrets for their chats: GitHub, AWS, one variable, or one
@@ -535,8 +537,10 @@ large addition for one feature, and the reason for open question 1.
 - [rfc-conductor-remote-dispatch](rfc-conductor-remote-dispatch.md) sends workers to
   a connected crew, which is a whole Crew with its own owner. A runner has none.
 - [rfc-kiro-crew-drops-kiro-cli](rfc-kiro-crew-drops-kiro-cli.md) removes the Kiro
-  CLI. A runner must therefore start Kiro on Kiro Crew's own engine, and its image
-  must carry that engine.
+  CLI. A runner starts Kiro on Kiro Crew's own pinned engine
+  (`sandboxes/lease_kas_engine.py`): the one in the lease's image, or the runner's
+  own, downloaded if missing. The code still falls back to the Kiro CLI in an image
+  that has it and no engine. That fallback should not land upstream.
 
 ## 7. Backward compatibility
 
@@ -584,7 +588,9 @@ Who is trusted with what:
 |---|---|
 | Whole flow: connect, run, share, reconnect, end | Real server, runners and two desktop gateways driven through a browser, with a stand-in agent |
 | Agent keeps working while the client is gone | Same setup: the same harness process finished its turn and the client caught up |
-| Real harness | A Claude Code chat has answered from a SPACE sandbox. No other harness has a recorded run on a real account |
+| Real harness: Claude Code | A chat has answered from a SPACE sandbox on a real account |
+| Real harness: Kiro | Kiro Crew's own engine starts and asks for a sign-in without a key. **Not tested** with a valid key or in a container |
+| Other harnesses | No recorded run on a real account |
 | Container leases, secrets, tools on the runner | Real Docker, stand-in agent |
 | Nested containers | One run in Docker |
 | Suspend and resume | Real SPACE on Kubernetes, stand-in agent, including a 5-minute server stop |
