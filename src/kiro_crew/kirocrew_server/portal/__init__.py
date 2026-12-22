@@ -27,7 +27,6 @@ from typing import Awaitable, Callable, Optional
 from aiohttp import web
 
 from kiro_crew.kirocrew_server.context import ServerContext
-from kiro_crew.kirocrew_server.server import frame_ancestors
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 PREFIX = "/portal/"
@@ -142,7 +141,7 @@ def resolve_build_file(dist_dir: Path, subdir: str, tail: str) -> Optional[Path]
     return path
 
 
-def page_policy(ctx: ServerContext) -> str:
+def page_policy() -> str:
     """The portal page's Content-Security-Policy.
 
     Scripts and connections stay same-origin with no inline script. Styles allow
@@ -153,7 +152,7 @@ def page_policy(ctx: ServerContext) -> str:
         "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
         "img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; "
         "object-src 'none'; base-uri 'self'; form-action 'self'; "
-        f"frame-ancestors {frame_ancestors(ctx.config)}"
+        "frame-ancestors 'self'"
     )
 
 
@@ -163,7 +162,7 @@ def _page_handler(
     async def portal_page(_request: web.Request) -> web.Response:
         headers = {
             "Cache-Control": CACHE_CONTROL,
-            "Content-Security-Policy": page_policy(ctx),
+            "Content-Security-Policy": page_policy(),
             "X-Content-Type-Options": "nosniff",
         }
         entry = resolve_build_file(dist_dir, "", ENTRY)
