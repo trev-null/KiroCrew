@@ -28,9 +28,9 @@ const theme = params.get('theme') === 'light' ? 'light' : 'dark'
 document.documentElement.setAttribute('data-theme', theme === 'light' ? 'kiro-light' : 'kiro-dark')
 
 Object.assign(api, {
-  privateServers: async () => ({ servers: [] }),
+  connectedServers: async () => ({ servers: [] }),
   harnessRemoteLogins: async () => ({ harnesses: { claude: { env: 'CLAUDE_CODE_OAUTH_TOKEN', signedIn: true } } }),
-  privateServerSetHarnessSignIn: async (_id: string, harness: string) => ({ harness: { harness, variables: [] } }),
+  connectedServerSetHarnessSignIn: async (_id: string, harness: string) => ({ harness: { harness, variables: [] } }),
   harnessRemoteLoginStart: async (harness: string) => ({ login: { id: 'L1', harness, state: 'waiting', url: 'https://claude.ai/oauth/authorize?code=true' } }),
   harnessRemoteLoginRead: async (harness: string) => ({ login: { id: 'L1', harness, state: 'waiting', url: 'https://claude.ai/oauth/authorize?code=true' } }),
 })

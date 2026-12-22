@@ -1,13 +1,13 @@
-"""Settings > Agent Harness: a harness's account sign-in for remote servers.
+"""Settings > Agent Harness: a harness's account sign-in for Kiro Crew Servers.
 
-A chat on a Private Shared Crews server's runner signs its harness in with what
-the person keeps on that server (``private_crews.harness_profiles``). For a
+A chat on a Kiro Crew Server's runner signs its harness in with what
+the person keeps on that server (``kirocrew_server.harness_profiles``). For a
 harness that can sign another machine in with the person's own account rather
 than an API key (Claude Code's ``claude setup-token``,
 :func:`kiro_crew.agent_sdk.host_auth.remote_logins`), these routes run that
 sign-in on this computer and keep its token in this computer's vault under the
-variable's name, where a remote server's *Enable* finds it
-(``private_servers.harness_profile.local_value``). This computer's own chats are
+variable's name, where a Kiro Crew Server's *Enable* finds it
+(``connected_servers.harness_profile.local_value``). This computer's own chats are
 untouched: the vault entry is mapped into no local harness.
 
 * ``GET /api/harness-remote-login``: ``{"harnesses": {id: {"env": NAME,
@@ -21,8 +21,8 @@ untouched: the vault entry is mapped into no local harness.
 * ``DELETE /api/harness-remote-login/{harness}``: forget the kept token.
 
 Owner-only and never through the relay, under the same gate as every
-``/api/private-servers`` route (:func:`.private_servers._gate`): it exists for
-remote servers, so it is off where they are.
+``/api/connected-servers`` route (:func:`.connected_servers._gate`): it exists for
+Kiro Crew Servers, so it is off where they are.
 """
 
 from __future__ import annotations
@@ -31,8 +31,8 @@ from typing import Any, Optional
 
 from aiohttp import web
 
-from kiro_crew.dashboard.handlers.private_servers import _body, _error, _gate, _off_loop, _ok
-from kiro_crew.private_servers.remote_login import RemoteLogins
+from kiro_crew.connected_servers.remote_login import RemoteLogins
+from kiro_crew.dashboard.handlers.connected_servers import _body, _error, _gate, _off_loop, _ok
 
 LOGINS_KEY = web.AppKey("harness_remote_logins", RemoteLogins)
 _MAX_CODE_CHARS = 512
@@ -59,7 +59,7 @@ def _signed_in(name: str) -> bool:
 
 
 async def api_remote_login_status(request: web.Request) -> web.Response:
-    """GET: each harness with an account sign-in for remote servers, and whether it is kept."""
+    """GET: each harness with an account sign-in for Kiro Crew Servers, and whether it is kept."""
     from kiro_crew.agent_sdk.host_auth import remote_logins
 
     denied = await _gate(request, "harness_remote_login.read")
@@ -77,7 +77,7 @@ async def api_remote_login_status(request: web.Request) -> web.Response:
 
 async def api_remote_login_start(request: web.Request) -> web.Response:
     """POST: run the harness's sign-in on this computer."""
-    from kiro_crew.private_servers.remote_login import (
+    from kiro_crew.connected_servers.remote_login import (
         RemoteLogin,
         RemoteLoginError,
         resolve_command,
@@ -88,7 +88,7 @@ async def api_remote_login_start(request: web.Request) -> web.Response:
         return denied
     declaration = _declaration(request)
     if declaration is None:
-        return _error("This harness has no account sign-in for remote servers.", "NOT_FOUND")
+        return _error("This harness has no account sign-in for Kiro Crew Servers.", "NOT_FOUND")
     try:
         argv = resolve_command(declaration.remote_login_argv)
     except RemoteLoginError as exc:
@@ -153,7 +153,7 @@ async def api_remote_login_cancel(request: web.Request) -> web.Response:
 
 
 async def api_remote_login_forget(request: web.Request) -> web.Response:
-    """DELETE: forget the token this computer keeps for remote servers."""
+    """DELETE: forget the token this computer keeps for Kiro Crew Servers."""
     from kiro_crew.config.paths import data_home
     from kiro_crew.secrets.vault import SecretVault
 
@@ -162,7 +162,7 @@ async def api_remote_login_forget(request: web.Request) -> web.Response:
         return denied
     declaration = _declaration(request)
     if declaration is None:
-        return _error("This harness has no account sign-in for remote servers.", "NOT_FOUND")
+        return _error("This harness has no account sign-in for Kiro Crew Servers.", "NOT_FOUND")
     name = declaration.remote_login_env
 
     def forget() -> bool:

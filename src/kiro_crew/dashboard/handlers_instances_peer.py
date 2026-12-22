@@ -20,6 +20,7 @@ from aiohttp import web
 
 import kiro_crew
 from kiro_crew.apps.version import known_version, versions_compatible
+from kiro_crew.connected_servers.hosted_sessions import SLOT_PREFIX
 from kiro_crew.crew_mode import VIEW_ALL as CREW_VIEW_ALL
 from kiro_crew.dashboard.chat_persistence import (
     cap_effort_capability_levels,
@@ -48,7 +49,6 @@ from kiro_crew.instances.constants import (
 from kiro_crew.instances.registry import RUNNER_METHOD, is_headless_provisioner
 from kiro_crew.instances.ssh_tunnel_manager import ProxyRequestError, TunnelState
 from kiro_crew.model_registry import ADVERTISED_MODEL_ID_MAX_CHARS
-from kiro_crew.private_servers.hosted_sessions import SLOT_PREFIX
 from kiro_crew.validation import sanitize_string
 
 if TYPE_CHECKING:

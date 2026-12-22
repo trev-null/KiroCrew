@@ -1,5 +1,5 @@
 /**
- * The integrator snippet the Settings > Embedding "Try it" minter produces:
+ * The integrator snippet the Settings > Embed "Try it" minter produces:
  * HTML text handed to a host page, never shown as words. No catalog import,
  * no JSX, no DOM access: data in, markup string out, which is what lets
  * `eslint.i18n.config.js` exempt this path.

@@ -8827,15 +8827,15 @@
       "defaultValue": 0
     },
     {
-      "path": "private_servers",
+      "path": "connected_servers",
       "kind": "core",
       "type": "object",
       "required": false,
       "deprecated": false,
       "sensitive": false,
       "tags": [],
-      "label": "Private Servers",
-      "help": "Private Shared Crews servers this Kiro Crew is connected to.",
+      "label": "Kiro Crew Servers",
+      "help": "Kiro Crew Servers this Kiro Crew is connected to.",
       "hasChildren": true,
       "enumValues": null,
       "defaultValue": {
@@ -8845,21 +8845,21 @@
       }
     },
     {
-      "path": "private_servers.servers",
+      "path": "connected_servers.servers",
       "kind": "core",
       "type": "array",
       "required": false,
       "deprecated": false,
       "sensitive": false,
       "tags": [],
-      "label": "Private Servers",
-      "help": "Self-hosted Private Shared Crews servers you connected this Kiro Crew to, each {id, url, name}: the server's base URL (https://, or http:// on this machine's loopback) and the name it showed when you connected. Their Crews show under Remote Crews, labelled with that name. Connect and disconnect in Settings > Session Environments > Kiro Crew Server, which keeps each connection's sign-in in the secrets vault, never here; an entry without one asks you to connect again. Read on every request; no restart.",
+      "label": "Kiro Crew Servers",
+      "help": "Self-hosted Kiro Crew Servers you connected this Kiro Crew to, each {id, url, name}: the server's base URL (https://, or http:// on this machine's loopback) and the name it showed when you connected. Their Crews show under Remote Crews, labelled with that name. Connect and disconnect in Settings > Session Environments > Kiro Crew Server, which keeps each connection's sign-in in the secrets vault, never here; an entry without one asks you to connect again. Read on every request; no restart.",
       "hasChildren": true,
       "enumValues": null,
       "defaultValue": []
     },
     {
-      "path": "private_servers.servers.*",
+      "path": "connected_servers.servers.*",
       "kind": "core",
       "type": "object",
       "required": false,
@@ -8873,7 +8873,7 @@
       "defaultValue": null
     },
     {
-      "path": "private_servers.desktop_runner_off",
+      "path": "connected_servers.desktop_runner_off",
       "kind": "core",
       "type": "array",
       "required": false,
@@ -8887,7 +8887,7 @@
       "defaultValue": []
     },
     {
-      "path": "private_servers.desktop_runner_off.*",
+      "path": "connected_servers.desktop_runner_off.*",
       "kind": "core",
       "type": "string",
       "required": false,
@@ -8901,7 +8901,7 @@
       "defaultValue": null
     },
     {
-      "path": "private_servers.idle_minutes",
+      "path": "connected_servers.idle_minutes",
       "kind": "core",
       "type": "object",
       "required": false,
@@ -8915,7 +8915,7 @@
       "defaultValue": {}
     },
     {
-      "path": "private_servers.idle_minutes.*",
+      "path": "connected_servers.idle_minutes.*",
       "kind": "core",
       "type": "integer",
       "required": false,
@@ -12095,7 +12095,7 @@
           "support_url": "",
           "show_powered_by": true
         },
-        "embedding": {
+        "embed": {
           "enabled": false,
           "allowed_origins": [],
           "components": [],
@@ -12728,14 +12728,14 @@
       "defaultValue": true
     },
     {
-      "path": "dashboard.embedding",
+      "path": "dashboard.embed",
       "kind": "core",
       "type": "object",
       "required": false,
       "deprecated": false,
       "sensitive": false,
       "tags": [],
-      "label": "Embedding",
+      "label": "Embed",
       "help": "Let other consoles frame dashboard components with an embed token.",
       "hasChildren": true,
       "enumValues": null,
@@ -12748,21 +12748,21 @@
       }
     },
     {
-      "path": "dashboard.embedding.enabled",
+      "path": "dashboard.embed.enabled",
       "kind": "core",
       "type": "boolean",
       "required": false,
       "deprecated": false,
       "sensitive": false,
       "tags": [],
-      "label": "Embedding",
+      "label": "Embed",
       "help": "Let the consoles listed in Allowed Origins frame dashboard components with an embed token. Off by default: no embed token can be minted and no other site may frame the dashboard. Turning it off ends every embedded session at its next request.",
       "hasChildren": false,
       "enumValues": null,
       "defaultValue": false
     },
     {
-      "path": "dashboard.embedding.allowed_origins",
+      "path": "dashboard.embed.allowed_origins",
       "kind": "core",
       "type": "array",
       "required": false,
@@ -12776,7 +12776,7 @@
       "defaultValue": []
     },
     {
-      "path": "dashboard.embedding.allowed_origins.*",
+      "path": "dashboard.embed.allowed_origins.*",
       "kind": "core",
       "type": "string",
       "required": false,
@@ -12790,7 +12790,7 @@
       "defaultValue": null
     },
     {
-      "path": "dashboard.embedding.components",
+      "path": "dashboard.embed.components",
       "kind": "core",
       "type": "array",
       "required": false,
@@ -12804,7 +12804,7 @@
       "defaultValue": []
     },
     {
-      "path": "dashboard.embedding.components.*",
+      "path": "dashboard.embed.components.*",
       "kind": "core",
       "type": "string",
       "required": false,
@@ -12818,7 +12818,7 @@
       "defaultValue": null
     },
     {
-      "path": "dashboard.embedding.token_ttl_seconds",
+      "path": "dashboard.embed.token_ttl_seconds",
       "kind": "core",
       "type": "integer",
       "required": false,
@@ -12832,7 +12832,7 @@
       "defaultValue": 3600
     },
     {
-      "path": "dashboard.embedding.allow_theme_overrides",
+      "path": "dashboard.embed.allow_theme_overrides",
       "kind": "core",
       "type": "boolean",
       "required": false,

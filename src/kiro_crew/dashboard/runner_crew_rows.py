@@ -1,7 +1,7 @@
 """The rows that show, on this computer, the sessions a runner chat opened.
 
 A runner chat's Kiro Crew runs in its lease on the runner
-(:mod:`kiro_crew.private_servers.runner_crew`). While it serves, this gateway keeps
+(:mod:`kiro_crew.connected_servers.runner_crew`). While it serves, this gateway keeps
 one ``runner`` instance row for it, named after the chat and connected, so the
 sidebar lists its sessions and opens them like any other crew's. Nobody adds or
 edits these rows: they come with the chat, sleep when its runner does, and go when
@@ -18,7 +18,7 @@ import asyncio
 import logging
 from typing import TYPE_CHECKING, Any, Optional
 
-from kiro_crew.private_servers import runner_crew
+from kiro_crew.connected_servers import runner_crew
 
 if TYPE_CHECKING:
     from kiro_crew.dashboard.state import DashboardState
@@ -240,8 +240,8 @@ def _row_id(ref: str) -> str:
 
 async def _lease_state(ref: str) -> str:
     """The lease's state on its server; ``""`` when the server cannot be asked."""
-    from kiro_crew.private_servers import pool_client, store
-    from kiro_crew.private_servers.client import ServerRefused
+    from kiro_crew.connected_servers import pool_client, store
+    from kiro_crew.connected_servers.client import ServerRefused
 
     server_id, _, lease_id = ref.partition("/")
     row = await asyncio.to_thread(store.server, server_id)

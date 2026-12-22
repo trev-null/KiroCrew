@@ -209,7 +209,7 @@ describe('SessionEnvironmentChip', () => {
   })
 
   it("lists a connected server's runner pool with the server mark, its machines and what is free", async () => {
-    const pool = { id: 'ps-aaaaaaaaaaaa_p-build', name: 'Build', provider: 'private_server_pool', workdir: '', server: 'Example Crews', free: 2, machines: 'arm64 · macOS, x86_64 · Linux' }
+    const pool = { id: 'ps-aaaaaaaaaaaa_p-build', name: 'Build', provider: 'connected_server_pool', workdir: '', server: 'Example Crews', free: 2, machines: 'arm64 · macOS, x86_64 · Linux' }
     mockEnv(envResponse('dev', [DEV, pool]))
     const u = userEvent.setup()
     chip()
@@ -224,9 +224,9 @@ describe('SessionEnvironmentChip', () => {
   })
 
   it('names the pool and runner a shared folder chat uses, not the folder', async () => {
-    const folder = { id: 'ps-aaaaaaaaaaaa_f-site', name: 'Sharing test', provider: 'private_server_folder', workdir: '', server: 'Example Crews', pool_name: 'Build' }
+    const folder = { id: 'ps-aaaaaaaaaaaa_f-site', name: 'Sharing test', provider: 'connected_server_folder', workdir: '', server: 'Example Crews', pool_name: 'Build' }
     mockEnv({
-      ...envResponse(folder.id, [DEV, folder]), provider: 'private_server_folder',
+      ...envResponse(folder.id, [DEV, folder]), provider: 'connected_server_folder',
       runs_on: { pool: 'Build', runner: 'build-1', server: 'Example Crews' },
     })
     const u = userEvent.setup()
@@ -299,10 +299,10 @@ describe('SessionEnvironmentChip', () => {
   })
 
   it('takes a pick for the next message while a server runner chat works', async () => {
-    const pool = (id: string, name: string) => ({ ...DEV, id, name, provider: 'private_server_pool' })
+    const pool = (id: string, name: string) => ({ ...DEV, id, name, provider: 'connected_server_pool' })
     let next: SlotEnvironment['next'] = null
     vi.spyOn(api, 'chatSlotEnvironment').mockImplementation(async () => (
-      { profile: 'a', provider: 'private_server_pool', profiles: [pool('a', 'Pool A'), pool('b', 'Pool B')], attached: true, next }))
+      { profile: 'a', provider: 'connected_server_pool', profiles: [pool('a', 'Pool A'), pool('b', 'Pool B')], attached: true, next }))
     const put = vi.spyOn(api, 'setChatSlotEnvironment').mockImplementation(async (_slot, profile) => {
       next = profile === 'a' ? null : { profile }
       return { profile, applies: 'next_message' }

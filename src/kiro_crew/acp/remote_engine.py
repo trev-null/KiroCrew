@@ -1,7 +1,7 @@
 """A runtime whose engine runs on a server runner: its harness command is a pipe.
 
-A chat placed on a connected Private Shared Crews server's runner pool runs its
-harness on the runner (:mod:`kiro_crew.private_servers.runner_session`). Its
+A chat placed on a connected Kiro Crew Server's runner pool runs its
+harness on the runner (:mod:`kiro_crew.connected_servers.runner_session`). Its
 runtime here keeps everything around the harness -- the session, its frames, the
 transcript, the dashboard -- and starts, in place of the harness binary, the
 loopback pipe client that the runtime's :class:`RunnerSessionRelay` carries to

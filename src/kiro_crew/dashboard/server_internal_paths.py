@@ -87,11 +87,11 @@ _STRICT_INTERNAL_API_PATHS = frozenset(
         # The ``runner_targets`` and ``runner_run`` tools' gateway legs. MCP-only: they
         # act on a runner pool as the person who connected the server, for the
         # caller's attested session, so a dashboard cookie must not reach them.
-        "/api/private-servers/runner-targets",
-        "/api/private-servers/runner-run",
+        "/api/connected-servers/runner-targets",
+        "/api/connected-servers/runner-run",
         # The ``server_secrets`` tool's gateway leg, for the same callers: it changes the
         # secrets the person keeps on a connected server. The dashboard has its own routes.
-        "/api/private-servers/chat-secrets",
+        "/api/connected-servers/chat-secrets",
         # The ``permissions`` tool's gateway leg (``slack.permission_cards``). MCP-only:
         # it posts a role or permission card for the caller's attested session, so a
         # dashboard cookie must not reach it. No browser caller.

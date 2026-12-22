@@ -18,6 +18,7 @@ from aiohttp import web
 
 from kiro_crew import session_directive
 from kiro_crew.agent_sdk.mcp_problems import mcp_server_state
+from kiro_crew.connected_servers import hosted_sessions
 from kiro_crew.dashboard import directive_queue
 from kiro_crew.dashboard.body_numbers import body_int
 from kiro_crew.dashboard.deny_override import DENY_OVERRIDE_ACTIONS
@@ -34,7 +35,6 @@ from kiro_crew.dashboard.handlers.sessions_parts.app_scope import (
 )
 from kiro_crew.dashboard.interaction_coordinator import _slot_decision, is_override_record
 from kiro_crew.dashboard.state import DashboardState, _displaying_slot
-from kiro_crew.private_servers import hosted_sessions
 from kiro_crew.validation_parts.core_agent_schemas import SPAWN_BATCH_MEMBERS_MAX
 
 # The family logs under the facade's name, which log filters and caplog assertions key on.

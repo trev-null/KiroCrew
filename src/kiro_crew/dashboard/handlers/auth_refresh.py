@@ -57,8 +57,8 @@ from kiro_crew.dashboard.token_auth import (
     generate_token,
     revoke_access_cookie,
 )
-from kiro_crew.embedding.claims import carried_embed_claims, payload_of, refresh_ceiling
-from kiro_crew.embedding.policy import embed_chain_live, set_auth_cookie
+from kiro_crew.embed.claims import carried_embed_claims, payload_of, refresh_ceiling
+from kiro_crew.embed.policy import embed_chain_live, set_auth_cookie
 from kiro_crew.sel import sel as _sel_fn
 from kiro_crew.shared_crew.identity import viewer_principal
 
@@ -229,7 +229,7 @@ def _set_access_cookie(
     """Set the per-port access cookie. Mirrors the middleware's logic.
 
     *embedded* marks a Crew Anywhere session: over https its cookie is
-    ``SameSite=None; Secure; Partitioned`` (``embedding.policy.cookie_attrs``).
+    ``SameSite=None; Secure; Partitioned`` (``embed.policy.cookie_attrs``).
 
     No-op when the session is already expired (max_age <= 0) — we never
     want to silently extend a stale session by falling back to the full

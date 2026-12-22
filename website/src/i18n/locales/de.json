@@ -8722,10 +8722,10 @@
       "message_normal": "YOLO ist jetzt unter Einstellungen > Sicherheit und dort aus. Die Richtlinie deiner Organisation erlaubt Vertrauen nicht, deshalb bleiben deine Chats auf Normal und fragen vor jedem Tool.",
       "dismiss_failed": "Dass du diesen Hinweis geschlossen hast, konnte nicht gespeichert werden. Er kann wieder erscheinen."
     },
-    "privateServers": {
+    "connectedServers": {
       "connect_button": "Server verbinden",
-      "connect_title": "Mit einem privaten Server verbinden",
-      "connect_desc": "Gib die Adresse des Crew-Servers deiner Organisation ein. Dein Administrator kann sie dir nennen.",
+      "connect_title": "Mit einem {{productName}}-Server verbinden",
+      "connect_desc": "Gib die Adresse des {{productName}}-Servers deiner Organisation ein. Dein Administrator kann sie dir nennen.",
       "address_label": "Serveradresse",
       "continue": "Weiter",
       "sign_in_desc": "Melde dich in einem neuen Tab bei {{name}} an und erlaube dann {{productName}}, dein Konto zu verwenden.",
@@ -8743,9 +8743,9 @@
       "disconnect_title": "Verbindung zu „{{name}}“ trennen?",
       "disconnect_body": "{{productName}} meldet sich vom Server ab und vergisst ihn. Chats können seine Runner erst wieder nutzen, wenn du dich erneut verbindest.",
       "signed_out": "{{name}} akzeptiert diese Anmeldung nicht mehr. Verbinde dich erneut, um seine Runner zu nutzen.",
-      "list_failed": "Deine privaten Server konnten nicht geladen werden.",
+      "list_failed": "Deine {{productName}}-Server konnten nicht geladen werden.",
       "refusal_invalid_url": "Gib die Adresse des Servers ein, z. B. https://shared.example.com.",
-      "refusal_not_a_server": "Diese Adresse ist kein Crew-Server. Prüfe sie mit deinem Administrator.",
+      "refusal_not_a_server": "Diese Adresse ist kein {{productName}}-Server. Prüfe sie mit deinem Administrator.",
       "refusal_unreachable": "Der Server ist nicht erreichbar. Prüfe die Adresse und dein Netzwerk.",
       "refusal_signed_out": "Der Server akzeptiert diese Anmeldung nicht mehr. Verbinde dich erneut.",
       "refusal_flow_expired": "Diese Anmeldung ist abgelaufen. Beginne von vorn.",
@@ -8764,7 +8764,7 @@
       "harness_not_shared": "Nicht geteilt",
       "share_notice": "Beim Verbinden wird noch nichts geteilt. Wenn du das Teilen einschaltest, werden deine Agent-Anmeldungen aus Agent Harness (API-Schlüssel und Konto-Tokens) an {{name}} gesendet, damit Chats auf seinen Runnern als du angemeldet sind."
     },
-    "privateServerDesktopRunner": {
+    "connectedServerDesktopRunner": {
       "label": "Meine Arbeit auf diesem Computer ausführen",
       "hint": "Wenn du oder dein Agent einen Chat oder einen Schritt auf diesem Server an deinen Desktop sendet, läuft er hier, als du. Nur deine eigene Arbeit kommt hierher.",
       "ready": "Bereit als {{name}}",
@@ -8772,7 +8772,7 @@
       "signed_out": "Verbinde dich erneut, um hier Arbeit auszuführen.",
       "failed": "Der Server hat diesen Computer nicht angenommen. Er versucht es in einigen Minuten erneut."
     },
-    "privateServerIdle": {
+    "connectedServerIdle": {
       "label": "Runner nach Arbeitsende freigeben (Minuten)",
       "hint": "Gib einen Runner früher an diesen Server zurück, sobald deine Arbeit darauf endet. Leer lassen, um das Limit des Servers zu nutzen.",
       "server_after": "Dieser Server gibt ihn nach höchstens {{n}} Minuten frei.",
@@ -13857,13 +13857,13 @@
         "title": "Credits"
       },
       "remoteSignIn": {
-        "title": "Anmeldung für Remote-Server",
+        "title": "Anmeldung für {{productName}}-Server",
         "signed_in": "Angemeldet",
         "not_signed_in": "Nicht angemeldet",
         "sign_in": "Mit deinem {{name}}-Konto anmelden",
         "sign_in_again": "Erneut anmelden",
         "remove": "Entfernen",
-        "remove_label": "{{name}}-Anmeldung für Remote-Server entfernen",
+        "remove_label": "{{name}}-Anmeldung für {{productName}}-Server entfernen",
         "open_page": "Anmeldeseite öffnen",
         "code_label": "Code von der Anmeldeseite, falls sie einen zeigt",
         "send_code": "Code senden",
@@ -20518,7 +20518,7 @@
         "pick_color": "Markenfarbe auswählen",
         "saving": "Wird gespeichert…"
       },
-      "embedding": {
+      "embed": {
         "owner_only": "Nur die Person, der dieser Crew gehört, kann die Einbettung verwalten.",
         "load_failed": "Die Einbettungseinstellungen konnten nicht geladen werden.",
         "save_failed": "Die Einbettungseinstellungen konnten nicht gespeichert werden.",
@@ -22079,7 +22079,7 @@
       "branding": {
         "label": "Branding"
       },
-      "embedding": {
+      "embed": {
         "label": "Einbettung"
       }
     },
@@ -23029,8 +23029,8 @@
     "managementHintBoxd": "Jeder Chat bekommt eine eigene boxd-Maschine, die seine Dateien behält und im Leerlauf in den Ruhezustand geht. Wenn du den Chat archivierst, geht die Maschine in den Ruhezustand, und 7 Tage später werden die Maschine und ihre Dateien entfernt.",
     "computeSurvivesStopMicroVm": "Unsicher? Lass es an, außer die Dateien dieser Vorlage gehen verloren, wenn ein Workspace anhält.",
     "checkCoderLogin": "Zum Anmelden führe <code>coder login</code> in einem Terminal auf diesem Rechner aus.",
-    "remoteServer": {
-      "title": "Remote-Server",
+    "connectedServer": {
+      "title": "{{productName}}-Server",
       "pools": "Runner",
       "noPools": "Keine Runner, die du auf {{name}} nutzen kannst.",
       "free": "{{free}} frei"
@@ -23796,7 +23796,7 @@
       "message": "Der Zugriff dieser Konsole umfasst {{component}} nicht. Bitte die Administration von {{productName}}, es freizugeben."
     }
   },
-  "privateCrews": {
+  "kiroCrewServer": {
     "account": {
       "dark": "Dunkler Modus",
       "light": "Heller Modus",

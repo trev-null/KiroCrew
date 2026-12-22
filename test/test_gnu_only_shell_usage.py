@@ -79,7 +79,7 @@ SHIM: dict[str, re.Pattern[str]] = {
 
 #: (repo-relative path, rule) -> why the match does not reach a macOS host as GNU.
 EXEMPT: dict[tuple[str, str], str] = {
-    ("deploy/private-crews/runner-entrypoint.sh", "stat-c"): (
+    ("deploy/kirocrew-server/runner-entrypoint.sh", "stat-c"): (
         "the runner image's entrypoint: it runs in a Linux container, never on the host"
     ),
     ("test/test_ai_review_base_read_fallback.py", "sed-i"): (

@@ -50,26 +50,26 @@ PROVIDER_ID = "coder"
 #: ``connected_computers.provider.PROVIDER_ID``: an enrolled computer, not a
 #: configured profile, so it is in no ``config.session_environments`` list.
 CONNECTED_COMPUTER_PROVIDER_ID = "connected_computer"
-#: ``private_servers.pool_choices.PROVIDER_ID``: a chat whose agent runs on a
-#: connected Private Shared Crews server's runner pool, in a workspace lease.
-PRIVATE_SERVER_POOL_PROVIDER_ID = "private_server_pool"
-#: ``private_servers.folder_choices.PROVIDER_ID``: a chat in a connected server's
+#: ``connected_servers.pool_choices.PROVIDER_ID``: a chat whose agent runs on a
+#: connected Kiro Crew Server's runner pool, in a workspace lease.
+CONNECTED_SERVER_POOL_PROVIDER_ID = "connected_server_pool"
+#: ``connected_servers.folder_choices.PROVIDER_ID``: a chat in a connected server's
 #: shared folder, whose agent runs in the folder's lease, in one of its sessions.
-PRIVATE_SERVER_FOLDER_PROVIDER_ID = "private_server_folder"
+CONNECTED_SERVER_FOLDER_PROVIDER_ID = "connected_server_folder"
 #: The providers whose harness runs on a server runner, not here: the chat's
 #: runtime only pipes to it, so any harness may run there (no KAS fence needed).
 SERVER_RUNNER_PROVIDERS = frozenset(
-    {PRIVATE_SERVER_POOL_PROVIDER_ID, PRIVATE_SERVER_FOLDER_PROVIDER_ID}
+    {CONNECTED_SERVER_POOL_PROVIDER_ID, CONNECTED_SERVER_FOLDER_PROVIDER_ID}
 )
 CHOICE_PROVIDERS = frozenset(PROVIDER_IDS) | {
     CONNECTED_COMPUTER_PROVIDER_ID,
-    PRIVATE_SERVER_POOL_PROVIDER_ID,
-    PRIVATE_SERVER_FOLDER_PROVIDER_ID,
+    CONNECTED_SERVER_POOL_PROVIDER_ID,
+    CONNECTED_SERVER_FOLDER_PROVIDER_ID,
 }
 #: Placement keys a row may carry beside its provider and configuration
-#: (``server`` and ``lease`` name a server pool chat's workspace lease, ``private_servers.runner_session``;
+#: (``server`` and ``lease`` name a server pool chat's workspace lease, ``connected_servers.runner_session``;
 #: ``folder`` and ``session`` a shared folder chat's folder and folder session,
-#: ``private_servers.folder_choices``; ``label`` the name the person picked it by,
+#: ``connected_servers.folder_choices``; ``label`` the name the person picked it by,
 #: shown when a live list omits the choice; ``fork_from`` the lease whose sandbox the
 #: chat's own starts as a copy of, until it has), each a short string.
 _PLACEMENT_KEYS = (
@@ -753,15 +753,15 @@ async def prepare_for_session(
     # A server runner's chat is prepared before ``before_compute``: that check is
     # that this runtime can fence a workspace's tools, and the harness of such a
     # chat runs on the runner, so any harness may (SERVER_RUNNER_PROVIDERS).
-    if recorded_provider == PRIVATE_SERVER_POOL_PROVIDER_ID:
+    if recorded_provider == CONNECTED_SERVER_POOL_PROVIDER_ID:
         # The agent itself runs on a server's runner; nothing is prepared here
-        # but the lease it runs in (private_servers.runner_session).
-        from kiro_crew.private_servers.runner_session import prepare_runner_session
+        # but the lease it runs in (connected_servers.runner_session).
+        from kiro_crew.connected_servers.runner_session import prepare_runner_session
 
         return await prepare_runner_session(choices, session_key, owner_key, profile_id)  # type: ignore[return-value]
-    if recorded_provider == PRIVATE_SERVER_FOLDER_PROVIDER_ID:
+    if recorded_provider == CONNECTED_SERVER_FOLDER_PROVIDER_ID:
         # The same, in a shared folder's lease and one of the folder's sessions.
-        from kiro_crew.private_servers.folder_choices import prepare_folder_session
+        from kiro_crew.connected_servers.folder_choices import prepare_folder_session
 
         return await prepare_folder_session(choices, session_key, owner_key, profile_id)  # type: ignore[no-any-return]
     if before_compute is not None:

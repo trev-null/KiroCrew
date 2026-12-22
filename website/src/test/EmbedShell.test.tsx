@@ -10,7 +10,7 @@ import { MemoryRouter } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createTestStore } from './helpers'
 import type { RootState } from '../store'
-import type { EmbedContext } from '../api/client/embedding'
+import type { EmbedContext } from '../api/client/embed'
 import { EMBED_PROTOCOL } from '../embed/protocol'
 
 const embedContext = vi.fn<() => Promise<EmbedContext>>()

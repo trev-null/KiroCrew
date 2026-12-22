@@ -8559,10 +8559,10 @@
       "message_normal": "YOLO 已移到“设置 > 安全”，目前关闭。你所在组织的策略不允许信任模式，所以你的对话保持常规模式，每个工具运行前都会询问。",
       "dismiss_failed": "无法保存你关闭此通知这一操作，它可能会再次显示。"
     },
-    "privateServers": {
+    "connectedServers": {
       "connect_button": "连接服务器",
-      "connect_title": "连接到私有服务器",
-      "connect_desc": "输入你所在组织的 Crew 服务器地址。可以向管理员索取。",
+      "connect_title": "连接到 {{productName}} 服务器",
+      "connect_desc": "输入你所在组织的 {{productName}} 服务器地址。可以向管理员索取。",
       "address_label": "服务器地址",
       "continue": "继续",
       "sign_in_desc": "在新标签页中登录 {{name}}，然后允许 {{productName}} 使用你的账号。",
@@ -8580,9 +8580,9 @@
       "disconnect_title": "要断开与“{{name}}”的连接吗？",
       "disconnect_body": "{{productName}} 会从服务器退出登录并忘记它。在你重新连接之前，聊天无法使用它的运行器。",
       "signed_out": "{{name}} 不再接受此登录。重新连接即可使用它的运行器。",
-      "list_failed": "无法加载你的私有服务器。",
+      "list_failed": "无法加载你的 {{productName}} 服务器。",
       "refusal_invalid_url": "输入服务器地址，例如 https://shared.example.com。",
-      "refusal_not_a_server": "该地址不是 Crew 服务器。请向管理员确认。",
+      "refusal_not_a_server": "该地址不是 {{productName}} 服务器。请向管理员确认。",
       "refusal_unreachable": "无法连接该服务器。请检查地址和网络。",
       "refusal_signed_out": "服务器不再接受此登录。请重新连接。",
       "refusal_flow_expired": "此次登录已过期。请重新开始。",
@@ -8601,7 +8601,7 @@
       "harness_not_shared": "未共享",
       "share_notice": "仅连接不会共享任何内容。开启共享后，你在 Agent Harness 里设置的智能体登录凭据（API 密钥和账户令牌）会发送到 {{name}}；其运行器上的聊天将以你的身份登录。"
     },
-    "privateServerDesktopRunner": {
+    "connectedServerDesktopRunner": {
       "label": "在这台电脑上运行我的工作",
       "hint": "当你或你的代理在此服务器上把聊天或步骤发送到你的桌面时，它会以你本人身份在这里运行。只有你自己的工作会来到这里。",
       "ready": "已就绪：{{name}}",
@@ -8609,7 +8609,7 @@
       "signed_out": "重新连接以在此运行工作。",
       "failed": "服务器未接受这台电脑。几分钟后会重试。"
     },
-    "privateServerIdle": {
+    "connectedServerIdle": {
       "label": "工作停止后释放运行器（分钟）",
       "hint": "工作停止后更早地将运行器交还给此服务器。留空则使用服务器的上限。",
       "server_after": "此服务器最多在 {{n}} 分钟后释放。",
@@ -13519,13 +13519,13 @@
         "title": "额度"
       },
       "remoteSignIn": {
-        "title": "远程服务器的登录",
+        "title": "{{productName}} 服务器的登录",
         "signed_in": "已登录",
         "not_signed_in": "未登录",
         "sign_in": "使用你的 {{name}} 账户登录",
         "sign_in_again": "重新登录",
         "remove": "移除",
-        "remove_label": "移除远程服务器的 {{name}} 登录",
+        "remove_label": "移除 {{productName}} 服务器的 {{name}} 登录",
         "open_page": "打开登录页面",
         "code_label": "登录页面显示的代码（如有）",
         "send_code": "发送代码",
@@ -20048,7 +20048,7 @@
         "pick_color": "选择品牌颜色",
         "saving": "正在保存…"
       },
-      "embedding": {
+      "embed": {
         "owner_only": "只有此 Crew 的所有者可以管理嵌入。",
         "load_failed": "无法加载嵌入设置。",
         "save_failed": "无法保存嵌入设置。",
@@ -21563,7 +21563,7 @@
       "branding": {
         "label": "品牌"
       },
-      "embedding": {
+      "embed": {
         "label": "嵌入"
       }
     },
@@ -22505,8 +22505,8 @@
     "managementHintBoxd": "每个对话都有自己的 boxd 机器，它保存文件，空闲时休眠。如果你归档对话，机器会休眠，7 天后会移除该机器及其文件。",
     "computeSurvivesStopMicroVm": "不确定？保持开启，除非此模板的文件会在工作区停止时丢失。",
     "checkCoderLogin": "要登录，请在本机的终端中运行 <code>coder login</code>。",
-    "remoteServer": {
-      "title": "远程服务器",
+    "connectedServer": {
+      "title": "{{productName}} 服务器",
       "pools": "运行器",
       "noPools": "{{name}} 上没有你可用的运行器。",
       "free": "{{free}} 个空闲"
@@ -23265,7 +23265,7 @@
       "message": "此控制台的访问权限不包括{{component}}。请联系 {{productName}} 的管理员开启。"
     }
   },
-  "privateCrews": {
+  "kiroCrewServer": {
     "account": {
       "dark": "深色模式",
       "light": "浅色模式",

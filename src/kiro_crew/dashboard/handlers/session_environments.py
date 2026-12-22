@@ -86,15 +86,15 @@ def _profiles() -> list[dict[str, object]]:
 
 
 async def _server_pool_rows() -> list[dict[str, object]]:
-    """The pools and shared folders of every connected Private Shared Crews server, as rows."""
-    from kiro_crew.private_servers import folder_choices, pool_choices
+    """The pools and shared folders of every connected Kiro Crew Server, as rows."""
+    from kiro_crew.connected_servers import folder_choices, pool_choices
 
     try:
         pools, folders = await asyncio.gather(
             pool_choices.picker_rows(), folder_choices.picker_rows()
         )
     except Exception:  # noqa: BLE001 -- an unreadable server list offers no pool
-        logger.warning("private servers: pools unreadable", exc_info=True)
+        logger.warning("Kiro Crew Servers: pools unreadable", exc_info=True)
         return []
     return [*pools, *folders]
 
@@ -118,7 +118,7 @@ def _profile_name(profile: str, profiles: list[dict[str, object]], placement: di
             return _server_row_label(row) if row.get("server") else str(row.get("name") or profile)
     if placement.get("label"):
         return str(placement["label"])
-    from kiro_crew.private_servers import folder_choices, pool_choices, store
+    from kiro_crew.connected_servers import folder_choices, pool_choices, store
 
     parsed = pool_choices.parse_choice_id(profile) or folder_choices.parse_choice_id(profile)
     if parsed is not None:
@@ -138,8 +138,8 @@ def _runs_on(
 
     A shared folder's listed row follows its lease, so its runner wins; else the
     runner the chat's live runtime is piped to. ``runner`` is empty until one is known."""
-    from kiro_crew.private_servers import folder_choices, pool_choices
-    from kiro_crew.private_servers.runner_engine import attached_session
+    from kiro_crew.connected_servers import folder_choices, pool_choices
+    from kiro_crew.connected_servers.runner_engine import attached_session
 
     row = next((r for r in profiles if r.get("id") == profile), {})
     live = attached_session(session_key)
@@ -624,13 +624,13 @@ async def api_chat_slot_environment_get(request: web.Request) -> web.Response:
         except SessionEnvironmentUnavailable as exc:
             return web.json_response({"error": str(exc), "code": "choices_unreadable"}, status=500)
     profiles = await asyncio.to_thread(_profiles)
-    from kiro_crew.private_servers.runner_engine import attached as runner_attached
+    from kiro_crew.connected_servers.runner_engine import attached as runner_attached
     from kiro_crew.session_environment import remote_workspace_for, start_progress
 
     slot = request.app["state"]._slots.get(request.match_info["slot"])
     if session_environments_enabled():
-        # A connected Private Shared Crews server's pools, read live; none while
-        # their switches are off (private_servers.flag).
+        # A connected Kiro Crew Server's pools, read live; none while
+        # their switches are off (connected_servers.flag).
         # A shared session is one chat to open, not a place to start another: it is
         # listed only for a chat already in it.
         profiles = profiles + [
@@ -929,7 +929,7 @@ async def api_chat_slot_environment_put(request: web.Request) -> web.Response:
         from kiro_crew.session_environment import session_environments_enabled
 
         if profile not in known and session_environments_enabled():
-            from kiro_crew.private_servers.pool_choices import PROVIDER_ID as POOL_PROVIDER
+            from kiro_crew.connected_servers.pool_choices import PROVIDER_ID as POOL_PROVIDER
 
             for row in await _server_pool_rows():
                 if str(row["id"]) == profile:
@@ -939,8 +939,8 @@ async def api_chat_slot_environment_put(request: web.Request) -> web.Response:
                         placement = {**(placement or {}), "label": label}
             # A shared folder row may name one of the folder's sessions to join
             # (a session someone else started); none starts a new one.
-            from kiro_crew.private_servers.folder_choices import PROVIDER_ID as FOLDER_PROVIDER
-            from kiro_crew.private_servers.folder_choices import is_session_key
+            from kiro_crew.connected_servers.folder_choices import PROVIDER_ID as FOLDER_PROVIDER
+            from kiro_crew.connected_servers.folder_choices import is_session_key
 
             joined = body.get("folderSession")
             if joined is not None:

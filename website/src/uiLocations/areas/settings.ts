@@ -67,9 +67,9 @@ export const LOCATIONS = {
     },
     placements: [{ surface: 'settings', parent: 'settings.tab.memory', entry: 'tab' }],
   },
-  // Settings > Embedding, Host keys: registers a host console's backend and
+  // Settings > Embed, Host keys: registers a host console's backend and
   // shows its minting key once.
-  'embedding.add-host': {
+  'embed.add-host': {
     kind: 'button',
     terms: {
       en: [
@@ -78,16 +78,16 @@ export const LOCATIONS = {
       ],
       'zh-CN': ['嵌入密钥', '主机密钥', '创建嵌入密钥', '在我的控制台中嵌入仪表板'],
     },
-    placements: [{ surface: 'settings', parent: 'settings.tab.embedding', entry: 'content' }],
+    placements: [{ surface: 'settings', parent: 'settings.tab.embed', entry: 'content' }],
   },
-  // Settings > Embedding, Try it: mints one short-lived token and an HTML snippet.
-  'embedding.try-it': {
+  // Settings > Embed, Try it: mints one short-lived token and an HTML snippet.
+  'embed.try-it': {
     kind: 'button',
     terms: {
       en: ['embed snippet', 'iframe snippet', 'try embedding', 'embed code', 'test the embed', 'get embed html'],
       'zh-CN': ['嵌入代码', '试用嵌入', 'iframe 代码', '测试嵌入'],
     },
-    placements: [{ surface: 'settings', parent: 'settings.tab.embedding', entry: 'content' }],
+    placements: [{ surface: 'settings', parent: 'settings.tab.embed', entry: 'content' }],
   },
   // Settings > Memory, the page's own Settings tab (a gear on a phone): how
   // history is summarized and kept, and the embedding model. A control on it

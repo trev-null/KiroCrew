@@ -8,12 +8,12 @@ export interface SessionEnvironmentProfile {
   workdir: string
   /** Template name, what tells two profiles apart; older gateways omit it. */
   template?: string
-  /** A connected server's runner pool (provider `private_server_pool`): the
+  /** A connected server's runner pool (provider `connected_server_pool`): the
    *  server's name, its runners free now, and the kinds of machine in it. */
   server?: string
   free?: number | null
   machines?: string
-  /** A connected server's shared folder (provider `private_server_folder`): the
+  /** A connected server's shared folder (provider `connected_server_folder`): the
    *  pool its chats run on. */
   pool_name?: string | null
 }

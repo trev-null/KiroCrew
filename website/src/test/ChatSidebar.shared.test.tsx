@@ -3,7 +3,7 @@ import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { http, HttpResponse } from 'msw'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { server } from '../../integration/mocks/server'
-import type { PrivateServerFolder, PrivateServerFolderSession, SlotEnvironment } from '../api/client'
+import type { ConnectedServerFolder, ConnectedServerFolderSession, SlotEnvironment } from '../api/client'
 import SessionEnvironmentChip from '../components/SessionEnvironmentChip'
 import ChatSidebar from '../pages/ChatSidebar'
 import { useAppSelector } from '../store'
@@ -18,9 +18,9 @@ const ada = { id: 'm-ada', name: 'Ada', email: 'ada@corp.example' }
 const bea = { id: 'm-bea', name: 'Bea', email: 'bea@corp.example' }
 const now = Date.UTC(2026, 11, 1, 12) / 1000
 
-const session = (id: string, folder_id: string, title: string, created_by = ada): PrivateServerFolderSession =>
+const session = (id: string, folder_id: string, title: string, created_by = ada): ConnectedServerFolderSession =>
   ({ id, folder_id, title, created_by, last_sender: null, last_active_at: now, turns: 1 })
-const folder = (over: Partial<PrivateServerFolder>): PrivateServerFolder => ({
+const folder = (over: Partial<ConnectedServerFolder>): ConnectedServerFolder => ({
   id: SITE, name: 'Website', owner: ada, mine: false, can_manage: false, can_open: true, pool_id: 'p-x', pool_name: 'Build',
   lease_id: null, lease_state: null, runner_name: null, ...over,
 })
@@ -30,8 +30,8 @@ const standalone = folder({ id: LAUNCH, name: 'Plan the launch', kind: 'session'
 
 interface World {
   slots?: ChatSlot[]
-  shared?: PrivateServerFolder[]
-  sessions?: PrivateServerFolderSession[] | 'fails'
+  shared?: ConnectedServerFolder[]
+  sessions?: ConnectedServerFolderSession[] | 'fails'
   shares?: { enabled?: boolean; folders?: string[]; sessions?: string[]; joined?: Record<string, unknown> }
   teammates?: Record<string, unknown>
 }
@@ -47,11 +47,11 @@ function renderSidebar({ slots = [], shared = [], sessions = [header], shares = 
     http.get('*/api/chat/folders', () => HttpResponse.json([
       { id: 'local-1', name: 'Site', order: 0 }, { id: 'local-2', name: 'Other', order: 1 }, { id: 'local-3', name: 'Deep', order: 0, parent_id: 'local-1' },
     ])),
-    http.get('*/api/private-servers', () => HttpResponse.json({ servers: [{ id: SID, url: 'https://a.example.com', name: 'A', signedIn: true, member: bea }] })),
-    http.get('*/api/private-servers/shares', () => HttpResponse.json({ enabled: true, folders: [], sessions: [], joined: {}, ...shares })),
-    http.get('*/api/private-servers/shares/chats', () => HttpResponse.json({ folders: teammates })),
-    http.get(`*/api/private-servers/${SID}/folders`, () => HttpResponse.json({ folders: shared, pools: [] })),
-    http.get(`*/api/private-servers/${SID}/folders/${SITE}/sessions`, () => (sessions === 'fails'
+    http.get('*/api/connected-servers', () => HttpResponse.json({ servers: [{ id: SID, url: 'https://a.example.com', name: 'A', signedIn: true, member: bea }] })),
+    http.get('*/api/connected-servers/shares', () => HttpResponse.json({ enabled: true, folders: [], sessions: [], joined: {}, ...shares })),
+    http.get('*/api/connected-servers/shares/chats', () => HttpResponse.json({ folders: teammates })),
+    http.get(`*/api/connected-servers/${SID}/folders`, () => HttpResponse.json({ folders: shared, pools: [] })),
+    http.get(`*/api/connected-servers/${SID}/folders/${SITE}/sessions`, () => (sessions === 'fails'
       ? HttpResponse.json({ error: 'no', code: 'UNREACHABLE' }, { status: 502 }) : HttpResponse.json({ sessions }))),
   )
   return renderWithProviders(
@@ -82,7 +82,7 @@ function recordOpen() {
 
 /** A gateway whose new chat runs here until its PUT, which answers once `save(ok)` is called. */
 function gatewayWithNewChat() {
-  let env: SlotEnvironment = { profile: null, profiles: [{ id: `${SID}_p-x`, name: 'Build', provider: 'private_server_pool', workdir: '', server: 'A', free: 1 }] }
+  let env: SlotEnvironment = { profile: null, profiles: [{ id: `${SID}_p-x`, name: 'Build', provider: 'connected_server_pool', workdir: '', server: 'A', free: 1 }] }
   let save!: (ok: boolean) => void
   const saved = new Promise<boolean>(resolve => { save = resolve })
   server.use(
@@ -91,7 +91,7 @@ function gatewayWithNewChat() {
     http.put('*/api/chat/slots/:slot/environment', async ({ request }) => {
       const { profile } = await request.json() as { profile: string }
       if (!await saved) return HttpResponse.json({ error: 'refused' }, { status: 500 })
-      env = { ...env, profile, provider: 'private_server_folder', runs_on: { pool: 'Build', runner: 'docker-runner', server: 'A' } }
+      env = { ...env, profile, provider: 'connected_server_folder', runs_on: { pool: 'Build', runner: 'docker-runner', server: 'A' } }
       return HttpResponse.json({ profile, applies: 'next_start' })
     }),
     http.post('*/catch-up', () => HttpResponse.json({ added: 0 })),

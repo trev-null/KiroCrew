@@ -102,15 +102,15 @@ def _extra_frame_ancestors(
 
     An embed token (Crew Anywhere) adds its ``embed_origin`` the same way, exact and
     signed, and only while embedding is on and the origin is still allowed
-    (docs/system-specs/modules/embedding.md).
+    (docs/system-specs/modules/embed.md).
     """
-    from kiro_crew.embedding.policy import frame_origin
+    from kiro_crew.embed.policy import frame_origin
 
     port = _embed_parent_port(request, app)
     ancestors = parent_port_frame_ancestors(port) if port is not None else []
     # Crew Anywhere: the one console origin an embed token names, published by the
     # auth middleware only after it re-checked the origin against the live
-    # ``dashboard.embedding.allowed_origins`` (embedding/policy.py), so removing an
+    # ``dashboard.embed.allowed_origins`` (embed/policy.py), so removing an
     # origin stops its framing at the next request.
     embed_origin = frame_origin(request)
     if embed_origin:

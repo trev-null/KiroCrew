@@ -138,9 +138,9 @@ from kiro_crew.dashboard.token_secret import (  # noqa: F401  # re-exports
     _get_secret,
     _load_or_create_secret,
 )
-from kiro_crew.embedding import policy as _embed_policy
-from kiro_crew.embedding.claims import carried_embed_claims as _carried_embed_claims
-from kiro_crew.embedding.claims import embed_refresh_kwargs as _embed_refresh_kwargs
+from kiro_crew.embed import policy as _embed_policy
+from kiro_crew.embed.claims import carried_embed_claims as _carried_embed_claims
+from kiro_crew.embed.claims import embed_refresh_kwargs as _embed_refresh_kwargs
 from kiro_crew.sel import sel as _sel_fn
 from kiro_crew.shared_crew.identity import publish_actor
 
@@ -1092,7 +1092,7 @@ def token_auth_middleware(
 
         # A console backend's server-to-server embed mint: it holds a host key in
         # ``Authorization: Bearer kce_...`` and no dashboard credential, and the
-        # handler verifies that key itself (embedding/routes.py).
+        # handler verifies that key itself (embed/routes.py).
         if _embed_policy.is_host_key_mint(request):
             return await handler(request)  # type: ignore[operator]
 
@@ -1266,7 +1266,7 @@ def token_auth_middleware(
                 _efp = data.get("embed_forward_port")
                 if isinstance(_efp, str) and _efp:
                     _embed_forward_port = _efp
-                # Crew Anywhere's embed claims (embedding/claims.py), carried as a
+                # Crew Anywhere's embed claims (embed/claims.py), carried as a
                 # set for the same reason: the session minted below must still be
                 # an embedded one.
                 _embed_carry = _carried_embed_claims(data)
@@ -1487,7 +1487,7 @@ def token_auth_middleware(
         if _scope_deny is not None:
             return _scope_deny
         # An embed token's live revocation check and owner-admin refusal
-        # (embedding/policy.py), judged on the session this request now holds.
+        # (embed/policy.py), judged on the session this request now holds.
         _embed_deny = await _embed_policy.enforce_embed_scope(request, session_token, path)
         if _embed_deny is not None:
             return _embed_deny
@@ -1509,7 +1509,7 @@ def token_auth_middleware(
             # TLS-terminating tunnel/proxy — see is_https_request): localhost
             # plain HTTP must not set it or the browser refuses to send it
             # back. An embedded session over HTTPS is SameSite=None; Secure;
-            # Partitioned instead (embedding/policy.py cookie_attrs).
+            # Partitioned instead (embed/policy.py cookie_attrs).
             _embed_policy.set_auth_cookie(
                 resp,
                 request,
@@ -1758,6 +1758,7 @@ if TYPE_CHECKING:  # every owner-defined name in _EXPORTS, for type checkers and
         _SELF_AUTH_WEBHOOK_METHODS,
         AGENT_HOOK_PATH,
         AGENT_HOOK_STATUS_PATH,
+        CONNECTED_SERVER_CALLBACK_PATH,
         CONNECTOR_CONNECT_PATH,
         CREW_OAUTH_CALLBACK_PATH,
         CSRF_EXEMPT_EXACT_METHODS,
@@ -1769,7 +1770,6 @@ if TYPE_CHECKING:  # every owner-defined name in _EXPORTS, for type checkers and
         LOCAL_AUTH_REVOKE_PATH,
         LOCAL_AUTH_TOKEN_PATH,
         POD_HOST_SIGN_IN_PATHS,
-        PRIVATE_SERVER_CALLBACK_PATH,
         RELAY_VIEWER_TOKEN_PATH,
         SPA_FALLBACK_EXCLUDED_PREFIXES,
         TEAMS_WEBHOOK_PATH,

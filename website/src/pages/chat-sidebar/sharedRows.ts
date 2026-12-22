@@ -1,4 +1,4 @@
-/** What people share through a Private Shared Crews server, as this sidebar lists it.
+/** What people share through a Kiro Crew Server, as this sidebar lists it.
  *
  *  A chat someone else shared, and a teammate's chat in a folder you share, is an
  *  ordinary session row: it is filtered, sorted, dated and searched with the rest.
@@ -12,10 +12,10 @@
 import { useCallback, useMemo, useRef, useState } from 'react'
 import { useMutation, useQueries, useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
-import { api, type PrivateServerFolder, type PrivateServerFolderSession } from '../../api/client'
+import { api, type ConnectedServerFolder, type ConnectedServerFolderSession } from '../../api/client'
 import type { JoinedSession, TeammateChats } from '../../api/client/instances'
 import { SHARES_KEY, useSharing } from '../../components/ShareDialog'
-import { privateServerErrorCode, privateServerRefusalText, usePrivateServers } from '../../hooks/usePrivateServers'
+import { connectedServerErrorCode, connectedServerRefusalText, useConnectedServers } from '../../hooks/useConnectedServers'
 import { createChatForView, showCreatedChat } from '../../lib/createdChatView'
 import { useAppDispatch, useAppStore } from '../../store'
 import { refreshSlot } from '../../store/chat/slotRefresh'
@@ -40,14 +40,14 @@ export const isSharedFolderRowId = (id: string | undefined) => !!id && id.starts
 export interface SharedFolderRow {
   id: string
   serverId: string
-  folder: PrivateServerFolder
+  folder: ConnectedServerFolder
   /** Its chats could not be read: why. */
   failure: string | null
 }
 
 const personName = (p: { name: string; email: string }) => p.name || p.email
 
-function sharedRow(serverId: string, folderId: string, session: PrivateServerFolderSession, title: string, container?: string): Slot {
+function sharedRow(serverId: string, folderId: string, session: ConnectedServerFolderSession, title: string, container?: string): Slot {
   const key = `${SHARED_PREFIX}${serverId}:${session.id}`
   const by = personName(session.created_by)
   return {
@@ -68,9 +68,9 @@ const NO_SHARES: ReadonlySet<string> = new Set()
 const NO_TEAMMATES: Record<string, TeammateChats> = {}
 
 /** Module-level, so react-query keeps one combined answer while nothing in it changed. */
-const listsOf = (results: UseQueryResult<{ folders: PrivateServerFolder[] }>[]) => results.map(r => r.data?.folders ?? null)
-const sessionsOf = (results: UseQueryResult<{ sessions: PrivateServerFolderSession[] }>[]) =>
-  results.map(r => ({ sessions: r.data?.sessions ?? null, failed: r.isError && !r.data ? privateServerErrorCode(r.error) : null }))
+const listsOf = (results: UseQueryResult<{ folders: ConnectedServerFolder[] }>[]) => results.map(r => r.data?.folders ?? null)
+const sessionsOf = (results: UseQueryResult<{ sessions: ConnectedServerFolderSession[] }>[]) =>
+  results.map(r => ({ sessions: r.data?.sessions ?? null, failed: r.isError && !r.data ? connectedServerErrorCode(r.error) : null }))
 
 /** Every shared chat and folder the sidebar draws. `slots` is every chat open here. */
 export function useSharedRows({ slots, folders, onSelectSlot }: {
@@ -80,13 +80,13 @@ export function useSharedRows({ slots, folders, onSelectSlot }: {
 }) {
   const queryClient = useQueryClient()
   const sharing = useSharing(REFRESH_MS)
-  const { servers } = usePrivateServers(sharing.available)
+  const { servers } = useConnectedServers(sharing.available)
   const signedIn = useMemo(
     () => (sharing.available ? servers.filter(s => s.signedIn).map(s => s.id) : NO_SERVERS),
     [sharing.available, servers])
   const lists = useQueries({
     queries: signedIn.map(id => ({
-      queryKey: foldersKey(id), queryFn: () => api.privateServerFolders(id), staleTime: REFRESH_MS, refetchInterval: REFRESH_MS,
+      queryKey: foldersKey(id), queryFn: () => api.connectedServerFolders(id), staleTime: REFRESH_MS, refetchInterval: REFRESH_MS,
     })),
     combine: listsOf,
   })
@@ -97,7 +97,7 @@ export function useSharedRows({ slots, folders, onSelectSlot }: {
   const sessions = useQueries({
     queries: otherFolders.map(({ serverId, folder }) => ({
       queryKey: [...foldersKey(serverId), folder.id, 'sessions'],
-      queryFn: () => api.privateServerFolderSessions(serverId, folder.id),
+      queryFn: () => api.connectedServerFolderSessions(serverId, folder.id),
       staleTime: REFRESH_MS,
       refetchInterval: REFRESH_MS,
     })),
@@ -106,7 +106,7 @@ export function useSharedRows({ slots, folders, onSelectSlot }: {
   const sharesFolders = sharing.available && sharing.folders.size > 0
   const teammates = useQuery({
     queryKey: TEAMMATE_CHATS_KEY,
-    queryFn: () => api.privateServerTeammateChats(),
+    queryFn: () => api.connectedServerTeammateChats(),
     enabled: sharesFolders,
     retry: false,
     refetchInterval: TEAMMATES_REFRESH_MS,
@@ -131,7 +131,7 @@ export function useSharedRows({ slots, folders, onSelectSlot }: {
   const rows = useMemo(() => {
     const opened = new Set(openedIds.split('\n'))
     const out: Slot[] = []
-    const add = (serverId: string, folderId: string, session: PrivateServerFolderSession, title: string, container?: string) => {
+    const add = (serverId: string, folderId: string, session: ConnectedServerFolderSession, title: string, container?: string) => {
       if (!opened.has(session.id)) out.push(sharedRow(serverId, folderId, session, title, container))
     }
     for (const { serverId, folder } of others) if (folder.session) add(serverId, folder.id, folder.session, folder.name)
@@ -146,7 +146,7 @@ export function useSharedRows({ slots, folders, onSelectSlot }: {
 
   const sharedFolders = useMemo<SharedFolderRow[]>(() => otherFolders.map(({ serverId, folder }, i) => ({
     id: sharedFolderRowId(serverId, folder.id), serverId, folder,
-    failure: sessions[i]?.failed != null ? privateServerRefusalText(sessions[i].failed) : null,
+    failure: sessions[i]?.failed != null ? connectedServerRefusalText(sessions[i].failed) : null,
   })), [otherFolders, sessions])
 
   /** Open chat -> the shared folder it was opened from, for the ones filed in no folder of yours. */
@@ -192,7 +192,7 @@ export function useSharedRows({ slots, folders, onSelectSlot }: {
         if (session) {
           // The chat carries the shared session's name; one not named yet gets it later.
           if (title) await api.renameSlot(key, title)
-          const { added } = await api.privateServerCatchUp(serverId, folderId, session, key)
+          const { added } = await api.connectedServerCatchUp(serverId, folderId, session, key)
           if (added || title) void dispatch(refreshSlot(key))
         }
       } catch (err) {
@@ -229,7 +229,7 @@ export function useSharedRows({ slots, folders, onSelectSlot }: {
     /** Your folders that hold a teammate's chat. */
     teammateFolders,
     openRow, newChatIn, opening: isPending,
-    openError: open.error ? privateServerRefusalText(privateServerErrorCode(open.error)) : null, clearOpenError: reset,
+    openError: open.error ? connectedServerRefusalText(connectedServerErrorCode(open.error)) : null, clearOpenError: reset,
     collapsed, toggleCollapsed, expand,
   }
 }

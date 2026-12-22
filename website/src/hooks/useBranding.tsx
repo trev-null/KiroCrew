@@ -102,8 +102,8 @@ export function BrandingProvider({ children }: { children: ReactNode }) {
 
 /**
  * Branding a host already holds, for a surface that is not a gateway's
- * dashboard and so has no `GET /api/dashboard/branding` to read: the Private
- * Shared Crews portal maps its server's `GET /api/v1/info` onto it. Every
+ * dashboard and so has no `GET /api/dashboard/branding` to read: the Kiro
+ * Crew Server portal maps its server's `GET /api/v1/info` onto it. Every
  * reader (`useBranding`, `useWhiteLabel`, the rail's brand row) then sees the
  * host's name, logo and white label exactly as a gateway's would.
  */

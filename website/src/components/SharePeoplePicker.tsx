@@ -6,18 +6,18 @@
  * once are added together.
  *
  * Suggestions come from the server the share is on
- * (`GET /api/private-servers/shares/people`, the server's `/directory`); none
+ * (`GET /api/connected-servers/shares/people`, the server's `/directory`); none
  * come up until a server is known.
  */
 import { useId, useState, type KeyboardEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQuery } from '@tanstack/react-query'
 import { Mail, UserRound, Users } from 'lucide-react'
-import { api, type PrivateServerFolderShare } from '../api/client'
+import { api, type ConnectedServerFolderShare } from '../api/client'
 import { useDebouncedValue } from '../hooks/useDebouncedValue'
 import { Btn, Input } from './ui'
 
-export interface Person { type: PrivateServerFolderShare['type']; id: string; label: string; detail?: string }
+export interface Person { type: ConnectedServerFolderShare['type']; id: string; label: string; detail?: string }
 
 /** People typed into the box: split on commas, spaces or new lines; only addresses. */
 export function emailsIn(text: string): string[] {
@@ -63,8 +63,8 @@ export function SharePeoplePicker({
   const pasted = emailsIn(typed)
   const searching = query.length > 0 && pasted.length <= 1 && !!serverId
   const found = useQuery({
-    queryKey: ['private-servers', 'shares', 'people', serverId, query],
-    queryFn: ({ signal }) => api.privateServerSharePeople(serverId, query, signal),
+    queryKey: ['connected-servers', 'shares', 'people', serverId, query],
+    queryFn: ({ signal }) => api.connectedServerSharePeople(serverId, query, signal),
     enabled: searching,
     staleTime: 30_000,
     retry: false,

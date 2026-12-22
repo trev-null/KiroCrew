@@ -514,8 +514,8 @@ def test_every_vm_provider_is_wired_to_launch_and_the_move_guard():
     # a shared folder on that server, which runs on the folder's own lease.
     assert session_launch.CHOICE_PROVIDERS == frozenset(se.PROVIDER_IDS) | {
         session_launch.CONNECTED_COMPUTER_PROVIDER_ID,
-        session_launch.PRIVATE_SERVER_POOL_PROVIDER_ID,
-        session_launch.PRIVATE_SERVER_FOLDER_PROVIDER_ID,
+        session_launch.CONNECTED_SERVER_POOL_PROVIDER_ID,
+        session_launch.CONNECTED_SERVER_FOLDER_PROVIDER_ID,
     }
     # The boot check reads VM_REGISTRY_FILES; each class uses the same path.
     assert set(se.VM_REGISTRY_FILES) == set(wired)

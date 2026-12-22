@@ -13,7 +13,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 import kiro_crew.subagent as sa
-from kiro_crew.private_servers import hosted_sessions
+from kiro_crew.connected_servers import hosted_sessions
 from kiro_crew.testing.wait import async_wait_until
 
 GIB = 1024**3

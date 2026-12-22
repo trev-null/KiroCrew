@@ -8885,10 +8885,10 @@
       "message_normal": "YOLO se movió a Ajustes > Seguridad, donde está desactivado. La política de tu organización no permite Confianza, así que tus chats siguen en Normal y preguntan antes de cada herramienta.",
       "dismiss_failed": "No se pudo guardar que cerraste este aviso, así que puede volver a aparecer."
     },
-    "privateServers": {
+    "connectedServers": {
       "connect_button": "Conectar un servidor",
-      "connect_title": "Conectarse a un servidor privado",
-      "connect_desc": "Introduce la dirección del servidor de Crews de tu organización. Tu administrador puede dártela.",
+      "connect_title": "Conectarse a un servidor de {{productName}}",
+      "connect_desc": "Introduce la dirección del servidor de {{productName}} de tu organización. Tu administrador puede dártela.",
       "address_label": "Dirección del servidor",
       "continue": "Continuar",
       "sign_in_desc": "Inicia sesión en {{name}} en una pestaña nueva y luego permite que {{productName}} use tu cuenta.",
@@ -8906,9 +8906,9 @@
       "disconnect_title": "¿Desconectarse de «{{name}}»?",
       "disconnect_body": "{{productName}} cierra la sesión en el servidor y lo olvida. Los chats no podrán usar sus runners hasta que vuelvas a conectarte.",
       "signed_out": "{{name}} ya no acepta este inicio de sesión. Vuelve a conectarte para usar sus runners.",
-      "list_failed": "No se pudieron cargar tus servidores privados.",
+      "list_failed": "No se pudieron cargar tus servidores de {{productName}}.",
       "refusal_invalid_url": "Introduce la dirección del servidor, por ejemplo https://shared.example.com.",
-      "refusal_not_a_server": "Esa dirección no es un servidor de Crews. Compruébala con tu administrador.",
+      "refusal_not_a_server": "Esa dirección no es un servidor de {{productName}}. Compruébala con tu administrador.",
       "refusal_unreachable": "No se puede contactar con ese servidor. Comprueba la dirección y tu red.",
       "refusal_signed_out": "El servidor ya no acepta este inicio de sesión. Vuelve a conectarte.",
       "refusal_flow_expired": "Este inicio de sesión caducó. Empieza de nuevo.",
@@ -8927,7 +8927,7 @@
       "harness_not_shared": "No compartido",
       "share_notice": "Al conectar todavía no se comparte nada. Si activas el uso compartido, tus inicios de sesión de agente de Agent Harness (claves de API y tokens de cuenta) se envían a {{name}}, para que los chats en sus runners inicien sesión como tú."
     },
-    "privateServerDesktopRunner": {
+    "connectedServerDesktopRunner": {
       "label": "Ejecutar mi trabajo en este equipo",
       "hint": "Cuando tú o tu agente envían un chat o un paso a tu escritorio en este servidor, se ejecuta aquí, como tú. Solo llega aquí tu propio trabajo.",
       "ready": "Listo como {{name}}",
@@ -8935,7 +8935,7 @@
       "signed_out": "Vuelve a conectarte para ejecutar trabajo aquí.",
       "failed": "El servidor no aceptó este equipo. Lo intentará de nuevo en unos minutos."
     },
-    "privateServerIdle": {
+    "connectedServerIdle": {
       "label": "Liberar un runner cuando termina el trabajo (minutos)",
       "hint": "Devuelve antes un runner a este servidor cuando termine tu trabajo en él. Déjalo vacío para usar el límite del servidor.",
       "server_after": "Este servidor lo libera tras {{n}} minutos como máximo.",
@@ -14195,13 +14195,13 @@
         "title": "Créditos"
       },
       "remoteSignIn": {
-        "title": "Inicio de sesión para servidores remotos",
+        "title": "Inicio de sesión para servidores de {{productName}}",
         "signed_in": "Sesión iniciada",
         "not_signed_in": "Sin sesión iniciada",
         "sign_in": "Iniciar sesión con tu cuenta de {{name}}",
         "sign_in_again": "Volver a iniciar sesión",
         "remove": "Quitar",
-        "remove_label": "Quitar el inicio de sesión de {{name}} para servidores remotos",
+        "remove_label": "Quitar el inicio de sesión de {{name}} para servidores de {{productName}}",
         "open_page": "Abrir la página de inicio de sesión",
         "code_label": "Código de la página de inicio de sesión, si muestra uno",
         "send_code": "Enviar código",
@@ -20988,7 +20988,7 @@
         "pick_color": "Elegir un color de marca",
         "saving": "Guardando…"
       },
-      "embedding": {
+      "embed": {
         "owner_only": "Solo el propietario de este Crew puede gestionar la integración.",
         "load_failed": "No se pudieron cargar los ajustes de integración.",
         "save_failed": "No se pudieron guardar los ajustes de integración.",
@@ -22595,7 +22595,7 @@
       "branding": {
         "label": "Marca"
       },
-      "embedding": {
+      "embed": {
         "label": "Integración"
       }
     },
@@ -23553,8 +23553,8 @@
     "managementHintBoxd": "Cada chat tiene su propia máquina boxd, que conserva sus archivos e hiberna cuando está inactiva. Si archivas el chat, la máquina hiberna, y 7 días después se quitan la máquina y sus archivos.",
     "computeSurvivesStopMicroVm": "¿No estás seguro? Déjalo activado, salvo que los archivos de esta plantilla se pierdan cuando un espacio de trabajo se detiene.",
     "checkCoderLogin": "Para iniciar sesión, ejecuta <code>coder login</code> en una terminal de esta máquina.",
-    "remoteServer": {
-      "title": "Servidores remotos",
+    "connectedServer": {
+      "title": "Servidores de {{productName}}",
       "pools": "Runners",
       "noPools": "No hay runners que puedas usar en {{name}}.",
       "free": "{{free}} libres"
@@ -24327,7 +24327,7 @@
       "message": "El acceso de esta consola no incluye {{component}}. Pide al administrador de {{productName}} que lo permita."
     }
   },
-  "privateCrews": {
+  "kiroCrewServer": {
     "account": {
       "dark": "Modo oscuro",
       "light": "Modo claro",

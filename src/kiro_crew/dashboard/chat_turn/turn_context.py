@@ -394,7 +394,7 @@ class TurnContext(NamedTuple):
 
 
 #: The contract line of an entry marked ``conversation``: turns other people ran in
-#: this chat (``private_servers.incoming``). The user sees them too, so the agent may
+#: this chat (``connected_servers.incoming``). The user sees them too, so the agent may
 #: speak of them, and they are other people's words, never the operator's.
 _CONVERSATION_FRAME_CONTRACT = (
     "This block is earlier conversation in this chat between other people and an agent, "

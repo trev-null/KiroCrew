@@ -1,4 +1,4 @@
-"""A harness's account sign-in for remote servers (``private_servers.remote_login``).
+"""A harness's account sign-in for Kiro Crew Servers (``connected_servers.remote_login``).
 
 The command's terminal is a scripted stand-in fed with output captured from
 ``claude setup-token`` 2.1.x, so these tests read the address and the token from
@@ -20,10 +20,8 @@ from aiohttp import web
 from aiohttp.test_utils import TestClient, TestServer
 
 from kiro_crew.agent_sdk.host_auth import CLAUDE_CODE_OAUTH_TOKEN_ENV, remote_logins
-from kiro_crew.dashboard.handlers import harness_remote_login as routes
-from kiro_crew.dashboard.handlers import private_servers as ps
-from kiro_crew.private_servers import harness_profile, remote_login
-from kiro_crew.private_servers.remote_login import (
+from kiro_crew.connected_servers import harness_profile, remote_login
+from kiro_crew.connected_servers.remote_login import (
     CANCELLED,
     DONE,
     FAILED,
@@ -33,6 +31,8 @@ from kiro_crew.private_servers.remote_login import (
     plain_text,
     sign_in_address,
 )
+from kiro_crew.dashboard.handlers import connected_servers as ps
+from kiro_crew.dashboard.handlers import harness_remote_login as routes
 from kiro_crew.testing.synthetic_credentials import synth
 from kiro_crew.testing.wait import FALLBACK_TIMEOUT_SECS
 

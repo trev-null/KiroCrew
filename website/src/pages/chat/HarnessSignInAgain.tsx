@@ -5,12 +5,12 @@
  * own sign-ins keep their cards (`KiroSignInStrip`, `KiroCliSignInRow`).
  *
  * The row's `meta` (`chat_turn/sign_in_row.py`) says which harness, and, for a
- * chat on a connected Private Shared Crews server's runner, which server. Inline,
+ * chat on a connected Kiro Crew Server's runner, which server. Inline,
  * never a modal:
  *
  * - On a server's runner the harness runs on the sign-in this computer shared with
  *   the server, if it ever shared one, so the card signs in here (Claude Code's account sign-in
- *   for remote servers, `RemoteSignInCard`, when the harness has one) and shares
+ *   for Kiro Crew Servers, `RemoteSignInCard`, when the harness has one) and shares
  *   the new sign-in with that server as soon as it lands. *Share* sends what
  *   this computer has now, for a key that was changed in Agent Harness.
  * - On this machine it runs the harness's own sign-in command in the Terminal
@@ -28,13 +28,13 @@ import { api } from '../../api/client'
 import { acpBackendName } from '../../api/acpBackend'
 import ErrorNotice from '../../components/ErrorNotice'
 import { useKiroCliCanRunHere } from '../../components/KiroCliSignInInTerminal'
-import { harnessProfileKey } from '../../components/PrivateServerHarnessSignIns'
+import { harnessProfileKey } from '../../components/ConnectedServerHarnessSignIns'
 import { useRunInTerminal } from '../../components/RunInTerminalBtn'
 import { SettingsLink } from '../../components/SettingsLink'
 import { CopyCommandButton } from '../../components/settingRef/CopyCommandButton'
 import { useSlotRunsHere } from '../../components/sessionEnvironmentHooks'
 import { Btn } from '../../components/ui'
-import { privateServerErrorCode, privateServerRefusalText } from '../../hooks/usePrivateServers'
+import { connectedServerErrorCode, connectedServerRefusalText } from '../../hooks/useConnectedServers'
 import { withOriginLink } from '../../components/withOriginLink'
 import { AGENT_HARNESS_SETTINGS_TAB } from '../developer/kiroSignInLink'
 import { REMOTE_LOGINS_KEY, RemoteSignInCard } from '../developer/RemoteSignInCard'
@@ -101,11 +101,11 @@ function ServerSignIn({ signIn, resume }: { signIn: HarnessSignIn & { server: st
     retry: false,
   })
   const share = useMutation({
-    mutationFn: () => api.privateServerSetHarnessSignIn(server, harness, { fromThisComputer: true }),
+    mutationFn: () => api.connectedServerSetHarnessSignIn(server, harness, { fromThisComputer: true }),
     onSettled: () => void queryClient?.invalidateQueries({ queryKey: harnessProfileKey(server) }),
   })
   const accountSignIn = !!remote.data?.harnesses[harness]
-  const shareCode = share.error ? privateServerErrorCode(share.error) : ''
+  const shareCode = share.error ? connectedServerErrorCode(share.error) : ''
   return (
     <>
       <div className="text-danger text-[13px] leading-5 min-w-0" style={{ overflowWrap: 'anywhere' }}>
@@ -139,7 +139,7 @@ function ServerSignIn({ signIn, resume }: { signIn: HarnessSignIn & { server: st
           variant="inline"
           message={shareCode === 'NOTHING_LOCAL'
             ? t('pages.chat.harnessSignIn.nothing_here', { harness: name })
-            : privateServerRefusalText(shareCode)}
+            : connectedServerRefusalText(shareCode)}
           testId="harness-sign-in-share-failed"
         />
       )}

@@ -31,14 +31,14 @@ class _Choices:
     def resolve_choice(self, session_key: str) -> Optional[tuple[str, str, str]]:
         if self.choice is None:
             return None
-        return (self.choice, session_key, "private_server_pool")
+        return (self.choice, session_key, "connected_server_pool")
 
 
 @pytest.fixture
 def placed(monkeypatch: pytest.MonkeyPatch):
     """Set the chat's environment choice and harness; the server store knows one server."""
     import kiro_crew.session_environment as se
-    from kiro_crew.private_servers import store
+    from kiro_crew.connected_servers import store
 
     holder: dict[str, object] = {"choice": None, "harness": "claude"}
     monkeypatch.setattr(se, "_choices", lambda: _Choices(holder["choice"]))  # type: ignore[arg-type]
@@ -122,7 +122,7 @@ def test_a_row_is_still_written_when_the_chats_place_cannot_be_read(
 ) -> None:
     import kiro_crew.session_environment as se
     from kiro_crew.config import loader
-    from kiro_crew.private_servers import store
+    from kiro_crew.connected_servers import store
 
     def broken(*_args: object, **_kwargs: object) -> object:
         raise OSError("the disk went away")

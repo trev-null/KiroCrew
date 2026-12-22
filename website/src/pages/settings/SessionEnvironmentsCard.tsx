@@ -17,7 +17,7 @@ import { reportForError } from '../../utils/errorReport'
 import { secureRandomId } from '../../utils/secureId'
 import { safeHttpUrl } from '../../lib/safeUrl'
 import { BoxdIcon, CoderIcon, FlyIcon } from '../../components/BrandIcon'
-import { usePrivateServers } from '../../hooks/usePrivateServers'
+import { useConnectedServers } from '../../hooks/useConnectedServers'
 import Clickable from '../../components/Clickable'
 import ErrorNotice from '../../components/ErrorNotice'
 import InfoTip from '../../components/InfoTip'
@@ -124,13 +124,13 @@ interface ConfigResponse {
 type ProviderId = 'coder' | 'sprites' | 'boxd'
 const PROVIDERS: readonly ProviderId[] = ['coder', 'sprites', 'boxd']
 /** The picker's choices: the machine providers above, plus a Kiro Crew server
- * (a Private Shared Crews server), offered only while this build shows private
- * servers. A server keeps no profile in this form: its panel replaces the
+ * (a Kiro Crew Server), offered only while this build shows Kiro Crew
+ * Servers. A server keeps no profile in this form: its panel replaces the
  * steps below with the servers you are connected to. */
 type ProviderChoice = ProviderId | 'kirocrew'
 const CHOICES: readonly ProviderChoice[] = [...PROVIDERS, 'kirocrew']
 /** Lazy: only needed when the Kiro Crew Server choice is open. */
-const RemoteServerEnvironments = lazy(() => import('./RemoteServerEnvironments'))
+const ConnectedServerEnvironments = lazy(() => import('./ConnectedServerEnvironments'))
 const SETUP_DOCS: Record<ProviderId, string> = {
   coder: 'https://coder.com/docs/admin/setup',
   sprites: 'https://docs.sprites.dev',
@@ -776,14 +776,14 @@ export function SessionEnvironmentsCard() {
       : savedSpritesProfiles.length > 0 ? 'sprites'
         : savedBoxdProfiles.length > 0 ? 'boxd'
           : 'coder')
-  // The Kiro Crew Server choice, offered while this build shows private servers.
+  // The Kiro Crew Server choice, offered while this build shows Kiro Crew Servers.
   // It opens there by itself only when no machine provider has anything saved
   // and a server is already connected.
-  const privateServers = usePrivateServers(true)
-  const serverOffered = !privateServers.hidden
+  const connectedServers = useConnectedServers(true)
+  const serverOffered = !connectedServers.hidden
   const choice: ProviderChoice = providerChoice === 'kirocrew'
     ? (serverOffered ? 'kirocrew' : provider)
-    : providerChoice ?? (!machineSaved && serverOffered && privateServers.servers.length > 0 ? 'kirocrew' : provider)
+    : providerChoice ?? (!machineSaved && serverOffered && connectedServers.servers.length > 0 ? 'kirocrew' : provider)
   const onServer = choice === 'kirocrew'
   const choices = serverOffered ? CHOICES : PROVIDERS
   // Whether the open tab has anything saved for the check and the Manage list.
@@ -1011,7 +1011,7 @@ export function SessionEnvironmentsCard() {
       {onServer && (
         <div data-provider-panel="kirocrew" className="pt-3">
           <Suspense fallback={<p role="status" className="text-[13px] text-muted">{t('sessionEnvironments.loading')}</p>}>
-            <RemoteServerEnvironments />
+            <ConnectedServerEnvironments />
           </Suspense>
         </div>
       )}
