@@ -222,7 +222,9 @@ and posts its prompts and replies to the server (§5.11).
 sign-in is ever sent there. An agent whose sign-in cannot stay on the server does not start
 in a shared folder (§5.7). In a cloud sandbox the runner is inside the sandbox too, so
 another member's agent that takes it over could spend an account while that member's turn
-runs, without getting the credential.
+runs, without getting the credential. This is accepted as a limit of sharing a cloud
+sandbox. Running the runner as a separate user inside the sandbox is a possible later step;
+whether E2B and SPACE allow it has not been checked.
 Shared transcripts are readable by the server's operator, and removing a person does
 not take back what they have already received.
 
