@@ -45,7 +45,6 @@ MARKDOWN_PER_DIR: dict[str, int] = {
     "packages/crew-sdk/typescript": 1,
     "packages/crew-ui/typescript": 1,
     "packages/kirocrew-client-py": 1,
-    "packages/kirocrew-embed": 1,
     "packaging/kas-al2": 1,
     "packaging/kas-licenses/onnxruntime-node-1.21.0/node-addon-api-6.0.0": 1,
     "packaging/signing": 1,

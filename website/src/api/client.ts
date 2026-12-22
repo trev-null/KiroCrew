@@ -100,7 +100,6 @@ import { createDecisionsEndpoints } from './client/decisions'
 import { createMessagingEndpoints } from './client/messaging'
 import { createBrowserLiveEndpoints } from './client/browserLive'
 import { createSharedCrewEndpoints } from './client/sharedCrew'
-import { createEmbedEndpoints } from './client/embed'
 import type { DecisionsConsentData } from './client/decisions'
 import { resetCrewChatIdCache } from './chatCrewApi'
 import { registerModuleStateReset } from '../lib/moduleStateReset'
@@ -1725,7 +1724,6 @@ const decisions = createDecisionsEndpoints(transport)
 const messaging = createMessagingEndpoints(transport)
 const browserLive = createBrowserLiveEndpoints(transport)
 const sharedCrew = createSharedCrewEndpoints(transport)
-const embed = createEmbedEndpoints(transport)
 
 // Spread in the order the methods have always had, so the key order is
 // unchanged. A key two segments both defined would silently take the later
@@ -1767,7 +1765,6 @@ export const api = {
   ...security.policies,
   ...featureDiscovery.suggestions,
   ...themes.branding,
-  ...themes.whiteLabel,
   ...instances.registryAndTransfer,
   ...cloud.launcher,
   ...memory.memoryAndVectors,
@@ -1913,5 +1910,4 @@ export const api = {
   ...featureDiscovery.tips,
   ...browserLive.browserLive,
   ...sharedCrew.requests,
-  ...embed.embed,
 }

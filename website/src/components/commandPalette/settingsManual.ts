@@ -582,41 +582,6 @@ export const SETTINGS_MANUAL: ManualSettingEntry[] = [
     occurrence: 1,
     settingId: 'connections-oauth-client-google',
   },
-  // Settings > Branding and Settings > Embed fields whose control is a list
-  // of checkboxes or a file picker, which no Settings* primitive shapes. Each
-  // anchors on its SettingsField's `data-setting-label`.
-  {
-    id: 'branding.hidden-pages',
-    labelKey: 'pages.settings.brandingPanel.hidden_pages',
-    descriptionKey: 'pages.settings.brandingPanel.navigation_description',
-    tab: 'branding',
-    type: 'input',
-    occurrence: 1,
-  },
-  {
-    id: 'branding.logo',
-    labelKey: 'pages.settings.brandingPanel.logo',
-    descriptionKey: 'pages.settings.brandingPanel.assets_description',
-    tab: 'branding',
-    type: 'input',
-    occurrence: 1,
-  },
-  {
-    id: 'branding.favicon',
-    labelKey: 'pages.settings.brandingPanel.favicon',
-    descriptionKey: 'pages.settings.brandingPanel.assets_description',
-    tab: 'branding',
-    type: 'input',
-    occurrence: 1,
-  },
-  {
-    id: 'embed.components',
-    labelKey: 'pages.settings.embed.components_label',
-    descriptionKey: 'pages.settings.embed.components_description',
-    tab: 'embed',
-    type: 'input',
-    occurrence: 1,
-  },
   // Settings → Agent's Subagent Settings and Pre-started Sessions cards
   // (AgentRunSettings in pages/overview/KiroCrewCfgTab.tsx). They are drawn from
   // raw inputs and the tab's own CfgNumber and CfgSelect rows, not the Settings*

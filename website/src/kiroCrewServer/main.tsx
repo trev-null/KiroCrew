@@ -2,12 +2,6 @@
 // theme, i18n and components, mounted over the Kiro Crew Server's REST API
 // instead of a gateway's. Built by Vite as the `kirocrew-server` entry
 // (kirocrew-server.html) and served at `/` by `kiro_crew.kirocrew_server.portal`.
-//
-// The white label's product name comes first, from the
-// `<meta name="kirocrew-product-name">` the server writes into the page, so
-// every `{{productName}}` string renders the organization's name from the
-// first paint, exactly as on a white-labelled gateway.
-import '../whiteLabel/runtimeProductName'
 import { StrictMode, startTransition } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Provider } from 'react-redux'

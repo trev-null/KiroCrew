@@ -9,7 +9,6 @@ from dataclasses import dataclass, field
 from typing import overload
 
 from kiro_crew.config.fields import _meta
-from kiro_crew.config.sections_embed import EmbedConfig
 from kiro_crew.config.sections_limits import (
     CHAT_ENTRY_CACHE_BYTES_DEFAULT,
     CHAT_ENTRY_CACHE_ENTRIES_DEFAULT,
@@ -17,7 +16,6 @@ from kiro_crew.config.sections_limits import (
 )
 from kiro_crew.config.sections_shared_crew import SharedCrewConfig
 from kiro_crew.config.sections_tailnet import TailscaleConfig
-from kiro_crew.config.sections_white_label import WhiteLabelConfig
 
 # The terminal apps the desktop shell can open in a project directory
 # (``dashboard.terminal.external_app``), by id. Must equal the ids of
@@ -400,22 +398,6 @@ class DashboardConfig:
             "shared Crew. Read only while Shared Crew is turned on in Feature "
             "Previews; otherwise every value reads as its default.",
             restart=True,
-        ),
-    )
-    white_label: WhiteLabelConfig = field(
-        default_factory=WhiteLabelConfig,
-        metadata=_meta(
-            "Branding",
-            "Rename and re-theme this dashboard: product name, logo, favicon, theme "
-            "colour, theme lock, hidden navigation entries and support link. Edit it "
-            "in Settings > Branding.",
-        ),
-    )
-    embed: EmbedConfig = field(
-        default_factory=EmbedConfig,
-        metadata=_meta(
-            "Embed",
-            "Let other consoles frame dashboard components with an embed token.",
         ),
     )
     restore_sessions: bool = field(

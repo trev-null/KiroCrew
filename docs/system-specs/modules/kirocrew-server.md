@@ -1344,8 +1344,7 @@ by `npm run build` into `kiro_crew/static/dist/` beside the dashboard's
 `index.html` and sharing its hashed `/assets` chunks. With `hosted_ui` on, the
 server answers every portal address (`portal.SPA_PATHS`: `/`, `/sign-in`,
 `/setup`, `/set-password`, `/keys`, `/admin/...`)
-with that page, the product name HTML-escaped into its
-`kirocrew-product-name` meta and its title, under the page's own
+with that page under its own
 Content-Security-Policy (`portal.page_policy`: scripts and connections
 same-origin with no inline script, inline styles allowed for the app's motion
 and overlay libraries, images from `'self'`, `data:` and `blob:`,
@@ -1377,9 +1376,8 @@ menu is the Radix dropdown the dashboard uses; toasts are
 `kiroCrewServer.*`, data comes through React Query, dates through
 `i18n/format.ts`, and the theme is the dashboard's stock one, light or dark.
 The server has no organization branding: `BrandingValueProvider`
-([white-label](white-label.md)) carries only the product name and the stock
-`/logo.png` rail mark (`kiroCrewServer/branding.ts`), so the white label stays
-stock and the ghosts are always drawn. The app routes among its addresses in the
+(`hooks/useBranding.tsx`) carries only the product name and the stock
+`/logo.png` rail mark (`kiroCrewServer/branding.ts`). The app routes among its addresses in the
 browser; a signed-in person lands on *Home* at `/` (`routes.HOME`). The
 one-time password link (`/set-password#token=`) keeps its token in the fragment,
 out of the server's and a proxy's logs.
@@ -1407,12 +1405,11 @@ Every string sits in `strings.js`, every color and size in a custom property
 
 **Theming the components.** Their public styling surface is the dashboard's
 own theme tokens ([theming-contract](../../../website/docs/theming-contract.md)),
-so a host page sets on an ancestor (or `:root`) the same tokens it passes to the
-embed SDK's `setTheme({tokens})` ([Embed](embed.md)), and the elements
+so a host page sets those tokens on an ancestor (or `:root`), and the elements
 look like the dashboard by default. Each token's default is the dashboard's
 stock Kiro palette (`kiro-light`, or `kiro-dark` under
 `prefers-color-scheme: dark`); `test_kirocrew_server_portal.py` pins every name
-to the `setTheme` allowlist and every default to those palettes.
+to the theme pack allowlist and every default to those palettes.
 
 | Token | What it styles |
 |---|---|
@@ -1763,7 +1760,7 @@ before the upgrade stays there unread.
 
 `embed.allowed_origins` (in `server.json` only; no settings section edits
 it) lists the consoles that may frame the portal and its components, validated
-by `kiro_crew.embed.origins` (the dashboard's own rule: scheme, host and
+by `kirocrew_server.origins` (scheme, host and
 port only, `https` unless loopback). It feeds the `frame-ancestors` of every
 public-host response (`server.frame_ancestors`).
 

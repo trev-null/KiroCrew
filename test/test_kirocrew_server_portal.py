@@ -45,7 +45,6 @@ def make_app(tmp_path: Path, *, hosted_ui: bool = True) -> web.Application:
 PAGE_TEMPLATE = """<!DOCTYPE html>
 <html lang="en" data-theme="dark">
 <head>
-  <meta name="kirocrew-product-name" content="" />
   <title>Kiro Crew</title>
   <script type="module" crossorigin src="/assets/kirocrew-server-abc123.js"></script>
 </head>
@@ -119,19 +118,9 @@ def test_every_portal_address_answers_the_built_page(tmp_path: Path, path: str) 
 def test_the_page_carries_the_product_name(tmp_path: Path) -> None:
     async def check(client: TestClient) -> None:
         body = await (await client.get("/")).text()
-        assert '<meta name="kirocrew-product-name" content="Kiro Crew" />' in body
         assert "<title>Kiro Crew</title>" in body
 
     run(page_app(tmp_path), check)
-
-
-def test_the_product_name_is_escaped_into_the_page() -> None:
-    page = portal.render_page(PAGE_TEMPLATE, 'Acme "Crews" <b>')
-    assert (
-        '<meta name="kirocrew-product-name" content="Acme &quot;Crews&quot; &lt;b&gt;" />' in page
-    )
-    assert "<title>Acme &quot;Crews&quot; &lt;b&gt;</title>" in page
-    assert "<b>" not in page
 
 
 def test_the_page_policy_allows_only_its_own_scripts(tmp_path: Path) -> None:
@@ -465,8 +454,7 @@ def test_every_pose_the_portal_names_has_its_file() -> None:
 
 # -- the theme ---------------------------------------------------------------------
 
-#: The fonts are dashboard tokens too, though not ones a theme pack or an embed
-#: host's ``setTheme`` may set.
+#: The fonts are dashboard tokens too, though not ones a theme pack may set.
 FONT_TOKENS = {"--font-body", "--mono"}
 
 
@@ -508,8 +496,8 @@ def _same_colour(a: str, b: str) -> bool:
 
 
 def test_the_public_theme_surface_is_the_dashboards_token_names() -> None:
-    # A host page themes the portal's elements with the tokens it hands the
-    # embed SDK's setTheme({tokens}), so every name must be one that allowlist
+    # A host page themes the portal's elements with the dashboard's own tokens,
+    # so every name must be one the theme pack allowlist
     # takes, and each keeps its older --kc-* alias in front of it.
     light, dark = _theme_blocks()
     allowed = _allowed_theme_tokens()
