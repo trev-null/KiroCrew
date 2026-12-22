@@ -307,6 +307,12 @@ class RunnerSessionRelay:
         self.policy: Optional[dict[str, Any]] = None
         #: Sent once, ahead of the first prompt's own content.
         self._seed = prepared.seed
+        #: The runner's session host went away: it knows this relay again only once
+        #: it says hello again.
+        self._host_left = False
+        #: The person was told their last message failed, so what the agent still says
+        #: to it is not shown: nothing here would read that turn to its end.
+        self._gave_up = False
 
     async def start(self) -> int:
         self._server = await asyncio.start_server(self._serve, "127.0.0.1", 0, limit=_LINE_LIMIT)
@@ -407,9 +413,7 @@ class RunnerSessionRelay:
                             self.prepared.lease_secret,
                         ) as ws:
                             delay = REDIAL_MIN
-                            await ws.send_str(
-                                json.dumps({"type": contract.TYPE_HELLO, "since": self.seq})
-                            )
+                            await ws.send_str(json.dumps(self._hello()))
                             # A new leg is a new client to the host: the servers the
                             # last one ran answer nobody now.
                             await _reset_tool_servers(writer)
@@ -506,6 +510,7 @@ class RunnerSessionRelay:
         }
         if msg.get("method") == "session/prompt":
             frame["mode"] = self.mode
+            self._gave_up = False
             if self._seed:
                 frame["msg"] = _with_seed(msg, self._seed)
                 self._seed = ""
@@ -514,7 +519,14 @@ class RunnerSessionRelay:
         about = self._about(str(msg.get("method") or ""))
         if about is not None:
             frame[contract.FIELD_CREW] = about
-        return frame
+        return self._named(frame)
+
+    def _hello(self) -> dict[str, Any]:
+        return self._named({"type": contract.TYPE_HELLO, "since": self.seq})
+
+    def _named(self, frame: dict[str, Any]) -> dict[str, Any]:
+        """``frame`` with this relay's name, where other people talk in the session too."""
+        return {**frame, contract.FIELD_NAME: self.name} if self.prepared.wire_key else frame
 
     def _about(self, method: str) -> Optional[dict[str, Any]]:
         """What the chat says about itself, for its own Kiro Crew on the runner."""
@@ -533,6 +545,9 @@ class RunnerSessionRelay:
     ) -> None:
         kind = frame.get("type")
         if kind == contract.TYPE_STATE:
+            if self._host_left and outbox is not None:
+                self._host_left = False
+                outbox.put_nowait(self._hello())
             # A server that passes ``crew`` frames says so on every state.
             if (
                 self.policy is not None
@@ -562,6 +577,8 @@ class RunnerSessionRelay:
             if seq <= self.seq:
                 return
             self.seq = seq
+            if self._gave_up:
+                return
         msg = frame.get("msg")
         if isinstance(msg, dict):
             if msg.get("method") is None and msg.get("id") is not None:
@@ -587,6 +604,7 @@ class RunnerSessionRelay:
         code, message = frame.get("code"), str(frame.get("message") or "")
         logger.info("runner session %s: %s (%s)", self.name, message, code)
         if code == contract.CODE_HOST_ABSENT:
+            self._host_left = bool(self.prepared.wire_key)
             starts = [
                 pending
                 for pending, _sent in self._pending.values()
@@ -644,6 +662,8 @@ class RunnerSessionRelay:
             if starts_only and msg.get("method") not in _START_METHODS:
                 continue
             self._pending.pop(key, None)
+            if msg.get("method") == "session/prompt" and self.prepared.wire_key:
+                self._gave_up = True
             answer = {
                 "jsonrpc": "2.0",
                 "id": msg.get("id"),

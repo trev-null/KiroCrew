@@ -415,7 +415,8 @@ and the runner-side routes) and `api` (the HTTP routes).
   ("Secrets for chats") to `initialize`,
   `session/new`, `session/load` and `session/prompt` only. The host numbers
   harness notifications into `.kirocrew-host/history.jsonl` in the folder and
-  replays them after a `hello`'s `since`; a harness permission ask goes to the
+  replays them after a `hello`'s `since` (in a shared folder, the client's own:
+  "Whose turn a frame belongs to"); a harness permission ask goes to the
   prompting client, else any client of the sender, else the turn's `mode`
   (`trust` picks the first allowing option, `ask` holds it until the sender
   comes back). A prompt whose `env` differs from the running harness's restarts
@@ -924,6 +925,20 @@ A member whose status is not `active` can do neither.
   conversation. A member's own chat shows their own turns live; another member's
   turns reach it through the shared harness conversation, and show in it once each
   has ended, not as a live mirror (`private_servers/incoming.py`, below).
+- **Whose turn a frame belongs to** (`sandboxes.session_readers`). In a shared
+  folder's chat the host sends what the agent says in a turn, and between turns
+  after it, only to the chat that asked (the frame's `to`): another chat's runtime
+  would open a turn of its own on it and wait for an end that never comes. What the
+  agent says about itself (its commands, mode, settings) goes to all. A chat is
+  known by the `name` its relay puts on `hello` and `acp` frames, the same on every
+  connection, so a relay that lost its connection in a turn gets the rest and the
+  answer on the next one, and a chat opened again is not replayed its old turns. A
+  gateway that sends no name reads what any client of its member asked for. The
+  history file keeps each frame's `reader`. What a harness says again as it loads
+  the conversation (it restarts for a sender with another sign-in) is never
+  published: it is part of no turn. A relay told that the host left says `hello`
+  again when the host is back, and one whose message was refused shows nothing more
+  of that turn.
 - **Its transcript** (`store_folder_entries`, `api_folder_entries`). Each session
   keeps the prompts and replies its participants' clients ran in it, wherever
   they ran them: `POST /api/v1/folders/{id}/sessions/{session_id}/entries`
