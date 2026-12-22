@@ -146,6 +146,7 @@ class SandboxForks:
         self._making: dict[str, asyncio.Task[None]] = {}
         #: When each copy's provider timeout ends, as last set here.
         self._until: dict[str, float] = {}
+        self._absences = cloud.Absences()
 
     def among(self, pool_id: str, boxes: list[Sandbox], woke: dict[str, float]) -> list[Sandbox]:
         """``boxes`` with each running copy in it once, started when it was copied or
@@ -268,9 +269,12 @@ class SandboxForks:
         try:
             await provider.extend(fork.sandbox_id, max(1, int(until - now)))
         except ProviderError as exc:
-            if exc.status == 404:
-                return False
-            raise
+            if exc.status != 404:
+                raise
+            if not self._absences.absent(fork.sandbox_id, now):
+                return True
+            return await provider.exists(fork.sandbox_id)
+        self._absences.present(fork.sandbox_id)
         self._until[fork.sandbox_id] = until
         return True
 

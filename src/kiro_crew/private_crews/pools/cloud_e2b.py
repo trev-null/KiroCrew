@@ -1,7 +1,7 @@
 """The E2B sandbox API, as cloud sandbox pools use it (:mod:`.cloud_runners`).
 
 Two surfaces, both over HTTPS with the pool's API key or the sandbox's own token
-(or HTTP to a self-hosted service on this machine, through :func:`pinned_session`):
+(or HTTP to a self-hosted service on this machine, through :func:`provider_session`):
 
 * the platform API (``https://api.e2b.app`` or an E2B-compatible service's):
   ``POST /sandboxes`` starts one from a template with a timeout and metadata,
@@ -140,11 +140,18 @@ def pin_key(settings: CloudSettings) -> tuple[str, str, str]:
     return (settings.pin, urlsplit(settings.api_url).hostname or "", _host(settings.domain))
 
 
-def pinned_session(settings: CloudSettings) -> aiohttp.ClientSession:
-    """A client session whose names all connect to the setting's ``pin``."""
+def provider_session(settings: CloudSettings) -> aiohttp.ClientSession:
+    """A client session for the setting's provider; a pinned one connects only to its ``pin``.
+
+    Every call connects anew. The cloud loop calls more often than a kept connection
+    times out, so one that a proxy in front of a restarted service had tied to
+    something else would answer for that service until this server restarted.
+    """
     address, api_host, domain = pin_key(settings)
+    if not address:
+        return aiohttp.ClientSession(connector=aiohttp.TCPConnector(force_close=True))
     resolver = PinnedResolver(address, (api_host, domain), domain)
-    connector = aiohttp.TCPConnector(resolver=resolver, use_dns_cache=False)
+    connector = aiohttp.TCPConnector(resolver=resolver, use_dns_cache=False, force_close=True)
     return aiohttp.ClientSession(connector=connector, trust_env=False)
 
 
@@ -203,11 +210,24 @@ class E2BProvider:
                 timeout=_TIMEOUT,
                 allow_redirects=False,
             ) as resp:
+                if resp.status == 404:
+                    # The call names no sandbox, so this is not the service's answer.
+                    raise ProviderError(
+                        "listing sandboxes: what answers at the API address is not the"
+                        " sandbox service (404)",
+                        404,
+                    )
                 if resp.status >= 300:
                     raise await _fail(resp, "listing sandboxes")
-                body = await resp.json(content_type=None)
+                try:
+                    body = await resp.json(content_type=None)
+                except ValueError:
+                    body = None
                 next_token = resp.headers.get("x-next-token", "")
-            for item in body if isinstance(body, list) else []:
+            if not isinstance(body, list):
+                # Read as an empty list, it would say every sandbox is gone.
+                raise ProviderError("listing sandboxes: the provider's answer is malformed")
+            for item in body:
                 if not isinstance(item, dict) or not isinstance(item.get("sandboxID"), str):
                     continue
                 out.append(

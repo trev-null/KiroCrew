@@ -46,7 +46,7 @@ from kiro_crew.private_crews.pools.cloud_e2b import (
     E2BProvider,
     ProviderError,
     pin_key,
-    pinned_session,
+    provider_session,
 )
 from kiro_crew.private_crews.pools.cloud_forks import SandboxForks, not_copies
 from kiro_crew.private_crews.pools.cloud_sandboxes import CloudSettings, Sandbox, SandboxRunner
@@ -252,11 +252,11 @@ class CloudRunners:
                 await asyncio.wait_for(self._wake.wait(), timeout=PASS_SECONDS)
 
     def _client(self, settings: CloudSettings) -> aiohttp.ClientSession:
-        """The session for ``settings``: a pinned one for a self-hosted service on this machine."""
+        """The session for ``settings``, shared by the pools whose names connect alike."""
         key = pin_key(settings)
         session = self._http.get(key)
         if session is None or session.closed:
-            session = pinned_session(settings) if key[0] else aiohttp.ClientSession()
+            session = provider_session(settings)
             self._http[key] = session
         return session
 
@@ -328,8 +328,13 @@ class CloudRunners:
         """One pool's pass; what went wrong suspending or resuming, or ``""``."""
         provider = self.factory(self._client(settings), settings, key)
         lifetime = settings.max_lifetime_minutes * 60.0
-        boxes = await provider.list(self._tags(pool_id))
         store = self.ctx.store
+        try:
+            boxes = await provider.list(self._tags(pool_id))
+        except (ProviderError, aiohttp.ClientError, asyncio.TimeoutError) as exc:
+            why = str(exc) or "the provider did not answer"
+            await store.call(self.suspender.unreached, pool_id, settings, why)
+            raise
         pool = await store.call(store.pool, pool_id)
         if pool is None:
             return ""

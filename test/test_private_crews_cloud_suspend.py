@@ -92,6 +92,13 @@ class Cloud:
             await agent.register(self.http)
             self.agents[box_id] = agent
 
+    async def passes(self, seconds: float) -> None:
+        """The loop's passes over ``seconds``, the first of them now."""
+        await self.service.pass_once()
+        for _ in range(int(seconds // 30)):
+            self.w.pass_time(30)
+            await self.service.pass_once()
+
     async def cycle(self, box_id: str) -> None:
         await self.agents[box_id].cycle(self.http, wait=0)
 
@@ -400,7 +407,7 @@ async def test_a_sandbox_the_provider_lost_says_so(tmp_path: Path) -> None:
         c.fake.boxes.clear()
         await client.send_str(_acp(2, "session/prompt"))
         await async_wait_until(lambda: c.lease(lease_id).state == "starting")
-        await c.service.pass_once()
+        await c.passes(cloud.ABSENT_SECONDS)
         lease = c.lease(lease_id)
         assert (lease.state, lease.end_reason) == ("failed", suspend.END_SANDBOX_GONE)
         told = await _until(
@@ -409,6 +416,72 @@ async def test_a_sandbox_the_provider_lost_says_so(tmp_path: Path) -> None:
         )
         assert told["message"] == suspend.GONE_DETAIL
         await client.close()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("resumed", [False, True])
+async def test_a_sandbox_wrongly_said_to_be_gone_keeps_its_chat(
+    tmp_path: Path, resumed: bool
+) -> None:
+    async with cloud_pool(tmp_path) as c:
+        lease_id, _ = await c.ask()
+        box_id = c.box_of(lease_id)
+        await c.suspend(lease_id)
+        c.w.pass_time(3600)
+        if resumed:
+            await c.w.ada.post(f"/api/v1/leases/{lease_id}/resume", {})
+        # The service restarts, and denies it twice with a longer outage between.
+        c.fake.denied.add(box_id)
+        await c.passes(cloud.ABSENT_SECONDS / 2)
+        c.fake.fails["list"] = ProviderError("down", 502)
+        await c.passes(cloud.ABSENT_SECONDS)
+        del c.fake.fails["list"]
+        await c.passes(cloud.ABSENT_SECONDS / 2)
+        assert c.lease(lease_id).state == ("starting" if resumed else "parked")
+        c.fake.denied.clear()
+        if not resumed:
+            await c.w.ada.post(f"/api/v1/leases/{lease_id}/resume", {})
+        await c.service.pass_once()
+        await c.cycle(box_id)
+        assert c.lease(lease_id).state == "active" and c.fake.killed == []
+
+
+@pytest.mark.asyncio
+async def test_a_chat_coming_back_outlives_a_service_that_stays_unreachable(
+    tmp_path: Path,
+) -> None:
+    async with cloud_pool(tmp_path) as c:
+        lease_id, _ = await c.ask()
+        box_id = c.box_of(lease_id)
+        await c.suspend(lease_id)
+        c.w.pass_time(3600)
+        await c.w.ada.post(f"/api/v1/leases/{lease_id}/resume", {})
+        c.fake.fails["list"] = ProviderError("listing sandboxes: not the service", 404)
+        for _ in range(4):
+            c.w.pass_time(suspend.EXCUSED_SECONDS / 3)
+            await c.service.pass_once()
+            c.w.leases.sweep()
+        lease = c.lease(lease_id)
+        assert lease.state == "parked" and "not the service" in lease.detail
+        c.fake.fails.clear()
+        await c.w.ada.post(f"/api/v1/leases/{lease_id}/resume", {})
+        await c.service.pass_once()
+        await c.cycle(box_id)
+        assert c.lease(lease_id).state == "active" and c.fake.killed == []
+
+
+@pytest.mark.asyncio
+async def test_a_time_paused_that_a_wrong_answer_left_unset_is_set_again(tmp_path: Path) -> None:
+    async with cloud_pool(tmp_path) as c:
+        lease_id, _ = await c.ask()
+        c.fake.fails["keep"] = ProviderError("no such sandbox", 404)
+        await c.suspend(lease_id)
+        c.fake.fails.clear()
+        c.fake.calls.clear()
+        # Unset, the provider would drop the sandbox long before the chat's days are over.
+        for _ in range(2):
+            await c.service.pass_once()
+        assert [name for name, _box in c.fake.calls] == ["keep"]
 
 
 @pytest.mark.asyncio

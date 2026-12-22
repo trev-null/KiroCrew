@@ -34,6 +34,8 @@ class FakeProvider:
         #: The suspend and resume calls, in order, and the error the next ones raise.
         self.calls: list[tuple[str, str]] = []
         self.fails: dict[str, Exception] = {}
+        #: Sandboxes that are there but that the provider says it does not have.
+        self.denied: set[str] = set()
         self._copies: dict[str, str] = {}
         self._n = 0
 
@@ -42,7 +44,11 @@ class FakeProvider:
         return self
 
     async def list(self, metadata: dict[str, str]) -> list[Sandbox]:
-        return [b for b, tags in self.boxes.values() if tags == metadata]
+        if "list" in self.fails:
+            raise self.fails["list"]
+        return [
+            b for b, tags in self.boxes.values() if tags == metadata and b.id not in self.denied
+        ]
 
     async def create(
         self, metadata: dict[str, str], timeout_seconds: int, now: float
@@ -70,6 +76,8 @@ class FakeProvider:
         return self._copies[request_key]
 
     async def extend(self, sandbox_id: str, seconds: int) -> None:
+        if sandbox_id in self.denied:
+            raise ProviderError("no such sandbox", 404)
         self.extended.append(sandbox_id)
 
     async def kill(self, sandbox_id: str) -> None:
@@ -80,7 +88,7 @@ class FakeProvider:
         self.calls.append((name, sandbox_id))
         if name in self.fails:
             raise self.fails[name]
-        if sandbox_id not in self.boxes:
+        if sandbox_id not in self.boxes or sandbox_id in self.denied:
             raise ProviderError("no such sandbox", 404)
         if paused is not None:
             box, tags = self.boxes[sandbox_id]
@@ -96,7 +104,7 @@ class FakeProvider:
         self._call("connect", sandbox_id, False)
 
     async def exists(self, sandbox_id: str) -> bool:
-        return sandbox_id in self.boxes
+        return sandbox_id in self.boxes and sandbox_id not in self.denied
 
     async def run(
         self, sandbox_id: str, domain: str, access_token: str, command: str, env: dict[str, str]

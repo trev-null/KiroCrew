@@ -50,6 +50,10 @@ TEMPLATE_BASE_IMAGE = "ghcr.io/kirodotdev/kirocrew:stable"
 KEEPALIVE_SECONDS = 600
 #: How long a new sandbox may take to enroll its runner before it is killed.
 BOOT_GRACE_SECONDS = 300
+#: How long the provider must keep saying it has no such sandbox before that is believed.
+ABSENT_SECONDS = 120.0
+#: Two such answers further apart than this do not count as one absence.
+ABSENT_GAP_SECONDS = 60.0
 #: Sandboxes one pass starts in one pool, so a burst of demand ramps.
 MAX_STARTS_PER_PASS = 4
 DEFAULT_LIFETIME_MINUTES = 60
@@ -84,6 +88,33 @@ _KEY_RE = re.compile(r"[\x21-\x7e]{8,512}")
 #: The one name that may stand alone and that this server pins without asking DNS.
 LOCALHOST = "localhost"
 LOCALHOST_PIN = "127.0.0.1"
+
+
+class Absences:
+    """Which sandboxes the provider lately said it does not have, and since when.
+
+    Taking a sandbox for gone ends its chat and its files, and a service that is
+    restarting, or a proxy in front of one, may say so of a sandbox that is there. So
+    it is believed only once said for :data:`ABSENT_SECONDS`, pass after pass.
+    """
+
+    def __init__(self) -> None:
+        #: When each was first and last said to be absent.
+        self._said: dict[str, tuple[float, float]] = {}
+
+    def absent(self, sandbox_id: str, now: float) -> bool:
+        """Note that the provider says it lacks this one; whether to believe it."""
+        self._said = {
+            box_id: said
+            for box_id, said in self._said.items()
+            if 0 <= now - said[1] <= ABSENT_GAP_SECONDS
+        }
+        first, _last = self._said.get(sandbox_id, (now, now))
+        self._said[sandbox_id] = (first, now)
+        return now - first >= ABSENT_SECONDS
+
+    def present(self, sandbox_id: str) -> None:
+        self._said.pop(sandbox_id, None)
 
 
 class CloudError(ValueError):

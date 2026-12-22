@@ -186,6 +186,40 @@ async def test_the_copy_outlives_the_sandbox_it_was_made_from(tmp_path: Path) ->
 
 
 @pytest.mark.asyncio
+async def test_a_copy_said_to_be_gone_is_believed_gone_only_once_it_stays_so(
+    tmp_path: Path,
+) -> None:
+    async with forks(tmp_path) as f:
+        # Not in the pool's list, so its timeout's answer is all there is to go by.
+        f.fake.untagged = True
+        _s, asked = await f.ask()
+        await f.step()
+        await f.enroll("sbx2")
+        f.w.leases.sweep()
+        await f.serve("sbx2")
+
+        async def passes(seconds: float) -> None:
+            for _ in range(int(seconds // 30)):
+                f.w.pass_time(30)
+                for box_id in ("sbx1", "sbx2"):
+                    await f.serve(box_id)
+                await f.step()
+
+        await passes(cloud.KEEPALIVE_SECONDS / 2 - 30)
+        f.fake.denied.add("sbx2")
+        await passes(60)
+        f.fake.denied.clear()
+        await passes(30)
+        assert "sbx2" in f.fake.extended and f.fake.killed == []
+        assert (await f.lease(asked["lease"]["id"]))["state"] == "active"
+
+        await passes(cloud.KEEPALIVE_SECONDS / 2 - 30)
+        f.fake.denied.add("sbx2")
+        await passes(cloud.ABSENT_SECONDS + 60)
+        assert f.fake.killed == ["sbx2"]
+
+
+@pytest.mark.asyncio
 async def test_a_copys_runner_serves_only_its_own_lease(tmp_path: Path) -> None:
     async with forks(tmp_path) as f:
         # An older lease waits on the same pool: the copy's runner still is not for it.

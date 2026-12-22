@@ -80,7 +80,7 @@ QUIET_SECONDS = 300.0
 PROVIDER_SECONDS = 600.0
 #: A busy chat's sandbox is suspended this long before its lifetime would kill it.
 LIFETIME_MARGIN_SECONDS = 120.0
-#: A suspended sandbox found running, or missing from the list, for this long is looked into.
+#: A suspended sandbox found running for this long is paused again.
 SETTLE_SECONDS = 120.0
 #: What the provider keeps a paused sandbox past the day this server ends its lease.
 RETENTION_SLACK_SECONDS = 3600
@@ -111,6 +111,7 @@ class Suspender:
     def __init__(self, leases: LeaseService) -> None:
         self.leases = leases
         self.ctx = leases.ctx
+        self._absences = cloud.Absences()
 
     # -- reading ---------------------------------------------------------------------------
     def settings(self, pool_id: str) -> Optional[CloudSettings]:
@@ -396,7 +397,15 @@ class Suspender:
         # Someone waits on the ones coming back.
         for row in sorted(rows, key=lambda r: r.state != RESUMING):
             box = listed.get(row.sandbox_id)
+            missing = False
+            if box is None:
+                missing = self._absences.absent(row.sandbox_id, self.ctx.clock())
+            else:
+                self._absences.present(row.sandbox_id)
             try:
+                if missing and await _gone(provider, row.sandbox_id):
+                    self._fail(row, GONE_DETAIL)
+                    continue
                 if row.state == RESUMING and most and running >= most:
                     # Its turn comes when a sandbox stops; waiting is not failing.
                     self.ctx.store.move_suspension(row.lease_id, (RESUMING,), RESUMING)
@@ -405,12 +414,18 @@ class Suspender:
                     running += 1
             except _PROVIDER_ERRORS as exc:
                 problem = str(exc) or "the provider did not answer"
-                if isinstance(exc, ProviderError) and exc.status == 404:
-                    if await _gone(provider, row.sandbox_id):
-                        self._fail(row, GONE_DETAIL)
-                        continue
                 self._overdue(row, settings, problem)
         return problem
+
+    def unreached(self, pool_id: str, settings: CloudSettings, why: str) -> None:
+        """The provider could not be asked on this pass.
+
+        A chat waiting to come back is parked again in time all the same: left at that
+        step, the sweep would take its silent runner for lost and end it.
+        """
+        for row in self.ctx.store.suspensions(pool_id):
+            if row.state in (RESUMING, WAKING):
+                self._overdue(row, settings, why)
 
     async def _advance(
         self,
@@ -432,13 +447,10 @@ class Suspender:
             await self._keep(provider, row, now + settings.suspend_days * DAY_SECONDS)
             self._parked(row, settings)
         elif row.state == SUSPENDED:
-            settled = now - row.changed_at > SETTLE_SECONDS
             if box is None:
-                if settled and await _gone(provider, row.sandbox_id):
-                    self._fail(row, GONE_DETAIL)
                 return False
             if not box.paused:
-                if not settled:
+                if now - row.changed_at <= SETTLE_SECONDS:
                     return False
                 await provider.pause(row.sandbox_id)
             lease = store.runner_lease(row.lease_id)
@@ -466,8 +478,9 @@ class Suspender:
             await provider.keep_paused(row.sandbox_id, seconds)
         except ProviderError as exc:
             logger.warning("sandbox %s: its time paused was not set (%s)", row.sandbox_id, exc)
-            if not exc.status or exc.status >= 500:
-                # Asked again on the next pass.
+            if exc.status in (0, 404, 429) or exc.status >= 500:
+                # Asked again on the next pass. A 404 is no refusal: the sandbox was just
+                # paused or listed, so what said it is not there was wrong.
                 return
         self.ctx.store.keep_suspension(row.lease_id, now + seconds)
 
