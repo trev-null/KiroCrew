@@ -42,7 +42,7 @@ export function JsonSection({ id, title }: { id: string; title: string }) {
   return (
     <SectionFrame editor={editor} title={title} description={i18nT('kiroCrewServer.jsonSettings.body')}>
       <SettingsCard>
-        <SettingsField label={i18nT('kiroCrewServer.jsonSettings.label')} description={i18nT('kiroCrewServer.jsonSettings.hint')} controlId={`pcs-json-${id}`}>
+        <SettingsField /* no-config-key: a Kiro Crew Server setting, not a gateway config path */ label={i18nT('kiroCrewServer.jsonSettings.label')} description={i18nT('kiroCrewServer.jsonSettings.hint')} controlId={`pcs-json-${id}`}>
           <textarea
             id={`pcs-json-${id}`}
             spellCheck={false}

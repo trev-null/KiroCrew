@@ -6,7 +6,7 @@ of the method on the class or on an instance reaches every caller.
 
 Instance fields written: ``_remote_workspace``.
 
-Instance fields read: ``_process``, ``_remote_engine``, ``check_remote_workspace_supported``.
+Instance fields read: ``_process``, ``check_remote_workspace_supported``.
 """
 
 from __future__ import annotations

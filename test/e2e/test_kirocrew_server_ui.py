@@ -50,9 +50,14 @@ def _run(title: str, rig: Rig, website: Path, node_dir: str, tmp: Path) -> None:
     from kiro_crew.testing.harness import spawn_feature_gateway
 
     def previewed(data: dict[str, Any]) -> dict[str, Any]:
-        # The preview a person turns on, and the first-run intro already seen.
+        # The preview a person turns on, the first-run intro already seen, and the
+        # browser's own light or dark, which the pictures switch.
         data.setdefault("dashboard", {}).update(
-            {"crewmates_onboarded": True, "feature_previews": {"session_environments": True}}
+            {
+                "crewmates_onboarded": True,
+                "feature_previews": {"session_environments": True},
+                "theme_mode": "system",
+            }
         )
         # The agent is the packaged fake, and CI's container has no sandbox to give it.
         data.setdefault("agent", {})["sandbox_allow_unsandboxed_exec"] = True

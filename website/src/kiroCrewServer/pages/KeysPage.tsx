@@ -123,7 +123,7 @@ export function KeysPage() {
         <form className="flex flex-col gap-3" onSubmit={e => { e.preventDefault(); if (name.trim()) create.mutate() }}>
           {/* No hand-off: the dialog holds the name being typed. */}
           <ErrorNotice message={create.isError ? errorText(create.error, i18nT('kiroCrewServer.keys.create_failed')) : null} noHandoffReason="unsaved token name" />
-          <SettingsField label={i18nT('kiroCrewServer.keys.token_name')} description={i18nT('kiroCrewServer.keys.token_name_hint')} controlId="pcs-token-name">
+          <SettingsField /* no-config-key: a Kiro Crew Server setting, not a gateway config path */ label={i18nT('kiroCrewServer.keys.token_name')} description={i18nT('kiroCrewServer.keys.token_name_hint')} controlId="pcs-token-name">
             <Input id="pcs-token-name" value={name} onChange={e => setName(e.target.value)} autoFocus maxLength={80} />
           </SettingsField>
         </form>

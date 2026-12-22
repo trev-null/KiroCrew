@@ -100,13 +100,13 @@ export function SignInSection() {
       })}
       <SettingsGroupHeader title={i18nT('kiroCrewServer.signInSettings.local_title')} />
       <SettingsCard>
-        <SettingsToggle
+        <SettingsToggle /* no-config-key: a Kiro Crew Server setting, not a gateway config path */
           label={i18nT('kiroCrewServer.signInSettings.local_login')}
           description={i18nT('kiroCrewServer.signInSettings.local_login_hint')}
           checked={doc.local_login !== false}
           onChange={v => update(d => { if (v) delete d.local_login; else d.local_login = false })}
         />
-        <SettingsToggle
+        <SettingsToggle /* no-config-key: a Kiro Crew Server setting, not a gateway config path */
           label={i18nT('kiroCrewServer.signInSettings.session_never')}
           description={i18nT('kiroCrewServer.signInSettings.session_never_hint')}
           checked={!showHours}

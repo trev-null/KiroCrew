@@ -379,7 +379,7 @@ export function SecretDocField({ doc, field, onEdit, label, description, secrets
 export function CopyUrl({ label, url }: { label: string; url: string }) {
   if (!url) return null
   return (
-    <SettingsField label={label}>
+    <SettingsField /* no-config-key: a Kiro Crew Server setting, not a gateway config path */ label={label}>
       <CopyCommand><code>{url}</code></CopyCommand>
     </SettingsField>
   )

@@ -8,7 +8,8 @@
  * starts them, names the server in KIROCREW_SERVER_URL and opts this file in with
  * PLAYWRIGHT_RUN_KIROCREW_SERVER=1. Nothing is mocked but the model and the sandboxes.
  *
- * With KIROCREW_SERVER_SHOTS set to a folder, each step also leaves a picture there.
+ * With KIROCREW_SERVER_SHOTS set to a folder, each step also leaves a picture there, dark
+ * and light, at twice the size.
  */
 import path from 'node:path'
 import { test, expect, type Browser, type Page } from '@playwright/test'
@@ -20,12 +21,18 @@ const REPLY = 'pong from the fake ACP backend'
 const FIRST_REPLY_MS = 90_000
 
 async function shot(page: Page, name: string): Promise<void> {
-  if (SHOTS) await page.screenshot({ path: path.join(SHOTS, `${name}.png`) })
+  if (!SHOTS) return
+  for (const colorScheme of ['dark', 'light'] as const) {
+    await page.emulateMedia({ colorScheme })
+    // The dashboard follows in its next render; the sign-in page is plain CSS and has no mode.
+    await expect(page.locator(`html[data-mode="${colorScheme}"], html:not([data-mode])`)).toHaveCount(1)
+    await page.screenshot({ path: path.join(SHOTS, `${name}-${colorScheme}.png`), animations: 'disabled' })
+  }
 }
 
 /** The server's own pages, signed in as somebody else than this dashboard's owner. */
 async function portal(browser: Browser, email: string, name: string): Promise<Page> {
-  const context = await browser.newContext({ baseURL: SERVER, storageState: undefined })
+  const context = await browser.newContext({ baseURL: SERVER, storageState: undefined, deviceScaleFactor: SHOTS ? 2 : 1 })
   const page = await context.newPage()
   await page.goto('/')
   await page.getByTestId('sign-in-dev-open').click()
@@ -92,6 +99,7 @@ async function letGo(server: Page): Promise<void> {
 }
 
 test.describe('Kiro Crew Server @kirocrew-server', () => {
+  if (SHOTS) test.use({ deviceScaleFactor: 2 })
   test.describe.configure({ timeout: 180_000 })
 
   test('a chat runs on a runner of the server its person connected to, and is shared from there', async ({ page, browser }) => {
