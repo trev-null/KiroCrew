@@ -6,9 +6,8 @@ Two things are served here:
   ``kirocrew-server.html``, built into ``kiro_crew/static/dist`` beside the
   dashboard's own ``index.html`` and sharing its hashed ``/assets`` chunks. With
   ``hosted_ui`` on, ``install`` answers ``/`` and every portal address
-  (:data:`SPA_PATHS`) with that page, the product name written
-  into it, and serves the build's ``/assets``, ``/fonts`` and icons. With no
-  build on disk the page is a short plain notice saying to build the frontend.
+  (:data:`SPA_PATHS`) with that page, and serves the build's
+  ``/assets``, ``/fonts`` and icons. With no build on disk the page is a short plain notice saying to build the frontend.
 * **The components.** Plain ES modules and custom elements under ``static/``,
   with no build step, at ``/portal/<file>`` always, so a console can embed them
   from a server with ``hosted_ui`` off. They are served from a manifest read
@@ -21,15 +20,12 @@ visible on the next load and no request path leaves the directory.
 from __future__ import annotations
 
 import hashlib
-import html
-import re
 from dataclasses import dataclass
 from pathlib import Path, PureWindowsPath
 from typing import Awaitable, Callable, Optional
 
 from aiohttp import web
 
-from kiro_crew.kirocrew_server.config import DEFAULT_PRODUCT_NAME
 from kiro_crew.kirocrew_server.context import ServerContext
 from kiro_crew.kirocrew_server.server import frame_ancestors
 
@@ -78,9 +74,6 @@ BUILD_MISSING_PAGE = (
     "<p>The API at <code>/api/v1</code> and the components at "
     "<code>/portal/embed.js</code> work without it.</p></body></html>\n"
 )
-
-_PRODUCT_META = re.compile(r'(<meta\s+name="kirocrew-product-name"\s+content=")[^"]*(")')
-_TITLE = re.compile(r"<title>[^<]*</title>")
 
 
 @dataclass(frozen=True)
@@ -164,13 +157,6 @@ def page_policy(ctx: ServerContext) -> str:
     )
 
 
-def render_page(template: str, product_name: str) -> str:
-    """``template`` with the product name written into its meta and title."""
-    escaped = html.escape(product_name, quote=True)
-    page = _PRODUCT_META.sub(lambda m: m.group(1) + escaped + m.group(2), template, count=1)
-    return _TITLE.sub(lambda _m: f"<title>{escaped}</title>", page, count=1)
-
-
 def _page_handler(
     ctx: ServerContext, dist_dir: Path
 ) -> Callable[[web.Request], Awaitable[web.Response]]:
@@ -188,8 +174,7 @@ def _page_handler(
                 charset="utf-8",
                 headers=headers,
             )
-        template = entry.read_text(encoding="utf-8")
-        body = render_page(template, DEFAULT_PRODUCT_NAME)
+        body = entry.read_text(encoding="utf-8")
         return web.Response(text=body, content_type="text/html", charset="utf-8", headers=headers)
 
     return portal_page

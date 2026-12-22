@@ -405,16 +405,15 @@ describe('selection actions: every chat shell mounts the layer', () => {
     const { join } = await import('node:path')
     const src = readFileSync(join(__dirname, '..', 'App.tsx'), 'utf8')
     const at = (marker: string) => src.indexOf(marker)
-    const embed = readFileSync(join(__dirname, '..', 'embed', 'EmbedShell.tsx'), 'utf8')
     const mounts = [...src.matchAll(/<SelectionActionLayer( readApps=\{false\})? \/>/g)].map((m) => m.index ?? -1)
-    // One in each branch: popout, embed (in its shell), and the dashboard shell.
+    // One in each branch: popout, embed, and the dashboard shell after them.
     // Only the dashboard shell's is passive: its own nav read owns the app list.
-    expect(mounts).toHaveLength(2)
-    expect([...src.matchAll(/<SelectionActionLayer readApps=\{false\} \/>/g)].map((m) => m.index)).toEqual([mounts[1]])
+    expect(mounts).toHaveLength(3)
+    expect([...src.matchAll(/<SelectionActionLayer readApps=\{false\} \/>/g)].map((m) => m.index)).toEqual([mounts[2]])
     expect(mounts[0]).toBeGreaterThan(at('isPopout ? ('))
     expect(mounts[0]).toBeLessThan(at('isEmbed ? ('))
-    expect(mounts[1]).toBeGreaterThan(at('<EmbedShell'))
-    expect([...embed.matchAll(/<SelectionActionLayer \/>/g)]).toHaveLength(1)
+    expect(mounts[1]).toBeGreaterThan(at('isEmbed ? ('))
+    expect(mounts[1]).toBeLessThan(at('<Route path="/embed/chat/:slug?"'))
   })
 })
 

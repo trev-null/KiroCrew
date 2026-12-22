@@ -177,7 +177,7 @@ defaults called out above, not a theme-customizable per-color surface.
 `src/kiro_crew/kirocrew_server/portal/static/theme.css` reads a subset of these
 tokens by name (`--bg`, `--card`, `--text`, `--accent`…), with the `kiro-light`
 / `kiro-dark` values as defaults, so a host page styles those framework-free
-elements with the tokens it passes an embedded frame. Renaming a role reaches
+elements with the same names. Renaming a role reaches
 that sheet too: `test_kirocrew_server_portal.py` fails when it reads a name this
 allowlist does not have, or when a default drifts from the Kiro palette
 ([kirocrew-server](../../docs/system-specs/modules/kirocrew-server.md), "Theming

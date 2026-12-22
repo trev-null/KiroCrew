@@ -11,7 +11,6 @@ import { portalApi } from './api'
 import { PortalApp } from './PortalApp'
 import { SIGN_IN_MARKED_DONE_KEY } from './pages/SetupChecklist'
 import { seedGatewayReads } from './queryClient'
-import { BRAND_ACCENT_STYLE_ID } from '../whiteLabel/brandAccent'
 import type { ServerInfo } from './types'
 
 const INFO: ServerInfo = {
@@ -50,7 +49,6 @@ describe('the portal', () => {
     )
     const view = renderPortal('/')
     expect(await screen.findByRole('button', { name: 'Continue with Okta' })).toBeVisible()
-    expect(document.getElementById(BRAND_ACCENT_STYLE_ID)).toBeNull()
     expect(document.documentElement.style.getPropertyValue('--accent')).toBe('')
     view.unmount()
   })
