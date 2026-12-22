@@ -15,6 +15,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Mail, UserRound, Users } from 'lucide-react'
 import { api, type ConnectedServerFolderShare } from '../api/client'
 import { useDebouncedValue } from '../hooks/useDebouncedValue'
+import { useImeGuard } from '../hooks/useImeGuard'
 import { Btn, Input } from './ui'
 
 export interface Person { type: ConnectedServerFolderShare['type']; id: string; label: string; detail?: string }
@@ -38,6 +39,8 @@ export const isChosen = (chosen: Person[], p: Person) => chosen.some(c => same(c
 
 const SUGGEST_DELAY_MS = 150
 const MAX_SHOWN = 8
+/** The keys the box acts on; while a word is still being composed they belong to the IME. */
+const ACTS = new Set(['ArrowDown', 'ArrowUp', 'Enter', 'Tab', ',', 'Escape'])
 
 export function SharePeoplePicker({
   serverId,
@@ -55,6 +58,7 @@ export function SharePeoplePicker({
   disabled?: boolean
 }) {
   const { t } = useTranslation()
+  const ime = useImeGuard()
   const fieldId = useId()
   const listId = useId()
   const [active, setActive] = useState(0)
@@ -92,6 +96,8 @@ export function SharePeoplePicker({
     setActive(0)
   }
   const onKey = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (!ACTS.has(e.key)) return
+    if (!ime.claimKey(e)) return
     if (e.key === 'ArrowDown' && open) {
       e.preventDefault()
       setActive((at + 1) % options.length)
@@ -137,6 +143,7 @@ export function SharePeoplePicker({
         value={typed}
         onChange={e => { onType(e.target.value); setActive(0) }}
         onKeyDown={onKey}
+        {...ime.bindComposition<HTMLInputElement>()}
         className="mt-1 block w-full"
         placeholder={t('components.share.people_placeholder')}
         data-testid="share-people"

@@ -44,7 +44,7 @@ export function createSharedFolderBlocks(shell: SidebarScope & LaneRows) {
             <span className="text-[11px] tabular-nums shrink-0">{all.length}</span>
           </Clickable>
           {folder.can_open && (
-            <div className="absolute top-1/2 -translate-y-1/2 right-1.5 flex items-center rounded-md p-1 bg-card border border-border shadow-sm transition-all opacity-0 group-hover:opacity-100 group-has-[:focus-visible]:opacity-100 [@media(hover:none)]:opacity-100 [@media(hover:none)]:static [@media(hover:none)]:translate-y-0 [@media(hover:none)]:shrink-0 [@media(hover:none)]:-my-1 [@media(hover:none)]:p-0 [@media(hover:none)]:bg-transparent [@media(hover:none)]:border-transparent [@media(hover:none)]:shadow-none">
+            <div className="absolute top-1/2 -translate-y-1/2 right-1.5 flex items-center rounded-md p-1 bg-card border border-border shadow-sm transition-all opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 group-has-[:focus-visible]:opacity-100 [@media(hover:none)]:opacity-100 [@media(hover:none)]:static [@media(hover:none)]:translate-y-0 [@media(hover:none)]:shrink-0 [@media(hover:none)]:-my-1 [@media(hover:none)]:p-0 [@media(hover:none)]:bg-transparent [@media(hover:none)]:border-transparent [@media(hover:none)]:shadow-none">
               <IconButton data-testid="shared-folder-new-chat" aria-label={newChat} aria-busy={shared.opening}
                 className="p-[4px] rounded text-muted hover:text-accent hover:bg-bg-hover"
                 {...offlineProps(connected, i18nT('utils.offline.create_sessions'), newChat, gatewayConnecting)}
