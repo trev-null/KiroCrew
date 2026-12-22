@@ -22,7 +22,7 @@ import json
 import logging
 import secrets
 from pathlib import Path
-from typing import Any, Callable, Optional
+from typing import Any, Awaitable, Callable, Optional
 
 import aiohttp
 
@@ -42,14 +42,28 @@ About = Callable[[str], Optional[dict[str, str]]]
 #: ``serving(session_key, server_id, lease_id)``: the chat's own Kiro Crew is up.
 Serving = Callable[[str, str, str], None]
 
+#: ``keeps(session_key, server_id, lease_id)``: the chat's tools stay on this computer.
+Keeps = Callable[[str, str, str], Awaitable[bool]]
+
 _about: Optional[About] = None
 _serving: Optional[Serving] = None
+_keeps: Optional[Keeps] = None
 
 
-def install(about_chat: Optional[About], on_serving: Optional[Serving]) -> None:
+def install(
+    about_chat: Optional[About], on_serving: Optional[Serving], keeps: Optional[Keeps] = None
+) -> None:
     """Let the dashboard answer for its chats and hear of the gateways that serve."""
-    global _about, _serving
-    _about, _serving = about_chat, on_serving
+    global _about, _serving, _keeps
+    _about, _serving, _keeps = about_chat, on_serving, keeps
+
+
+async def tools_stay_here(session_key: str, server_id: str, lease_id: str) -> bool:
+    """Whether the chat has its board, threads or memory on this computer.
+
+    Its tools then run here: a Kiro Crew on the runner starts empty.
+    """
+    return await _keeps(session_key, server_id, lease_id) if _keeps is not None else False
 
 
 def about(session_key: str) -> Optional[dict[str, str]]:
@@ -276,4 +290,5 @@ __all__ = [
     "lease_ref",
     "policy_files",
     "serving",
+    "tools_stay_here",
 ]

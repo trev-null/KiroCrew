@@ -305,6 +305,9 @@ class RunnerSessionRelay:
         #: The chat's governance files, for its own Kiro Crew on the runner
         #: (:func:`.runner_crew.policy_files`); ``None`` leaves its tools here.
         self.policy: Optional[dict[str, Any]] = None
+        #: The chat keeps its Kiro Crew tools on this computer, and the runner is told
+        #: so: it may have given the agent its own (:func:`.runner_crew.tools_stay_here`).
+        self.tools_here = False
         #: Sent once, ahead of the first prompt's own content.
         self._seed = prepared.seed
         #: The runner's session host went away: it knows this relay again only once
@@ -519,6 +522,8 @@ class RunnerSessionRelay:
         about = self._about(str(msg.get("method") or ""))
         if about is not None:
             frame[contract.FIELD_CREW] = about
+        elif self.tools_here and msg.get("method") in _START_METHODS:
+            frame[contract.FIELD_TOOLS] = contract.TOOLS_COMPUTER
         return self._named(frame)
 
     def _hello(self) -> dict[str, Any]:

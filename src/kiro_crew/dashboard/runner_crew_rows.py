@@ -7,12 +7,16 @@ sidebar lists its threads and opens them like any other crew's. Nobody adds or
 edits these rows: they come with the chat, sleep when its runner does, and go when
 its lease ends. Off when instances are off; the chat's tools run on the runner
 either way.
+
+A chat with a board, threads or memory here keeps its tools here instead
+(:meth:`RunnerCrewRows.keeps`), and has no row.
 """
 
 from __future__ import annotations
 
 import asyncio
 import logging
+from datetime import datetime, timezone
 from typing import TYPE_CHECKING, Any, Optional
 
 from kiro_crew.private_servers import runner_crew
@@ -25,6 +29,11 @@ logger = logging.getLogger(__name__)
 #: The refresh frame that makes open dashboards read the instance list again.
 REFRESH_KIND = "instances"
 _ENDED = ("ended", "failed")
+#: Runner chats started before this kept their board, threads and memory on the
+#: computer; it is when a Kiro Crew on the runner became theirs.
+TOOLS_ON_RUNNER_SINCE = datetime(2026, 12, 21, 22, 50, 22, tzinfo=timezone.utc)
+#: The value of a choice row's ``tools``: the chat's tools are on its runner for good.
+_ON_RUNNER = "runner"
 
 
 class RunnerCrewRows:
@@ -37,7 +46,7 @@ class RunnerCrewRows:
         self._queued: set[str] = set()
 
     def install(self) -> None:
-        runner_crew.install(self.about, self.serving)
+        runner_crew.install(self.about, self.serving, self.keeps)
 
     # -- what a chat says about itself --------------------------------------------------
     def _slot(self, session_key: str) -> Any:
@@ -64,6 +73,66 @@ class RunnerCrewRows:
             "agent": slot.agent or "",
             "mode": held_posture(slot),
         }
+
+    async def keeps(self, session_key: str, server_id: str, lease_id: str) -> bool:
+        """Whether the chat's tools stay here, asked as each of its runtimes starts.
+
+        Once they are on the runner they stay there, whatever the chat has done on
+        this computer since.
+        """
+        from kiro_crew.session_environment import _choices
+
+        slot = self._slot(session_key)
+        if slot is None:
+            return False
+        choices = _choices()
+        placement = await asyncio.to_thread(choices.placement, session_key)
+        if placement.get("tools") == _ON_RUNNER:
+            return False
+        try:
+            here = _started_before_runner_tools(slot) or await self._has_records(slot)
+        except Exception:
+            # Unread is not empty. Nothing is recorded, so the next start asks again.
+            logger.warning("could not tell where %s keeps its board", slot.key, exc_info=True)
+            here = True
+        if here:
+            await self._drop(runner_crew.lease_ref(server_id, lease_id))
+        else:
+            await asyncio.to_thread(choices.note, session_key, "tools", _ON_RUNNER)
+        return here
+
+    async def _has_records(self, slot: Any) -> bool:
+        """Whether this computer holds the chat's board, a thread it opened, or the
+        chat that opened it, which has the board it reports to."""
+        from kiro_crew import work_ledger
+        from kiro_crew.crew_log import emit as crew_log_emit
+        from kiro_crew.crew_log import session_tree_projection as tree
+
+        if slot._created_by or any(
+            other._created_by == slot.key for other in list(self.state._slots.values())
+        ):
+            return True
+        if await asyncio.to_thread(work_ledger.read_conductor, slot.key, strict=True) is not None:
+            return True
+        if not crew_log_emit.enabled():
+            return False
+        await asyncio.to_thread(tree.projection().ensure_seeded)
+        return bool(tree.created_children(slot.key))
+
+    async def _drop(self, ref: str) -> None:
+        """Remove the row of a Kiro Crew on the runner that the chat does not use."""
+        if getattr(self.state, "instances_manager", None) is None:
+            return
+        reg = self.state.instances_registry
+        async with self._lock:
+            row = next(
+                (r for r in await asyncio.to_thread(reg.list) if r.runner_lease == ref), None
+            )
+            if row is None:
+                return
+            await self.state.instances_manager.disconnect(row.id)
+            await asyncio.to_thread(reg.remove, row.id)
+        self.state.push_refresh(REFRESH_KIND)
 
     # -- its row ------------------------------------------------------------------------
     def serving(self, session_key: str, server_id: str, lease_id: str) -> None:
@@ -164,6 +233,13 @@ class RunnerCrewRows:
         if gone:
             self.state.push_refresh(REFRESH_KIND)
         return active
+
+
+def _started_before_runner_tools(slot: Any) -> bool:
+    started = datetime.fromisoformat(str(slot.created_at).replace("Z", "+00:00"))
+    if started.tzinfo is None:
+        started = started.replace(tzinfo=timezone.utc)
+    return started < TOOLS_ON_RUNNER_SINCE
 
 
 def _row_id(ref: str) -> str:
