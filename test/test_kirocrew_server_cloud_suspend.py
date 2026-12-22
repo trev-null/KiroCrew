@@ -30,6 +30,7 @@ from kiro_crew.kirocrew_server.pools.store_pools import RunnerLease
 from kiro_crew.kirocrew_server.sandboxes import runner_suspend, session_host
 from kiro_crew.kirocrew_server.sandboxes.runner_agent import RunnerAgent
 from kiro_crew.kirocrew_server.sandboxes.runner_pool_agent import LEASES_ONLY_ENGINE
+from kiro_crew.kirocrew_server.sign_in_relay import PLACEHOLDER
 from kiro_crew.testing.wait import async_wait_until
 
 DAY = 86400.0
@@ -222,14 +223,15 @@ async def test_a_chat_left_open_comes_back_with_its_files_and_the_sign_in_of_now
         client = await _open_chat(c, lease_id, secret)
         await client.send_str(_acp(2, "session/prompt"))
         said = await _until(client, lambda f: f.get("msg", {}).get("id") == 2)
-        assert said["msg"]["result"]["stopReason"] == "acp-1 as sk-old"
+        assert said["msg"]["result"]["stopReason"] == f"acp-1 as {PLACEHOLDER}"
+        signed_in = agent._hosts[lease_id].sessions["s-1"].env
         folder = agent.workspaces.path(lease_id)
         (folder / "work.txt").write_text("kept", encoding="utf-8")
 
         await c.go_idle(lease_id)
         assert c.lease(lease_id).state == "saving"
-        # Not paused until the runner has stopped the agents: their environment holds
-        # the person's sign-in.
+        # Not paused until the runner has stopped the agents: their environment may
+        # hold the person's sign-in.
         await c.service.pass_once()
         assert c.fake.calls == []
         (session,) = agent._hosts[lease_id].sessions.values()
@@ -259,7 +261,8 @@ async def test_a_chat_left_open_comes_back_with_its_files_and_the_sign_in_of_now
         await c.cycle(box_id)
         said = await _until(client, lambda f: f.get("msg", {}).get("id") == 3)
         # The same conversation, on what the server holds now.
-        assert said["msg"]["result"]["stopReason"] == "acp-1 as sk-new"
+        assert said["msg"]["result"]["stopReason"] == f"acp-1 as {PLACEHOLDER}"
+        assert agent._hosts[lease_id].sessions["s-1"].env != signed_in
         assert (folder / "work.txt").read_text(encoding="utf-8") == "kept"
         assert c.lease(lease_id).state == "active" and not agent._quiet
         await c.service.pass_once()

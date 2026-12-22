@@ -444,8 +444,9 @@ and the runner-side routes) and `api` (the HTTP routes).
   `SessionChannel.admit` lets in: the lease's owner only, or for a shared
   folder's lease the rule under "Shared folders"; a held lease resumes; at most
   `MAX_CLIENTS_PER_LEASE`; audited `lease.session_attach`). The server strips
-  `client`, `member`, `to`, `env` and `secrets` from a client frame, stamps the
-  first two, and adds the sender's harness sign-in as `env` and their `secrets`
+  `client`, `member`, `to`, `env`, `relayed` and `secrets` from a client frame, stamps the
+  first two, and adds the sender's harness sign-in as `env` (or only what names it:
+  "Sign-ins stay on the server" below) and their `secrets`
   ("Secrets for chats") to `initialize`,
   `session/new`, `session/load` and `session/prompt` only. The host numbers
   harness notifications into `.kirocrew-host/history.jsonl` in the folder and
@@ -538,7 +539,8 @@ and the runner-side routes) and `api` (the HTTP routes).
     sandbox inside. Nothing on the computer changes, and a policy that requires a
     sandbox still refuses them.
   - **Sign-in and secrets.** `adopt` carries the chat's harness sign-in and
-    "Secrets for chats" variables, so its sessions run on them. A changed set
+    "Secrets for chats" variables, so its sessions run on them (a sign-in that stays
+    on the server as a placeholder and the gateway program's own address). A changed set
     replaces the old one, and sessions restart their harness when idle.
   - **Sessions it opens.** They run in the same lease. Loops and
     `set_project` apply in the lease as their tool is called
@@ -586,8 +588,8 @@ and the runner-side routes) and `api` (the HTTP routes).
   typing them again: for each harness it sends what Settings > Agent Harness
   keeps for it (`agent.strands_env`, `agent.deepseek_env`, resolved from the
   vault) and this computer's vault secret or environment value of each
-  suggested name, and the server hands them to the session host only inside a
-  frame's `env`. Claude Code can be shared without an API key: Settings >
+  suggested name, and the server hands on only what names them where the harness can
+  work so (next item), else the variables themselves, inside a frame's `env`. Claude Code can be shared without an API key: Settings >
   Agent Harness runs its account sign-in for Kiro Crew Servers (`claude
   setup-token`, the declaration's `remote_login_*` fields,
   `dashboard/handlers/harness_remote_login.py` and
@@ -604,6 +606,48 @@ and the runner-side routes) and `api` (the HTTP routes).
   shared: the row says only that the server has no working one) gets a sign-in
   row naming the server, and the chat's card signs in here and shares it
   with that server (`dashboard/chat_turn/sign_in_row.py`, `kas-auth.md`).
+- **Sign-ins stay on the server** (`kirocrew_server.sign_in_relay`,
+  `pools.model_relay`, `sandboxes.session_sign_ins`,
+  `connected_servers.lease_sign_in`). An agent in a lease holds no credential for its
+  provider. `sign_in_relay.RELAYS` lists the harnesses that can work so: Claude Code,
+  Kiro and DeepSeek. For them the harness gets `PLACEHOLDER` and a loopback address
+  (`ANTHROPIC_BASE_URL`, `DEEPSEEK_BASE_URL`; `KIROCREW_KIRO_RELAY`, which
+  `acp.kas_endpoints.relay_endpoint_args` turns into the engine's three endpoint
+  flags, loopback only), and each model request goes this way:
+  1. `lease_sign_in` starts the harness in the lease and listens on the loopback
+     address. It reads its line's key from the first line of stdin, is undumpable, and
+     on Linux takes a connection only from the harness or what that started (`/proc`),
+     so another agent there, which is the same user, gets none. In the person's own
+     sandbox on their own computer (`LeaseShell.confine`) it does not look.
+  2. The session host takes the connection at `.kirocrew-host/model.sock` (a folder
+     lease: loopback) with that key, and sends the request to
+     `/runner/v1/leases/{id}/model/<mount>/<path>` with the runner's token
+     (`X-KiroCrew-Runner`) and the **grant** the frame's `env` carried in the
+     credential's place (`X-KiroCrew-Sign-In`; the frame says `"relayed": true`). It
+     keeps trying a server that is away for `SERVER_WAIT_SECONDS`.
+  3. The server checks the token, its own mark on the grant (lease, chat, member,
+     harness, version of the sign-in), that the lease is on that runner, that the
+     member is active and still admitted, and that the sign-in is still there. It puts
+     the credential on and sends the request to the provider's fixed address. The
+     answer streams back. A member cannot name an address, so the server is no way into
+     its own network.
+  - Kiro's operations that make or list credentials (`*ApiKey*`, `Create*Token*`)
+    are refused. A Kiro key names no region, so the server asks each region's
+    `GetProfile` once per key.
+  - Where someone else may run agents on the lease too, a grant runs a model only while
+    a request of its member's in that chat is unanswered (`RunningTurns`), so work an
+    agent leaves behind between turns gets 403 there. A server that restarted knows no
+    open turn: one cut that way needs a new prompt.
+  - **What it does not cover.** Strands (many providers, addresses of its own, AWS
+    signing), a sign-in with any variable besides the credentials in `RELAYS`, and one
+    whose address the person set themselves still go to the harness as environment. In a
+    lease without a container of its own, as in a cloud sandbox, another member's agent
+    that takes over the runner could spend a member's account while a turn of theirs
+    runs; it never gets the credential.
+  - A session host says it can do this with `X-KiroCrew-Relays-Sign-Ins` when it dials.
+    One that does not (an older runner) is never sent the credential instead: the
+    person reads that the runner needs an update. A lease image's own Kiro Crew
+    must have `lease_sign_in` too.
 - **Secrets for chats** (`kirocrew_server.member_secrets`, `secret_kinds`,
   `store_member_secrets`). A member keeps up to 50 secrets
   (256,000 characters in all), each sealed under
@@ -1798,7 +1842,8 @@ elements), plus HSTS on an `https://` server. Request bodies are capped at
 Runner API, authenticated by the runner's own token: `POST /runner/v1/register`,
 `/poll`, `/report`, `/rotate` and `/drain`; `PUT`/`GET /runner/v1/snapshots/{id}`;
 the lease transfers under `/runner/v1/leases/{id}/`; the session host's
-`GET /runner/v1/leases/{id}/host`. A pool's scale token reads
+`GET /runner/v1/leases/{id}/host`, and its agents' model requests under
+`/runner/v1/leases/{id}/model/`. A pool's scale token reads
 `GET /runner/v1/pools/{id}/scale`.
 
 ## 6. Security properties
@@ -1813,8 +1858,10 @@ the lease transfers under `/runner/v1/leases/{id}/`; the session host's
 * Every decision that changes access (sign-in, role, status, token, runner,
   pool, lease) is an audit row with the acting member.
 * The server stores no model credential of its own. A member's harness profile
-  is sealed, bound to that member and harness, never answered back, and handed
-  only to the session host of that member's own lease, inside a frame's `env`.
+  is sealed, bound to that member and harness, and never answered back. For Claude
+  Code, Kiro and DeepSeek it does not leave the server except to the provider itself
+  (section 4, "Sign-ins stay on the server"); any other is handed only to the
+  session host of a lease that member may run agents on, inside a frame's `env`.
 * A member's secrets are sealed the same way and reach only leases that member
   alone can run agents on. The agent can read them there: that is their purpose.
 * A cloud sandbox pool's provider key is sealed, write-only and never leaves

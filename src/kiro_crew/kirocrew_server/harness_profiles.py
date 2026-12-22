@@ -9,7 +9,9 @@ run here, the environment that signs it in (``KIRO_API_KEY`` for Kiro,
 ``harness-profile:<member id>:<harness>``) and adds it to the session-channel
 frames that start that member's harness work
 (:mod:`kiro_crew.kirocrew_server.pools.session_channel`), so whatever the person
-runs on a runner signs in as them, and nothing else ever reads it.
+runs on a runner signs in as them, and nothing else ever reads it. Where the harness can
+work so, a frame carries only what names the sign-in, and the server puts the credential
+on the harness's model requests itself (:mod:`kiro_crew.kirocrew_server.pools.model_relay`).
 
 Routes, for the member themselves (a browser session or their API token, since
 the desktop client sets it up):

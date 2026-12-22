@@ -53,6 +53,7 @@ def install(app: web.Application, ctx: ServerContext) -> None:
 
     async def on_cleanup(_app: web.Application) -> None:
         await leases.sessions.wakes.close()
+        await leases.sessions.models.close()
         await cloud_runners.close()
         await leases.close()
 

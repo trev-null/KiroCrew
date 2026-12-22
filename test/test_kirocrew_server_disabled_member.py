@@ -135,7 +135,10 @@ async def test_an_open_connection_of_theirs_reaches_no_agent(tmp_path: Path) -> 
         token = await _ada_token(w)
         host = await w.client.ws_connect(
             contract.HOST_PATH.format(lease_id=lease["id"]),
-            headers={"Authorization": f"Bearer {runner['runner_token']}"},
+            headers={
+                "Authorization": f"Bearer {runner['runner_token']}",
+                contract.RELAYS_HEADER: "1",
+            },
         )
         client = await w.client.ws_connect(
             contract.CLIENT_PATH.format(lease_id=lease["id"]),
