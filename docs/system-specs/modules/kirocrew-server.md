@@ -423,7 +423,8 @@ and the runner-side routes) and `api` (the HTTP routes).
   attested to the gateway and the runner never sees them; a local-only server
   (`session_environment.LOCAL_ONLY_SERVERS`: computer use, cron) is left out, by
   the runtime too (`acp.remote_engine.carried_servers`), so a session's start
-  never waits for a server the engine was not told of, and
+  never waits for a server the engine was not told of, nor warns that it is missing
+  (`left_behind`), and
   `kirocrew-core` refuses its local-only tools for the chat as for every remote
   session. The host swaps each placeholder for a bridge
   (`connected_servers.session_mcp_bridge`, `python3 -I -m` in a lease container, the

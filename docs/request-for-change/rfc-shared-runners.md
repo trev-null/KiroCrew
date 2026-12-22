@@ -4,7 +4,7 @@ status: draft
 author: kyonz
 created: 2026-12-22
 last-audited: 2026-12-22
-audited-at: 785b446463
+audited-at: 9f6d713060
 doc-pr: null
 implementation-prs: []
 tracking-issues: []
@@ -17,7 +17,7 @@ superseded-by: []
 - Status: `draft`. Acceptance requested from a maintainer. Nothing of this is on
   upstream main.
 - A complete reference implementation exists on a fork (`trev-null/KiroCrew`).
-  This document describes that code, read at the fork's `785b446463`, and cites it
+  This document describes that code, read at the fork's `9f6d713060`, and cites it
   by module and symbol. Section 9 says what has run for real, what has only run
   against stand-ins, and what is not built.
 - The design was written up after it was built. Accepting it does not accept the
@@ -592,7 +592,7 @@ Who is trusted with what:
 
 | Part | Evidence so far |
 |---|---|
-| Whole flow: connect, run, share, reconnect, end | Real server, runners and two desktop gateways driven through a browser, with a stand-in agent |
+| Whole flow: connect, run, share, reconnect, end | Real server, runners and two desktop gateways driven through a browser, with a stand-in agent. `test_kirocrew_server_journeys.py` and `kirocrew-server.spec.ts` repeat connecting, a chat on a runner, sharing it, and suspend and resume, with real processes and a stand-in sandbox service |
 | Agent keeps working while the client is gone | Same setup: the same harness process finished its turn and the client caught up |
 | Real harness: Claude Code | A chat has answered from a SPACE sandbox on a real account |
 | Real harness: Kiro | Kiro Crew's own engine starts and asks for a sign-in without a key. **Not tested** with a valid key or in a container |

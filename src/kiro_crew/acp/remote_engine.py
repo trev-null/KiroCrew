@@ -47,6 +47,20 @@ async def remote_engine_argv(
     return list(relay.client_argv(sys.executable))
 
 
+def left_behind(runtime: Any) -> frozenset[str]:
+    """The servers that act on this machine, when the session works on another one.
+
+    Computer use and cron stay here on purpose, whether the whole engine runs on a
+    runner or only the session's workspace is remote.
+    """
+    remote = getattr(runtime, "_remote_engine", None) or getattr(runtime, "_remote_workspace", None)
+    if remote is None:
+        return frozenset()
+    from kiro_crew.session_environment import LOCAL_ONLY_SERVERS
+
+    return LOCAL_ONLY_SERVERS
+
+
 def carried_servers(runtime: Any, servers: list[Any]) -> list[Any]:
     """The session's MCP servers, less those the pipe client never carries to a runner.
 
@@ -77,4 +91,10 @@ def carried_agents(runtime: Any, agents: Any) -> Any:
     return out
 
 
-__all__ = ["carried_agents", "carried_servers", "remote_engine_argv", "set_remote_engine"]
+__all__ = [
+    "carried_agents",
+    "carried_servers",
+    "left_behind",
+    "remote_engine_argv",
+    "set_remote_engine",
+]
