@@ -72,7 +72,7 @@ async def test_a_store_call_runs_on_the_event_loops_own_thread(store: Store) -> 
 @pytest.mark.parametrize(
     ("sql", "args"),
     [
-        ("SELECT * FROM runner_work WHERE crew_id = ? ORDER BY id DESC LIMIT 20", ("c",)),
+        ("SELECT * FROM runner_work WHERE lease_id = ? ORDER BY id DESC LIMIT 20", ("c",)),
         ("DELETE FROM web_sessions WHERE member_id = ?", ("m",)),
         ("SELECT * FROM audit WHERE target = ? ORDER BY id DESC LIMIT 100", ("c",)),
     ],

@@ -86,8 +86,6 @@ class TestPageAndAssets:
                 "hidden_surfaces": [],
                 "support_url": "",
                 "show_powered_by": True,
-                "managed": False,
-                "managed_fields": [],
             },
         }
 

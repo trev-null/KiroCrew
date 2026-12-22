@@ -45,7 +45,7 @@ def _error(message: str, code: str, status: int) -> web.Response:
 async def _caller(request: web.Request) -> tuple[str, Optional[web.Response]]:
     """The attested session asking, or the refusal to answer with."""
     from kiro_crew.edition_locks import local_enable_locked
-    from kiro_crew.runner_pools.flag import refusal
+    from kiro_crew.private_servers.flag import refusal
 
     if local_enable_locked("tunnel"):
         return "", _error(

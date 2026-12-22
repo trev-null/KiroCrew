@@ -41,9 +41,7 @@ def test_offered_is_the_admins_choice_within_what_the_agent_supports() -> None:
     assert rs.offered_isolations(AGENT, {"isolations": ["container_nested", "process"]}) == (
         "container_nested",
     )
-    # An agent from before isolation types: its one isolation, or the admin's choice.
-    legacy = {"agent": {"isolation": "process"}}
-    assert rs.supported_isolations(legacy) == ("process",)
+    # One that has not said what it runs.
     assert rs.offered_isolations({}, {}) == rs.ISOLATIONS
     assert rs.check_isolations(["container_nested", "container"], AGENT) == (
         "container",

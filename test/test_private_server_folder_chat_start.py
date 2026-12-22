@@ -91,7 +91,7 @@ def server(monkeypatch: pytest.MonkeyPatch) -> _Server:
     monkeypatch.setattr(
         store, "connection", lambda _sid: store.Connection("t", "id", "Ada", "ada@corp.example")
     )
-    monkeypatch.setattr("kiro_crew.runner_pools.flag.runner_pools_enabled", lambda: True)
+    monkeypatch.setattr("kiro_crew.private_servers.flag.runner_pools_enabled", lambda: True)
     monkeypatch.setattr("kiro_crew.edition_locks.local_enable_locked", lambda _name: False)
     return made
 
@@ -229,7 +229,7 @@ async def test_a_server_that_does_not_answer_leaves_its_folders_out(
 async def test_no_folder_is_offered_while_runner_pools_are_off(
     server: _Server, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr("kiro_crew.runner_pools.flag.runner_pools_enabled", lambda: False)
+    monkeypatch.setattr("kiro_crew.private_servers.flag.runner_pools_enabled", lambda: False)
     assert await folder_choices.picker_rows() == []
 
 

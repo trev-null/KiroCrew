@@ -390,7 +390,7 @@ export type LeaseState = 'waiting' | 'starting' | 'active' | 'held' | 'saving' |
 /** A runner a person (or one of their agents) asked for. */
 export interface RunnerLease {
   id: string
-  kind: 'crew' | 'workspace' | 'aux'
+  kind: 'workspace' | 'aux'
   owner_id?: string
   label?: string
   pool_id: string | null

@@ -3,8 +3,8 @@
  * serves it on `GET /api/dashboard/branding` and on the owner's
  * `GET /api/white-label`.
  *
- * The wire is read defensively: a field of the wrong type, an older gateway
- * that sends no `white_label` at all, or a URL that is not what the field
+ * The wire is read defensively: a field of the wrong type, no
+ * `white_label` at all, or a URL that is not what the field
  * allows reads as the stock value, so a malformed answer can only leave the
  * dashboard looking stock, never half-branded or pointing a link somewhere
  * unexpected.
@@ -21,7 +21,7 @@ export interface WhiteLabelWire {
   logo_url?: string
   favicon_url?: string
   theme_color?: string
-  /** The theme colour is also the dashboard's accent. Absent (older gateway) = on. */
+  /** The theme colour is also the dashboard's accent. On unless turned off. */
   brand_accent?: boolean
   lock_theme?: boolean
   hidden_surfaces?: string[]
@@ -29,9 +29,6 @@ export interface WhiteLabelWire {
   show_powered_by?: boolean
   /** The ghost mascot; on unless a caller of `readWhiteLabel` turns it off. */
   mascot?: boolean
-  /** The organization manages some fields (a Crew hosted by Private Shared Crews). */
-  managed?: boolean
-  managed_fields?: string[]
 }
 
 /** The white label as the dashboard uses it. */

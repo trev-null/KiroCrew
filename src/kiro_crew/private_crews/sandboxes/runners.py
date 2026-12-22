@@ -335,7 +335,7 @@ class RunnerApi:
                 await store.call(
                     self.leases.on_report,
                     runner.id,
-                    done.crew_id,
+                    done.lease_id,
                     done.action,
                     ok,
                     detail,
@@ -357,14 +357,14 @@ class RunnerApi:
         )
         for work in failed:
             self.ctx.audit(
-                "runner:" + runner.id, "runner.work_lost", work.crew_id, work=work.action
+                "runner:" + runner.id, "runner.work_lost", work.lease_id, work=work.action
             )
             if work.action in LEASE_ACTIONS and self.leases is not None:
                 # Its lease waits on the answer, so it hears that none is coming.
                 await store.call(
                     self.leases.on_report,
                     runner.id,
-                    work.crew_id,
+                    work.lease_id,
                     work.action,
                     False,
                     _LOST_WORK_DETAIL,
@@ -373,7 +373,7 @@ class RunnerApi:
 
     async def _seen(self, runner: Runner, body: dict[str, Any]) -> None:
         store = self.ctx.store
-        info: dict[str, Any] = {k: v for k, v in runner.info.items() if k != "crews"}
+        info: dict[str, Any] = dict(runner.info)
         if isinstance(body.get("info"), dict):
             info["agent"] = _plain(body["info"])
         await store.call(store.runner_seen, runner.id, info)
@@ -388,7 +388,7 @@ class RunnerApi:
         """The poll answer for one claimed item; a snapshot's key rides in it alone."""
         item: dict[str, Any] = {
             "id": work.id,
-            "crew_id": work.crew_id,
+            "lease_id": work.lease_id,
             "action": work.action,
             "payload": work.payload,
         }

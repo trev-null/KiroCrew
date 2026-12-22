@@ -7,11 +7,11 @@
 * ``compute_group_pools``: a group's pools, in the order a lease tries them.
 * ``compute_group_members``: who may use a group when ``everyone`` is off, as
   members or groups (the share shape pools and folders use).
-* ``max_idle_minutes`` on a group (schema step 10): the longest a lease asked
+* ``max_idle_minutes`` on a group: the longest a lease asked
   through it stays active once work on it stops before it is released into its
   hold; 0 leaves it to the pool's own ``idle_minutes``.
 
-The first start after this step adds one group, *Default*, that shares every
+A server's first start adds one group, *Default*, that shares every
 pool with everyone (:meth:`ComputeGroupRecords.ensure_default_compute_group`).
 An admin may rename, narrow or remove it; it is never made again, since the
 ``meta`` row :data:`SEEDED_KEY` records that it was made once.
@@ -22,7 +22,6 @@ under the store's lock like the rest of it.
 
 from __future__ import annotations
 
-import json
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Callable, Iterable, Optional
 
@@ -41,6 +40,7 @@ CREATE TABLE IF NOT EXISTS compute_groups (
     all_pools INTEGER NOT NULL DEFAULT 0,
     split INTEGER NOT NULL DEFAULT 1,
     everyone INTEGER NOT NULL DEFAULT 1,
+    max_idle_minutes INTEGER NOT NULL DEFAULT 0,
     created_by TEXT NOT NULL,
     created_at REAL NOT NULL,
     updated_at REAL NOT NULL
@@ -59,17 +59,6 @@ CREATE TABLE IF NOT EXISTS compute_group_members (
     created_at REAL NOT NULL,
     PRIMARY KEY (group_id, grantee_type, grantee)
 );
-"""
-
-#: A lease asked through a group is placed where the most capacity is free
-#: (``placement.plan_balanced``), then and at every later try by the sweep.
-LEASE_BALANCE_SCHEMA = """
-ALTER TABLE runner_leases ADD COLUMN balance INTEGER NOT NULL DEFAULT 0;
-"""
-
-#: How long a lease through a group stays once work on it stops.
-GROUP_IDLE_SCHEMA = """
-ALTER TABLE compute_groups ADD COLUMN max_idle_minutes INTEGER NOT NULL DEFAULT 0;
 """
 
 #: The ``meta`` row saying the Default group was made once.
@@ -318,64 +307,21 @@ class ComputeGroupRecords:
             return db.execute("DELETE FROM compute_groups WHERE id = ?", (group_id,)).rowcount > 0
 
     def ensure_default_compute_group(self) -> None:
-        """Make the Default group once, sharing what each pool shares on its own.
-
-        A pool open to everyone joins Default; when every pool was, Default holds
-        every pool, so pools made later join it too. A pool narrowed to named
-        people and groups gets a group of its own name for them, and one narrowed
-        to nobody stays with the administrators, who may use every pool.
-        """
+        """Make the Default group once: every pool, shared with everyone."""
         with self._tx() as db:
             if db.execute("SELECT 1 FROM meta WHERE key = ?", (SEEDED_KEY,)).fetchone():
                 return
             now = self.clock()
-            desktops = desktop_pool.desktop_pool_id(db)
-            open_ids: list[str] = []
-            narrowed: list[tuple[str, str]] = []
-            for row in db.execute("SELECT * FROM pools ORDER BY created_at, name").fetchall():
-                if row["id"] == desktops:
-                    continue
-                try:
-                    settings = json.loads(row["settings_json"])
-                except ValueError:
-                    settings = {}
-                if not isinstance(settings, dict) or settings.get("everyone", True) is not False:
-                    open_ids.append(str(row["id"]))
-                else:
-                    narrowed.append((str(row["id"]), str(row["name"])))
-            groups: list[tuple[str, bool, tuple[str, ...], list[tuple[str, str]]]] = [
-                (DEFAULT_GROUP_NAME, not narrowed, () if not narrowed else tuple(open_ids), [])
-            ]
-            for pool_id, pool_name in narrowed:
-                members = [
-                    (str(m["grantee_type"]), str(m["grantee"]))
-                    for m in db.execute(
-                        "SELECT grantee_type, grantee FROM pool_members WHERE pool_id = ?",
-                        (pool_id,),
-                    ).fetchall()
-                ]
-                if members:
-                    groups.append((pool_name, False, (pool_id,), members))
-            for name, every, listed, members in groups:
-                if not every and not listed:
-                    continue
-                if _name_taken(db, name):
-                    name = f"{name} ({DEFAULT_GROUP_NAME.lower()})"
-                group_id = ids.new_compute_group_id()
-                db.execute(
-                    "INSERT INTO compute_groups (id, name, all_pools, split, everyone,"
-                    " created_by, created_at, updated_at) VALUES (?, ?, ?, 1, ?, ?, ?, ?)",
-                    (group_id, name, int(every), int(not members), _SYSTEM, now, now),
-                )
-                _write_pools(db, group_id, listed)
-                _write_members(db, group_id, members, now)
-            db.execute("INSERT OR REPLACE INTO meta (key, value) VALUES (?, '1')", (SEEDED_KEY,))
+            db.execute(
+                "INSERT INTO compute_groups (id, name, all_pools, split, everyone,"
+                " created_by, created_at, updated_at) VALUES (?, ?, 1, 1, 1, ?, ?, ?)",
+                (ids.new_compute_group_id(), DEFAULT_GROUP_NAME, _SYSTEM, now, now),
+            )
+            db.execute("INSERT INTO meta (key, value) VALUES (?, '1')", (SEEDED_KEY,))
 
 
 __all__ = [
     "COMPUTE_GROUPS_SCHEMA",
-    "LEASE_BALANCE_SCHEMA",
-    "GROUP_IDLE_SCHEMA",
     "DEFAULT_GROUP_NAME",
     "MAX_COMPUTE_GROUPS",
     "MAX_GROUP_POOLS",

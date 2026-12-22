@@ -8,7 +8,7 @@ edits these rows: they come with the chat, sleep when its runner does, and go wh
 its lease ends. Off when instances are off; the chat's tools run on the runner
 either way.
 
-A chat with a board, sessions it opened or memory here keeps its tools here instead
+A chat with a board or sessions it opened here keeps its tools here instead
 (:meth:`RunnerCrewRows.keeps`), and has no row.
 """
 
@@ -16,7 +16,6 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from datetime import datetime, timezone
 from typing import TYPE_CHECKING, Any, Optional
 
 from kiro_crew.private_servers import runner_crew
@@ -29,9 +28,6 @@ logger = logging.getLogger(__name__)
 #: The refresh frame that makes open dashboards read the instance list again.
 REFRESH_KIND = "instances"
 _ENDED = ("ended", "failed")
-#: Runner chats started before this kept their board, sessions and memory on the
-#: computer; it is when a Kiro Crew on the runner became theirs.
-TOOLS_ON_RUNNER_SINCE = datetime(2026, 12, 21, 22, 50, 22, tzinfo=timezone.utc)
 #: The value of a choice row's ``tools``: the chat's tools are on its runner for good.
 _ON_RUNNER = "runner"
 
@@ -90,7 +86,7 @@ class RunnerCrewRows:
         if placement.get("tools") == _ON_RUNNER:
             return False
         try:
-            here = _started_before_runner_tools(slot) or await self._has_records(slot)
+            here = await self._has_records(slot)
         except Exception:
             # Unread is not empty. Nothing is recorded, so the next start asks again.
             logger.warning("could not tell where %s keeps its board", slot.key, exc_info=True)
@@ -233,13 +229,6 @@ class RunnerCrewRows:
         if gone:
             self.state.push_refresh(REFRESH_KIND)
         return active
-
-
-def _started_before_runner_tools(slot: Any) -> bool:
-    started = datetime.fromisoformat(str(slot.created_at).replace("Z", "+00:00"))
-    if started.tzinfo is None:
-        started = started.replace(tzinfo=timezone.utc)
-    return started < TOOLS_ON_RUNNER_SINCE
 
 
 def _row_id(ref: str) -> str:

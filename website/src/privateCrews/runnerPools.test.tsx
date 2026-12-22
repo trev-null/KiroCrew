@@ -159,8 +159,8 @@ describe('runner pools in the portal', () => {
         return HttpResponse.json({ pool: admin })
       }),
     )
-    const view = renderPortal('/admin/pools')
-    // The old Pools address lands on the Runners page, whose pools sit below its static runners.
+    const view = renderPortal('/admin/runners#pools')
+    // `#pools` lands on the Runners page, whose pools sit below its static runners.
     expect(await screen.findByTestId('runners-page')).toBeVisible()
     const panel = await screen.findByTestId('pool-panel')
     expect(panel).toHaveTextContent('Autoscaled 1–8')

@@ -10,8 +10,7 @@
   (:mod:`~kiro_crew.private_crews.pools.desktop_pool`) and only its member's
   leases.
 * ``runner_work``: a lease's work queued for a runner (``lease_start``,
-  ``lease_exec``, ...), claimed by its poll and settled by its report. Its
-  ``crew_id`` column holds the lease id: the column predates leases.
+  ``lease_exec``, ...), claimed by its poll and settled by its report.
 
 Mixed into :class:`~kiro_crew.private_crews.store.Store`; every method runs under
 the store's lock like the rest of it.
@@ -31,18 +30,56 @@ if TYPE_CHECKING:
 
     from kiro_crew.private_crews.store import _Transaction
 
-#: Schema step 3: the admin's per-runner settings.
-RUNNER_SETTINGS_SCHEMA = """
-ALTER TABLE runners ADD COLUMN settings_json TEXT NOT NULL DEFAULT '{}';
-"""
-#: Schema step 7: the member a desktop runner belongs to (``''`` for every other runner).
-DESKTOP_RUNNERS_SCHEMA = """
-ALTER TABLE runners ADD COLUMN owner_id TEXT NOT NULL DEFAULT '';
-"""
-#: Schema step 11: a runner retired after a lease (``cleanup.retire_runners``):
-#: it takes no new lease and is told to exit; once idle its token stops working.
-RUNNER_RETIRING_SCHEMA = """
-ALTER TABLE runners ADD COLUMN retiring INTEGER NOT NULL DEFAULT 0;
+#: ``owner_id`` is the member a desktop runner belongs to (``''`` for every other
+#: runner); ``retiring`` marks one that takes no new lease and is told to exit
+#: (``cleanup.retire_runners``): once idle its token stops working.
+RUNNERS_SCHEMA = """
+CREATE TABLE IF NOT EXISTS runners (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    labels_json TEXT NOT NULL DEFAULT '[]',
+    digest TEXT NOT NULL UNIQUE,
+    capacity INTEGER NOT NULL DEFAULT 1,
+    status TEXT NOT NULL DEFAULT 'active',
+    info_json TEXT NOT NULL DEFAULT '{}',
+    settings_json TEXT NOT NULL DEFAULT '{}',
+    facts_json TEXT NOT NULL DEFAULT '{}',
+    pool_id TEXT NOT NULL DEFAULT '',
+    owner_id TEXT NOT NULL DEFAULT '',
+    token_id TEXT NOT NULL DEFAULT '',
+    prev_digest TEXT NOT NULL DEFAULT '',
+    prev_until REAL NOT NULL DEFAULT 0,
+    rotated_at REAL NOT NULL DEFAULT 0,
+    draining INTEGER NOT NULL DEFAULT 0,
+    ephemeral INTEGER NOT NULL DEFAULT 0,
+    retiring INTEGER NOT NULL DEFAULT 0,
+    created_at REAL NOT NULL,
+    last_seen_at REAL NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS runners_pool ON runners (pool_id);
+CREATE INDEX IF NOT EXISTS runners_prev_digest ON runners (prev_digest);
+CREATE TABLE IF NOT EXISTS registration_tokens (
+    digest TEXT PRIMARY KEY,
+    created_by TEXT NOT NULL,
+    labels_json TEXT NOT NULL DEFAULT '[]',
+    created_at REAL NOT NULL,
+    expires_at REAL NOT NULL,
+    used_at REAL NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS runner_work (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    runner_id TEXT NOT NULL REFERENCES runners (id) ON DELETE CASCADE,
+    lease_id TEXT NOT NULL,
+    action TEXT NOT NULL,
+    payload_json TEXT NOT NULL DEFAULT '{}',
+    state TEXT NOT NULL DEFAULT 'queued',
+    created_at REAL NOT NULL,
+    claimed_at REAL NOT NULL DEFAULT 0,
+    claims INTEGER NOT NULL DEFAULT 0,
+    result_json TEXT NOT NULL DEFAULT '{}'
+);
+CREATE INDEX IF NOT EXISTS runner_work_queue ON runner_work (runner_id, state);
+CREATE INDEX IF NOT EXISTS runner_work_lease ON runner_work (lease_id, id);
 """
 #: The status of a runner retired once idle: its token refused, its row kept
 #: a while so the scaler can end the machine it ran on.
@@ -120,7 +157,7 @@ class Runner:
 class RunnerWork:
     id: int
     runner_id: str
-    crew_id: str
+    lease_id: str
     action: str
     payload: dict[str, Any] = field(compare=False)
     state: str
@@ -158,7 +195,7 @@ def _work(row: sqlite3.Row) -> RunnerWork:
     return RunnerWork(
         id=row["id"],
         runner_id=row["runner_id"],
-        crew_id=row["crew_id"],
+        lease_id=row["lease_id"],
         action=row["action"],
         payload=_loads(row["payload_json"], {}),
         state=row["state"],
@@ -427,13 +464,13 @@ class RunnerRecords:
     def enqueue_work(
         self,
         runner_id: str,
-        crew_id: str,
+        lease_id: str,
         action: str,
         payload: dict[str, Any],
         *,
         supersede: bool = True,
     ) -> int:
-        """Queue ``action`` for the lease ``crew_id``; an earlier queued item for it is superseded.
+        """Queue ``action`` for the lease ``lease_id``; an earlier queued item for it is superseded.
 
         ``supersede=False`` queues beside what is queued (a lease's commands).
         """
@@ -442,13 +479,13 @@ class RunnerRecords:
                 db.execute(
                     "UPDATE runner_work SET state = 'failed',"
                     ' result_json = \'{"error":"superseded"}\''
-                    " WHERE crew_id = ? AND state = 'queued'",
-                    (crew_id,),
+                    " WHERE lease_id = ? AND state = 'queued'",
+                    (lease_id,),
                 )
             cursor = db.execute(
-                "INSERT INTO runner_work (runner_id, crew_id, action, payload_json, created_at)"
+                "INSERT INTO runner_work (runner_id, lease_id, action, payload_json, created_at)"
                 " VALUES (?, ?, ?, ?, ?)",
-                (runner_id, crew_id, action, json.dumps(payload, sort_keys=True), self.clock()),
+                (runner_id, lease_id, action, json.dumps(payload, sort_keys=True), self.clock()),
             )
             work_id = int(cursor.lastrowid or 0)
         return work_id
@@ -517,15 +554,15 @@ class RunnerRecords:
             ]
         return [_work(r) for r in done]
 
-    def drop_work(self, crew_id: str, actions: Iterable[str]) -> None:
-        """Give up the open work of these ``actions`` for the lease ``crew_id``, which is off
+    def drop_work(self, lease_id: str, actions: Iterable[str]) -> None:
+        """Give up the open work of these ``actions`` for the lease ``lease_id``, which is off
         its runner: neither done late nor, once reported late, taken for its next runner's."""
         wanted = tuple(actions)
         marks = ", ".join("?" for _ in wanted)
         self._run(
             "UPDATE runner_work SET state = 'failed', result_json = '{\"error\":\"superseded\"}'"
-            f" WHERE crew_id = ? AND state IN ('queued', 'claimed') AND action IN ({marks})",
-            (crew_id, *wanted),
+            f" WHERE lease_id = ? AND state IN ('queued', 'claimed') AND action IN ({marks})",
+            (lease_id, *wanted),
         )
 
     def finish_work(

@@ -11,15 +11,11 @@ export interface WhiteLabelConfig {
   logo: string
   favicon: string
   theme_color: string
-  /** Absent from an older gateway, which paints no brand accent. */
-  brand_accent?: boolean
+  brand_accent: boolean
   lock_theme: boolean
   hidden_surfaces: string[]
   support_url: string
   show_powered_by: boolean
-  /** Fields the organization manages for a hosted Crew (Private Shared Crews):
-   *  read-only here, refused by the gateway. Absent from an older gateway. */
-  managed_fields?: string[]
 }
 
 export interface WhiteLabelAsset {
@@ -36,7 +32,7 @@ export interface WhiteLabelSettings {
 }
 
 /** What `PUT /api/white-label` accepts: any of the editable fields. */
-export type WhiteLabelPatch = Partial<Omit<WhiteLabelConfig, 'logo' | 'favicon' | 'managed_fields'>>
+export type WhiteLabelPatch = Partial<Omit<WhiteLabelConfig, 'logo' | 'favicon'>>
 
 /** Field length limits the gateway enforces; checked here first so a typo is
  *  caught in the field rather than after a round trip. */

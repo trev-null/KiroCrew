@@ -49,7 +49,6 @@ from kiro_crew.private_crews.pools.leases import (
     ACTION_LEASE_EXEC,
     ACTION_LEASE_SAVE,
     ACTION_LEASE_START,
-    ACTION_LEASE_STREAM,
     LEASE_ACTIONS,
 )
 from kiro_crew.private_crews.pools.runner_routes import DRAIN_PATH, ROTATE_PATH
@@ -67,7 +66,7 @@ from kiro_crew.private_crews.pools.transfers import (
     MAX_COLLECT_BYTES,
     UPLOAD_PATH,
 )
-from kiro_crew.private_crews.sandboxes import runner_lease_stream, runner_snapshots
+from kiro_crew.private_crews.sandboxes import runner_snapshots
 from kiro_crew.private_crews.sandboxes.base import SandboxError, short_detail
 from kiro_crew.private_crews.sandboxes.lease_isolation import (
     NESTED_AUTO,
@@ -496,9 +495,6 @@ class RunnerAgent:
             if item.get("action") == ACTION_LEASE_EXEC and isinstance(item.get("id"), int):
                 self._start_exec(item, http)
                 continue
-            if item.get("action") == ACTION_LEASE_STREAM and isinstance(item.get("id"), int):
-                self._start_stream(item, http)
-                continue
             if _transfers(item) and isinstance(item.get("id"), int):
                 await self._start_transfer(item, http)
                 continue
@@ -532,7 +528,7 @@ class RunnerAgent:
         logger.warning("work %s asks for %r, which this runner does not do", work_id, action)
         return {"id": work_id, "ok": False, "detail": f"unknown work {action!r}"}
 
-    # -- lease streams and session hosts ----------------------------------------------------
+    # -- session hosts ------------------------------------------------------------------
     def shell_for(self, lease_id: str) -> LeaseShell:
         shell = self._shells.get(lease_id)
         if shell is None:
@@ -545,18 +541,6 @@ class RunnerAgent:
                 confine=self.confine,
             )
         return shell
-
-    def _start_stream(self, item: dict[str, Any], http: aiohttp.ClientSession) -> None:
-        """Serve a lease stream in the background; its result goes in a later report."""
-        work_id = int(item["id"])
-        raw = item.get("payload")
-        payload: dict[str, Any] = raw if isinstance(raw, dict) else {}
-        task = asyncio.ensure_future(
-            runner_lease_stream.serve_work(
-                http, self.server, self._runner_token, work_id, item, payload, self.shell_for
-            )
-        )
-        self._running[work_id] = (str(payload.get("lease_id", "")), task)
 
     async def _start_transfer(self, item: dict[str, Any], http: aiohttp.ClientSession) -> None:
         """Save or restore a lease's folder in the background, polling meanwhile.
@@ -633,7 +617,7 @@ class RunnerAgent:
         )
         skipped: list[str] = []
         try:
-            if lease_id != item.get("crew_id") or not isinstance(command, str):
+            if lease_id != item.get("lease_id") or not isinstance(command, str):
                 raise SandboxError("the work names another lease")
             if isinstance(timeout, bool) or not isinstance(timeout, (int, float)):
                 raise SandboxError("the command has no timeout")
@@ -763,7 +747,7 @@ class RunnerAgent:
         raw_secrets = item.get("secrets")
         key = raw_secrets.get("snapshot_key") if isinstance(raw_secrets, dict) else None
         try:
-            if lease_id != item.get("crew_id"):
+            if lease_id != item.get("lease_id"):
                 raise SandboxError("the work names another lease")
             if action == ACTION_LEASE_START:
                 restore = str(payload.get("restore") or "")
@@ -789,8 +773,6 @@ class RunnerAgent:
                 detail = await self._quiesce(lease_id)
             elif action == ACTION_LEASE_STOP:
                 detail = await self._stop_for(lease_id, payload, http)
-            elif action == ACTION_LEASE_STREAM:
-                raise SandboxError("a stream is served in the background, not here")
             else:
                 detail = await self._end_lease(lease_id, purge=payload.get("purge") is True)
         except (SandboxError, OSError, aiohttp.ClientError, asyncio.TimeoutError) as exc:

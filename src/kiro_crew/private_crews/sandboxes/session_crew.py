@@ -12,8 +12,8 @@ Clients reach the same gateway through ``crew`` frames: each channel is one byte
 stream to its port, so a computer that connects later can show the sessions the
 chat opened here.
 
-A gateway that does not start leaves the chat as it was before this existed: its
-tools are carried to the person's computer (:mod:`.session_mcp`).
+A gateway that does not start leaves the chat with its
+tools carried to the person's computer (:mod:`.session_mcp`).
 """
 
 from __future__ import annotations

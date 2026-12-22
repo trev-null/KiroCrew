@@ -296,7 +296,7 @@ class DesktopRunners:
 
     async def _reconcile(self) -> None:
         from kiro_crew.private_servers import store
-        from kiro_crew.runner_pools.flag import runner_pools_enabled
+        from kiro_crew.private_servers.flag import runner_pools_enabled
 
         rows = await asyncio.to_thread(store.servers)
         feature = await asyncio.to_thread(runner_pools_enabled)

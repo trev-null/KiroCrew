@@ -326,11 +326,6 @@ async def test_runner_registration_list_and_removal(tmp_path: Path) -> None:
         )
         assert body["docker_command"].startswith("docker run -d --name kirocrew-runner")
         assert f"--token {body['token']}" in body["docker_command"]
-        # The hosted Crews' isolation choice is gone from the body.
-        status, refused, _ = await admin.post(
-            "/api/v1/admin/runners/registration-tokens", {"isolation": "process"}
-        )
-        assert status == 400 and refused["error"]["code"] == "invalid_request"
         runner, _secret = e.ctx.store.register_runner(
             body["token"], name="box-1", labels=(), capacity=2, info={}
         )
@@ -378,22 +373,6 @@ async def test_the_audit_log_pages_newest_first_with_labels(tmp_path: Path) -> N
         assert {x["actor_label"] for x in by_ada["entries"]} == {"ada"}
         _s, tokens, _h = await admin.get("/api/v1/admin/audit", params={"action": "token."})
     assert [x["action"] for x in tokens["entries"]] == ["token.create"] * 3
-
-
-@pytest.mark.asyncio
-async def test_the_hosted_crews_routes_are_gone(tmp_path: Path) -> None:
-    async with env(tmp_path) as e:
-        ada = await e.person("ada@corp.example")
-        for method, path in [
-            ("GET", "/api/v1/crews"),
-            ("POST", "/api/v1/crews"),
-            ("GET", "/api/v1/profiles"),
-            ("GET", "/api/v1/run-as"),
-            ("GET", "/api/v1/me/kiro-key"),
-        ]:
-            status, _body, _ = await ada.request(method, path)
-            assert status == 404, (method, path)
-    assert not [r for r in api.ROUTES if "/crews" in r.path or r.tag in ("crews", "sharing")]
 
 
 @pytest.mark.asyncio

@@ -52,7 +52,6 @@ export function leaseTitle(lease: Pick<RunnerLease, 'label' | 'kind'>): string {
   if (lease.label && !BORROW_KEY.test(lease.label)) return lease.label
   switch (lease.kind) {
     case 'aux': return i18nT('privateCrews.machines.kind_aux')
-    case 'crew': return i18nT('privateCrews.machines.kind_crew')
     default: return i18nT('privateCrews.machines.kind_workspace')
   }
 }

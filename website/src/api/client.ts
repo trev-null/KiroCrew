@@ -265,7 +265,6 @@ export type {
   DashboardManifest,
 } from './client/agents'
 export { SLASH_COMMANDS_TIMEOUT_MS } from './client/chatSlotSettings'
-export type { RunnerLease, RunnerPlan, RunnerPlanStep, RunnerPool, RunnerPoolRunner, RunnerProfile, RunnerRule, RunnersOverview, RunnerStrategy } from './client/chatSlotSettings'
 export type {
   WebhookFreshness,
   WebhookOutcome,

@@ -112,7 +112,6 @@ def harness_argv(harness: str, *, in_container: bool = False) -> list[str]:
     """
     from kiro_crew.agent_sdk.backends import (
         ACP_BACKEND_KAS,
-        ACP_BACKEND_KIRO,
         ACP_BACKEND_LAUNCH,
         ACP_BACKEND_PROCESS_NAMES,
         backend_from_stored,
@@ -121,7 +120,7 @@ def harness_argv(harness: str, *, in_container: bool = False) -> list[str]:
     backend = backend_from_stored(harness)
     if not isinstance(backend, str):
         raise SandboxError(f"unknown harness {harness!r}")
-    if backend in (ACP_BACKEND_KAS, ACP_BACKEND_KIRO):
+    if backend == ACP_BACKEND_KAS:
         return lease_kas_engine.container_argv() if in_container else lease_kas_engine.engine_argv()
     launch = ACP_BACKEND_LAUNCH.get(backend)
     if launch is not None:

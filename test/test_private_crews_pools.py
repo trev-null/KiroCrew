@@ -172,7 +172,7 @@ async def test_a_lease_is_placed_started_held_resumed_and_ended(tmp_path: Path) 
         assert body["exec_secret"].startswith("pcs_lx_")
 
         work = (await w.poll(runner["runner_token"]))["work"]
-        assert [(i["action"], i["crew_id"]) for i in work] == [("lease_start", lease["id"])]
+        assert [(i["action"], i["lease_id"]) for i in work] == [("lease_start", lease["id"])]
         status, _r = await w.runner_call(
             "/runner/v1/report",
             runner["runner_token"],

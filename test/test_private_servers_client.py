@@ -28,7 +28,6 @@ from kiro_crew.config.sections_private_servers import (
 )
 from kiro_crew.dashboard.handlers import private_server_harness_profile as harness_profile_routes
 from kiro_crew.dashboard.handlers import private_servers as ps
-from kiro_crew.private_crews import api_account
 from kiro_crew.private_crews.config import DEFAULT_PRODUCT_NAME
 from kiro_crew.private_crews.context import ServerContext
 from kiro_crew.private_servers import store
@@ -138,60 +137,6 @@ async def test_probe_names_the_server(env: Env) -> None:
     assert status == 200, answer
     assert answer["server"]["productName"] == DEFAULT_PRODUCT_NAME
     assert answer["id"] == server_id_for(env.url)
-
-
-def serve_logo(monkeypatch: pytest.MonkeyPatch, logo: str) -> None:
-    """Answer ``/info`` as a server from before custom branding was removed does."""
-    plain = api_account.info_fields
-    monkeypatch.setattr(
-        api_account, "info_fields", lambda config: {**plain(config), "logo_url": logo or None}
-    )
-
-
-@pytest.mark.asyncio
-async def test_probe_hands_over_a_logo_on_the_server_inline(
-    env: Env, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    # A loopback trial server is http, whose images the dashboard's CSP refuses.
-    serve_logo(monkeypatch, "/logo.png")
-    status, answer = await env.call("POST", "/api/private-servers/probe", {"url": env.url})
-    assert status == 200, answer
-    assert answer["server"]["logoUrl"].startswith("data:image/png;base64,iVBORw0KGgo")
-
-
-@pytest.mark.asyncio
-@pytest.mark.parametrize(
-    "logo, expected",
-    [
-        ("https://cdn.example.com/acme.png", "https://cdn.example.com/acme.png"),
-        ("/api/v1/info", None),
-        ("/no-such-logo.png", None),
-        ("", None),
-    ],
-)
-async def test_probe_keeps_an_https_logo_and_drops_one_that_is_not_an_image(
-    env: Env, monkeypatch: pytest.MonkeyPatch, logo: str, expected: Any
-) -> None:
-    serve_logo(monkeypatch, logo)
-    status, answer = await env.call("POST", "/api/private-servers/probe", {"url": env.url})
-    assert status == 200, answer
-    assert answer["server"]["logoUrl"] == expected
-
-
-@pytest.mark.parametrize(
-    "data, expected",
-    [
-        (b'<?xml version="1.0"?>\n<svg xmlns="http://www.w3.org/2000/svg"/>', "image/svg+xml"),
-        (b"  <svg viewBox='0 0 1 1'></svg>", "image/svg+xml"),
-        (b"\xff\xd8\xff\xe0rest", "image/jpeg"),
-        (b"<html><body>not a logo</body></html>", None),
-        (b"", None),
-    ],
-)
-def test_a_logo_is_typed_by_its_bytes(data: bytes, expected: Any) -> None:
-    from kiro_crew.private_servers.client import _image_type
-
-    assert _image_type(data) == expected
 
 
 @pytest.mark.asyncio
@@ -553,8 +498,7 @@ async def test_a_harness_sign_in_is_sent_from_this_computer_and_read_back_by_nam
 async def test_the_picker_lists_the_pools_a_connected_server_lends(
     env: Env, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from kiro_crew.private_servers import pool_choices
-    from kiro_crew.runner_pools import flag
+    from kiro_crew.private_servers import flag, pool_choices
 
     await env.connect()
     admin = await env.person("boss@corp.example")

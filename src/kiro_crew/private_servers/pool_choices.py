@@ -2,7 +2,7 @@
 
 The composer's environment picker (``SessionEnvironmentChip``) lists "This
 machine", the saved Session Environments, and, while runner pools are on
-(:mod:`kiro_crew.runner_pools.flag`, Session Environments' switches), one row per pool the person
+(:mod:`kiro_crew.private_servers.flag`, Session Environments' switches), one row per pool the person
 may use on each connected server, read live with their member token
 (:func:`.pool_client.list_compute`).
 
@@ -125,7 +125,7 @@ async def picker_rows() -> list[dict[str, object]]:
     """
     from kiro_crew.edition_locks import local_enable_locked
     from kiro_crew.private_servers import store
-    from kiro_crew.runner_pools.flag import runner_pools_enabled
+    from kiro_crew.private_servers.flag import runner_pools_enabled
 
     if local_enable_locked("tunnel") or not runner_pools_enabled():
         return []

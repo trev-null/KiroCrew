@@ -715,8 +715,6 @@ describe('every api method issues one well-formed /api request', () => {
     removeMcpBodyField: [{ server: 'sw-1', tool: 'sw-2', field: 'sw-3' }],
     // `setSlackSharedPerson(userId, change)`: the body is the change, a role or a name.
     setSlackSharedPerson: ['sw-1', { name: 'sw-2' }],
-    // `saveRunnerProfile(profile, shared)`: the path is the profile's id.
-    saveRunnerProfile: [{ id: 'sw-1', name: 'sw-2' }, true],
     // `unpublishArtifact(slug, confirmed)`: the query names the confirmed publication.
     unpublishArtifact: ['sw-1', { artifact_id: 'sw-2', published_at: 'sw-3' }],
   }

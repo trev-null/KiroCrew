@@ -40,23 +40,8 @@ export function serverAddressCandidates(raw: string): string[] {
   return LOOPBACK.test(host) ? [`http://${text}`, `https://${text}`] : [`https://${text}`]
 }
 
-/** A server's mark: its own logo when it has one, else its initial on its accent. */
-export function ServerMark({ name, logoUrl, size = 32 }: { name: string; logoUrl?: string | null; size?: number }) {
-  const [broken, setBroken] = useState(false)
-  if (logoUrl && !broken) {
-    return (
-      <img
-        src={logoUrl}
-        alt=""
-        width={size}
-        height={size}
-        onError={() => setBroken(true)}
-        className="shrink-0 rounded-md object-contain bg-bg-elevated"
-        style={{ width: size, height: size }}
-        referrerPolicy="no-referrer"
-      />
-    )
-  }
+/** A server's mark: its initial on a tile. */
+export function ServerMark({ name, size = 32 }: { name: string; size?: number }) {
   return (
     <span
       aria-hidden
@@ -259,7 +244,7 @@ export default function ConnectPrivateServerDialog({ onClose, initialUrl = '', i
 
         {server && step !== 'address' && (
           <div className="flex items-center gap-3 rounded-lg border border-border px-3.5 py-3" data-testid="private-server-identity">
-            <ServerMark name={server.productName} logoUrl={server.logoUrl} size={40} />
+            <ServerMark name={server.productName} size={40} />
             <div className="min-w-0">
               <div className="text-sm font-medium text-text-strong truncate">{server.productName}</div>
               <div className="text-[12px] text-muted truncate">{server.url}</div>

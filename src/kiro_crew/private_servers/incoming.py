@@ -236,11 +236,7 @@ class IncomingTurns:
             for key, link in chats:
                 session = sessions.get(link["session"])
                 if session is not None:
-                    # An older server does not say how far its transcript goes.
-                    last_seq = session.get("last_seq")
-                    added += await self._pull_chat(
-                        key, link, last_seq if isinstance(last_seq, int) else None, reach
-                    )
+                    added += await self._pull_chat(key, link, int(session["last_seq"]), reach)
                     # The slot as it is after that wait, and a name needs no turn to end.
                     slot = self._state._slots.get(key)
                     if slot is not None and _keeps_shared(slot):
@@ -256,7 +252,7 @@ class IncomingTurns:
         return added
 
     async def _pull_chat(
-        self, key: str, link: dict[str, Any], last_seq: Optional[int], reach: tuple[str, str]
+        self, key: str, link: dict[str, Any], last_seq: int, reach: tuple[str, str]
     ) -> int:
         """Copy what others posted to the chat's session since; how many rows were added."""
         state = self._state
@@ -265,7 +261,7 @@ class IncomingTurns:
         seen = shares.mark_of(link, "seen")
         if slot is None or not _takes_rows(state, key, slot):
             return 0
-        if last_seq is not None and last_seq <= max(seen, self._read_to.get((key, session), 0)):
+        if last_seq <= max(seen, self._read_to.get((key, session), 0)):
             return 0
         entries = await folder_client.list_all_entries(
             reach[0], reach[1], link["folder"], session, seen
@@ -275,8 +271,7 @@ class IncomingTurns:
         if not _takes_rows(state, key, slot):
             return 0
         ready = answered(entries)
-        if last_seq is not None:
-            self._read_to[(key, session)] = last_seq
+        self._read_to[(key, session)] = last_seq
         if not ready:
             return 0
         # Rows a catch-up, or a pass cut off before its mark was written, already added.

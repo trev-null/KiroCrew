@@ -116,78 +116,21 @@ login); neither creates or wakes anything. "Manage"
 (`GET /api/session-environments/workspaces`, owner-only) lists registry rows
 without a Coder command.
 
-### Runner pools and runner profiles
+### A connected server's runners
 
-Runner pools extend Session Environments so many people share remote compute
-(`runner_pools/`; design and rationale:
-[rfc-runner-pools](../../request-for-change/rfc-runner-pools.md)). Everything is
-behind Session Environments' two switches (`runner_pools/flag.py`): its developer
-flag (`session_environments_enabled`) and its Feature Preview,
+A connected Private Shared Crews server lends its runners through Session
+Environments ([private-crews](private-crews.md), section 4), behind its two
+switches (`private_servers/flag.py`): the developer flag
+(`session_environments_enabled`) and the Feature Preview,
 `dashboard.feature_previews.session_environments`
-(`mc-preview-session-environments`), read live per call. Runner pools have no
-preview of their own: they are an option of Session Environments, configured on
-its Settings tab, and a stored `runner_pools` switch from before is ignored. With either off no row is placed, no lease is taken, the picker offers
-no runner profile, no default runner profile binds a new chat, an unplaced chat's
-start is refused with the switch to turn on, and every `/api/runners*` route
-reports `feature_off` (`GET` answers `{"enabled": false, "off_reason":
-"developer_flag" | "preview_off"}`). A chat already placed on a runner keeps
-running there and holds no lease while Session Environments is off.
+(`mc-preview-session-environments`), read live per call. Server runners have no
+preview of their own. With either off the picker offers no server pool or shared
+folder. A chat waiting for a free runner is in the start stage
+`waiting_for_runner`.
 
-- **Catalog** (`runner_pools/catalog.py`, `<data home>/runners/catalog.json`,
-  owner-only, atomic, lock-serialized; never `config.json`, because a runner
-  profile can belong to one person). A *runner* is a saved environment profile id
-  with a `capacity` (concurrent sessions, 1-1024) and a `weight`; `kind` is
-  `environment`, the only kind this release accepts. A *pool* lists runners,
-  `max_per_person` (0 is no cap) and `members` (principal ids; empty admits
-  everyone the gateway admits). A *runner profile* is an ordered list of rules
-  `{pool, strategy, spill_at}`, with `when_full` (`fail` or `wait`, bounded by
-  `wait_secs` <= 1800) and `owner` (`""` shared, else the author's principal id).
-  Writes are strict (`validate_catalog`); reads are lenient (`load_catalog`).
-  Only NEW references are held to the saved environments, so removing an
-  environment in Settings never blocks an unrelated catalog save; a new runner
-  profile may not reuse an environment profile's id (the picker chooses by bare id).
-- **Planner** (`runner_pools/planner.py`, pure). Rules are tried in order; a rule
-  is skipped (`pool_missing`, `not_member`, `person_cap`, `spill`,
-  `no_environment`, `pool_full`) or places by its strategy: `least_loaded`
-  (lowest load/capacity), `first_free`, `round_robin` (a per-pool cursor in the
-  ledger) or `weighted` (weight times free slots). `spill_at` < 100 moves on
-  before a pool is full. The same plan backs the launch and the preview route.
-- **Ledger** (`runner_pools/ledger.py`, `<data home>/runners/leases.json`). One
-  lease per placed root session, with `holders` (the session keys whose live
-  runtimes use it: a subagent joins its root's lease). A lease records host, pid
-  and a per-process boot id; a lease of a gone process on this host is swept on
-  the next locked read, and one of another host after
-  `FOREIGN_LEASE_TTL_SECS` without renewal. An unreadable ledger reads as empty:
-  capacity is freed early, placement never moves (the choice row names the runner).
-- **Launch seam** (`runner_pools/orchestrator.py`, called from
-  `coder.session_launch.prepare_for_session`). A choice row with provider
-  `runner_profile` is *unplaced*: its first start plans under the ledger lock,
-  takes the lease, and rewrites the row to the chosen environment profile and
-  its provider, keeping `pool`, `runner_profile` and `person` on it
-  (`SessionEnvironmentChoices.set(placement=...)`). From then on launch, browse,
-  retention and the move guard run unchanged, and the chat is pinned: its files
-  live on that runner. A placed chat's later start re-takes that runner's lease,
-  waiting (start stage `waiting_for_runner`) or refusing by its profile's
-  `when_full` when the runner is full; it never moves. A start that fails after
-  taking a lease releases it; a runtime's end releases it through
-  `session_environment.forget_remote_workspace`, under the same owner check that
-  keeps a replacement runtime's entry.
-- **Choosing**. The chat environment picker lists the runner profiles the chat's
-  creator may use (shared ones and their own, with at least one pool open to
-  them) as rows with provider `runner_profile`; choosing one records
-  `person` = the chat's recorded creator, else the caller. With no
-  `session_environments.default_profile`, the catalog's `default_profile` (a
-  shared runner profile) binds every new chat, charged to its creator.
-- **Routes** (`dashboard/handlers/runner_pools.py`, owner dashboard gate, which a
-  Shared Crew teammate passes): `GET /api/runners` (pools with live load, the
-  caller's profiles, picker rows, leases), `PUT /api/runners/pools` (every pool
-  and the default), `PUT`/`DELETE /api/runners/profiles/{profile}` (a personal
-  profile only by its author), `POST /api/runners/plan` (a preview that takes
-  nothing). Each write is audited in the SEL under its action name.
-- **UI**: Settings has no editor for pools or runner profiles; they are written
-  through the routes above (and the agent's runner-pool tools). Which people and
-  shared folders may use a server's runners is decided with the shared folder.
-  Settings > Session Environments instead offers *Kiro Crew Server* as a
+- **UI**: which people and shared folders may use a server's runners is decided
+  on the server.
+  Settings > Session Environments offers *Kiro Crew Server* as a
   fourth Provider choice, beside Coder, Sprites and boxd, while the build shows
   private servers. Choosing it replaces the Configure, Verify and Manage steps
   with *Remote servers* (`RemoteServerEnvironments.tsx`, rendered by
@@ -217,7 +160,7 @@ approvals out of the gateway's reach.
 
 One choice is the exception, at the person's request: a connected Private Shared
 Crews server's **runner pool** (provider `private_server_pool`, rows from
-`private_servers/pool_choices.py` while runner pools are on). Its
+`private_servers/pool_choices.py` while those switches are on). Its
 point is a chat that keeps running while this computer is offline, so the
 harness runs on the runner (`private-crews.md`, "A chat on a runner pool"),
 signed in with the sign-in the person keeps on that server, never a key of this

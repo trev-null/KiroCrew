@@ -9,9 +9,7 @@ operator wrote keeps working; once saved, the saved document replaces the
 file's value for that section's keys, and the portal says the file also sets
 them. Reverting a section (``DELETE``) drops the saved document and the file
 applies again. One rule, no field-by-field mixing: a section comes wholly from
-one place. A retired section (the hosted Crews' ``sandboxes``, ``limits`` and
-``run_as``, and the removed ``branding``) is never merged, so a document saved
-for one is kept in the database and ignored.
+one place.
 
 Validation. The effective config is the file's document with each saved
 section put in its place, read by the very

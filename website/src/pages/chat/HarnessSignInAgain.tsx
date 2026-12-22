@@ -49,8 +49,7 @@ export interface HarnessSignIn {
   command?: string
 }
 
-/** The row's sign-in, or null for any other row (or one from an older gateway,
- *  which names no harness and keeps its plain card). */
+/** The row's sign-in, or null for any other row. */
 export function harnessSignInOf(meta: unknown): HarnessSignIn | null {
   if (!meta || typeof meta !== 'object') return null
   const m = meta as Record<string, unknown>

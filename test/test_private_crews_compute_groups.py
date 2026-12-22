@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any, Optional
 
 import pytest
-from private_crews_helpers import Clock, add_member
+from private_crews_helpers import Clock
 from private_crews_pool_helpers import (
     LINUX,
     MAC,
@@ -24,36 +24,20 @@ from kiro_crew.private_crews.pools import compute_groups
 from kiro_crew.private_crews.store import Store
 
 
-def test_the_first_start_shares_what_each_pool_shared(tmp_path: Path) -> None:
+def test_the_default_group_is_made_once(tmp_path: Path) -> None:
     store = Store.open(tmp_path, clock=Clock())
     try:
-        static = store.ensure_static_pool()
-        build = store.create_pool("Build", {"everyone": True}, "system")
-        secret = store.create_pool("Secret", {"everyone": False}, "system")
-        store.create_pool("Admins", {"everyone": False}, "system")
-        ada = add_member(_Ctx(store), "ada@corp.example")
-        store.set_pool_members(secret.id, [("member", ada.id)])
-
+        store.ensure_static_pool()
         store.ensure_default_compute_group()
-        groups = {g.name: g for g in store.compute_groups()}
-        # Default lists the open pools only, so a narrowed one is not opened up.
-        assert set(groups) == {"Default", "Secret"}
-        assert not groups["Default"].all_pools and groups["Default"].everyone
-        assert set(groups["Default"].pool_ids) == {static, build.id}
-        assert groups["Secret"].pool_ids == (secret.id,) and not groups["Secret"].everyone
-        assert [m.grantee for m in store.compute_group_members(groups["Secret"].id)] == [ada.id]
+        [group] = store.compute_groups()
+        assert (group.name, group.all_pools, group.everyone) == ("Default", True, True)
 
         # Once made, never again: an admin may remove Default for good.
-        store.delete_compute_group(groups["Default"].id)
+        store.delete_compute_group(group.id)
         store.ensure_default_compute_group()
-        assert [g.name for g in store.compute_groups()] == ["Secret"]
+        assert store.compute_groups() == []
     finally:
         store.close()
-
-
-class _Ctx:
-    def __init__(self, store: Store) -> None:
-        self.store = store
 
 
 @pytest.mark.asyncio

@@ -132,7 +132,7 @@ export function RunnersPage() {
   }
   const refreshRunners = () => { void client.invalidateQueries({ queryKey: QK.runners }) }
 
-  // `/admin/pools` and `#pools` land on the pools section once it has rendered.
+  // `#pools` lands on the pools section once it has rendered.
   const toPools = location.hash === `#${POOLS_SECTION}` && view === 'runners'
   const poolsReady = pools.isSuccess
   useEffect(() => {

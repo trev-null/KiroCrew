@@ -1,8 +1,7 @@
 """How a gateway shows a lease's secret to a Private Shared Crews server.
 
 ``POST /api/v1/leases`` answers ``exec_secret`` once. Every later request that
-reaches inside the lease (a command, its output, files, a stream, the session
-channel) sends it back in :data:`LEASE_SECRET_HEADER`, beside the member token.
+reaches inside the lease (a command, its output, files, the session channel) sends it back in :data:`LEASE_SECRET_HEADER`, beside the member token.
 Shared by the server (``private_crews.pools.lease_access``) and the gateway
 (:mod:`.lease_secrets`).
 """
@@ -14,8 +13,8 @@ from typing import Final
 LEASE_SECRET_HEADER: Final[str] = "X-Kirocrew-Lease-Secret"
 CODE_SECRET_REQUIRED: Final[str] = "lease_secret_required"
 SECRET_REQUIRED_MESSAGE: Final[str] = (
-    "This runner opens only for the Kiro Crew that asked for it. If that is this one,"
-    " update Kiro Crew and start a new chat."
+    "This runner opens only for the Kiro Crew that asked for it. Start a new chat to use"
+    " a runner of your own."
 )
 
 

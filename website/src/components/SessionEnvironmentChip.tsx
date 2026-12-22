@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import EnvironmentHealthCard from './EnvironmentHealthCard'
 import { Popover, PopoverContent, PopoverTrigger } from './ui/popover'
 import { useTranslation } from 'react-i18next'
-import { Check, Cloud, Folder, Laptop, Layers, Loader2, Lock, Server } from 'lucide-react'
+import { Check, Cloud, Folder, Laptop, Loader2, Lock, Server } from 'lucide-react'
 import { BoxdIcon, CoderIcon, FlyIcon } from './BrandIcon'
 import { api, type SessionEnvironmentProfile } from '../api/client'
 import { ApiError, apiErrorCode } from '../api/apiError'
@@ -119,8 +119,6 @@ function ProviderGlyph({ provider, size }: { provider?: string; size: number }) 
     : provider === 'sprites' ? <FlyIcon size={size} />
       : provider === 'boxd' ? <BoxdIcon size={size} />
         : null
-  // A runner profile places the chat on one of several environments at its start.
-  if (provider === 'runner_profile') return <Layers size={size} className="shrink-0 opacity-80" aria-hidden />
   // The chat's agent runs on one of a connected server's runners.
   if (provider && SERVER_RUNNER_PROVIDERS.includes(provider)) return <Server size={size} className="shrink-0 opacity-80" aria-hidden />
   if (!mark) return <Cloud size={size} className="shrink-0 opacity-80" aria-hidden />
@@ -344,16 +342,6 @@ function SlotEnvironmentChip({ slot, disabled, compact }: Props) {
                     )
                     : p.provider === SERVER_FOLDER_PROVIDER
                     ? <span className="break-words text-[12px] text-muted">{joined(p.pool_name, p.server)}</span>
-                    : p.provider === 'runner_profile'
-                    ? (
-                      /* A runner profile has no folder of its own: its pools' load says
-                         whether a chat would start now. */
-                      <span className="break-words text-[12px] text-muted">
-                        {p.next && !p.next.placed
-                          ? t('sessionEnvironments.picker.runnersBusy')
-                          : t('sessionEnvironments.picker.runnersLoad', { load: fmtNumber(p.load ?? 0), capacity: fmtNumber(p.capacity ?? 0) })}
-                      </span>
-                    )
                     : (
                       /* Profiles often share a folder; the template tells them apart. */
                       <span className="break-words text-[12px] text-muted font-mono">

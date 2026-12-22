@@ -51,7 +51,7 @@ async def _gateway(w: World, monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[T
         store, "connection", lambda _id: Connection(body["secret"], "t", "Ada", "ada@corp")
     )
     monkeypatch.setattr(routes, "session_key_is_attested", lambda _r, key: key == SESSION)
-    monkeypatch.setattr("kiro_crew.runner_pools.flag.refusal", lambda cfg=None: None)
+    monkeypatch.setattr("kiro_crew.private_servers.flag.refusal", lambda cfg=None: None)
     app = web.Application(middlewares=[_internal], client_max_size=60 * (1 << 20))
     app.router.add_post("/api/private-servers/runner-targets", routes.api_runner_targets)
     app.router.add_post("/api/private-servers/runner-run", routes.api_runner_run)
@@ -158,7 +158,7 @@ async def test_the_routes_refuse_an_unattested_caller_and_a_switched_off_preview
         ) as response:
             assert response.status == 403
             assert (await response.json())["code"] == "session_unattested"
-        monkeypatch.setattr("kiro_crew.runner_pools.flag.refusal", lambda cfg=None: "off")
+        monkeypatch.setattr("kiro_crew.private_servers.flag.refusal", lambda cfg=None: "off")
         status, body = await _call(gateway, "/api/private-servers/runner-targets", {})
         assert status == 409 and body["code"] == "feature_off"
 
@@ -328,7 +328,7 @@ def test_the_tools_are_listed_unless_pools_are_readably_off(
 ) -> None:
     import importlib
 
-    from kiro_crew.runner_pools import flag
+    from kiro_crew.private_servers import flag
 
     listed = importlib.import_module(f"kiro_crew.mcp_tools.catalog.{catalog}")
     monkeypatch.setattr(flag, "runner_pools_enabled", lambda: False)

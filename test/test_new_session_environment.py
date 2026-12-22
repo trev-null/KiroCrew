@@ -15,7 +15,6 @@ from chat_test_helpers import _make_state
 from member_memory_helpers import make_request
 
 from kiro_crew import session_environment as se
-from kiro_crew.coder.session_launch import RUNNER_PROFILE_PROVIDER_ID
 from kiro_crew.dashboard import create_rate_limit
 from kiro_crew.dashboard.chat_fork import ForkResult, fork_slot, resolve_fork_source
 from kiro_crew.dashboard.chat_utils import effective_session_key, slot_history_key
@@ -87,15 +86,6 @@ def _caller_on(state, profile, provider, placement):
             FOLDER,
             {},
             id="shared-folder-gets-its-own-session",
-        ),
-        pytest.param(
-            "vm-a",
-            "coder",
-            {"pool": "shared", "runner_profile": "big", "person": "ana"},
-            "big",
-            RUNNER_PROFILE_PROVIDER_ID,
-            {"person": "ana"},
-            id="placed-runner-profile-is-placed-again",
         ),
         pytest.param("dev", "coder", {}, "dev", "coder", {}, id="saved-environment"),
     ],

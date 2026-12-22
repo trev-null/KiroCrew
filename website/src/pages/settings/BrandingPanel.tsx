@@ -45,10 +45,6 @@ import {
  * without a reload. A new product name in catalog copy needs one: it is applied
  * before the first render.
  *
- * On a Crew an organization hosts (Private Shared Crews), the fields it manages
- * (`config.managed_fields`) are read-only under a notice: the organization's
- * value wins, and the gateway refuses a change to one.
- *
  * Spec: docs/system-specs/modules/white-label.md ("Frontend").
  */
 export function BrandingPanel() {
@@ -148,32 +144,18 @@ function BrandingEditor({ settings }: { settings: WhiteLabelSettings }) {
     if (Object.keys(ready).length > 0) saveText.mutate(ready)
   }
   const colorShown = draft.theme_color.trim()
-  const managed = new Set(config.managed_fields ?? [])
-  const managedHint = i18nT('pages.settings.brandingPanel.managed_field')
-  // One flag per text field, so each hint stays a literal `flag ? a : b` the
-  // settings search index can read.
-  const isManaged = {
-    product_name: managed.has('product_name'),
-    short_name: managed.has('short_name'),
-    support_url: managed.has('support_url'),
-    theme_color: managed.has('theme_color'),
-  }
 
   return (
     // A plain block, as every Settings tab is: `SettingsSection` owns the gaps
     // between its heading, its line and its box, and a flex gap here would add
     // 16px to each of them.
     <div data-testid="branding-panel">
-      {managed.size > 0 && (
-        <StatusNotice tone="info" testId="branding-managed" message={i18nT('pages.settings.brandingPanel.managed_notice')} className={`mb-2 ${SETTINGS_CONTENT_MAX_W}`} />
-      )}
       <SettingsSection title={i18nT('pages.settings.brandingPanel.identity_section')} description={i18nT('pages.settings.brandingPanel.identity_description')}>
         <SettingsCard>
           <SettingsInput
             label={i18nT('pages.settings.brandingPanel.product_name')}
-            hint={isManaged.product_name ? i18nT('pages.settings.brandingPanel.managed_field') : i18nT('pages.settings.brandingPanel.product_name_hint')}
+            hint={i18nT('pages.settings.brandingPanel.product_name_hint')}
             value={draft.product_name}
-            disabled={isManaged.product_name}
             onChange={edit('product_name')}
             onBlur={commit}
             configKey="dashboard.white_label.product_name"
@@ -182,9 +164,8 @@ function BrandingEditor({ settings }: { settings: WhiteLabelSettings }) {
           />
           <SettingsInput
             label={i18nT('pages.settings.brandingPanel.short_name')}
-            hint={isManaged.short_name ? i18nT('pages.settings.brandingPanel.managed_field') : i18nT('pages.settings.brandingPanel.short_name_hint')}
+            hint={i18nT('pages.settings.brandingPanel.short_name_hint')}
             value={draft.short_name}
-            disabled={isManaged.short_name}
             onChange={edit('short_name')}
             onBlur={commit}
             configKey="dashboard.white_label.short_name"
@@ -193,9 +174,8 @@ function BrandingEditor({ settings }: { settings: WhiteLabelSettings }) {
           />
           <SettingsInput
             label={i18nT('pages.settings.brandingPanel.support_url')}
-            hint={isManaged.support_url ? i18nT('pages.settings.brandingPanel.managed_field') : i18nT('pages.settings.brandingPanel.support_url_hint')}
+            hint={i18nT('pages.settings.brandingPanel.support_url_hint')}
             value={draft.support_url}
-            disabled={isManaged.support_url}
             onChange={edit('support_url')}
             onBlur={commit}
             configKey="dashboard.white_label.support_url"
@@ -204,9 +184,8 @@ function BrandingEditor({ settings }: { settings: WhiteLabelSettings }) {
           />
           <SettingsInput
             label={i18nT('pages.settings.brandingPanel.theme_color')}
-            hint={isManaged.theme_color ? i18nT('pages.settings.brandingPanel.managed_field') : i18nT('pages.settings.brandingPanel.theme_color_hint')}
+            hint={i18nT('pages.settings.brandingPanel.theme_color_hint')}
             value={draft.theme_color}
-            disabled={isManaged.theme_color}
             onChange={edit('theme_color')}
             onBlur={commit}
             configKey="dashboard.white_label.theme_color"
@@ -218,7 +197,6 @@ function BrandingEditor({ settings }: { settings: WhiteLabelSettings }) {
                   value={problems.theme_color ? '' : colorShown}
                   onChange={edit('theme_color')}
                   onCommit={commit}
-                  disabled={isManaged.theme_color}
                   testId="branding-color-swatch"
                 />
               </div>
@@ -238,7 +216,7 @@ function BrandingEditor({ settings }: { settings: WhiteLabelSettings }) {
 
       <SettingsSection title={i18nT('pages.settings.brandingPanel.assets_section')} description={i18nT('pages.settings.brandingPanel.assets_description', { size: fmtBytes(ASSET_MAX_BYTES) })}>
         <SettingsCard index={1}>
-          <BrandingAssetField kind="logo" asset={assets.logo} disabled={busy || managed.has('logo')} />
+          <BrandingAssetField kind="logo" asset={assets.logo} disabled={busy} />
           <BrandingAssetField kind="favicon" asset={assets.favicon} disabled={busy} />
         </SettingsCard>
       </SettingsSection>
@@ -250,7 +228,7 @@ function BrandingEditor({ settings }: { settings: WhiteLabelSettings }) {
             logoUrl={assets.logo?.url ?? ''}
             faviconUrl={assets.favicon?.url ?? ''}
             themeColor={problems.theme_color ? '' : colorShown}
-            brandAccent={config.brand_accent !== false}
+            brandAccent={config.brand_accent}
           />
         </SettingsCard>
       </SettingsSection>
@@ -270,8 +248,6 @@ function BrandingEditor({ settings }: { settings: WhiteLabelSettings }) {
           <SettingsToggle
             label={i18nT('pages.settings.brandingPanel.show_powered_by', { upstream: UPSTREAM_PRODUCT_NAME })}
             description={i18nT('pages.settings.brandingPanel.show_powered_by_desc', { upstream: UPSTREAM_PRODUCT_NAME })}
-            hint={managed.has('show_powered_by') ? managedHint : undefined}
-            disabled={managed.has('show_powered_by')}
             checked={config.show_powered_by}
             onChange={v => saveNow.mutate({ show_powered_by: v })}
             busy={saveNow.isPending}
@@ -280,9 +256,7 @@ function BrandingEditor({ settings }: { settings: WhiteLabelSettings }) {
           <SettingsToggle
             label={i18nT('pages.settings.brandingPanel.brand_accent')}
             description={i18nT('pages.settings.brandingPanel.brand_accent_desc')}
-            hint={managed.has('brand_accent') ? managedHint : undefined}
-            disabled={managed.has('brand_accent')}
-            checked={config.brand_accent !== false}
+            checked={config.brand_accent}
             onChange={v => saveNow.mutate({ brand_accent: v })}
             busy={saveNow.isPending}
             configKey="dashboard.white_label.brand_accent"
@@ -290,8 +264,6 @@ function BrandingEditor({ settings }: { settings: WhiteLabelSettings }) {
           <SettingsToggle
             label={i18nT('pages.settings.brandingPanel.lock_theme')}
             description={i18nT('pages.settings.brandingPanel.lock_theme_desc')}
-            hint={managed.has('lock_theme') ? managedHint : undefined}
-            disabled={managed.has('lock_theme')}
             checked={config.lock_theme}
             onChange={v => saveNow.mutate({ lock_theme: v })}
             busy={saveNow.isPending}
@@ -304,7 +276,6 @@ function BrandingEditor({ settings }: { settings: WhiteLabelSettings }) {
         <SettingsCard index={4}>
           <SettingsField
             label={i18nT('pages.settings.brandingPanel.hidden_pages')}
-            hint={managed.has('hidden_surfaces') ? managedHint : undefined}
             configKey="dashboard.white_label.hidden_surfaces"
           >
             <div className="grid grid-cols-1 gap-x-4 sm:grid-cols-2" data-testid="branding-hidden-surfaces">
@@ -312,7 +283,7 @@ function BrandingEditor({ settings }: { settings: WhiteLabelSettings }) {
                 <label key={s.navId} className="flex cursor-pointer items-center gap-2 py-1.5 text-[13px] text-text">
                   <Checkbox
                     checked={hidden.has(s.navId)}
-                    disabled={busy || managed.has('hidden_surfaces')}
+                    disabled={busy}
                     onChange={e => toggleSurface(s.navId, e.target.checked)}
                   />
                   <span>{surfaceLabel(s)}</span>

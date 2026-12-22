@@ -3,8 +3,7 @@
 The server hosts no Kiro and never reads a Kiro Crew ``config.json``. Its file is
 JSON, validated whole at start: :func:`load_config` raises
 :class:`ConfigError` naming the field, so a server never starts on a setting it
-would misread. A retired key (:data:`RETIRED_KEYS`, the hosted Crews' settings)
-is logged and ignored, so an upgraded server starts on the file it had. Secrets are never inline. A value that is a credential (an OIDC
+would misread. Secrets are never inline. A value that is a credential (an OIDC
 client secret) is a reference,
 ``env:NAME`` or ``file:/absolute/path``, resolved by :func:`resolve_secret` when it
 is used, so the file can be committed, templated or mounted from a ConfigMap.
@@ -50,12 +49,6 @@ MAX_SESSION_HOURS = 24 * 7
 NEVER_EXPIRES_SECONDS = 400 * 24 * 3600
 MAX_PROVIDERS = 10
 DEFAULT_PRODUCT_NAME = "Kiro Crew"
-#: Top-level keys of the hosted Crews' settings: read once, ignored now. A
-#: ``server.json`` or saved settings still holding one loads, with a warning.
-RETIRED_KEYS = ("crew_domain", "region", "sandboxes", "limits", "run_as")
-#: Top-level keys of settings this server does not offer (an organization's
-#: custom branding): ignored the same way, with a warning naming them.
-REMOVED_KEYS = ("branding",)
 
 _ID_RE = re.compile(r"[a-z0-9][a-z0-9_-]{0,62}")
 _SECRET_REF_RE = re.compile(
@@ -524,17 +517,7 @@ def parse_config(raw: object, home: Path, *, vault: Optional[Vault] = None) -> S
 
 def _parse(raw: object, home: Path) -> ServerConfig:
     data = _obj(raw, "config")
-    retired = sorted(k for k in RETIRED_KEYS if k in data)
-    if retired:
-        logger.warning(
-            "private crews: ignoring %s: this server does not host Crews", ", ".join(retired)
-        )
-    removed = sorted(k for k in REMOVED_KEYS if k in data)
-    if removed:
-        logger.warning(
-            "private crews: ignoring %s: this server has no custom branding", ", ".join(removed)
-        )
-    _known(data, "config", _TOP_KEYS + RETIRED_KEYS + REMOVED_KEYS)
+    _known(data, "config", _TOP_KEYS)
     if data.get("version", CONFIG_VERSION) != CONFIG_VERSION:
         raise ConfigError(f"version must be {CONFIG_VERSION}")
     public_url = _https_url(

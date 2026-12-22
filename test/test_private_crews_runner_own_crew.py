@@ -627,7 +627,7 @@ def kept(rows: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Any:
     lease = {"server": "srv", "pool": "p", "lease": "l-1"}
     choices.set("dashboard:chat-1", "srv--p", "private_server_pool", placement=lease)
     monkeypatch.setattr(session_environment, "_choices", lambda: choices)
-    rows.slot.created_at, rows.slot._created_by = "2026-12-22T01:00:00+00:00", ""
+    rows.slot._created_by = ""
     boards: dict[str, Any] = {}
     children: dict[str, tuple[str, ...]] = {}
     monkeypatch.setattr(work_ledger, "read_conductor", lambda key, strict: boards.get(key))
@@ -649,7 +649,7 @@ async def test_a_chat_with_nothing_here_is_the_runners_for_good(kept: Any) -> No
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("why", ["older", "board", "thread", "open thread", "worker", "unread"])
+@pytest.mark.parametrize("why", ["board", "thread", "open thread", "worker", "unread"])
 async def test_a_chat_with_records_here_keeps_its_tools_here(
     kept: Any, why: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -658,9 +658,7 @@ async def test_a_chat_with_records_here_keeps_its_tools_here(
     def unreadable(*_a: Any, **_k: Any) -> Any:
         raise OSError("busy")
 
-    if why == "older":
-        kept.slot.created_at = "2026-12-20T01:00:00Z"
-    elif why == "board":
+    if why == "board":
         kept.boards["chat-1"] = object()
     elif why == "thread":
         kept.children["chat-1"] = ("chat-2",)

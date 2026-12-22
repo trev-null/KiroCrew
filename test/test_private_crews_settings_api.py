@@ -160,15 +160,14 @@ async def test_a_save_applies_live_and_reverts(tmp_path: Path) -> None:
     assert "settings.revert" in actions
 
 
-@pytest.mark.parametrize("section", ["sandboxes", "limits", "run_as", "branding"])
 @pytest.mark.asyncio
-async def test_a_retired_section_is_not_found(tmp_path: Path, section: str) -> None:
+async def test_an_unknown_section_is_not_found(tmp_path: Path) -> None:
     ctx = make_ctx(tmp_path, Clock())
     async with running(ctx) as client:
         browser = await admin(client)
-        status, _body, _ = await browser.get(f"{SETTINGS}/{section}")
+        status, _body, _ = await browser.get(f"{SETTINGS}/no_such")
         assert status == 404
-        status, _body = await put(browser, section, {})
+        status, _body = await put(browser, "no_such", {})
         assert status == 404
 
 
