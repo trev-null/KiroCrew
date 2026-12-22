@@ -17,7 +17,7 @@ superseded-by: []
 - Status: `draft`. Acceptance requested from a maintainer. Nothing of it is on
   upstream main at `cb92d48181`. A reference implementation is on a fork
   (`trev-null/KiroCrew`), read for this revision at `26050b3a1f`, and described
-  in full by its spec, [private-crews](../system-specs/modules/private-crews.md),
+  in full by its spec, [kirocrew-server](../system-specs/modules/kirocrew-server.md),
   which would land with Phase 1.
 - Upstream code read at `cb92d48181`. The fork's code is cited by module.
 - Child document: [rfc-private-crews-runner-pools.md](rfc-private-crews-runner-pools.md)
@@ -158,7 +158,7 @@ around.
 
 ## 6. Design: the server
 
-The spec, [private-crews](../system-specs/modules/private-crews.md), is the full
+The spec, [kirocrew-server](../system-specs/modules/kirocrew-server.md), is the full
 contract. This section names the decisions a reviewer needs to judge.
 
 ### 6.1 One package, one command, nothing on a gateway that does not connect
