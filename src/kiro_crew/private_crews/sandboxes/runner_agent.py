@@ -264,6 +264,7 @@ class RunnerAgent:
         nested: str = "",
         lease_engine: str = "",
         keep_token: Optional[Callable[[str, str], None]] = None,
+        confine: bool = False,
     ) -> None:
         problem = server_url_problem(server)
         if problem:
@@ -307,6 +308,9 @@ class RunnerAgent:
         #: Where a rotated runner token goes instead of the state file: a desktop
         #: client keeps it in its secrets vault (``private_servers.desktop_runner``).
         self.keep_token = keep_token
+        #: Leases without a container start in this computer's sandbox
+        #: (:mod:`.lease_confinement`): the runner is its person's own computer.
+        self.confine = confine
         #: Lease commands running in the background, by work id, with their lease.
         self._running: dict[int, tuple[str, asyncio.Task[dict[str, Any]]]] = {}
         #: Each workspace lease's long-lived processes (its container) and agents.
@@ -537,6 +541,7 @@ class RunnerAgent:
                 self.workspaces.path(lease_id),
                 engine=engine if self.lease_image else None,
                 image=self.lease_image,
+                confine=self.confine,
             )
         return shell
 
@@ -645,6 +650,7 @@ class RunnerAgent:
                 image=self.lease_image,
                 isolation=isolation,
                 nested=self.nested,
+                confine=self.confine,
             )
             if collect:
                 skipped = await self._store_collected(

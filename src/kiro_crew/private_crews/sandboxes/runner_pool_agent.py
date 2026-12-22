@@ -31,13 +31,14 @@
 from __future__ import annotations
 
 import asyncio
+import functools
 import os
 import platform
 import ssl
 import sys
 import tarfile
 from pathlib import Path
-from typing import Any, Optional, Protocol
+from typing import Any, Awaitable, Callable, Optional, Protocol
 
 import aiohttp
 
@@ -50,6 +51,7 @@ from kiro_crew.private_crews.pools.runner_settings import (
     ISOLATIONS,
 )
 from kiro_crew.private_crews.sandboxes.base import SandboxError
+from kiro_crew.private_crews.sandboxes.lease_confinement import sandboxed_spawn_argv_in_lease
 from kiro_crew.private_crews.sandboxes.lease_isolation import (
     FUSE_DEVICE,
     NESTED_ENTRYPOINT,
@@ -287,9 +289,15 @@ async def run_lease_command(
     image: str = "",
     isolation: str = ISOLATION_CONTAINER,
     nested: str = "",
+    confine: bool = False,
 ) -> tuple[Optional[int], str, str]:
-    """Run a lease's command; its exit code (``None`` if it never finished), output tail, detail."""
+    """Run a lease's command; its exit code (``None`` if it never finished), output tail, detail.
+
+    ``confine`` starts one that has no container in this computer's sandbox
+    (:mod:`.lease_confinement`).
+    """
     from kiro_crew import platform_compat
+    from kiro_crew.sandbox import RLIMIT_PROFILE_BUILD, create_subprocess_limited
 
     if not folder.is_dir():
         raise SandboxError("the lease has no workspace on this runner")
@@ -307,15 +315,28 @@ async def run_lease_command(
         nested=nested,
         source=source,
     )
-    proc = await asyncio.create_subprocess_exec(
-        *argv,
-        cwd=str(folder),
-        env=None if in_container else lease_command_env(folder, lease_id),
-        stdin=asyncio.subprocess.DEVNULL,
-        stdout=asyncio.subprocess.PIPE,
-        stderr=asyncio.subprocess.STDOUT,
-        start_new_session=sys.platform != "win32",
-    )
+    env = None if in_container else lease_command_env(folder, lease_id)
+    box = None
+    spawn: Callable[..., Awaitable[asyncio.subprocess.Process]] = asyncio.create_subprocess_exec
+    if confine and env is not None:
+        box = await sandboxed_spawn_argv_in_lease(argv, env)
+        argv, env = box.argv, box.env
+        # A step sent to a runner is mostly a build or its tests.
+        spawn = functools.partial(create_subprocess_limited, profile=RLIMIT_PROFILE_BUILD)
+    try:
+        proc = await spawn(
+            *argv,
+            cwd=str(folder),
+            env=env,
+            stdin=asyncio.subprocess.DEVNULL,
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.STDOUT,
+            start_new_session=sys.platform != "win32",
+        )
+    except BaseException:
+        if box is not None:
+            box.done()
+        raise
     tail = bytearray()
 
     async def drain() -> None:
@@ -337,6 +358,9 @@ async def run_lease_command(
         await platform_compat.kill_and_reap(proc)
         detail = f"stopped after {int(timeout)} seconds"
         return None, tail.decode("utf-8", errors="replace"), detail
+    finally:
+        if box is not None:
+            box.done()
     return proc.returncode, tail.decode("utf-8", errors="replace"), detail
 
 
