@@ -31,6 +31,9 @@ const SERVER_FOLDER_PROVIDER = 'private_server_folder'
 const SERVER_RUNNER_PROVIDERS = [SERVER_POOL_PROVIDER, SERVER_FOLDER_PROVIDER]
 
 const joined = (...parts: (string | null | undefined)[]) => [...new Set(parts.filter(Boolean))].join(' · ')
+/** A details line that wraps between its parts, never inside one: `6 free` and
+ *  `Linux 6.8` stay whole, and a dot stays with the part before it. */
+const wrapsBetweenParts = (line: string) => line.replace(/ (?=·)|(?<!·) (?=\d)|(?<=\d) /g, '\u00A0')
 /** Where a chat on this choice runs: a shared folder names its pool, not itself. */
 const placeName = (p: SessionEnvironmentProfile | undefined) => (
   p?.provider === SERVER_FOLDER_PROVIDER && p.pool_name ? p.pool_name : p?.name)
@@ -329,23 +332,23 @@ function SlotEnvironmentChip({ slot, disabled, compact }: Props) {
                   ? <Folder size={14} className="shrink-0 opacity-80" aria-hidden />
                   : <ProviderGlyph provider={p.provider} size={14} />}
                 <span className="flex flex-col min-w-0 flex-1">
-                  <span className="truncate">{p.name}</span>
+                  <span className="break-words">{p.name}</span>
                   {p.provider === SERVER_POOL_PROVIDER
                     ? (
                       /* A server pool: which server, what machines, and how many are free now. */
-                      <span className="truncate text-[12px] text-muted">
-                        {p.machines
+                      <span className="break-words text-[12px] text-muted">
+                        {wrapsBetweenParts(p.machines
                           ? t('sessionEnvironments.picker.serverPoolMachines', { server: p.server ?? '', machines: p.machines, free: fmtNumber(p.free ?? 0) })
-                          : t('sessionEnvironments.picker.serverPool', { server: p.server ?? '', free: fmtNumber(p.free ?? 0) })}
+                          : t('sessionEnvironments.picker.serverPool', { server: p.server ?? '', free: fmtNumber(p.free ?? 0) }))}
                       </span>
                     )
                     : p.provider === SERVER_FOLDER_PROVIDER
-                    ? <span className="truncate text-[12px] text-muted">{joined(p.pool_name, p.server)}</span>
+                    ? <span className="break-words text-[12px] text-muted">{joined(p.pool_name, p.server)}</span>
                     : p.provider === 'runner_profile'
                     ? (
                       /* A runner profile has no folder of its own: its pools' load says
                          whether a chat would start now. */
-                      <span className="truncate text-[12px] text-muted">
+                      <span className="break-words text-[12px] text-muted">
                         {p.next && !p.next.placed
                           ? t('sessionEnvironments.picker.runnersBusy')
                           : t('sessionEnvironments.picker.runnersLoad', { load: fmtNumber(p.load ?? 0), capacity: fmtNumber(p.capacity ?? 0) })}
@@ -353,7 +356,7 @@ function SlotEnvironmentChip({ slot, disabled, compact }: Props) {
                     )
                     : (
                       /* Profiles often share a folder; the template tells them apart. */
-                      <span className="truncate text-[12px] text-muted font-mono">
+                      <span className="break-words text-[12px] text-muted font-mono">
                         {p.template || p.workdir}
                       </span>
                     )}

@@ -112,10 +112,6 @@ class PreparedRunnerSession:
         return self.wire_key or session_key_wire(self.session_key)
 
 
-def _label(owner_key: str) -> str:
-    return "Chat " + hashlib.sha256(owner_key.encode("utf-8")).hexdigest()[:10]
-
-
 async def _token(server_id: str) -> str:
     from kiro_crew.private_servers import store
 
@@ -165,7 +161,9 @@ async def prepare_runner_session(
             from kiro_crew.private_servers import idle
 
             asked = await asyncio.to_thread(idle.lease_fields, server_id)
-            body = {"kind": "workspace", "pools": [pool_id], "label": _label(owner_key), **asked}
+            # No label: administrators read it (a runner's page, the audit log), so the
+            # chat's title stays on this computer and the portal names the lease by kind.
+            body = {"kind": "workspace", "pools": [pool_id], **asked}
             if placement.get("fork_from"):
                 # A chat asked to start in a copy of its starter's sandbox.
                 body["fork_from"] = placement["fork_from"]

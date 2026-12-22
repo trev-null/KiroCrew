@@ -507,7 +507,10 @@ and the runner-side routes) and `api` (the HTTP routes).
   server dropped while the host leg was absent is sent again every
   `HOST_ABSENT_RETRY_SECONDS`, and a start request (`initialize`,
   `session/new`, `session/load`) unanswered after `START_ANSWER_SECONDS` (under
-  the runtime's own `initialize` timeout) fails with a reason. The chat's start
+  the runtime's own `initialize` timeout) fails with a reason. The lease carries no
+  `label`: administrators read labels (a runner's page, the audit log), so a chat's
+  title stays on its owner's computer and the portal names the lease by its kind
+  (`leaseTitle`). The chat's start
   heading names the choice in words (`profile_name` on the slot environment
   read: the listed row, else the `label` saved on its choice row when it was
   picked, else the server's name), never its `ps-…` id. A host frame with `running` sessions keeps
@@ -1026,7 +1029,9 @@ use every pool.
   `os\0arch` (`variant_key`), so the id fits a client's profile ids. A group of
   one kind, or unsplit, is one choice, `g-<id>`. A group with no active runner
   is offered only when it holds a pool other than the static runners' (one that
-  may scale up from none).
+  may scale up from none). A chat's picker shows under each choice its machines
+  (`pool_choices._machines`): every fact when they are alike, else each
+  architecture and OS among them.
 - **Placing.** `POST /api/v1/leases`, `POST /api/v1/compute/preview` and a
   folder's lease name targets where they name pools (`compute_groups.expand`):
   a target opens into its group's pools, kept in order, and a lease whose every
