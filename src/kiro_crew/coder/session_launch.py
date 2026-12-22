@@ -354,6 +354,47 @@ class SessionEnvironmentChoices:
             return {}
         return {k: entry[k] for k in _PLACEMENT_KEYS if isinstance(entry.get(k), str)}
 
+    def pool_chats(self) -> list[str]:
+        """The sessions whose own row names a lease on a server's runner pool."""
+        return [
+            key
+            for key, row in self._read().items()
+            if isinstance(row, dict)
+            and row.get("provider") == CONNECTED_SERVER_POOL_PROVIDER_ID
+            and "parent" not in row
+            and row.get("lease")
+        ]
+
+    def sole_lease(self, session_key: str) -> Optional[tuple[str, str]]:
+        """``(server, lease)`` of ``session_key``'s pool lease when no other row needs it:
+        one that names it, starts as a copy of it, or is a subagent still running in it."""
+        sessions = self._read()
+        own = sessions.get(session_key)
+        if not isinstance(own, dict) or own.get("provider") != CONNECTED_SERVER_POOL_PROVIDER_ID:
+            return None
+        server, lease = own.get("server"), own.get("lease")
+        if not (isinstance(server, str) and isinstance(lease, str) and server and lease):
+            return None
+        for key, row in sessions.items():
+            if key == session_key:
+                continue
+            if not isinstance(row, dict):
+                return None
+            if row.get("parent") == session_key and "ended" not in row:
+                return None
+            pick = row.get(_NEXT_KEY)
+            for named in (row, pick if isinstance(pick, dict) else {}):
+                if lease in (named.get("lease"), named.get("fork_from")):
+                    return None
+        return server, lease
+
+    def forget_lease(self, session_key: str, lease_id: str) -> None:
+        """Drop ``session_key``'s row if it still names ``lease_id``, which has ended."""
+        with self._locked_rows() as sessions:
+            row = sessions.get(session_key)
+            if isinstance(row, dict) and row.get("lease") == lease_id:
+                self._put(sessions, set(sessions), session_key, None)
+
     def set(
         self,
         session_key: str,

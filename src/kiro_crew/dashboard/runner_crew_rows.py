@@ -29,7 +29,7 @@ logger = logging.getLogger(__name__)
 REFRESH_KIND = "instances"
 _ENDED = ("ended", "failed")
 #: The value of a choice row's ``tools``: the chat's tools are on its runner for good.
-_ON_RUNNER = "runner"
+ON_RUNNER = "runner"
 
 
 class RunnerCrewRows:
@@ -83,7 +83,7 @@ class RunnerCrewRows:
             return False
         choices = _choices()
         placement = await asyncio.to_thread(choices.placement, session_key)
-        if placement.get("tools") == _ON_RUNNER:
+        if placement.get("tools") == ON_RUNNER:
             return False
         try:
             here = await self._has_records(slot)
@@ -92,9 +92,9 @@ class RunnerCrewRows:
             logger.warning("could not tell where %s keeps its board", slot.key, exc_info=True)
             here = True
         if here:
-            await self._drop(runner_crew.lease_ref(server_id, lease_id))
+            await self.drop(runner_crew.lease_ref(server_id, lease_id))
         else:
-            await asyncio.to_thread(choices.note, session_key, "tools", _ON_RUNNER)
+            await asyncio.to_thread(choices.note, session_key, "tools", ON_RUNNER)
         return here
 
     async def _has_records(self, slot: Any) -> bool:
@@ -115,8 +115,8 @@ class RunnerCrewRows:
         await asyncio.to_thread(tree.projection().ensure_seeded)
         return bool(tree.created_children(slot.key))
 
-    async def _drop(self, ref: str) -> None:
-        """Remove the row of a Kiro Crew on the runner that the chat does not use."""
+    async def drop(self, ref: str) -> None:
+        """Remove the row of a Kiro Crew on the runner that no chat uses."""
         if getattr(self.state, "instances_manager", None) is None:
             return
         reg = self.state.instances_registry
@@ -254,4 +254,4 @@ async def _lease_state(ref: str) -> str:
         return "ended" if exc.status == 404 else ""
 
 
-__all__ = ["REFRESH_KIND", "RunnerCrewRows"]
+__all__ = ["ON_RUNNER", "REFRESH_KIND", "RunnerCrewRows"]
