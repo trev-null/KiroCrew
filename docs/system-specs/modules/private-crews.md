@@ -448,7 +448,9 @@ and the runner-side routes) and `api` (the HTTP routes).
   "Whose turn a frame belongs to"); a harness permission ask goes to the
   prompting client, else any client of the sender, else the turn's `mode`
   (`trust` picks the first allowing option, `ask` holds it until the sender
-  comes back). A prompt whose `env` differs from the running harness's restarts
+  comes back). An ask reaches clients under an id of the host's own and ends with
+  the harness that made it, so a late answer never approves what the next harness
+  asks. A prompt whose `env` differs from the running harness's restarts
   it and loads the session back. A client that comes back sends `session/load`: a
   harness that still holds the conversation is not asked again, and the host
   answers with what it said when it opened it (`modes`, `models`,

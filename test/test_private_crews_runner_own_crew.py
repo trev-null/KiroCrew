@@ -186,6 +186,10 @@ async def trial(tmp_path: Path, gateway: _Gateway) -> AsyncIterator[_Trial]:
                 await host.stop()
 
 
+def _is_ask(frame: dict[str, Any]) -> bool:
+    return frame["type"] == "acp" and frame["msg"].get("method") == "session/request_permission"
+
+
 async def _until(ws: Any, test: Any) -> dict[str, Any]:
     while True:
         frame = json.loads(
@@ -293,12 +297,11 @@ async def test_new_secrets_reach_the_threads_of_a_running_chat(
     assert status == 201, body
     seen = len(gateway.adopted)
     await ws.send_str(_acp(3, "session/prompt", {}))
-    ask = await _until(ws, lambda f: f["type"] == "acp" and f["msg"].get("id") == 900)
+    ask = await _until(ws, _is_ask)
     assert len(gateway.adopted) > seen and gateway.adopted[-1]["env"]["FOO"] == "bar"
-    answer = {"jsonrpc": "2.0", "id": 900, "result": {}}
+    answer = {"jsonrpc": "2.0", "id": ask["msg"]["id"], "result": {}}
     await ws.send_str(json.dumps({"type": "acp", "session": "s-1", "msg": answer}))
     await _until(ws, lambda f: f["type"] == "acp" and f["msg"].get("id") == 3)
-    assert ask
     await ws.close()
 
 
@@ -364,7 +367,7 @@ async def test_a_computer_reads_the_chats_kiro_crew_through_a_local_port(
             assert len(await answer.read()) == 700_000
     # The stream's client is nobody to ask: a permission ask goes to the chat's own.
     await ws.send_str(_acp(3, "session/prompt", {}))
-    await _until(ws, lambda f: f["type"] == "acp" and f["msg"].get("id") == 900)
+    await _until(ws, _is_ask)
     assert len(trial.host.clients) == 1
     await trial.host.stop()
     for _ in range(100):
