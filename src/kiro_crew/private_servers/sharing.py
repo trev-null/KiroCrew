@@ -197,7 +197,7 @@ async def _server_chats(
         return {}
     rows = await folder_client.list_folders(reach[0], reach[1])
     # Someone else's folder (this computer signed in as another member since) is
-    # listed under Shared with you instead.
+    # listed as a session of its own instead.
     mine = {str(row.get("id") or ""): row for row in rows if row.get("mine")}
     here = [(local, mine[remote]) for local, remote in linked.items() if remote in mine]
     turn = asyncio.Semaphore(_AT_ONCE)

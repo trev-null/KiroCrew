@@ -80,7 +80,7 @@ itself (`kirocrew private-crews serve`) for desktop Kiro Crew clients.
   person's own work. A chat placed there runs its harness on the runner, so it
   keeps going while the person's computer is offline. Detail in the child RFC.
 - **Shared folders.** A person shares a folder or a chat from its right-click
-  menu. The people it is shared with see it under *Shared with you*, read what
+  menu. The people it is shared with see it in their sessions list, read what
   was done (turns run on a desktop are mirrored to the server) and continue it
   on the folder's runner.
 - **Administration.** Members, runners, pools, groups, metrics, the audit log,
@@ -308,7 +308,7 @@ transcript on the server as `ran: local` (`private_servers/mirror.py`), first
 backfilling the rows the chat already holds. Incognito and temporary chats are
 never shared or posted. Stop sharing deletes the shared folder on the server.
 
-The people it is shared with find it under *Shared with you* in the sidebar.
+The people it is shared with find it in the sidebar's sessions list.
 Opening a session starts a chat on the folder's runner, copies what others
 posted into it, and the chat's first prompt there carries the turns run on a
 computer since the runner's last, so the agent continues the conversation; its
@@ -328,7 +328,7 @@ machine's owner connects a server.
 | `coder/session_launch.py`, `acp/runtime_remote_engine.py` | Providers `private_server_pool` and `private_server_folder`; a chat on one goes to the runtime arm with any harness. | Session Environments on. |
 | `dashboard/chat_turn/sign_in_row.py`, `pages/chat/HarnessSignInAgain.tsx` | A signed-out harness row names its server and signs in again in place. | A turn that ends signed out. |
 | `dashboard/handlers/harness_remote_login.py` | The account sign-in for remote servers (`claude setup-token`) and its vault entry. | A harness declaring `remote_login_*`. |
-| `website/src/components/ShareDialog.tsx`, `SharedWithYou.tsx` | Share from the right-click menu; the sidebar's *Shared with you*. | A connected server. |
+| `website/src/components/ShareDialog.tsx`, `chat-sidebar/sharedRows.ts` | Share from the right-click menu; what others shared, in the sessions list. | A connected server. |
 | `mcp` | `runner_targets`, `runner_run`, stateless. | Session Environments on and a connected server. |
 | `cli_private_crews.py` | The `private-crews` command group (serve, runner, scaler, admin). | A command; not LLM-facing, so no MCP tool. |
 
@@ -399,7 +399,7 @@ Each phase is one PR, independently shippable and independently abandonable.
 | 3 | Runners, pools, leases and chats on a runner, per [rfc-private-crews-runner-pools](rfc-private-crews-runner-pools.md) Phases 1 to 3. | That document's exit criteria. |
 | 4 | Sign-ins shared from the desktop, the remote Claude Code sign-in, and signing in again from a chat (7.3). | A Claude Code chat on a runner runs on the shared setup-token; a revoked token yields the inline card, and a new sign-in reaches the server without a visit to Settings. |
 | 5 | Compute groups, desktops and cloud sandbox pools, per the child document's Phases 4 and 5. | That document's exit criteria. |
-| 6 | Shared folders, right-click sharing and the transcript mirror (7.5). | A chat shared from its menu shows under a colleague's *Shared with you* with its turns; the colleague's next prompt on the runner carries them. |
+| 6 | Shared folders, right-click sharing and the transcript mirror (7.5). | A chat shared from its menu shows in a colleague's sessions list with its turns; the colleague's next prompt on the runner carries them. |
 | 7 | SAML 2.0. | Sign-in against a test IdP; a replayed assertion is refused; a `local` provider id is refused. |
 | 8 | The portal (6.4). | The portal renders from the dashboard's components (shared i18n catalog, theme tokens); `hosted_ui: false` serves no page and the same API. |
 

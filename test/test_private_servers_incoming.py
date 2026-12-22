@@ -179,7 +179,7 @@ async def test_two_people_in_a_shared_chat_each_get_the_others_turns(
                 await task
             return told
 
-        # Bea opens the chat from Shared with you.
+        # Bea opens the chat from the sidebar.
         signed.who = "bea"
         bea = _make_state(tmp_path)
         monkeypatch.setattr(bea, "broadcast_ws", MagicMock())

@@ -734,8 +734,8 @@ sign-in expires, the chat asks you to sign in again and shares the new one. The
 card also has *Run my work on this computer* (on by default: work you or your
 agent send to your desktop on that server runs here, as you) and *Release a
 runner after work stops*. To share a folder or a chat with colleagues, use
-*Share* on its right-click menu; what others shared with you is under *Shared
-with you* in the sidebar.
+*Share* on its right-click menu. What others shared with you is in the sessions
+list with your own chats and folders, and everything shared has a share icon.
 
 **Connect again, disconnect.** When the server no longer accepts the token
 (you revoked it there, an admin disabled your account) the server's row says
