@@ -12,12 +12,13 @@ Agent security is the point of the defaults here:
 * **One lease, then gone.** Every sandbox runner is ephemeral. Once its lease
   ends (released, expired, or its hold ran out) the runner is idle and draining,
   and the next pass kills the sandbox: no workspace, token or process outlives
-  the lease that made it.
+  the lease that made it. A chat whose hold ran out is suspended with its sandbox
+  for up to ``suspend_days`` first (:mod:`.suspend`), and only it comes back there.
 * **A dead man's switch.** A sandbox is created with a short provider timeout
   (:data:`KEEPALIVE_SECONDS`) that each pass extends while it is wanted, so a
   server that stops leaves nothing running past that timeout.
-* **A hard lifetime.** No sandbox lives past ``max_lifetime_minutes``, busy or
-  not: the provider timeout is never extended beyond it.
+* **A hard lifetime.** No sandbox runs longer than ``max_lifetime_minutes`` at a
+  time, busy or not: the provider timeout is never extended beyond it.
 * **One-use enrollment.** Each sandbox gets its own enrollment token, revoked
   as soon as it is used; a runner that enrolled with a sandbox's token under any
   name but that sandbox's, or whose sandbox is gone, is revoked with its token.
@@ -54,6 +55,12 @@ MAX_STARTS_PER_PASS = 4
 DEFAULT_LIFETIME_MINUTES = 60
 MAX_LIFETIME_MINUTES = 24 * 60
 MIN_LIFETIME_MINUTES = 5
+#: How long an idle chat's sandbox stays suspended before it is purged; 0 never suspends.
+DEFAULT_SUSPEND_DAYS = 3
+MAX_SUSPEND_DAYS = 30
+#: Suspended sandboxes one person keeps in a pool; the oldest is purged for another.
+DEFAULT_SUSPEND_PER_PERSON = 3
+MAX_SUSPEND_PER_PERSON = 20
 MAX_CPU = 64
 MAX_MEMORY_MB = 256 * 1024
 #: The prefix of the enrollment token a sandbox gets; its name is this and the sandbox id.
@@ -104,6 +111,8 @@ class CloudSettings:
     cpu_count: int = 0
     memory_mb: int = 0
     max_lifetime_minutes: int = DEFAULT_LIFETIME_MINUTES
+    suspend_days: int = DEFAULT_SUSPEND_DAYS
+    suspend_per_person: int = DEFAULT_SUSPEND_PER_PERSON
 
     @property
     def domain(self) -> str:
@@ -142,6 +151,8 @@ class CloudSettings:
             "cpu_count": self.cpu_count,
             "memory_mb": self.memory_mb,
             "max_lifetime_minutes": self.max_lifetime_minutes,
+            "suspend_days": self.suspend_days,
+            "suspend_per_person": self.suspend_per_person,
         }
 
 
@@ -248,6 +259,10 @@ def parse_settings(raw: Mapping[str, Any]) -> CloudSettings:
             MIN_LIFETIME_MINUTES,
             MAX_LIFETIME_MINUTES,
         ),
+        suspend_days=_whole(raw, "suspend_days", DEFAULT_SUSPEND_DAYS, 0, MAX_SUSPEND_DAYS),
+        suspend_per_person=_whole(
+            raw, "suspend_per_person", DEFAULT_SUSPEND_PER_PERSON, 1, MAX_SUSPEND_PER_PERSON
+        ),
     )
 
 
@@ -275,6 +290,7 @@ class Sandbox:
     started_at: float
     #: When the provider stops it unless its timeout is extended.
     end_at: float
+    paused: bool = False
 
 
 @dataclass(frozen=True)

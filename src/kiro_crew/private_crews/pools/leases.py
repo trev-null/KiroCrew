@@ -37,6 +37,10 @@ snapshot (:mod:`.snapshots`), then ``parked`` on no runner for the pool's
 snapshot restored; a lease that had been restored and loses its runner parks
 from that snapshot instead of failing.
 
+A chat's lease on a cloud sandbox whose pool suspends (:mod:`.suspend`) goes the
+same way without a snapshot: at the end of its hold the sandbox is paused at its
+provider and the lease ``parked`` on it, and resuming brings that sandbox back.
+
 The loop runs as the database's leader (one server process of several). Time no
 server led it (stopped, crashed, asleep) counts against no lease or runner
 (:mod:`.leadership`).
@@ -60,6 +64,7 @@ from kiro_crew.private_crews.pools import (
     model,
     runner_settings,
     snapshots,
+    suspend,
     transfers,
 )
 from kiro_crew.private_crews.pools.leadership import Leadership
@@ -109,6 +114,7 @@ LEASE_ACTIONS = (
     ACTION_LEASE_START,
     ACTION_LEASE_END,
     ACTION_LEASE_SAVE,
+    suspend.ACTION_LEASE_SUSPEND,
     ACTION_LEASE_EXEC,
     ACTION_LEASE_STREAM,
 )
@@ -201,6 +207,7 @@ class LeaseService:
         self.streams: Any = None
         self.sessions: Any = None
         self.queue = queue
+        self.suspender = suspend.Suspender(self)
         self.lead = Leadership(
             ctx,
             LEADER_NAME,
@@ -468,7 +475,10 @@ class LeaseService:
         return await self.ctx.store.call(self._release, lease.id, actor, hold)
 
     def _release(self, lease_id: str, actor: Member | str, hold: bool) -> RunnerLease:
-        """Release into the lease's hold, or end it when it has none or the cap is reached."""
+        """Release into the lease's hold, or end it when it has none or the cap is reached.
+
+        A chat in a cloud sandbox that suspends is suspended instead of ended.
+        """
         store = self.ctx.store
         lease = store.runner_lease(lease_id)
         if lease is None:
@@ -477,14 +487,15 @@ class LeaseService:
             return lease
         if lease.state == LEASE_HELD:
             return lease
-        if lease.state != LEASE_ACTIVE or not hold or lease.hold_minutes <= 0:
+        if lease.state != LEASE_ACTIVE or not hold:
             return self._end(lease, END_RELEASED, actor)
+        if lease.hold_minutes <= 0:
+            return self.suspender.begin(lease, actor) or self._end(lease, END_RELEASED, actor)
         pool = store.pool(lease.pool_id)
         settings = pool_settings(pool) if pool else model.PoolSettings()
         held = store.person_lease_load(lease.owner_id).get(lease.pool_id, {}).get("held", 0)
         if settings.hold.per_person and held >= settings.hold.per_person:
-            ended = self._end(lease, END_RELEASED, actor)
-            return ended
+            return self.suspender.begin(lease, actor) or self._end(lease, END_RELEASED, actor)
         until = self.ctx.clock() + lease.hold_minutes * 60
         moved = store.update_lease(
             lease.id, expect=(LEASE_ACTIVE,), state=LEASE_HELD, hold_until=until
@@ -542,13 +553,20 @@ class LeaseService:
         return await self.ctx.store.call(self._resume, lease.id, actor)
 
     def _resume(self, lease_id: str, actor: Member | str) -> RunnerLease:
-        """Take a held lease back on its own runner, so its disk is where it left it."""
+        """Take a held lease back on its own runner, so its disk is where it left it.
+
+        A parked one comes back from its snapshot, or in the sandbox it was
+        suspended in; one still being suspended comes back once that is done.
+        """
         store = self.ctx.store
         lease = store.runner_lease(lease_id)
         if lease is None or not lease.live:
             raise LeaseError(404, "not_found", "No such live lease.")
         if lease.state == LEASE_PARKED:
-            return self._unpark(lease, actor)
+            return self.suspender.resume(lease, actor) or self._unpark(lease, actor)
+        if lease.state == LEASE_SAVING:
+            self.suspender.want(lease)
+            return lease
         if lease.state != LEASE_HELD:
             return lease
         resumed = store.update_lease(
@@ -790,6 +808,13 @@ class LeaseService:
         settings = pool_settings(pool) if pool else None
         return settings if settings is not None and settings.snapshots else None
 
+    def save_if_on(self, held: RunnerLease) -> bool:
+        """Snapshot a held lease whose hold is over; False when its pool keeps none."""
+        if self._snapshots_on(held) is None:
+            return False
+        self._save(held)
+        return True
+
     def _save(self, lease: RunnerLease) -> None:
         """Ask the lease's runner to snapshot its folder before the runner lets it go."""
         store = self.ctx.store
@@ -838,6 +863,12 @@ class LeaseService:
             raise LeaseError(404, "not_found", "No such lease.")
         return self._end(lease, reason, actor)
 
+    def finish(
+        self, lease: RunnerLease, reason: str, actor: Member | str, *, failed: bool = False
+    ) -> RunnerLease:
+        """End ``lease`` for good (runs under the store)."""
+        return self._end(lease, reason, actor, failed=failed)
+
     def _end(
         self, lease: RunnerLease, reason: str, actor: Member | str, *, failed: bool = False
     ) -> RunnerLease:
@@ -854,6 +885,8 @@ class LeaseService:
         )
         if ended is None:
             return store.runner_lease(lease.id) or lease
+        # Its sandbox, if one was ever suspended for it, is killed on the next pass.
+        store.delete_suspension(lease.id)
         if lease.runner_id and lease.state in LEASE_PLACED and reason != END_RUNNER_LOST:
             self._queue_end(lease, lease.runner_id)
         if failed:
@@ -947,8 +980,12 @@ class LeaseService:
                     failed=True,
                 )
             return
+        if action == suspend.ACTION_LEASE_SUSPEND:
+            self.suspender.on_report(lease, ok, detail)
+            return
         if action == ACTION_LEASE_START:
             if ok:
+                self.suspender.on_started(lease.id)
                 store.update_lease(
                     lease.id,
                     expect=(LEASE_STARTING,),
@@ -987,6 +1024,8 @@ class LeaseService:
                 gone = self.lead.unseen(runner.last_seen_at) > RUNNER_LOST_SECONDS
                 if self.lead.awaits(runner.last_seen_at, RUNNER_LOST_SECONDS):
                     continue
+            if gone and self.suspender.excuses(lease, now):
+                continue
             if gone:
                 restorable = (
                     lease.state in (LEASE_ACTIVE, LEASE_HELD)
@@ -1000,9 +1039,7 @@ class LeaseService:
                 did["lost"] += 1
             elif lease.state == LEASE_HELD and lease.hold_until and lease.hold_until <= now:
                 store.bump_counter("pcs_holds_expired_total", lease.pool_id)
-                if self._snapshots_on(lease) is not None:
-                    self._save(lease)
-                else:
+                if self.suspender.begin(lease, "leases") is None and not self.save_if_on(lease):
                     self._end(lease, END_HOLD_EXPIRED, "leases")
                 did["expired"] += 1
             elif (
@@ -1016,15 +1053,19 @@ class LeaseService:
             store.bump_counter("pcs_runners_lost_total", pool_id)
         for lease in store.runner_leases(states=(LEASE_PARKED,), limit=10000):
             if lease.parked_until and lease.parked_until <= now:
-                self._end(lease, END_SNAPSHOT_EXPIRED, "leases")
+                suspended = store.suspension(lease.id) is not None
+                reason = suspend.END_SUSPEND_EXPIRED if suspended else END_SNAPSHOT_EXPIRED
+                self._end(lease, reason, "leases")
                 did["expired"] += 1
         busy = store.runner_lease_load()
+        asleep = self.suspender.runner_ids()
         for runner in runners.values():
             # A spent ephemeral runner exits after its lease; its row goes once it is quiet.
             if (
                 runner.ephemeral
                 and runner.draining
                 and not busy.get(runner.id)
+                and runner.id not in asleep
                 and self.lead.unseen(runner.last_seen_at) > ONLINE_SECONDS
                 and not self.lead.awaits(runner.last_seen_at, RUNNER_LOST_SECONDS)
             ):

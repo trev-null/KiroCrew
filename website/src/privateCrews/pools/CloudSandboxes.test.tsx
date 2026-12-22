@@ -22,10 +22,10 @@ const POOL = {
 
 const SAVED: PoolCloud = {
   provider: 'e2b', template: 'kirocrew-runner', api_url: 'https://api.e2b.app', sandbox_domain: '', connect_to: '',
-  cpu_count: 0, memory_mb: 0, max_lifetime_minutes: 60, enabled: true, key_set: true, key_hint: '…1234',
+  cpu_count: 0, memory_mb: 0, max_lifetime_minutes: 60, suspend_days: 3, suspend_per_person: 3, enabled: true, key_set: true, key_hint: '…1234',
   updated_at: NOW,
   status: {
-    checked_at: NOW, error: null, running: 1, booting: 0, wanted: 1, started: 2, stopped: 1,
+    checked_at: NOW, error: null, running: 1, booting: 0, wanted: 1, suspended: 2, started: 2, stopped: 1,
     recent_stops: [{ sandbox: 'sbx1', reason: 'lease_ended', at: NOW - 60 }],
   },
 }
@@ -104,6 +104,25 @@ describe('a pool\'s cloud sandboxes', () => {
     fireEvent.click(screen.getByTestId('pool-cloud-remove-yes'))
     await waitFor(() => expect(removed).toBe(true))
     expect(await screen.findByTestId('pool-cloud-setup')).toBeInTheDocument()
+  })
+
+  it('shows what is suspended, and sends how long idle chats are kept', async () => {
+    let sent: Record<string, unknown> | null = null
+    server.use(
+      http.get('*/api/v1/admin/pools/p-1/cloud', () => HttpResponse.json(answer(SAVED))),
+      http.put('*/api/v1/admin/pools/p-1/cloud', async ({ request }) => {
+        sent = await request.json() as Record<string, unknown>
+        return HttpResponse.json(answer(SAVED))
+      }),
+    )
+    renderCloud()
+    expect((await screen.findByTestId('pool-cloud-summary')).textContent).toContain('2 suspended')
+    fireEvent.click(screen.getByTestId('pool-cloud-edit'))
+    fireEvent.change(screen.getByLabelText('Keep idle chats (days)'), { target: { value: '0' } })
+    fireEvent.change(screen.getByLabelText('Kept chats per person'), { target: { value: '5' } })
+    fireEvent.click(screen.getByTestId('pool-cloud-save'))
+    await waitFor(() => expect(sent).not.toBeNull())
+    expect(sent).toMatchObject({ suspend_days: 0, suspend_per_person: 5 })
   })
 
   it('sends a self-hosted service\'s domain and loopback pin', async () => {

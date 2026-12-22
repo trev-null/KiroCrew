@@ -1,0 +1,510 @@
+"""Suspending an idle chat's cloud sandbox and bringing it back.
+
+A cloud sandbox serves one lease and goes when that lease ends. With
+``suspend_days`` set (:class:`~.cloud_sandboxes.CloudSettings`), a ``workspace``
+lease whose hold runs out keeps its sandbox instead: the provider pauses it, the
+lease is ``parked`` on it, and resuming the lease brings the same sandbox back
+with its files. The provider half is E2B's pause and connect calls
+(:mod:`.cloud_e2b`), so any service speaking them works.
+
+The steps, one ``lease_suspensions`` row each (:mod:`.store_suspend`):
+
+1. :meth:`Suspender.begin`: the lease is ``saving`` and its runner is asked to
+   stop the chat's agents and take its secrets back (``quieting``), so neither a
+   sign-in nor a secret is in what the provider stores.
+2. The runner reports; the cloud loop pauses the sandbox (``pausing``), and the
+   lease is ``parked`` for ``suspend_days`` (``suspended``).
+3. :meth:`Suspender.resume`: the lease is ``starting`` on the runner it had
+   (``resuming``). The loop connects the sandbox (``waking``) and asks its runner
+   to start the lease again: the folder is there, and the agents start on the
+   sign-ins and secrets the server holds now.
+
+A sandbox only ever returns to its own lease: the row binds the two, and ending
+the lease deletes the row, which has the loop kill the sandbox. A parked lease
+that runs past its days, or is the oldest past ``suspend_per_person``, ends.
+
+Contract: ``docs/system-specs/modules/private-crews.md`` section 4, "Cloud
+sandbox pools".
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+from typing import TYPE_CHECKING, Iterable, Optional, Protocol
+
+import aiohttp
+
+from kiro_crew.private_crews.pools import cloud_sandboxes as cloud
+from kiro_crew.private_crews.pools import snapshots
+from kiro_crew.private_crews.pools.cloud_e2b import ProviderError
+from kiro_crew.private_crews.pools.cloud_sandboxes import CloudSettings, Sandbox
+from kiro_crew.private_crews.pools.store_pools import (
+    LEASE_ACTIVE,
+    LEASE_HELD,
+    LEASE_PARKED,
+    LEASE_SAVING,
+    LEASE_STARTING,
+    LEASE_WORKSPACE,
+    RunnerLease,
+)
+from kiro_crew.private_crews.pools.store_suspend import (
+    AWAKE,
+    PAUSING,
+    QUIETING,
+    RESUMING,
+    SUSPENDED,
+    SUSPENSION_BUSY,
+    WAKING,
+    Suspension,
+)
+
+if TYPE_CHECKING:
+    from kiro_crew.private_crews.pools.leases import LeaseService
+    from kiro_crew.private_crews.store import Member
+
+logger = logging.getLogger(__name__)
+
+ACTION_LEASE_SUSPEND = "lease_suspend"
+
+END_SUSPEND_EXPIRED = "suspend_expired"
+END_SUSPEND_LIMIT = "suspend_limit"
+END_SANDBOX_GONE = "sandbox_gone"
+GONE_DETAIL = "The sandbox this chat was suspended in is gone, and its files with it."
+
+DAY_SECONDS = 86400.0
+#: How long the runner has to stop the agents before the suspension is given up.
+QUIET_SECONDS = 300.0
+#: How long the provider has to pause a sandbox, or to bring it back and its runner to
+#: start the lease again; asked every pass.
+PROVIDER_SECONDS = 600.0
+#: A busy chat's sandbox is suspended this long before its lifetime would kill it.
+LIFETIME_MARGIN_SECONDS = 120.0
+#: A suspended sandbox found running, or missing from the list, for this long is looked into.
+SETTLE_SECONDS = 120.0
+#: What the provider keeps a paused sandbox past the day this server ends its lease.
+RETENTION_SLACK_SECONDS = 3600
+#: The sweep leaves a silent runner's lease to the cloud loop, which bounds each step,
+#: until a step has lasted this long: then no loop is running.
+EXCUSED_SECONDS = PROVIDER_SECONDS * 3
+_PROVIDER_ERRORS = (ProviderError, aiohttp.ClientError, asyncio.TimeoutError)
+
+
+class SuspendProvider(Protocol):
+    async def pause(self, sandbox_id: str) -> None: ...
+
+    async def keep_paused(self, sandbox_id: str, seconds: int) -> None: ...
+
+    async def connect(self, sandbox_id: str, seconds: int) -> None: ...
+
+    async def exists(self, sandbox_id: str) -> bool: ...
+
+    async def extend(self, sandbox_id: str, seconds: int) -> None: ...
+
+
+class Suspender:
+    """The suspended leases of one server; the lease service owns it.
+
+    Every method but :meth:`step` runs under the store.
+    """
+
+    def __init__(self, leases: LeaseService) -> None:
+        self.leases = leases
+        self.ctx = leases.ctx
+
+    # -- reading ---------------------------------------------------------------------------
+    def settings(self, pool_id: str) -> Optional[CloudSettings]:
+        """The pool's cloud setting while it is on and suspends; ``None`` otherwise."""
+        row = self.ctx.store.pool_cloud(pool_id) if pool_id else None
+        if row is None or not row.enabled:
+            return None
+        try:
+            settings = cloud.parse_settings(row.config)
+        except cloud.CloudError:
+            return None
+        return settings if settings.suspend_days else None
+
+    def sandbox_of(self, lease: RunnerLease) -> str:
+        """The cloud sandbox ``lease`` runs in, or ``""``."""
+        store = self.ctx.store
+        runner = store.runner(lease.runner_id) if lease.runner_id else None
+        token = store.pool_token(runner.token_id) if runner is not None else None
+        if runner is None or token is None or runner.status != "active":
+            return ""
+        return str(runner.name) if token.name == cloud.TOKEN_NAME_PREFIX + runner.name else ""
+
+    def held_back(self, lease_id: str) -> Optional[Suspension]:
+        """The lease's suspension while its sandbox is not back yet."""
+        row = self.ctx.store.suspension(lease_id)
+        return row if row is not None and row.state in SUSPENSION_BUSY else None
+
+    def runner_ids(self) -> set[str]:
+        """The runners asleep in a suspended sandbox: silent, and still their lease's."""
+        return {
+            row.runner_id for row in self.ctx.store.suspensions() if row.state in SUSPENSION_BUSY
+        }
+
+    def excuses(self, lease: RunnerLease, now: float) -> bool:
+        """Whether a silent runner is expected of this placed lease."""
+        row = self.held_back(lease.id)
+        runner = self.ctx.store.runner(lease.runner_id)
+        if row is None or runner is None or runner.status != "active":
+            return False
+        return now - row.changed_at <= EXCUSED_SECONDS
+
+    # -- suspending ------------------------------------------------------------------------
+    def begin(self, lease: RunnerLease, actor: Member | str) -> Optional[RunnerLease]:
+        """Start suspending ``lease``'s sandbox; ``None`` when it cannot be."""
+        from kiro_crew.private_crews.pools.leases import ONLINE_SECONDS
+
+        store = self.ctx.store
+        if lease.kind != LEASE_WORKSPACE or self.settings(lease.pool_id) is None:
+            return None
+        box_id = self.sandbox_of(lease)
+        runner = store.runner(lease.runner_id)
+        if not box_id or runner is None:
+            return None
+        if self.leases.lead.unseen(runner.last_seen_at) > ONLINE_SECONDS:
+            return None
+        moved = store.update_lease(
+            lease.id,
+            expect=(LEASE_ACTIVE, LEASE_HELD),
+            state=LEASE_SAVING,
+            hold_until=0,
+            detail="",
+        )
+        if moved is None:
+            return None
+        store.start_suspension(lease.id, lease.pool_id, box_id, lease.runner_id)
+        store.enqueue_work(lease.runner_id, lease.id, ACTION_LEASE_SUSPEND, {"lease_id": lease.id})
+        self.leases.queue.notify(lease.runner_id)
+        self.ctx.audit(actor, "lease.suspend", lease.id, sandbox=box_id)
+        return moved
+
+    def on_report(self, lease: RunnerLease, ok: bool, detail: str) -> None:
+        """The runner stopped the lease's agents, or could not."""
+        if not ok:
+            self.give_up(lease, detail)
+        elif self.ctx.store.move_suspension(lease.id, (QUIETING,), PAUSING):
+            self._wake_loop()
+
+    def give_up(self, lease: RunnerLease, detail: str) -> None:
+        """The sandbox cannot be suspended: what an expired hold does without it.
+
+        A chat already waiting to come back goes on in the sandbox it is in.
+        """
+        from kiro_crew.private_crews.pools.leases import END_HOLD_EXPIRED
+
+        store = self.ctx.store
+        row = store.suspension(lease.id)
+        if row is None or row.state not in (QUIETING, PAUSING):
+            return
+        logger.warning("lease %s: its sandbox was not suspended (%s)", lease.id, detail)
+        if row.wanted:
+            if self._start_again(lease, row):
+                store.move_suspension(lease.id, (QUIETING, PAUSING), AWAKE)
+            return
+        store.delete_suspension(lease.id)
+        held = store.update_lease(lease.id, expect=(LEASE_SAVING,), state=LEASE_HELD)
+        if held is None:
+            return
+        if not self.leases.save_if_on(held):
+            self.leases.finish(held, END_HOLD_EXPIRED, "leases")
+
+    def _start_again(self, lease: RunnerLease, row: Suspension) -> bool:
+        """Have the runner, awake in its sandbox, serve the lease's folder again."""
+        from kiro_crew.private_crews.pools.leases import ACTION_LEASE_START
+
+        store = self.ctx.store
+        starting = store.update_lease(
+            lease.id,
+            expect=(LEASE_SAVING, LEASE_STARTING),
+            state=LEASE_STARTING,
+            last_active_at=self.ctx.clock(),
+        )
+        if starting is None:
+            return False
+        payload = {"lease_id": lease.id, "kind": lease.kind, "owner": lease.owner_id}
+        store.enqueue_work(row.runner_id, lease.id, ACTION_LEASE_START, payload)
+        self.leases.queue.notify(row.runner_id)
+        return True
+
+    def _parked(self, row: Suspension, settings: CloudSettings) -> None:
+        """The provider paused the sandbox: park its lease, or bring it back if wanted."""
+        store = self.ctx.store
+        now = self.ctx.clock()
+        parked = store.update_lease(
+            row.lease_id,
+            expect=(LEASE_SAVING,),
+            state=LEASE_PARKED,
+            runner_id="",
+            parked_until=now + settings.suspend_days * DAY_SECONDS,
+            hold_until=0,
+            detail="",
+        )
+        current = store.suspension(row.lease_id)
+        if parked is None or current is None:
+            # It ended meanwhile, which deleted the row: the loop kills the sandbox.
+            return
+        store.move_suspension(row.lease_id, (PAUSING,), SUSPENDED)
+        if current.wanted:
+            self.resume(parked, "leases")
+            return
+        self._evict(parked, settings.suspend_per_person)
+
+    def _evict(self, newest: RunnerLease, keep: int) -> None:
+        """End the owner's longest suspended leases in the pool past ``keep``."""
+        store = self.ctx.store
+        mine = [
+            lease
+            for row in store.suspensions(newest.pool_id)
+            if row.state == SUSPENDED
+            and (lease := store.runner_lease(row.lease_id)) is not None
+            and lease.owner_id == newest.owner_id
+            and lease.id != newest.id
+        ]
+        for lease in mine[: max(0, len(mine) + 1 - keep)]:
+            self.leases.finish(lease, END_SUSPEND_LIMIT, "leases")
+
+    # -- resuming --------------------------------------------------------------------------
+    def want(self, lease: RunnerLease) -> bool:
+        """A lease still being suspended is asked for: it comes back once that is done."""
+        wanted = bool(self.ctx.store.want_suspension(lease.id))
+        if wanted:
+            self._wake_loop()
+        return wanted
+
+    def resume(self, lease: RunnerLease, actor: Member | str) -> Optional[RunnerLease]:
+        """Ask for a parked lease's sandbox back; ``None`` when it is parked on none."""
+        from kiro_crew.private_crews.pools.leases import LeaseError, admits, pool_settings
+
+        store = self.ctx.store
+        row = store.suspension(lease.id)
+        if row is None or row.state != SUSPENDED:
+            return None
+        owner, pool = store.member(lease.owner_id), store.pool(lease.pool_id)
+        if owner is None or pool is None or not admits(store, pool, pool_settings(pool), owner):
+            raise LeaseError(
+                403, "not_member", "This chat's owner may no longer use the pool it runs on."
+            )
+        starting = store.update_lease(
+            lease.id,
+            expect=(LEASE_PARKED,),
+            state=LEASE_STARTING,
+            runner_id=row.runner_id,
+            parked_until=0,
+            last_active_at=self.ctx.clock(),
+            detail="",
+        )
+        if starting is None:
+            return store.runner_lease(lease.id) or lease
+        store.move_suspension(lease.id, (SUSPENDED,), RESUMING)
+        self.ctx.audit(actor, "lease.resume", lease.id, sandbox=row.sandbox_id)
+        self._wake_loop()
+        return starting
+
+    def on_started(self, lease_id: str) -> None:
+        """The runner serves the lease again."""
+        self.ctx.store.move_suspension(lease_id, (WAKING,), AWAKE)
+
+    def lost(self, sandbox_id: str, pool_id: str) -> None:
+        """``sandbox_id`` is gone for good: so is what was suspended in it."""
+        for row in self.ctx.store.suspensions(pool_id):
+            if row.sandbox_id == sandbox_id:
+                self._fail(row, GONE_DETAIL)
+
+    def _fail(self, row: Suspension, detail: str) -> None:
+        store = self.ctx.store
+        lease = store.runner_lease(row.lease_id)
+        store.delete_suspension(row.lease_id)
+        if lease is None or not lease.live or row.state == AWAKE:
+            # An awake one's runner went with it, which the sweep sees to.
+            return
+        if lease.state == LEASE_PARKED and snapshots.ready(self.ctx, lease.snapshot_id):
+            # An earlier snapshot of the folder is still there to resume from.
+            store.update_lease(lease.id, detail=detail)
+            return
+        self.leases.finish(
+            store.update_lease(lease.id, detail=detail) or lease,
+            END_SANDBOX_GONE,
+            "leases",
+            failed=True,
+        )
+
+    def _wake_loop(self) -> None:
+        from kiro_crew.private_crews.pools.cloud_runners import EXTRA_KEY
+
+        loop = self.ctx.extras.get(EXTRA_KEY)
+        if loop is not None:
+            loop.wake()
+
+    # -- the cloud loop's half ---------------------------------------------------------------
+    def before_lifetime(
+        self, pool_id: str, boxes: Iterable[Sandbox], lifetime_seconds: float
+    ) -> None:
+        """Suspend the chats whose sandbox is about to reach its lifetime.
+
+        The lifetime bounds how long a sandbox runs, so it starts over when one is
+        brought back, and a chat in use then keeps its files.
+        """
+        if self.settings(pool_id) is None:
+            return
+        store = self.ctx.store
+        now = self.ctx.clock()
+        ending = {
+            box.id
+            for box in boxes
+            if now >= box.started_at + lifetime_seconds - LIFETIME_MARGIN_SECONDS
+        }
+        if not ending:
+            return
+        for lease in store.runner_leases(
+            pool_id=pool_id, states=(LEASE_ACTIVE, LEASE_HELD), limit=10000
+        ):
+            if self.sandbox_of(lease) in ending:
+                self.begin(lease, "leases")
+
+    async def step(
+        self,
+        provider: SuspendProvider,
+        pool_id: str,
+        settings: CloudSettings,
+        boxes: Iterable[Sandbox],
+        most: int,
+    ) -> str:
+        """Take each suspension of the pool one step on; the last provider error, or ``""``.
+
+        ``most`` is how many sandboxes the pool may run (0 for no limit).
+        """
+        listed = {box.id: box for box in boxes}
+        running = sum(1 for box in listed.values() if not box.paused)
+        problem = ""
+        rows = [r for r in self.ctx.store.suspensions(pool_id) if r.state != AWAKE]
+        # Someone waits on the ones coming back.
+        for row in sorted(rows, key=lambda r: r.state != RESUMING):
+            box = listed.get(row.sandbox_id)
+            try:
+                if row.state == RESUMING and most and running >= most:
+                    # Its turn comes when a sandbox stops; waiting is not failing.
+                    self.ctx.store.move_suspension(row.lease_id, (RESUMING,), RESUMING)
+                    continue
+                if await self._advance(provider, row, settings, box):
+                    running += 1
+            except _PROVIDER_ERRORS as exc:
+                problem = str(exc) or "the provider did not answer"
+                if isinstance(exc, ProviderError) and exc.status == 404:
+                    if await _gone(provider, row.sandbox_id):
+                        self._fail(row, GONE_DETAIL)
+                        continue
+                self._overdue(row, settings, problem)
+        return problem
+
+    async def _advance(
+        self,
+        provider: SuspendProvider,
+        row: Suspension,
+        settings: CloudSettings,
+        box: Optional[Sandbox],
+    ) -> bool:
+        """One suspension's next provider call; whether it brought its sandbox back."""
+        store = self.ctx.store
+        now = self.ctx.clock()
+        if row.state in (QUIETING, WAKING):
+            if box is not None and not box.paused:
+                await _keep_alive(provider, box, now)
+            self._overdue(row, settings, "the runner did not answer")
+        elif row.state == PAUSING:
+            if box is None or not box.paused:
+                await provider.pause(row.sandbox_id)
+            await self._keep(provider, row, now + settings.suspend_days * DAY_SECONDS)
+            self._parked(row, settings)
+        elif row.state == SUSPENDED:
+            settled = now - row.changed_at > SETTLE_SECONDS
+            if box is None:
+                if settled and await _gone(provider, row.sandbox_id):
+                    self._fail(row, GONE_DETAIL)
+                return False
+            if not box.paused:
+                if not settled:
+                    return False
+                await provider.pause(row.sandbox_id)
+            lease = store.runner_lease(row.lease_id)
+            # The lease may be parked for longer than the provider was told: time the
+            # server was off is given back to it, and a failed resume starts it over.
+            if lease is not None and lease.parked_until > row.kept_until:
+                await self._keep(provider, row, lease.parked_until)
+        elif row.state == RESUMING:
+            store.keep_suspension(row.lease_id, 0)
+            await provider.connect(row.sandbox_id, cloud.KEEPALIVE_SECONDS)
+            # A provider may keep the longer window it had while paused.
+            await provider.extend(row.sandbox_id, cloud.KEEPALIVE_SECONDS)
+            lease = store.runner_lease(row.lease_id)
+            if lease is not None and store.suspension(row.lease_id) is not None:
+                store.move_suspension(row.lease_id, (RESUMING,), WAKING)
+                self._start_again(lease, row)
+            return True
+        return False
+
+    async def _keep(self, provider: SuspendProvider, row: Suspension, until: float) -> None:
+        """Have the provider keep the paused sandbox past ``until``; best effort."""
+        now = self.ctx.clock()
+        seconds = max(0, int(until - now)) + RETENTION_SLACK_SECONDS
+        try:
+            await provider.keep_paused(row.sandbox_id, seconds)
+        except ProviderError as exc:
+            logger.warning("sandbox %s: its time paused was not set (%s)", row.sandbox_id, exc)
+            if not exc.status or exc.status >= 500:
+                # Asked again on the next pass.
+                return
+        self.ctx.store.keep_suspension(row.lease_id, now + seconds)
+
+    def _overdue(self, row: Suspension, settings: CloudSettings, why: str) -> None:
+        """Give up on a step that has taken too long."""
+        store = self.ctx.store
+        limit = QUIET_SECONDS if row.state == QUIETING else PROVIDER_SECONDS
+        if self.ctx.clock() - row.changed_at <= limit:
+            return
+        lease = store.runner_lease(row.lease_id)
+        if lease is None:
+            store.delete_suspension(row.lease_id)
+        elif row.state in (QUIETING, PAUSING):
+            self.give_up(lease, why)
+        elif row.state in (RESUMING, WAKING):
+            self._park_again(row, settings, f"The sandbox did not come back yet: {why}"[:300])
+
+    def _park_again(self, row: Suspension, settings: CloudSettings, detail: str) -> None:
+        """A sandbox that will not come back now keeps its files for another try."""
+        store = self.ctx.store
+        parked = store.update_lease(
+            row.lease_id,
+            expect=(LEASE_STARTING,),
+            state=LEASE_PARKED,
+            runner_id="",
+            parked_until=self.ctx.clock() + settings.suspend_days * DAY_SECONDS,
+            detail=detail,
+        )
+        if parked is not None:
+            store.move_suspension(row.lease_id, (RESUMING, WAKING), SUSPENDED)
+
+
+async def _gone(provider: SuspendProvider, sandbox_id: str) -> bool:
+    """Whether the provider says it has no such sandbox; an unanswered question is no."""
+    try:
+        return not await provider.exists(sandbox_id)
+    except _PROVIDER_ERRORS:
+        return False
+
+
+async def _keep_alive(provider: SuspendProvider, box: Sandbox, now: float) -> None:
+    if box.end_at - now < cloud.KEEPALIVE_SECONDS / 2:
+        await provider.extend(box.id, cloud.KEEPALIVE_SECONDS)
+
+
+__all__ = [
+    "ACTION_LEASE_SUSPEND",
+    "END_SANDBOX_GONE",
+    "END_SUSPEND_EXPIRED",
+    "END_SUSPEND_LIMIT",
+    "SuspendProvider",
+    "Suspender",
+]

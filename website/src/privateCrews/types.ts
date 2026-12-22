@@ -309,6 +309,8 @@ export interface PoolCloudStatus {
   running: number
   booting: number
   wanted: number
+  /** Asleep at the provider, each waiting for its chat. */
+  suspended: number
   started: number
   stopped: number
   recent_stops: { sandbox: string; reason: CloudStopReason; at: number }[]
@@ -325,6 +327,9 @@ export interface PoolCloud {
   cpu_count: number
   memory_mb: number
   max_lifetime_minutes: number
+  /** Days an idle chat's sandbox stays suspended; 0 ends it instead. */
+  suspend_days: number
+  suspend_per_person: number
   enabled: boolean
   key_set: boolean
   key_hint: string | null
@@ -348,6 +353,8 @@ export interface PoolCloudChange {
   cpu_count?: number
   memory_mb?: number
   max_lifetime_minutes?: number
+  suspend_days?: number
+  suspend_per_person?: number
   enabled?: boolean
   /** Write-only; left out keeps the saved key. */
   api_key?: string
