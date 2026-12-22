@@ -1,8 +1,7 @@
 /**
  * The portal's branding on the dashboard's branding seam (`BrandingValueProvider`):
  * the product name and the stock mascot mark the server serves as the rail logo.
- * The server carries no organization branding of its own, so the white label
- * stays the stock one and the ghosts are always drawn.
+ * The server carries no organization branding of its own.
  */
 import type { Branding } from '../hooks/useBranding'
 

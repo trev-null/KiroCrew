@@ -4,13 +4,13 @@
  * Every component adopts this sheet into its shadow root. The public styling
  * surface is the dashboard's own theme tokens (website/docs/theming-contract.md):
  * `--bg`, `--card`, `--text`, `--accent`… set on an ancestor (or on `:root`)
- * reach every component below it, so a host page sets the same tokens it passes
- * to the embed SDK's `setTheme({tokens})`. Unset, each falls back to the
- * dashboard's stock Kiro palette (`kiro-light` / `kiro-dark` in
- * website/src/styles/theme-palettes.css), light or dark with the system.
+ * reach every component below it, so a host page can restyle them. Unset, each
+ * falls back to the dashboard's stock Kiro palette (`kiro-light` / `kiro-dark`
+ * in website/src/styles/theme-palettes.css), light or dark with the system.
  *
  * A `--kc-*` name wins over the dashboard name it stands for: it names only
- * these elements, so a host page can keep a generic `--bg` of its own and still give the portal a different one.
+ * these elements, so a host page can keep a generic `--bg` of its own and still
+ * give the portal a different one.
  * The rest of the surface (radii, spacing, widths, `--kc-backdrop`) has no
  * dashboard token and stays `--kc-*` only.
  *

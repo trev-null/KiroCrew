@@ -2,9 +2,6 @@ import { createContext, useContext, useEffect, useState, type ReactNode } from '
 import { useQuery } from '@tanstack/react-query'
 import { api } from '../api/client'
 import { safeGetItem, safeRemoveItem, safeSetItem } from '../utils/safeStorage'
-import { getProductName } from '../i18n'
-import { readWhiteLabel, STOCK_WHITE_LABEL, type WhiteLabel } from '../whiteLabel/whiteLabel'
-import { applyBrandAccent } from '../whiteLabel/brandAccent'
 
 /**
  * `directLocal` and `desktopLauncher` are the two halves of the gate on the
@@ -25,25 +22,16 @@ export interface Branding {
    *  row in the Markdown panel's ⋯ menu (`MarkdownPanelHeader.tsx`); "" = not set. */
   remoteEditor: string
   remoteEditorHost: string
-  /** `dashboard.white_label`; the stock value until the branding read lands. */
-  whiteLabel: WhiteLabel
 }
 
-/** The stock avatar; the gateway serves the white-label logo here too, so a
- *  white label only swaps it for its own cache-busted URL. */
-const STOCK_AVATAR = '/logo.png'
-
 const defaults: Branding = {
-  // Resolved per render instead (see `stockBotName`): a module constant would
-  // freeze the name before the runtime white label applies.
-  botName: '',
+  botName: 'Kiro Crew',
   instanceLabel: '',
-  avatar: STOCK_AVATAR,
+  avatar: '/logo.png',
   directLocal: false,
   desktopLauncher: false,
   remoteEditor: '',
   remoteEditorHost: '',
-  whiteLabel: STOCK_WHITE_LABEL,
 }
 const BrandingContext = createContext<Branding>(defaults)
 
@@ -78,43 +66,27 @@ export function BrandingProvider({ children }: { children: ReactNode }) {
     if (instanceLabel) safeSetItem(INSTANCE_LABEL_KEY, instanceLabel)
     else safeRemoveItem(INSTANCE_LABEL_KEY)
   }, [data, instanceLabel])
-  const whiteLabel = readWhiteLabel(data?.white_label)
-  // The brand accent follows the branding read once it lands; before that the
-  // served shell's meta painted it (main.tsx), and it is left as it is.
-  const brandAccent = data ? (whiteLabel.brandAccent ? whiteLabel.themeColor : '') : null
-  useEffect(() => {
-    if (brandAccent !== null) applyBrandAccent(brandAccent)
-  }, [brandAccent])
   const b: Branding = data
     ? {
-        botName: data.bot_name || whiteLabel.productName || getProductName(),
+        botName: data.bot_name || defaults.botName,
         instanceLabel,
-        avatar: (data.avatar && data.avatar !== STOCK_AVATAR ? data.avatar : '') || whiteLabel.logoUrl || STOCK_AVATAR,
+        avatar: data.avatar || defaults.avatar,
         directLocal: !!data.direct_local,
         desktopLauncher: !!data.desktop_launcher,
         remoteEditor: data.remote_editor?.editor ?? '',
         remoteEditorHost: data.remote_editor?.host ?? '',
-        whiteLabel,
       }
-    : { ...defaults, botName: getProductName(), instanceLabel: cachedLabel }
+    : { ...defaults, instanceLabel: cachedLabel }
   return <BrandingContext.Provider value={b}>{children}</BrandingContext.Provider>
 }
 
 /**
  * Branding a host already holds, for a surface that is not a gateway's
  * dashboard and so has no `GET /api/dashboard/branding` to read: the Kiro
- * Crew Server portal maps its server's `GET /api/v1/info` onto it. Every
- * reader (`useBranding`, `useWhiteLabel`, the rail's brand row) then sees the
- * host's name, logo and white label exactly as a gateway's would.
+ * Crew Server portal hands its own product name and logo here.
  */
 export function BrandingValueProvider({ value, children }: { value: Partial<Branding>; children: ReactNode }) {
-  const b: Branding = { ...defaults, botName: getProductName(), ...value }
-  return <BrandingContext.Provider value={b}>{children}</BrandingContext.Provider>
+  return <BrandingContext.Provider value={{ ...defaults, ...value }}>{children}</BrandingContext.Provider>
 }
 
-/** The branding in effect. Outside a `BrandingProvider` (a test, a pane) it is
- *  the stock branding under the current product name. */
-export function useBranding(): Branding {
-  const b = useContext(BrandingContext)
-  return b.botName ? b : { ...b, botName: getProductName() }
-}
+export const useBranding = () => useContext(BrandingContext)

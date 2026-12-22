@@ -1,23 +1,18 @@
 import { createContext, useContext } from 'react'
 import type { MemberRosterRow } from '../api/client'
 import { crewDisplayName } from '../components/AgentSelector'
-import { getProductName } from '../i18n'
 
 /**
  * Who proposed the card, as the person reads them: the crewmate's display name
  * inside its chat, the product name everywhere else. The card copy says this
  * name ("Pebble's reason"), never "the agent".
  */
-export function cardAuthorDefault(): string {
-  return getProductName()
-}
+export const CARD_AUTHOR_DEFAULT = 'Kiro Crew'
 
-/** Empty means "no named author": `useCardAuthor` reads it as the product
- *  name, resolved per render so a white label's runtime name applies. */
-export const CardAuthorContext = createContext<string>('')
+export const CardAuthorContext = createContext<string>(CARD_AUTHOR_DEFAULT)
 
 export function useCardAuthor(): string {
-  return useContext(CardAuthorContext) || cardAuthorDefault()
+  return useContext(CardAuthorContext) || CARD_AUTHOR_DEFAULT
 }
 
 /**

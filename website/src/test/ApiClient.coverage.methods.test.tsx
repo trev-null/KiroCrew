@@ -681,8 +681,6 @@ describe('every api method issues one well-formed /api request', () => {
     importSessionFromFile: [new Blob(['{}'], { type: 'application/gzip' })],
     // `installThemeZip(file)` posts the archive's bytes the same way.
     installThemeZip: [new Blob(['PK'], { type: 'application/zip' })],
-    // `uploadWhiteLabelAsset(kind, file)` posts the image's bytes the same way.
-    uploadWhiteLabelAsset: ['logo', new Blob(['png'], { type: 'image/png' })],
     updateInstance: ['sw-1', {}, { signal: CALLER_SIGNAL }],
     chatSlotDetail: ['sw-1', undefined, undefined, CALLER_SIGNAL],
     runBackgroundJobs: ['spawn', 'sw-1', CALLER_SIGNAL],
@@ -744,11 +742,8 @@ describe('every api method issues one well-formed /api request', () => {
     expect(fetchMock, `${name} issued the wrong request count`).toHaveBeenCalledTimes(expectedRequests)
     const { url, init } = call(expectedRequests - 1)
     expect(typeof url, `${name} did not pass a string URL`).toBe('string')
-    // The other gateway prefix: the Crew API Owner routes (`/v1/crew/owner/...`).
-    expect(
-      url.startsWith('/api/') || url.startsWith('/v1/crew/owner/'),
-      `${name} escaped the /api prefix: ${url}`,
-    ).toBe(true)
+    // The Crew API Owner routes (`/v1/crew/owner/...`) are the one other gateway prefix.
+    expect(url.startsWith('/api/') || url.startsWith('/v1/crew/owner/'), `${name} escaped the /api prefix: ${url}`).toBe(true)
     for (const junk of ['undefined', '[object Object]', 'NaN', '/null']) {
       expect(url.includes(junk), `${name} leaked ${junk} into ${url}`).toBe(false)
     }
