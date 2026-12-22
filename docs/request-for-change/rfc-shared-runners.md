@@ -404,8 +404,10 @@ it. The server splices the two WebSockets
   that requires a sandbox still refuses.
 - **Sessions and sub-agents** the chat starts run in the same lease and share its
   RAM.
-- **Switching.** Picking another runner applies to the next message. The
-  conversation moves. The files do not.
+- **Switching.** A chat already on a runner can pick another, which applies to its
+  next message. The conversation moves. The files do not. A chat that started on the
+  person's computer stays there, as every session environment is fixed today once a
+  chat has started.
 
 ### 5.7 Sign-ins and secrets
 
