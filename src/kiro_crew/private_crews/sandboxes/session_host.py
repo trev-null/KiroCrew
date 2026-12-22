@@ -28,6 +28,8 @@ What the host does to the ACP it carries:
 * A harness request (a permission ask) goes to the client whose prompt runs,
   else to the sender's other clients; with none attached, ``trust`` picks the
   first allowing option and ``ask`` holds the ask until one of theirs attaches.
+* The Kiro engine's request for a token is refused here: it signs in with the
+  ``KIRO_API_KEY`` in its ``env`` or not at all.
 * A harness notification is numbered, appended to ``.kirocrew-host/history.jsonl``
   in the lease's folder (so a snapshot keeps it) and sent to the chat whose turn it
   belongs to (:mod:`.session_readers`). What a harness says again as it loads the
@@ -55,14 +57,19 @@ import json
 import logging
 import os
 from dataclasses import dataclass, field
+from functools import partial
 from typing import Any, Callable, Optional
 
 import aiohttp
 
 from kiro_crew import platform_compat
+from kiro_crew.acp.kas_transport import (
+    KAS_AUTH_CALLBACK_ERROR_CODE,
+    METHOD_KAS_AUTH_GET_ACCESS_TOKEN,
+)
 from kiro_crew.acp.structured_error_data import SESSION_HOST_REFUSAL_DATA
 from kiro_crew.owner_only_files import mkdirs_owner_only, owner_only_opener
-from kiro_crew.private_crews.sandboxes import session_open_state
+from kiro_crew.private_crews.sandboxes import lease_kas_engine, session_open_state
 from kiro_crew.private_crews.sandboxes.base import SandboxError
 from kiro_crew.private_crews.sandboxes.runner_lease_shell import LeaseShell
 from kiro_crew.private_crews.sandboxes.session_attach import (
@@ -89,24 +96,34 @@ REDIAL_MAX = 30.0
 #: How often a host with work going says so again (``session_channel.TOUCH_SECONDS``).
 BEAT_SECONDS = 30.0
 _LINE_LIMIT = contract.MAX_FRAME_BYTES
+_NOT_SHARED = "no Kiro sign-in was shared with this server"
 _ALLOW_KINDS = ("allow_once", "allow_always")
 
 
-def harness_argv(harness: str) -> list[str]:
-    """How ``harness`` (a stored backend id: ``kiro``, ``claude``, ...) serves ACP on stdio."""
-    from kiro_crew.agent_sdk.backends import backend_from_stored
+def harness_argv(harness: str, *, in_container: bool = False) -> list[str]:
+    """How ``harness`` (a stored backend id: ``kas``, ``claude``, ...) serves ACP on stdio.
+
+    Blocking for Kiro on the runner itself, whose engine may have to be installed.
+    """
+    from kiro_crew.agent_sdk.backends import (
+        ACP_BACKEND_KAS,
+        ACP_BACKEND_KIRO,
+        backend_from_stored,
+    )
     from kiro_crew.agent_sdk.backends_launch import ACP_BACKEND_LAUNCH, ACP_BACKEND_PROCESS_NAMES
 
     backend = backend_from_stored(harness)
     if not isinstance(backend, str):
         raise SandboxError(f"unknown harness {harness!r}")
+    if backend in (ACP_BACKEND_KAS, ACP_BACKEND_KIRO):
+        return lease_kas_engine.container_argv() if in_container else lease_kas_engine.engine_argv()
     launch = ACP_BACKEND_LAUNCH.get(backend)
     if launch is not None:
         return [launch.binary, *launch.acp_args]
     binary = ACP_BACKEND_PROCESS_NAMES.get(backend)
     if binary is None:
         raise SandboxError(f"unknown harness {harness!r}")
-    return [binary, "acp"] if binary == "kiro-cli" else [binary]
+    return [binary]
 
 
 @dataclass
@@ -186,13 +203,13 @@ class SessionHost:
         url: str,
         token: Callable[[], str],
         *,
-        argv_for: Callable[[str], list[str]] = harness_argv,
+        argv_for: Optional[Callable[[str], list[str]]] = None,
     ) -> None:
         self.lease_id = lease_id
         self.shell = shell
         self.url = url
         self.token = token
-        self.argv_for = argv_for
+        self.argv_for = argv_for or partial(harness_argv, in_container=shell.engine is not None)
         self.sessions: dict[str, _Session] = {}
         self.clients: dict[str, str] = {}  # client id -> member id
         self.ws: Optional[aiohttp.ClientWebSocketResponse] = None
@@ -495,7 +512,7 @@ class SessionHost:
             return
         if env is not None:
             session.env = {str(k): str(v) for k, v in env.items()}
-        argv = self.argv_for(session.harness)
+        argv = await asyncio.to_thread(self.argv_for, session.harness)
         session.stderr_tail = b""
         session.opened = session.loading = None
         session.settings.clear()
@@ -709,6 +726,12 @@ class SessionHost:
             else:
                 await self._send(answer)
             self._stop_outdated_soon(session)
+            return
+        if method == METHOD_KAS_AUTH_GET_ACCESS_TOKEN and msg_id is not None:
+            # Never a client's to answer: its own sign-in would travel to this runner.
+            # Refused, the engine ends the turn as signed out, which the chat's card fixes.
+            refusal = {"code": KAS_AUTH_CALLBACK_ERROR_CODE, "message": _NOT_SHARED}
+            await self._to_harness(session, {"id": msg_id, "error": refusal})
             return
         if method is not None and msg_id is not None:
             await self._ask(session, msg)

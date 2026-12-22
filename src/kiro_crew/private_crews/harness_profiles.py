@@ -57,6 +57,8 @@ REFUSED_NAMES = frozenset(
     {"PATH", "HOME", "SHELL", "USER", "LOGNAME", "PWD", "TMPDIR", "IFS", "ENV", "BASH_ENV"}
 )
 REFUSED_PREFIXES = ("LD_", "DYLD_", "PYTHON", "NODE_", "KIROCREW_", "GIT_", "SSH_")
+#: The stored ids of Kiro: every chat runs on ``kas``, and ``kiro`` is read as it.
+_KIRO_IDS = ("kas", "kiro")
 _BOX_KEY = "private_crews.harness_profiles.box"
 
 
@@ -123,14 +125,22 @@ def store_profile(
 
 
 def env_for(ctx: ServerContext, member_id: str, harness: str) -> Optional[dict[str, str]]:
-    """``member_id``'s sign-in for ``harness``, or None (runs under the store)."""
+    """``member_id``'s sign-in for ``harness``, or None (runs under the store).
+
+    Kiro is one harness under two ids (:data:`_KIRO_IDS`): a sign-in kept under
+    either serves both, the asked id first.
+    """
     if not HARNESS_RE.fullmatch(harness or ""):
         return None
-    stored = ctx.store.harness_profile(member_id, harness)
-    if stored is None:
+    ids = [harness, *(i for i in _KIRO_IDS if i != harness)] if harness in _KIRO_IDS else [harness]
+    for kept_as in ids:
+        stored = ctx.store.harness_profile(member_id, kept_as)
+        if stored is not None:
+            break
+    else:
         return None
     try:
-        env = json.loads(box_of(ctx).open(stored.sealed, context_for(member_id, harness)))
+        env = json.loads(box_of(ctx).open(stored.sealed, context_for(member_id, kept_as)))
     except (SecretBoxError, ValueError):
         return None
     if not isinstance(env, dict):

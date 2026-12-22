@@ -2,7 +2,7 @@
 // Regenerate with `npm run gen:ui`; the plans themselves are in guidePlans.gen.ts.
 
 /** The `build_digest` of the packaged index this bundle was built with (see `guideBuildDigest`). */
-export const GUIDE_BUILD_DIGEST = "sha256:af068b3450b4e361f69af9dc9113584d9678dab3c034937357d6d2ddf061409d"
+export const GUIDE_BUILD_DIGEST = "sha256:116f95043fa52ec6f5725cb15d922a3727f597c1fa09aa0be03c57d20eb704bc"
 
 /** Curated location ids: the only ids a live observation may name. */
 export const GUIDE_OBSERVABLE_IDS: readonly string[] = [

@@ -565,8 +565,13 @@ and the runner-side routes) and `api` (the HTTP routes).
   `private_servers/remote_login.py`) on this computer, in a pseudo-terminal,
   and keeps the one-year token it prints in the vault as
   `CLAUDE_CODE_OAUTH_TOKEN`, which Claude Code on a runner reads. Kiro has no
-  such token: kiro-cli's device-flow login is kept on the machine that ran it,
-  so a runner signs Kiro in with `KIRO_API_KEY`. A turn that ends because the harness on a
+  such token, so a runner signs Kiro in with `KIRO_API_KEY`; a sign-in kept under
+  `kiro` or `kas` serves both ids. A Kiro chat runs Kiro Crew's own pinned
+  engine (`sandboxes.lease_kas_engine`): the one in the lease's image for a
+  container lease, else the runner's, downloaded when missing; an image that has
+  kiro-cli and no engine runs kiro-cli. The host refuses the engine's
+  `_kiro/auth/getAccessToken` itself, so a client's own Kiro sign-in never
+  reaches a runner. A turn that ends because the harness on a
   runner is signed out (the shared token expired or was revoked, or none was ever
   shared: the row says only that the server has no working one) gets a sign-in
   row naming the server, and the chat's card signs in here and shares it

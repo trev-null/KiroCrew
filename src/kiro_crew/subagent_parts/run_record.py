@@ -199,6 +199,16 @@ class SubagentInfo:
     _stall_suspect_at: float = (
         0.0  # first reaper sweep that saw the idle threshold exceeded; 2-sweep confirmation (scale dampening)
     )
+    # Health notices this run has sent its parent (``subagent_manager/health_notice``):
+    # how many, and when the last went (``time.monotonic()``).
+    _health_notices: int = 0
+    _health_last_at: float = 0.0
+    #: A stall flagged but not yet told to the parent (held by the gap or declined): the
+    #: liveness verdict and the wall time of the reading.
+    _stall_notice_owed: tuple[str, float] | None = None
+    # Usage-limit waits for this execution attempt, completed and in progress.
+    _exec_paused_secs: float = 0.0
+    _exec_pause_started_mono: float | None = None
     # True while blocked on a human approval prompt — either the pre-execution
     # spawn gate or a mid-run tool prompt; exempt from idle-stall. Paired with
     # ``_exec_started is None`` it also tells the reaper which of the two a
@@ -819,6 +829,13 @@ class SubagentInfo:
     # when the run's permission ladder is first built; a member started from the
     # queue is admitted with False. Never persisted, so a restored run reads False.
     _deny_follows_chat_mode: bool | None = None
+    # Whether a non-owner's channel turn started, continued or steered this run or one
+    # above it (``messaging.owner_grants``): the owner's YOLO, the room's Trust and the
+    # spawn auto-approve hook do not reach it. Carried on its queued row.
+    _owner_grants_withheld: bool = False
+    # Whether the "auto" this run inherited rests on the parent's stored policy or YOLO
+    # (``turn_session.resolve_parent_policy``), which the mark above takes away.
+    _auto_rests_on_owner_grant: bool = False
     # Set only on the synthetic marker `_conversation_busy` returns for a
     # conversation held by an abandoned state writer, so the two
     # retention callers can say "still settling a state write" instead of

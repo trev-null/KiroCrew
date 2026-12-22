@@ -646,6 +646,9 @@ describe('every api method issues one well-formed /api request', () => {
     'projectTree',
     'sessionFiles',
     'sessionFileDiff',
+    'desktopAgentAddressed',
+    // A Stop sent once under its own 45 s deadline (it takes no caller signal).
+    'runBackgroundJobStop',
   ])
   const CALLER_SIGNAL = new AbortController().signal
 
@@ -682,6 +685,8 @@ describe('every api method issues one well-formed /api request', () => {
     uploadWhiteLabelAsset: ['logo', new Blob(['png'], { type: 'image/png' })],
     updateInstance: ['sw-1', {}, { signal: CALLER_SIGNAL }],
     chatSlotDetail: ['sw-1', undefined, undefined, CALLER_SIGNAL],
+    runBackgroundJobs: ['spawn', 'sw-1', CALLER_SIGNAL],
+    runBackgroundJobStop: ['spawn', 'sw-1', 'sw-2'],
     sendChat: ['sw-1', 'sw-2', 'sw-3', CALLER_SIGNAL],
     // `sessionsSearchMessages(params, signal)`: the query string is built from `params`.
     sessionsSearchMessages: [{ q: 'sw-1', agent: 'sw-2', role: 'user', since: 1 }, CALLER_SIGNAL],
@@ -712,6 +717,8 @@ describe('every api method issues one well-formed /api request', () => {
     setSlackSharedPerson: ['sw-1', { name: 'sw-2' }],
     // `saveRunnerProfile(profile, shared)`: the path is the profile's id.
     saveRunnerProfile: [{ id: 'sw-1', name: 'sw-2' }, true],
+    // `unpublishArtifact(slug, confirmed)`: the query names the confirmed publication.
+    unpublishArtifact: ['sw-1', { artifact_id: 'sw-2', published_at: 'sw-3' }],
   }
 
   it('covers the whole surface (guards against the table silently shrinking)', () => {
