@@ -4,7 +4,7 @@ status: draft
 author: kyonz
 created: 2026-12-22
 last-audited: 2026-12-22
-audited-at: f693a3d8f9
+audited-at: a78bd50165
 doc-pr: null
 implementation-prs: []
 tracking-issues: []
@@ -17,7 +17,7 @@ superseded-by: []
 - Status: `draft`. Acceptance requested from a maintainer. Nothing of this is on
   upstream main.
 - A complete reference implementation exists on a fork (`trev-null/KiroCrew`).
-  This document describes that code, read at the fork's `f693a3d8f9`, and cites it
+  This document describes that code, read at the fork's `a78bd50165`, and cites it
   by module and symbol. Section 9 says what has run for real, what has only run
   against stand-ins, and what is not built.
 - The design was written up after it was built. Accepting it does not accept the
@@ -125,13 +125,14 @@ reconnect, a new runner or a resumed cloud sandbox.
 - A resumed cloud sandbox gets what the server holds then, so a deleted secret does not
   come back. A copied sandbox is stripped of its source's identity before it gets
   its own (5.9).
+- Disabling a member stops their agents and shuts their open connections at once.
+  Their files are kept for the usual hold, and their sealed sign-ins and secrets are
+  deleted after 7 days, so a mistake can be undone.
 
 **Still weak.** An agent can read any secret given to it and could send it
 elsewhere, because runner egress is the operator's to restrict (5.5). Secrets are
 static values, not short-lived tokens minted per lease. Members' secrets are not
-available in shared folders, so work there cannot push as anyone. Disabling a member
-stops their access at once, but a lease already running keeps its agent, and the
-sign-ins and secrets sealed for them are not deleted.
+available in shared folders, so work there cannot push as anyone.
 
 #### Security between people on one runner
 
@@ -166,7 +167,7 @@ then delete them. Administrators set each limit, and a person can only shorten t
 | Files after the hold, cloud sandbox pool | Paused sandbox | 3 days, for at most 3 chats per person per pool |
 | Conversation of a private runner chat | Lease folder, and the person's computer once it has received it | As the files above; on the computer, as any chat |
 | Shared conversation | Server | The newest 2,000 entries, until sharing stops. No time limit |
-| Sign-ins and secrets | Server, sealed | Until the person deletes them |
+| Sign-ins and secrets | Server, sealed | Until the person deletes them, or 7 days after they are disabled |
 | Audit | Server | 400 days |
 
 **Still weak.** The clock does not know whether anyone has read the result. In a
@@ -623,8 +624,6 @@ Who is trusted with what:
   off.
 - Keeping an unread result longer than a read one (2.3).
 - A time limit on shared transcripts.
-- Stopping a disabled member's running agents, or removing their sealed sign-ins and
-  secrets.
 - Telling the server a chat was closed: its lease lasts until its idle time and hold
   run out.
 
@@ -690,8 +689,7 @@ Phases 1 to 3 are the smallest useful set. 4 and 5 build on 3, 6 on 5, 7 on 3, a
 6. **Should sharing say that prompts and replies go to the server** before the first
    post, or is choosing *Share* enough? Proposed: say it.
 7. **How long should data live by default** (2.3)? Proposed: turn snapshots on, so
-   work finished overnight survives to the next day; give shared transcripts an
-   administrator-set limit; and delete a member's sign-ins and secrets when they are
-   disabled.
+   work finished overnight survives to the next day, and give shared transcripts an
+   administrator-set limit.
 8. **May people in a shared folder share one container** (2.3), or must each
    participant's agent get its own user or container before phase 8 ships?
