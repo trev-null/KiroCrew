@@ -498,12 +498,14 @@ from kiro_crew.config.sections_limits import (  # noqa: F401
 )
 from kiro_crew.config.sections_private_servers import (  # noqa: F401
     _SERVER_TEXT_CONTROL_RE,
+    MAX_IDLE_MINUTES,
     MAX_PRIVATE_SERVERS,
     MAX_SERVER_NAME_CHARS,
     MAX_SERVER_URL_CHARS,
     SERVER_ID_RE,
     PrivateServersConfig,
     desktop_runner_off_ids,
+    idle_minutes_of,
     normalize_server_url,
     private_server_rows,
     private_servers_config_from,

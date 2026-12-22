@@ -13,6 +13,7 @@ from pathlib import Path
 import pytest
 import yaml
 from private_crews_pool_helpers import pool_of, world
+from yaml_helpers import load_with
 
 from kiro_crew.private_crews.pools import deploy_templates as dt
 
@@ -69,7 +70,7 @@ def test_the_cloudformation_and_compose_files_parse() -> None:
     for target in _catalog().values():
         for f in target["files"]:
             if f["path"].endswith(".yaml") and target["tool"] in ("cloudformation", "compose"):
-                assert isinstance(yaml.load(f["content"], Loader=Loader), dict), f["path"]
+                assert isinstance(load_with(Loader, f["content"]), dict), f["path"]
 
 
 @pytest.mark.skipif(shutil.which("helm") is None, reason="helm is not installed")

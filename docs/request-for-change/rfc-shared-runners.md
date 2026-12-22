@@ -4,7 +4,7 @@ status: draft
 author: kyonz
 created: 2026-12-22
 last-audited: 2026-12-22
-audited-at: 884af026bb
+audited-at: f693a3d8f9
 doc-pr: null
 implementation-prs: []
 tracking-issues: []
@@ -17,7 +17,7 @@ superseded-by: []
 - Status: `draft`. Acceptance requested from a maintainer. Nothing of this is on
   upstream main.
 - A complete reference implementation exists on a fork (`trev-null/KiroCrew`).
-  This document describes that code, read at the fork's `884af026bb`, and cites it
+  This document describes that code, read at the fork's `f693a3d8f9`, and cites it
   by module and symbol. Section 9 says what has run for real, what has only run
   against stand-ins, and what is not built.
 - The design was written up after it was built. Accepting it does not accept the
@@ -342,7 +342,8 @@ Every use of a runner is a lease:
 - **Idle time** is the shortest of the pool's, the group's and the person's own
   choice.
 - **Lost runners.** After 90 seconds of silence a runner gets no new leases. After
-  10 minutes its leases fail as `runner_lost`. Time the server itself was down does
+  10 minutes its leases fail as `runner_lost`, or go back to their last snapshot if
+  they have one. Time the server itself was down does
   not count against anyone's hold or runner.
 - **A lease has a secret.** The server gives it once to the gateway that asked. A
   command, file, stream or session on that lease needs it beside the member token,
@@ -404,7 +405,8 @@ it. The server splices the two WebSockets
   because the lease is its boundary and a container has no nested sandbox. A policy
   that requires a sandbox still refuses.
 - **Sessions and sub-agents** the chat starts run in the same lease and share its
-  RAM.
+  RAM. A sub-agent that could never fit there is refused at once, and told to open a
+  session in a copy of the cloud sandbox instead.
 - **Switching.** A chat already on a runner can pick another, which applies to its
   next message. The conversation moves. The files do not. A chat that started on the
   person's computer stays there, as every session environment is fixed today once a
@@ -483,7 +485,8 @@ is never copied.
 A connected computer registers as a runner for its own person, and no one else's
 lease can be placed on it. A conductor can then use that person's own
 machine beside the organization's. It runs with `process` isolation, as the person,
-outside the gateway's sandbox. `runner_run` uses it only when asked by name, and a
+in that computer's own sandbox at the level the person set for their agents, and does
+not start where that sandbox is required and missing. `runner_run` uses it only when asked by name, and a
 shared folder may not live there.
 
 It is on by default for each connected server, with a switch on the server's card.
@@ -513,7 +516,7 @@ shared with can continue its chats there.
 |---|---|---|
 | `kiro_crew.private_crews` | The server, runner and scaler | Only from their own commands |
 | `kiro_crew.private_servers`, `dashboard/handlers/private_server*.py` | The client and its owner-only routes | A server is connected |
-| `coder/session_launch.py`, `acp/runtime_remote_engine.py` | Two providers, `private_server_pool` and `private_server_folder`, and the pipe that replaces a local harness | A chat is placed on one |
+| `coder/session_launch.py`, `acp/remote_engine.py` | Two providers, `private_server_pool` and `private_server_folder`, and the pipe that replaces a local harness | A chat is placed on one |
 | `dashboard/handlers/runner_host.py` | Lets a session host hand a conversation to the gateway in its lease | Internal secret only |
 | MCP | `runner_targets`, `runner_run`, `server_secrets`; `fork_sandbox` on `session_create` | Session Environments on; `fork_sandbox` needs a cloud sandbox |
 | Website | The provider's settings, the run-location picker, sharing, and a separate portal entry | A server is connected; the portal ships apart |
@@ -558,7 +561,7 @@ Who is trusted with what:
 
 | Party | Can | Cannot |
 |---|---|---|
-| Server operator | Read shared transcripts and the traffic of runner chats; use members' sealed sign-ins and secrets, since the server holds the key; run work on connected desktops | Reach a person's own Crew or memory, unless that person's computer is a connected desktop |
+| Server operator | Read shared transcripts and the traffic of runner chats; use members' sealed sign-ins and secrets, since the server holds the key; run work on connected desktops | Reach a person's own Crew or memory, except what an agent can reach on a connected desktop |
 | Runner host | See everything in the leases it runs, sign-ins included | See other runners' leases, or act as a member |
 | Member | Use what their groups allow | Open another member's lease |
 | Agent in a lease | Read its workspace and the sign-in and secrets given to it | From a container: reach the member token or another lease. A `process` lease has only the runner's OS user as its boundary |
@@ -567,7 +570,8 @@ Who is trusted with what:
   provider keys and snapshot keys are sealed with AES-256-GCM under a key kept
   beside the database.
 - **Desktop.** This is the widest grant. A desktop lease runs as the person, so a
-  compromised server could reach whatever that person can on that computer.
+  compromised server could reach whatever that person's agent sandbox lets an agent
+  reach on that computer.
 - **Client routes** are refused to Shared Crew teammates on every transport,
   because the stored token acts as the owner.
 - **Governance.** On a runner, Kiro Crew's gate sees what a harness asks about and

@@ -1,11 +1,11 @@
-"""What a thread's ``runner_targets`` and ``runner_run`` calls do on a connected server.
+"""What an agent's ``runner_targets`` and ``runner_run`` calls do on a connected server.
 
 ``targets`` lists the pools the person may use and, per pool, the kinds of
-machine in it (``arm64 · macos 15``), how many are free, how many leases wait
-and the typical wait: what the thread's agent needs to pick a machine.
+machine in it (``arm64 · macOS 15``), how many are free, how many leases wait
+and the typical wait: what the agent needs to pick a machine.
 
-``run`` borrows a runner for one step, the way the RFC's "a thread asks for a
-machine itself" describes:
+``run`` borrows a runner for one step, so an agent can work on a machine its
+chat does not run on:
 
 1. A runner this chat borrowed before for the same requirement and is still
    held for it (its lease's ``label`` names the chat and the requirement) is
@@ -13,11 +13,11 @@ machine itself" describes:
    lease is asked for on the named pool, or on every pool that lends runners
    but the person's own desktops (the server's desktops' pool, which a step
    reaches only by naming it).
-2. Once the lease is on a runner, the archive the tool packed (the thread's
+2. Once the lease is on a runner, the archive the tool packed (the chat's
    files) is sent, the command runs, and the ``collect`` paths come back as an
-   archive the tool unpacks into the thread's folder.
+   archive the tool unpacks into the chat's folder.
 3. The runner is released: held for the pool's hold, so the next call reuses
-   it, or ended when the call says ``keep: false``. When the thread finishes,
+   it, or ended when the call says ``keep: false``. When the sub-agent finishes,
    every runner it still borrows is ended (:func:`release_chat_borrows`).
 
 Nothing is kept here between calls. A call that runs out of its wait answers
@@ -82,17 +82,20 @@ def label_for(session_key: str, requires: dict[str, Any], pool: str) -> str:
 
 
 def facts_text(facts: Any) -> str:
-    """``arm64 · macos 15.1 · 10 CPU`` from a runner's facts."""
+    """``arm64 · macOS 15.1 · 10 CPU · 32 GB`` from a runner's facts."""
+    from kiro_crew.private_crews.pools.model import OS_NAMES
+
     if not isinstance(facts, dict):
         return "unknown"
     parts = [str(facts.get("arch") or "")]
     os_name = str(facts.get("os") or "")
     version = str(facts.get("os_version") or "")
-    parts.append(f"{os_name} {version}".strip())
+    parts.append(f"{OS_NAMES.get(os_name, os_name)} {version}".strip())
     if facts.get("cpu"):
         parts.append(f"{facts['cpu']} CPU")
-    if facts.get("memory_gb"):
-        parts.append(f"{facts['memory_gb']} GB")
+    memory = facts.get("memory_gb")
+    if isinstance(memory, (int, float)) and memory:
+        parts.append(f"{memory:g} GB")
     if facts.get("gpu"):
         parts.append(f"{facts['gpu']} GPU")
     return " · ".join(p for p in parts if p) or "unknown"
@@ -350,7 +353,7 @@ def _signed_in_servers() -> list[tuple[str, str, str]]:
 async def release_chat_borrows(session_key: str) -> int:
     """End what ``session_key`` borrowed on every connected server (best effort).
 
-    Called when a thread finishes (``subagent_manager.run_lifecycle``), so the
+    Called when a sub-agent finishes (``subagent_manager.run_lifecycle``), so the
     runners its steps kept held go back to the pool at once.
     """
     if not session_key:
@@ -374,7 +377,7 @@ _RELEASING: set["asyncio.Future[int]"] = set()
 
 
 def release_chat_borrows_soon(session_key: str) -> None:
-    """:func:`release_chat_borrows` in the background: a finishing thread never waits on it.
+    """:func:`release_chat_borrows` in the background: a finishing sub-agent never waits on it.
 
     Only while the live config names a connected server, so a gateway with none
     (or a process with no config watcher) schedules nothing.

@@ -1,5 +1,5 @@
 /** Adds a secret, or changes a saved one: its kind's fields and its name. */
-import { useState, type FormEvent } from 'react'
+import { useId, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useMutation } from '@tanstack/react-query'
 import ErrorNotice from '../ErrorNotice'
@@ -43,6 +43,7 @@ export function SecretDialog({ api, saved, refusal, onSaved, onClose }: {
   onClose: () => void
 }) {
   const { t } = useTranslation()
+  const formId = useId()
   const [kind, setKind] = useState<SecretKind>(saved?.kind ?? 'github')
   const [name, setName] = useState(saved?.name ?? '')
   const [values, setValues] = useState<Record<string, string>>(saved ? { ...saved.fields } : {})
@@ -60,7 +61,7 @@ export function SecretDialog({ api, saved, refusal, onSaved, onClose }: {
     onSuccess: () => { onSaved(); onClose() },
   })
   const ready = complete(kind, values, saved) && !save.isPending
-  const submit = (e?: FormEvent) => { e?.preventDefault(); if (ready) save.mutate() }
+  const submit = (e: FormEvent) => { e.preventDefault(); if (ready) save.mutate() }
   const change = (field: string, value: string) => setValues(v => ({ ...v, [field]: value }))
   const placeholder = (f: FieldSpec) => {
     if (!f.secret || !saved || !(f.name in saved.hints)) return f.placeholder
@@ -85,6 +86,7 @@ export function SecretDialog({ api, saved, refusal, onSaved, onClose }: {
 
   return (
     <Modal
+      deferInitialFocus
       open
       onClose={onClose}
       title={saved ? t('components.serverSecrets.edit_title', { name: saved.name }) : t('components.serverSecrets.add')}
@@ -93,11 +95,11 @@ export function SecretDialog({ api, saved, refusal, onSaved, onClose }: {
       footer={(
         <>
           <Btn onClick={onClose}>{t('components.serverSecrets.cancel')}</Btn>
-          <Btn primary busy={save.isPending} disabled={!ready} onClick={() => submit()} data-testid="server-secret-save">{t('components.serverSecrets.save')}</Btn>
+          <Btn primary type="submit" form={formId} busy={save.isPending} disabled={!ready} data-testid="server-secret-save">{t('components.serverSecrets.save')}</Btn>
         </>
       )}
     >
-      <form className="flex flex-col gap-1" onSubmit={submit} data-testid="server-secret-form">
+      <form id={formId} className="flex flex-col gap-1" onSubmit={submit} data-testid="server-secret-form">
         {/* No hand-off: the form holds a secret being typed. */}
         <ErrorNotice message={save.isError ? refusal(save.error) : null} noHandoffReason="unsaved secret" />
         {!saved && (
@@ -126,8 +128,6 @@ export function SecretDialog({ api, saved, refusal, onSaved, onClose }: {
         <SettingsField /* no-config-key: a secret on a private server, not a gateway config path */ label={t('components.serverSecrets.name')} controlId="server-secret-name">
           <Input id="server-secret-name" value={name} placeholder={fallback} maxLength={64} autoComplete="off" onChange={e => setName(e.target.value)} />
         </SettingsField>
-        {/* Enter in any field saves: the visible buttons are in the dialog's footer. */}
-        <button type="submit" className="hidden" tabIndex={-1} aria-hidden="true" />
       </form>
     </Modal>
   )

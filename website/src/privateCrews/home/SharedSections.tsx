@@ -43,10 +43,10 @@ function SharedRow({ shared }: { shared: SharedFolder }) {
   )
 }
 
-function SharedSection({ kind, label, rows }: { kind: SharedFolder['kind']; label: string; rows: SharedFolder[] }) {
+function SharedSection({ testId, label, rows }: { testId: string; label: string; rows: SharedFolder[] }) {
   if (rows.length === 0) return null
   return (
-    <section data-testid={`home-${kind}s`}>
+    <section data-testid={testId}>
       <SectionTitle label={label} count={rows.length} />
       <RowCard>{rows.map(s => <SharedRow key={s.id} shared={s} />)}</RowCard>
     </section>
@@ -68,8 +68,8 @@ export function SharedSections({ shared }: { shared: UseQueryResult<SharedFolder
   }
   return (
     <>
-      <SharedSection kind="session" label={i18nT('privateCrews.home.sessions')} rows={rows.filter(s => s.kind === 'session')} />
-      <SharedSection kind="folder" label={i18nT('privateCrews.home.folders')} rows={rows.filter(s => s.kind === 'folder')} />
+      <SharedSection testId="home-sessions" label={i18nT('privateCrews.home.sessions')} rows={rows.filter(s => s.kind === 'session')} />
+      <SharedSection testId="home-folders" label={i18nT('privateCrews.home.folders')} rows={rows.filter(s => s.kind === 'folder')} />
     </>
   )
 }

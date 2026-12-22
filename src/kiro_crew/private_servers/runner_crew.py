@@ -1,14 +1,14 @@
 """A runner chat's own Kiro Crew, seen from the computer the chat was started on.
 
 The runner runs one small gateway for the chat (``private_servers.lease_gateway``),
-so its threads, board and memory live there and keep going while this computer is
+so its sessions, board and memory live there and keep going while this computer is
 off. This module is that gateway's other end:
 
 * what the chat says about itself on the frames that start work
   (``contract.FIELD_CREW``): its title, agent and approval mode, which the
   dashboard answers through :func:`install`, and its governance files;
 * word that the gateway serves (:func:`serving`), on which the dashboard lists the
-  chat's threads (``dashboard.runner_crew_rows``);
+  chat's sessions (``dashboard.runner_crew_rows``);
 * :class:`CrewChannel`, a client leg of the session channel that only carries byte
   streams to that gateway and sign-ins for it, with no conversation on it.
 """
@@ -59,7 +59,7 @@ def install(
 
 
 async def tools_stay_here(session_key: str, server_id: str, lease_id: str) -> bool:
-    """Whether the chat has its board, threads or memory on this computer.
+    """Whether the chat has its board, sessions or memory on this computer.
 
     Its tools then run here: a Kiro Crew on the runner starts empty.
     """
@@ -278,6 +278,8 @@ class CrewChannel:
         except asyncio.TimeoutError as exc:
             raise ConnectionError("the runner did not answer in time") from exc
         finally:
+            if ask.done() and not ask.cancelled():
+                ask.exception()  # read here: a send that failed first left it unread
             self._asks.pop(ask_id, None)
 
 

@@ -1,7 +1,7 @@
 """Where a session opened from another chat runs: on the same kind of machine.
 
 ``session_create`` and a fork record the environment of the chat they came from
-before the child can start, so a thread an orchestrator opens on a server runner
+before the child can start, so a session a conductor opens on a server runner
 runs on that runner type and never on the gateway machine. The child is its own
 session there: it takes its own lease, workspace or shared folder session, unlike a
 subagent, which works inside its parent's (``coder.session_launch.inherit``).

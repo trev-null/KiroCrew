@@ -83,7 +83,7 @@ def write_settings(home: Path, seed: dict[str, Any]) -> None:
         if isinstance(harness, str) and harness:
             agent["acp_backend"] = harness
         # The chat's own harness runs with the lease as its boundary and no sandbox
-        # inside it. Its threads run the same way where the lease offers none, as a
+        # inside it. The sessions it opens run the same way where the lease offers none, as a
         # container does; a policy that requires a sandbox still refuses them.
         agent["sandbox_allow_unsandboxed_exec"] = True
         return doc
@@ -121,9 +121,14 @@ def gateway_env(home: Path, harness: Any) -> dict[str, str]:
 def pick_port(home: Path) -> int:
     """The port this lease's gateway keeps, so its tools find it again after a restart."""
     path = home / PORT_FILE
-    with contextlib.suppress(OSError, ValueError):
+    with contextlib.suppress(OSError, ValueError, OverflowError):
         port = int(path.read_text(encoding="utf-8"))
         with socket.socket() as probe:
+            if sys.platform != "win32":
+                # As the gateway binds it: connections the last one closed keep the port
+                # for a minute, which is no other listener. On Windows the option would
+                # take a port that is in use, and a plain bind passes over them.
+                probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
             probe.bind(("127.0.0.1", port))
             return port
     with socket.socket() as probe:

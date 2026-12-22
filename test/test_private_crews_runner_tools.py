@@ -30,6 +30,7 @@ from kiro_crew.private_servers import session_host_contract as contract
 from kiro_crew.private_servers.lease_secret_contract import LEASE_SECRET_HEADER
 from kiro_crew.private_servers.runner_mcp_tunnel import PipeMcpTunnel, server_id
 from kiro_crew.private_servers.session_mcp_bridge import TOKEN_ENV
+from kiro_crew.testing.wait import FALLBACK_TIMEOUT_SECS, async_wait_until
 
 # -- the pipe client's rewrite -------------------------------------------------------------
 
@@ -315,7 +316,7 @@ class _Pipe:
 
     async def until(self, test: Any) -> dict[str, Any]:
         while True:
-            msg = await asyncio.wait_for(self.out.get(), timeout=20)
+            msg = await asyncio.wait_for(self.out.get(), timeout=FALLBACK_TIMEOUT_SECS)
             if test(msg):
                 return msg
 
@@ -376,10 +377,8 @@ async def test_the_runner_harness_calls_a_tool_that_runs_on_the_persons_computer
         async with aiohttp.ClientSession() as http:
             host.start(http)
             try:
-                for _ in range(100):  # the host leg dials in the background
-                    if host.ws is not None:
-                        break
-                    await asyncio.sleep(0.05)
+                # The host leg dials in the background.
+                await async_wait_until(lambda: host.ws is not None)
                 entry = {
                     "name": "kirocrew-core",
                     "command": sys.executable,
@@ -435,11 +434,11 @@ async def test_a_tool_call_with_no_computer_to_carry_it_is_answered_at_once(
         assert proc.stdin is not None and proc.stdout is not None
         proc.stdin.write(b'{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{}}\n')
         await proc.stdin.drain()
-        answer = json.loads(await asyncio.wait_for(proc.stdout.readline(), 20))
+        answer = json.loads(await asyncio.wait_for(proc.stdout.readline(), FALLBACK_TIMEOUT_SECS))
         assert answer["id"] == 7
         assert answer["error"]["message"].startswith("the computer this chat was started from")
         proc.stdin.close()
-        await asyncio.wait_for(proc.wait(), 20)
+        await asyncio.wait_for(proc.wait(), FALLBACK_TIMEOUT_SECS)
     finally:
         await tunnels.stop()
 
@@ -460,7 +459,7 @@ async def test_a_bridge_without_the_lease_key_is_turned_away(tmp_path: Path) -> 
         writer.write(json.dumps(hello).encode() + b"\n")
         writer.write(b'{"jsonrpc":"2.0","id":1,"method":"initialize"}\n')
         await writer.drain()
-        assert await asyncio.wait_for(reader.read(), 10) == b""
+        assert await asyncio.wait_for(reader.read(), FALLBACK_TIMEOUT_SECS) == b""
         assert sent == []
         writer.close()
     finally:
@@ -488,10 +487,10 @@ async def test_the_server_passes_tool_frames_and_tells_the_host_a_client_left(
                 {"type": "mcp", "session": "s-1", "channel": "c-1", "op": "data", "line": "{}"}
             )
         )
-        got = json.loads((await asyncio.wait_for(host.receive(), 5)).data)
+        got = json.loads((await asyncio.wait_for(host.receive(), FALLBACK_TIMEOUT_SECS)).data)
         assert got["type"] == "mcp" and got["client"].startswith("k-") and "env" not in got
         await client.close()
-        left = json.loads((await asyncio.wait_for(host.receive(), 5)).data)
+        left = json.loads((await asyncio.wait_for(host.receive(), FALLBACK_TIMEOUT_SECS)).data)
         assert left == {"type": "left", "client": got["client"]}
         await host.close()
 

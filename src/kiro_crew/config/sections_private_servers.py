@@ -10,8 +10,8 @@ Session Environments > Kiro Crew Server (connect, disconnect) and read on every
 request, so a change needs no restart.
 
 ``private_servers.desktop_runner_off`` lists the ids of connected servers this
-computer does **not** run work for. A connected server may send a chat or a
-thread's step to its person's own desktop (the server's desktops' pool,
+computer does **not** run work for. A connected server may send a chat or an
+agent's step to its person's own desktop (the server's desktops' pool,
 :mod:`kiro_crew.private_servers.desktop_runner`); that is on for every server
 until its id is listed here, from that server's card in Settings.
 
@@ -48,7 +48,7 @@ _SERVER_TEXT_CONTROL_RE = _re.compile(r"[\x00-\x1f\x7f]")
 
 @dataclass
 class PrivateServersConfig:
-    """The Private Shared Crews servers this gateway lists Crews from."""
+    """The Private Shared Crews servers this gateway is connected to."""
 
     servers: list[dict[str, Any]] = field(
         default_factory=list,
@@ -68,7 +68,7 @@ class PrivateServersConfig:
         metadata=_meta(
             "Servers that may not run work here",
             "Ids (ps-...) of connected servers this computer does not run work for. "
-            "A connected server may send your own chats and your threads' steps to "
+            "A connected server may send your own chats and your agents' steps to "
             "run on this computer when you or your agent ask for your desktop; that "
             "is on for each server until its id is listed here. Set from the "
             "server's card in Settings > Session Environments > Kiro Crew Server. "

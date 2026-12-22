@@ -189,6 +189,14 @@ class ExecRecords:
             > 0
         )
 
+    def has_open_execs(self, lease_id: str) -> bool:
+        """Whether a command of ``lease_id`` has not finished yet."""
+        row = self._one(
+            "SELECT 1 FROM lease_execs WHERE lease_id = ? AND state = ? LIMIT 1",
+            (lease_id, EXEC_QUEUED),
+        )
+        return row is not None
+
     def fail_open_execs(self, lease_id: str, detail: str) -> list[str]:
         """Fail every queued exec of ``lease_id`` (its lease ended); their ids."""
         rows = self._all(

@@ -11,6 +11,7 @@ from __future__ import annotations
 import asyncio
 import json
 import re
+import socket
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -37,7 +38,7 @@ from kiro_crew.private_servers import lease_secrets, pool_client, runner_crew
 from kiro_crew.private_servers import session_host_contract as contract
 from kiro_crew.private_servers import store
 from kiro_crew.private_servers.lease_secret_contract import LEASE_SECRET_HEADER
-from kiro_crew.testing.wait import await_until
+from kiro_crew.testing.wait import async_wait_until, await_until
 
 #: A harness that takes any conversation and asks permission when a prompt says so.
 _HARNESS = r"""
@@ -176,13 +177,14 @@ async def trial(tmp_path: Path, gateway: _Gateway) -> AsyncIterator[_Trial]:
         async with aiohttp.ClientSession() as http:
             host.start(http)
             try:
-                for _ in range(200):
-                    if host.ws is not None and host.mcp.address:
-                        break
-                    await asyncio.sleep(0.05)
+                await async_wait_until(lambda: host.ws is not None and host.mcp.address)
                 yield _Trial(w, lease, str(body["secret"]), host)
             finally:
                 await host.stop()
+
+
+def _is_ask(frame: dict[str, Any]) -> bool:
+    return frame["type"] == "acp" and frame["msg"].get("method") == "session/request_permission"
 
 
 async def _until(ws: Any, test: Any) -> dict[str, Any]:
@@ -292,12 +294,11 @@ async def test_new_secrets_reach_the_threads_of_a_running_chat(
     assert status == 201, body
     seen = len(gateway.adopted)
     await ws.send_str(_acp(3, "session/prompt", {}))
-    ask = await _until(ws, lambda f: f["type"] == "acp" and f["msg"].get("id") == 900)
+    ask = await _until(ws, _is_ask)
     assert len(gateway.adopted) > seen and gateway.adopted[-1]["env"]["FOO"] == "bar"
-    answer = {"jsonrpc": "2.0", "id": 900, "result": {}}
+    answer = {"jsonrpc": "2.0", "id": ask["msg"]["id"], "result": {}}
     await ws.send_str(json.dumps({"type": "acp", "session": "s-1", "msg": answer}))
     await _until(ws, lambda f: f["type"] == "acp" and f["msg"].get("id") == 3)
-    assert ask
     await ws.close()
 
 
@@ -363,17 +364,18 @@ async def test_a_computer_reads_the_chats_kiro_crew_through_a_local_port(
             assert len(await answer.read()) == 700_000
     # The stream's client is nobody to ask: a permission ask goes to the chat's own.
     await ws.send_str(_acp(3, "session/prompt", {}))
-    await _until(ws, lambda f: f["type"] == "acp" and f["msg"].get("id") == 900)
+    await _until(ws, _is_ask)
     assert len(trial.host.clients) == 1
     await trial.host.stop()
-    for _ in range(100):
+
+    async def refused() -> bool:
         try:
             await tunnel.mint({})
         except ConnectionError:
-            break
-        await asyncio.sleep(0.05)
-    else:
-        raise AssertionError("a stopped runner still signs in")
+            return True
+        return False
+
+    await async_wait_until(refused, describe=lambda: "a stopped runner still signs in")
     await tunnel.stop()
     assert tunnel.status.state != TunnelState.CONNECTED and ended == []
     await ws.close()
@@ -678,11 +680,11 @@ async def test_a_chat_with_records_here_keeps_its_tools_here(
 
 @pytest.mark.asyncio
 async def test_the_relay_says_where_the_chats_tools_are(monkeypatch: pytest.MonkeyPatch) -> None:
-    from kiro_crew.acp import runtime_remote_engine
+    from kiro_crew.acp import remote_engine
     from kiro_crew.private_servers import runner_engine, runner_session
 
     monkeypatch.setattr(runner_crew, "policy_files", dict)
-    monkeypatch.setattr(runtime_remote_engine, "set_remote_engine", lambda *_a: None)
+    monkeypatch.setattr(remote_engine, "set_remote_engine", lambda *_a: None)
     made: list[Any] = []
 
     async def start(self: Any) -> int:
@@ -926,6 +928,34 @@ def test_a_restarted_lease_gateway_keeps_its_port(tmp_path: Path) -> None:
     from kiro_crew.private_servers import lease_gateway
 
     assert lease_gateway.pick_port(tmp_path) == lease_gateway.pick_port(tmp_path)
+
+
+def test_a_lease_gateway_that_had_connections_keeps_its_port(tmp_path: Path) -> None:
+    from kiro_crew.private_servers import lease_gateway
+
+    port = lease_gateway.pick_port(tmp_path)
+    with socket.socket() as gateway:
+        if sys.platform != "win32":
+            gateway.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        gateway.bind(("127.0.0.1", port))
+        gateway.listen()
+        with socket.create_connection(("127.0.0.1", port)) as tool:
+            served, _addr = gateway.accept()
+            # Closed from this side first, as a gateway that stops does: the system
+            # keeps such a connection's port for a while.
+            served.close()
+            assert tool.recv(1) == b""
+    assert lease_gateway.pick_port(tmp_path) == port
+
+
+def test_a_lease_gateway_does_not_take_a_port_in_use(tmp_path: Path) -> None:
+    from kiro_crew.private_servers import lease_gateway
+
+    port = lease_gateway.pick_port(tmp_path)
+    with socket.socket() as other:
+        other.bind(("127.0.0.1", port))
+        other.listen()
+        assert lease_gateway.pick_port(tmp_path) != port
 
 
 @pytest.mark.asyncio

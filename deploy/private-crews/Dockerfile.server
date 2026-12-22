@@ -1,4 +1,4 @@
-# The Private Shared Crews server: portal, API, relay and sandbox reconciler.
+# The Private Shared Crews server: portal, API and runner pools.
 #
 #   docker build -f deploy/private-crews/Dockerfile.server -t <registry>/kirocrew-crews-server:<tag> .
 #

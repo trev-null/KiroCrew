@@ -1027,7 +1027,7 @@ ROUTES: Final[dict[tuple[str, str], RouteAccess]] = {
     ("GET", "/api/private-servers/{server_id}/pools"): RouteAccess(
         "private_servers.pools.read", UNSTABLE
     ),
-    # Settings > Agent Harness: a harness's account sign-in for remote profiles
+    # Settings > Agent Harness: a harness's account sign-in for remote servers
     # (handlers/harness_remote_login.py), kept in this computer's vault.
     ("GET", "/api/harness-remote-login"): RouteAccess("harness_remote_login.read", UNSTABLE),
     ("POST", "/api/harness-remote-login/{harness}"): RouteAccess(

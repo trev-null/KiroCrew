@@ -56,6 +56,12 @@ def _loads(text: str, default: Any) -> Any:
     return loads(text, default)
 
 
+#: How long a rotated-out runner token works once the new one was used, and what stands
+#: for its end (``prev_until``) while the new one was not.
+TOKEN_OVERLAP_SECONDS = 60.0
+TOKEN_UNUSED = -1.0
+
+
 @dataclass(frozen=True)
 class Runner:
     id: str
@@ -82,6 +88,8 @@ class Runner:
     owner_id: str = ""
     #: Told to exit once idle, after a lease ended in a pool that retires runners.
     retiring: bool = False
+    #: Its token was rotated and it has not used the new one.
+    token_unused: bool = False
 
     @property
     def desktop(self) -> bool:
@@ -142,6 +150,7 @@ def _runner(row: sqlite3.Row) -> Runner:
         settings=_loads(row["settings_json"], {}),
         owner_id=row["owner_id"],
         retiring=bool(row["retiring"]),
+        token_unused=row["prev_until"] == TOKEN_UNUSED,
     )
 
 
@@ -309,13 +318,19 @@ class RunnerRecords:
 
     def runner_for_token(self, secret: str) -> Optional[Runner]:
         """The active runner ``secret`` names: its current token, or the one before it
-        while a rotation's overlap lasts."""
+        until that was used and for :data:`TOKEN_OVERLAP_SECONDS` more."""
         digest = ids.secret_digest(secret)
         row = self._one(
             "SELECT * FROM runners WHERE status = 'active' AND (digest = ?"
-            " OR (prev_digest = ? AND prev_until > ?))",
-            (digest, digest, self.clock()),
+            " OR (prev_digest = ? AND (prev_until > ? OR prev_until = ?)))",
+            (digest, digest, self.clock(), TOKEN_UNUSED),
         )
+        if row is not None and row["digest"] == digest and row["prev_until"] == TOKEN_UNUSED:
+            until = self.clock() + TOKEN_OVERLAP_SECONDS
+            self._run(
+                "UPDATE runners SET prev_until = ? WHERE id = ? AND digest = ?",
+                (until, row["id"], digest),
+            )
         return _runner(row) if row else None
 
     def runner(self, runner_id: str) -> Optional[Runner]:
@@ -501,6 +516,17 @@ class RunnerRecords:
                 for i in failed
             ]
         return [_work(r) for r in done]
+
+    def drop_work(self, crew_id: str, actions: Iterable[str]) -> None:
+        """Give up the open work of these ``actions`` for the lease ``crew_id``, which is off
+        its runner: neither done late nor, once reported late, taken for its next runner's."""
+        wanted = tuple(actions)
+        marks = ", ".join("?" for _ in wanted)
+        self._run(
+            "UPDATE runner_work SET state = 'failed', result_json = '{\"error\":\"superseded\"}'"
+            f" WHERE crew_id = ? AND state IN ('queued', 'claimed') AND action IN ({marks})",
+            (crew_id, *wanted),
+        )
 
     def finish_work(
         self, runner_id: str, work_id: int, ok: bool, result: dict[str, Any]

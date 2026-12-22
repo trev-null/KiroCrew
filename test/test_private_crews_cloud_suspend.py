@@ -18,7 +18,7 @@ from typing import Any, AsyncIterator
 import aiohttp
 import pytest
 from private_crews_cloud_helpers import FakeProvider, cloud_service, put_cloud
-from private_crews_pool_helpers import LINUX, World, lease_secret, pool_of, world
+from private_crews_pool_helpers import LINUX, World, lease_secret, pool_of, run_out, world
 from test_private_crews_runner_sessions import _ada_token, _until
 
 from kiro_crew.private_crews.pools import cloud_sandboxes as cloud
@@ -360,7 +360,7 @@ async def test_a_runner_that_cannot_suspend_ends_or_saves_its_lease_as_before(
         box_id = c.box_of(lease_id)
         await c.go_idle(lease_id)
         await c.cycle(box_id)
-        await c.cycle(box_id)
+        await run_out(c.agents[box_id], c.http)
         assert c.lease(lease_id).state == "parked" and c.lease(lease_id).snapshot_id
 
 

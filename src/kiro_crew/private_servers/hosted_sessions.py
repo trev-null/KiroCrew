@@ -2,9 +2,9 @@
 
 A chat on a runner pool runs its harness under the runner's session host, and its
 own Kiro Crew runs beside it in the lease (:mod:`.lease_gateway`). That gateway has a
-chat of its own for the conversation, so the threads the agent starts have a
+chat of its own for the conversation, so the sessions the agent opens have a
 creator, inherit its folder and its approval mode, and report back to it. A turn on
-that chat (a thread's report, say) must run on the conversation the host holds, not
+that chat (a session's report, say) must run on the conversation the host holds, not
 on a second agent: its runtime starts, in place of a harness, the bridge that
 attaches to the host (``session_mcp_bridge`` with ``contract.ATTACH_SERVER``).
 
@@ -73,7 +73,7 @@ def hosted_conversation(session_key: Optional[str]) -> str:
 
 
 class HostedEngine:
-    """The remote engine (``acp.runtime_remote_engine``) of a hosted conversation."""
+    """The remote engine (``acp.remote_engine``) of a hosted conversation."""
 
     def __init__(self, hosted: HostedSession) -> None:
         self.hosted = hosted
@@ -122,7 +122,7 @@ async def apply_runner_directive(
 
 
 def attach_hosted_engine(runtime: Any, hosted: HostedSession) -> None:
-    from kiro_crew.acp.runtime_remote_engine import set_remote_engine
+    from kiro_crew.acp.remote_engine import set_remote_engine
 
     set_remote_engine(runtime, HostedEngine(hosted))
 

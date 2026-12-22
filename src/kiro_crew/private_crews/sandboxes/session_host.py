@@ -38,7 +38,7 @@ What the host does to the ACP it carries:
 * A chat that asks for its own Kiro Crew on the runner (``crew``) gets one
   (:mod:`.session_crew`), and its tools come from it. That gateway attaches to the
   conversation as one more client (:mod:`.session_attach`), so a turn it starts, such
-  as a thread's report, runs on the same harness. One prompt runs at a time: another
+  as a session's report, runs on the same harness. One prompt runs at a time: another
   client's waits for the running turn to end.
 
 The sign-in lives only in this process's memory, the harness's environment and, for
@@ -56,6 +56,7 @@ import contextlib
 import json
 import logging
 import os
+import secrets as random_secrets
 from dataclasses import dataclass, field
 from functools import partial
 from typing import Any, Callable, Optional
@@ -68,6 +69,7 @@ from kiro_crew.acp.kas_transport import (
     METHOD_KAS_AUTH_GET_ACCESS_TOKEN,
 )
 from kiro_crew.acp.structured_error_data import SESSION_HOST_REFUSAL_DATA
+from kiro_crew.jsonl_util import bounded_records
 from kiro_crew.owner_only_files import mkdirs_owner_only, owner_only_opener
 from kiro_crew.private_crews.sandboxes import lease_kas_engine, session_open_state
 from kiro_crew.private_crews.sandboxes.base import SandboxError
@@ -97,6 +99,9 @@ REDIAL_MAX = 30.0
 BEAT_SECONDS = 30.0
 _LINE_LIMIT = contract.MAX_FRAME_BYTES
 _NOT_SHARED = "no Kiro sign-in was shared with this server"
+#: The longest history line read back. The file is in the lease, where the agent may
+#: write it, so a line no frame could have made is skipped, not held.
+_RECORD_CAP = contract.MAX_FRAME_BYTES + contract.MAX_ADDED_BYTES
 _ALLOW_KINDS = ("allow_once", "allow_always")
 
 
@@ -108,9 +113,10 @@ def harness_argv(harness: str, *, in_container: bool = False) -> list[str]:
     from kiro_crew.agent_sdk.backends import (
         ACP_BACKEND_KAS,
         ACP_BACKEND_KIRO,
+        ACP_BACKEND_LAUNCH,
+        ACP_BACKEND_PROCESS_NAMES,
         backend_from_stored,
     )
-    from kiro_crew.agent_sdk.backends_launch import ACP_BACKEND_LAUNCH, ACP_BACKEND_PROCESS_NAMES
 
     backend = backend_from_stored(harness)
     if not isinstance(backend, str):
@@ -166,8 +172,10 @@ class _Session:
     #: The ``session/load`` the harness is answering, and the client that asked for
     #: it; ``None`` client: the host's own.
     loading: Optional[tuple[int, Optional[str]]] = None
-    #: Harness requests no client has answered yet, by the harness's id.
-    asks: dict[Any, dict[str, Any]] = field(default_factory=dict)
+    #: Requests of the running harness no client has answered yet, by the host's id.
+    asks: dict[int, dict[str, Any]] = field(default_factory=dict)
+    #: The harness's own id of each of ``asks``.
+    ask_ids: dict[int, Any] = field(default_factory=dict)
     reader: Optional["asyncio.Task[None]"] = None
     #: The last of what the harness wrote to stderr, and any stdout line that is no
     #: ACP frame (``docker exec`` reports a missing program there), named when it
@@ -221,6 +229,10 @@ class SessionHost:
         self._stopping = asyncio.Event()
         self._write = asyncio.Lock()
         self._locks: dict[str, asyncio.Lock] = {}
+        #: The next ask's id. A harness counts its own from the start each time it
+        #: starts, so an answer to an old ask would be taken for a new one's; begun at
+        #: random, since a runner that restarted must not repeat its last ones either.
+        self._next_ask = random_secrets.randbelow(2**40)
         self.local = LocalClients(self)
         self.readers = Readers(self)
         self.mcp = McpTunnels(shell, self._send, self._mcp_route, self.local.serve)
@@ -377,9 +389,10 @@ class SessionHost:
         method, msg_id = msg.get("method"), msg.get("id")
         if method is None and msg_id is not None:
             # The client's answer to the harness's ask.
-            ask = session.asks.pop(msg_id, None)
-            if ask is not None and session.proc is not None:
-                await self._to_harness(session, msg)
+            if session.asks.pop(msg_id, None) is not None:
+                own_id = session.ask_ids.pop(msg_id)
+                if session.proc is not None:
+                    await self._to_harness(session, {**msg, "id": own_id})
             return
         if method == "initialize":
             await self._ensure(session, env)
@@ -510,6 +523,10 @@ class SessionHost:
     async def _ensure(self, session: _Session, env: Optional[dict[str, str]]) -> None:
         if session.proc is not None and session.proc.returncode is None:
             return
+        if session.reader is not None:
+            # Its end clears what the last harness left open, which must not be this one's.
+            await asyncio.wait({session.reader}, timeout=_READER_END_SECONDS)
+            await self._kill(session)
         if env is not None:
             session.env = {str(k): str(v) for k, v in env.items()}
         argv = await asyncio.to_thread(self.argv_for, session.harness)
@@ -520,7 +537,10 @@ class SessionHost:
             session.secret_env = dict(self._secret_env)
             # The harness's own sign-in wins over a secret of the same name.
             session.proc = await self.shell.start(
-                argv, {**session.secret_env, **session.env}, line_limit=_LINE_LIMIT
+                argv,
+                {**session.secret_env, **session.env},
+                line_limit=_LINE_LIMIT,
+                harness=session.harness,
             )
         except FileNotFoundError as exc:
             raise SandboxError(
@@ -590,14 +610,7 @@ class SessionHost:
     async def _kill(self, session: _Session) -> None:
         proc, session.proc = session.proc, None
         if proc is not None and proc.returncode is None:
-            with contextlib.suppress(ProcessLookupError):
-                proc.terminate()
-            try:
-                await asyncio.wait_for(proc.wait(), 10)
-            except asyncio.TimeoutError:
-                with contextlib.suppress(ProcessLookupError):
-                    proc.kill()
-                await proc.wait()
+            await self.shell.stop(proc)
         if session.reader is not None:
             session.reader.cancel()
             await asyncio.gather(session.reader, return_exceptions=True)
@@ -651,8 +664,11 @@ class SessionHost:
                 elif line.strip():
                     session.stderr_tail = (session.stderr_tail + line)[-_STDERR_TAIL:]
         finally:
+            session.asks.clear()
+            session.ask_ids.clear()
             # What it printed as it died (``command not found``) names why it did.
-            with contextlib.suppress(asyncio.TimeoutError, Exception):
+            # Cancelled here, it still clears the rest.
+            with contextlib.suppress(asyncio.CancelledError, Exception):
                 await asyncio.wait_for(asyncio.shield(stderr), 1.0)
             stderr.cancel()
             abandoned = session.proc is proc
@@ -747,7 +763,10 @@ class SessionHost:
     async def _ask(self, session: _Session, msg: dict[str, Any]) -> None:
         """A harness request: to the turn's client, else the sender's, else the turn's mode."""
         turn = session.turn
-        session.asks[msg["id"]] = msg
+        own_id, ask_id = msg["id"], self._next_ask
+        self._next_ask += 1
+        msg = {**msg, "id": ask_id}
+        session.asks[ask_id], session.ask_ids[ask_id] = msg, own_id
         targets = []
         if turn is not None and turn.client in self.clients:
             targets = [turn.client]
@@ -765,8 +784,9 @@ class SessionHost:
         if turn is not None and turn.mode == contract.MODE_TRUST:
             answer = _trusting_answer(msg)
             if answer is not None:
-                session.asks.pop(msg["id"], None)
-                await self._to_harness(session, answer)
+                session.asks.pop(ask_id, None)
+                session.ask_ids.pop(ask_id, None)
+                await self._to_harness(session, {**answer, "id": own_id})
                 return
         # ``ask`` with nobody here: held until one of the sender's clients says hello,
         # or answered by the chat's own Kiro Crew, whose own rules decide it.
@@ -999,12 +1019,12 @@ class SessionHost:
         path = self.dir / HISTORY_FILE
         if path.is_file():
             kept: list[str] = []
-            with open(path, encoding="utf-8") as f:
-                for line in f:
+            with open(path, "rb") as f:
+                for line in bounded_records(f, path, cap=_RECORD_CAP):
                     try:
                         frame = json.loads(line)
                         seq = frame.get("seq", 0)
-                    except (ValueError, AttributeError):
+                    except (ValueError, AttributeError, RecursionError):
                         continue
                     if not isinstance(seq, int) or seq <= after:
                         continue
@@ -1021,9 +1041,9 @@ class SessionHost:
         path = self.dir / HISTORY_FILE
         last = 0
         if path.is_file():
-            with open(path, encoding="utf-8") as f:
-                for line in f:
-                    with contextlib.suppress(ValueError, AttributeError):
+            with open(path, "rb") as f:
+                for line in bounded_records(f, path, cap=_RECORD_CAP):
+                    with contextlib.suppress(ValueError, AttributeError, RecursionError):
                         seq = json.loads(line).get("seq", 0)
                         if isinstance(seq, int):
                             last = max(last, seq)
@@ -1031,10 +1051,26 @@ class SessionHost:
 
     def _saved(self, name: str) -> dict[str, Any]:
         try:
+            return self._saved_for_update(name)
+        except OSError:
+            return {}
+
+    def _saved_for_update(self, name: str) -> dict[str, Any]:
+        """What ``name`` holds. One that is there and cannot be read raises, so that
+        a write never puts one chat's row in place of every chat's."""
+        try:
             saved = json.loads((self.dir / name).read_text(encoding="utf-8"))
-        except (OSError, ValueError, RecursionError):
+        except (FileNotFoundError, ValueError, RecursionError):
             return {}
         return saved if isinstance(saved, dict) else {}
+
+    def _keep(self, name: str, key: str, value: Any) -> None:
+        """Set ``key`` in ``name``. The chat goes on when it cannot be kept: only a
+        restarted harness reads it."""
+        try:
+            self._save(name, {**self._saved_for_update(name), key: value})
+        except OSError as exc:
+            logger.warning("lease %s: %s was not saved (%s)", self.lease_id, name, exc)
 
     def _save(self, name: str, saved: dict[str, Any]) -> None:
         tmp = self.dir / f"{name}.{os.getpid()}.tmp"
@@ -1055,10 +1091,10 @@ class SessionHost:
         session.own_tools = session.about is not None
         tools = placeholders((msg.get("params") or {}).get("mcpServers"))
         if tools != self._saved_tools(session.key):
-            self._save(TOOLS_FILE, {**self._saved(TOOLS_FILE), session.key: tools})
+            self._keep(TOOLS_FILE, session.key, tools)
 
     def _save_session(self, key: str, acp_session: str) -> None:
-        self._save(SESSIONS_FILE, {**self._saved_sessions(), key: acp_session})
+        self._keep(SESSIONS_FILE, key, acp_session)
 
 
 def _trusting_answer(msg: dict[str, Any]) -> Optional[dict[str, Any]]:
@@ -1078,6 +1114,9 @@ def _trusting_answer(msg: dict[str, Any]) -> Optional[dict[str, Any]]:
 
 #: How much of a harness's stderr is kept to name a failed start.
 _STDERR_TAIL = 2048
+
+#: How long a stopped harness's output is read on before the next one starts.
+_READER_END_SECONDS = 3.0
 
 #: What a request the harness never answered fails with when it exits.
 _EXITED = "the harness exited"

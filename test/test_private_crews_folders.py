@@ -26,6 +26,7 @@ from private_crews_pool_helpers import (
 from kiro_crew.private_crews import store as store_module
 from kiro_crew.private_crews.store_folders import FOLDER_KIND_SCHEMA
 from kiro_crew.private_servers import session_host_contract as contract
+from kiro_crew.testing.wait import FALLBACK_TIMEOUT_SECS, async_wait_until
 
 
 async def _runner(w: World) -> tuple[dict[str, Any], dict[str, Any]]:
@@ -59,7 +60,7 @@ async def _token(browser: Browser) -> str:
 
 
 async def _next(ws: Any) -> dict[str, Any]:
-    msg = await asyncio.wait_for(ws.receive(), timeout=5)
+    msg = await asyncio.wait_for(ws.receive(), timeout=FALLBACK_TIMEOUT_SECS)
     return dict(json.loads(msg.data))
 
 
@@ -372,7 +373,10 @@ async def test_sharing_again_reconnects_a_leg_that_was_shut_out(tmp_path: Path) 
         again = {"shares": [{"type": "email", "id": "bea@corp.example"}]}
         await w.ada.request("PUT", path, json_body=again)
         # Closed, so the client dials back in and is replayed what it missed.
-        assert (await asyncio.wait_for(client.receive(), 5)).type.name in ("CLOSE", "CLOSED")
+        assert (await asyncio.wait_for(client.receive(), FALLBACK_TIMEOUT_SECS)).type.name in (
+            "CLOSE",
+            "CLOSED",
+        )
         await host.close()
 
 
@@ -475,10 +479,7 @@ async def test_a_second_member_joins_the_conversation_the_host_holds(tmp_path: P
         async with aiohttp.ClientSession() as http:
             host.start(http)
             try:
-                for _ in range(100):
-                    if host.ws is not None:
-                        break
-                    await asyncio.sleep(0.05)
+                await async_wait_until(lambda: host.ws is not None)
                 answers = []
                 for browser in (w.ada, bea):
                     token = await _token(browser)
@@ -562,7 +563,7 @@ async def test_a_shared_session_is_its_own_kind_and_holds_one_chat(tmp_path: Pat
 def test_a_chat_shared_before_the_kinds_becomes_a_shared_session(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The upgrade tells the one-chat folders sharing a chat used to make from real folders."""
+    """The upgrade tells the one-chat folders of shared chats from real folders."""
     step = store_module.MIGRATIONS.index(FOLDER_KIND_SCHEMA)
     with monkeypatch.context() as old:
         old.setattr(store_module, "MIGRATIONS", store_module.MIGRATIONS[:step])

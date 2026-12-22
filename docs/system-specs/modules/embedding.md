@@ -192,7 +192,7 @@ access token then carries `embed_origin` and `embed_components` (same encoding
 as above). No relay this repository ships mints such a token since the Private
 Shared Crews server stopped hosting Crews ([private-crews](private-crews.md),
 section 3); the Crew side below still honours one. The relay client reads them only
-from a token that verified (`relay_client.access_token.embed_grant`; a malformed
+from a token that verified (`relay_client.embed_grant.embed_grant`; a malformed
 pair refuses the whole token) and stamps them beside the caller as
 `x-kiro-relay-embed: <origin> <ids>` through `RelayIngress.stamp_headers`. A
 client-sent copy never survives: the strip middleware drops every `x-kiro-relay-*`

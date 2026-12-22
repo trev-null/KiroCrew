@@ -87,7 +87,7 @@ def _view(server: dict[str, str], folder: dict[str, Any]) -> dict[str, Any]:
 async def current(kind: str, local_id: str) -> Optional[dict[str, Any]]:
     """Who the folder or chat is shared with now, or ``None`` when it is not shared.
 
-    A shared folder the server no longer has drops its links here.
+    A shared folder missing on the server drops its links here.
     """
     link = await _link(kind, local_id)
     if link is None:

@@ -13,7 +13,15 @@ from typing import Any
 
 import aiohttp
 import pytest
-from private_crews_pool_helpers import LINUX, World, enroll_token, lease_secret, pool_of, world
+from private_crews_pool_helpers import (
+    LINUX,
+    World,
+    enroll_token,
+    lease_secret,
+    pool_of,
+    run_out,
+    world,
+)
 
 from kiro_crew.private_crews.ids import new_lease_id
 from kiro_crew.private_crews.pools.leases import PARKED_LOST_DETAIL
@@ -345,7 +353,7 @@ async def test_an_expired_hold_saves_parks_and_a_resume_restores_the_folder(
             w.leases.sweep()
             _s, body, _ = await w.ada.get(path)
             assert body["lease"]["state"] == "saving"
-            await agent.cycle(http, wait=0)  # packs, uploads, reports
+            await run_out(agent, http)  # packs, uploads, reports
             await agent.cycle(http, wait=0)  # the folder's lease_end
             _s, body, _ = await w.ada.get(path)
             parked = body["lease"]
@@ -357,7 +365,7 @@ async def test_an_expired_hold_saves_parks_and_a_resume_restores_the_folder(
             assert len(stored) == 1 and b"keep me" not in stored[0].read_bytes()
 
             await w.ada.post(path + "/resume", {})
-            await agent.cycle(http, wait=0)
+            await run_out(agent, http)
             _s, body, _ = await w.ada.get(path)
             assert body["lease"]["state"] == "active"
             assert (folder / "notes.txt").read_text(encoding="utf-8") == "keep me"
@@ -461,7 +469,7 @@ async def test_a_command_times_out_and_another_persons_lease_is_not_found(
         code, _out, detail = await run_lease_command(
             f'"{sys.executable}" -c "import time; time.sleep(30)"',
             folder,
-            timeout=0.5,
+            timeout=0,
             lease_id="l-bxpwtxo5hrcm7wln",
         )
         assert code is None and detail == "stopped after 0 seconds"

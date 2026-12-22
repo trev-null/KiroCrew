@@ -1,7 +1,7 @@
 """A runner chat's tool servers, run on this computer: the pipe client's half.
 
 A chat on a server runner pool runs its harness on the runner, but its MCP
-servers (Kiro Crew's own: threads, subagents, the board, memory, artifacts;
+servers (Kiro Crew's own: sessions, subagents, the board, memory, artifacts;
 and the person's connectors) are programs on this computer that reach this
 gateway. They run here, as children of the chat's pipe client
 (``kiro_crew.remote_session.client --pipe ... --mcp-tunnel``), which the

@@ -1,4 +1,4 @@
-"""``runner_targets`` and ``runner_run``: a thread borrows a pool runner for a step.
+"""``runner_targets`` and ``runner_run``: an agent borrows a pool runner for a step.
 
 Thin calls to the gateway (``/api/private-servers/runner-targets`` and
 ``/runner-run``, :mod:`kiro_crew.dashboard.handlers.private_server_runners`),
@@ -64,7 +64,7 @@ def _tracked(workdir: Path) -> list[str]:
     """The folder's git-tracked files, or none when it is not a git checkout."""
     try:
         done = subprocess.run(
-            ["git", "-C", str(workdir), "ls-files", "-z"],
+            ["git", "-c", "core.fsmonitor=false", "-C", str(workdir), "ls-files", "-z"],
             capture_output=True,
             timeout=30,
             check=False,

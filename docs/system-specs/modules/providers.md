@@ -232,7 +232,7 @@ it under `waiting_for_runner` and the chat footer says it under that step: a poo
 with no runner online and no autoscaling at once, with "pick another pool", in
 the warning colour. A wait that runs out on such a pool names that. `attach_runner_engine`
 (`private_servers/runner_engine.py`) swaps the harness argv for a loopback pipe
-client (`acp/runtime_remote_engine.py`; its relay key is written to the process's
+client (`acp/remote_engine.py`; its relay key is written to the process's
 private-state directory, allocated before the sandbox is built, since the
 scratch directory exists only inside the launch) bridged to the lease's session channel
 (`RunnerSessionRelay`, which re-dials with `hello since` and sends the turn's

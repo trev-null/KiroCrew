@@ -90,7 +90,7 @@ async def test_a_start_past_waiting_drops_the_reading(monkeypatch: pytest.Monkey
 async def test_a_pool_with_no_runner_online_names_that_when_the_wait_runs_out(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(runner_session, "PLACE_WAIT_SECONDS", -1)
+    monkeypatch.setattr(runner_session, "PLACE_WAIT_SECONDS", 0)
     with pytest.raises(SessionEnvironmentUnavailable, match="no runner came online"):
         await runner_session._wait_placed(
             "https://s", "t", "l-1", _waiting(runners_online=0, capacity=0, in_use=0), KEY
@@ -100,3 +100,42 @@ async def test_a_pool_with_no_runner_online_names_that_when_the_wait_runs_out(
         await runner_session._wait_placed(
             "https://s", "t", "l-1", _waiting(runners_online=0, autoscales=True), KEY
         )
+
+
+def _server(monkeypatch: pytest.MonkeyPatch, answers: list[dict[str, Any]]) -> list[str]:
+    """Answer each ask about the lease with the next of ``answers``; the changes asked for."""
+    asked: list[str] = []
+
+    async def _get(*_args: Any) -> dict[str, Any]:
+        return answers.pop(0)
+
+    async def _change(_url: str, _token: str, _lease: str, action: str) -> dict[str, Any]:
+        asked.append(action)
+        return answers.pop(0)
+
+    monkeypatch.setattr(runner_session.pool_client, "get_lease", _get)
+    monkeypatch.setattr(runner_session.pool_client, "change_lease", _change)
+    return asked
+
+
+@pytest.mark.asyncio
+async def test_a_chat_opened_while_its_folder_is_being_saved_is_asked_back_once_it_is(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    asked = _server(
+        monkeypatch,
+        [{"state": "saving"}, {"state": "parked"}, {"state": "starting"}, {"state": "active"}],
+    )
+    lease = {"id": "l-1", "state": "saving"}
+    placed = await runner_session._wait_placed("https://s", "t", "l-1", lease, KEY)
+    assert placed["state"] == "active" and asked == ["resume"]
+
+
+@pytest.mark.asyncio
+async def test_a_chat_put_away_again_says_why_at_once(monkeypatch: pytest.MonkeyPatch) -> None:
+    asked = _server(monkeypatch, [{"state": "parked", "detail": "The sandbox did not come back."}])
+    with pytest.raises(SessionEnvironmentUnavailable, match="The sandbox did not come back"):
+        await runner_session._wait_placed(
+            "https://s", "t", "l-1", {"id": "l-1", "state": "starting"}, KEY
+        )
+    assert asked == []

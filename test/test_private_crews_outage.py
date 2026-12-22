@@ -13,16 +13,15 @@ from typing import Any, AsyncIterator
 
 import aiohttp
 import pytest
+from private_crews_cloud_helpers import FakeProvider, cloud_service
 from private_crews_helpers import Browser, Clock, make_ctx, running
 from private_crews_pool_helpers import ADMIN, LINUX, World, enroll_token, pool_of
-from test_private_crews_cloud_sandboxes import FakeProvider
 
 from kiro_crew.private_crews.context import ServerContext
+from kiro_crew.private_crews.pools import cloud_runners
 from kiro_crew.private_crews.pools import cloud_sandboxes as cloud
 from kiro_crew.private_crews.pools.cloud_runners import (
     ENROLLMENT_TOKEN_ENV,
-    EXTRA_KEY,
-    CloudRunners,
 )
 from kiro_crew.private_crews.pools.leases import (
     LEADER_TTL_SECONDS,
@@ -267,18 +266,17 @@ async def test_spent_and_retired_runner_rows_outlive_an_outage(tmp_path: Path) -
 
 
 @pytest.mark.asyncio
-async def test_a_busy_sandbox_is_kept_until_its_runner_had_time_to_return(tmp_path: Path) -> None:
+async def test_a_busy_sandbox_is_kept_until_its_runner_had_time_to_return(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     machine = Machine(tmp_path)
     fake = FakeProvider()
-
-    async def cloud_of(w: World) -> CloudRunners:
-        service = w.ctx.extras[EXTRA_KEY]
-        assert isinstance(service, CloudRunners)
-        service.factory = fake
-        return service
+    # Before either server starts: its first pass runs at boot, and the second
+    # server's finds the pool's saved key.
+    monkeypatch.setattr(cloud_runners, "E2BProvider", fake)
 
     async with machine.server(crash=True) as w:
-        service = await cloud_of(w)
+        service = await cloud_service(w, fake)
         pool = await pool_of(w, everyone=True, autoscale={"min": 0, "max": 2})
         status, body, _ = await w.admin.request(
             "PUT",
@@ -301,7 +299,7 @@ async def test_a_busy_sandbox_is_kept_until_its_runner_had_time_to_return(tmp_pa
 
     machine.clock.now += 5 * MINUTE  # inside the sandbox's own timeout at its provider
     async with machine.server() as w:
-        service = await cloud_of(w)
+        service = await cloud_service(w, fake)
         await service.tick()
         for _ in range(int(ONLINE_SECONDS // 50) + 1):
             machine.clock.now += 50

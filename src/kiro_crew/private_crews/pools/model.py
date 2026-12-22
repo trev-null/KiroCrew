@@ -128,6 +128,10 @@ def runner_facts(raw: object) -> dict[str, Any]:
     return out
 
 
+#: An operating system's own spelling, by the name a runner's facts carry.
+OS_NAMES = {"macos": "macOS", "linux": "Linux", "windows": "Windows"}
+
+
 def facts_label(facts: Mapping[str, Any]) -> str:
     """``arm64 · macOS 15 · 2 GPU``: a runner's facts as a person reads them."""
     parts: list[str] = []
@@ -135,9 +139,7 @@ def facts_label(facts: Mapping[str, Any]) -> str:
         parts.append(str(facts["arch"]))
     os_name = facts.get("os")
     if os_name:
-        shown = {"macos": "macOS", "linux": "Linux", "windows": "Windows"}.get(
-            str(os_name), str(os_name)
-        )
+        shown = OS_NAMES.get(str(os_name), str(os_name))
         version = facts.get("os_version")
         parts.append(f"{shown} {version}" if version else shown)
     if facts.get("gpu"):
@@ -374,7 +376,7 @@ class PoolSettings:
     autoscale: AutoscaleSettings = field(default_factory=AutoscaleSettings)
     snapshots: bool = False
     snapshot_retention_days: int = DEFAULT_SNAPSHOT_RETENTION_DAYS
-    #: Whether a thread's agent may borrow a runner here for a step.
+    #: Whether an agent may borrow a runner here for a step.
     aux_enabled: bool = True
     aux_per_person: int = 2
     #: Every active member may use it; otherwise only its members.

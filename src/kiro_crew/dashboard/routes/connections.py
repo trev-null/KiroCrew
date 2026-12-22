@@ -335,7 +335,7 @@ def register(app: web.Application) -> None:
     private_server_harness_profile.install(app)
     # The secrets a server keeps for this member's chats on its runners.
     private_server_secrets.install(app)
-    # Settings > Agent Harness: a harness's account sign-in for remote profiles.
+    # Settings > Agent Harness: a harness's account sign-in for remote servers.
     harness_remote_login.install(app)
     # The shared folders on a server: list, make, share, delete, their sessions.
     private_server_folders.install(app)

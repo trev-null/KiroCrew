@@ -38,7 +38,7 @@ Parameters:
   InstanceType:
     Type: String
     Default: m7i.xlarge
-    Description: 4 vCPU and 16 GiB serve about three threads at once.
+    Description: 4 vCPU and 16 GiB serve about three chats at once.
   VolumeSize:
     Type: Number
     Default: 200

@@ -101,7 +101,10 @@ async def test_member_routes_need_a_sign_in(tmp_path: Path) -> None:
         ]:
             status, body, _ = await stranger.request(method, path)
             assert status == 401
-            assert body == {"error": {"code": "unauthenticated", "message": "Sign in first."}}
+            assert body == {
+                "error": {"code": "unauthenticated", "message": "Sign in first."},
+                "code": "unauthenticated",
+            }
 
 
 @pytest.mark.asyncio
@@ -523,7 +526,8 @@ async def test_an_unexpected_failure_answers_the_uniform_error_body() -> None:
     status, body = await _answer_of(broken)
     assert status == 500
     assert body == {
-        "error": {"code": "internal_error", "message": "Something went wrong on the server."}
+        "error": {"code": "internal_error", "message": "Something went wrong on the server."},
+        "code": "internal_error",
     }
 
 

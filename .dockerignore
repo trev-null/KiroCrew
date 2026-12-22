@@ -16,3 +16,4 @@ deploy/*
 deploy/private-crews/*
 !deploy/private-crews/runner-entrypoint.sh
 !deploy/private-crews/nested-run.sh
+!deploy/private-crews/check-image.sh

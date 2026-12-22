@@ -1063,7 +1063,7 @@ ROUTES: list[Route] = [
         "/leases",
         request_lease,
         "requestLease",
-        "Ask for a runner: a workspace for a thread, or one a thread borrows for a step",
+        "Ask for a runner: a workspace for a chat, or one an agent borrows for a step",
         description=(
             "exec_secret is shown once: the caller keeps it and sends it as"
             f" {LEASE_SECRET_HEADER} to work in the lease (commands, files, streams,"

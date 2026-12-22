@@ -1,7 +1,7 @@
 """This computer runs its person's own work for the Private Shared Crews servers it connected.
 
 A connected server keeps a *desktops' pool* (``private_crews.pools.desktop_pool``):
-when the person, or their agent orchestrating threads, sends a chat or a step to
+when the person, or their agent, sends a chat or a step to
 "your desktop" (picks that pool in the session environment picker or names it to
 ``runner_run``), the server places the lease on one of the person's own
 connected desktops, and this module is what serves it here. It is on for every
@@ -120,11 +120,20 @@ def forget_setting(server_id: str) -> None:
     set_on(server_id, True)
 
 
+class RegistrationUnreadable(Exception):
+    """The vault did not say whether this computer is registered."""
+
+
 def registration(server_id: str) -> Optional[Registration]:
+    """The stored registration, or ``None`` when there is none.
+
+    Registering again ends every chat the desktop holds, so a vault that cannot be
+    read now is :class:`RegistrationUnreadable`, never "none".
+    """
     try:
         value = _vault().get(vault_name(server_id))
-    except Exception:  # noqa: BLE001 - an unreadable entry is the same as none: register again
-        return None
+    except Exception as exc:  # noqa: BLE001 - whatever the vault raises: disk, key, store
+        raise RegistrationUnreadable(type(exc).__name__) from exc
     if value is None:
         return None
     try:
@@ -335,7 +344,13 @@ class DesktopRunners:
         if sid in self._stale:
             self._stale.discard(sid)
             await asyncio.to_thread(forget_registration, sid)
-        reg = await asyncio.to_thread(registration, sid)
+        try:
+            reg = await asyncio.to_thread(registration, sid)
+        except RegistrationUnreadable as exc:
+            logger.warning("desktop runners: the registration for %s is unreadable: %s", sid, exc)
+            self._status[sid] = (STATE_FAILED, "unreadable")
+            self._retry_at[sid] = loop.time() + RETRY_SECONDS
+            return
         facts = await asyncio.to_thread(_facts)
         if reg is None:
             try:
@@ -390,7 +405,13 @@ class DesktopRunners:
         from kiro_crew.private_servers import store
 
         sid = row["id"]
-        reg = await asyncio.to_thread(registration, sid)
+        try:
+            reg = await asyncio.to_thread(registration, sid)
+        except RegistrationUnreadable:
+            # Off and on again is the way out of an entry that stays unreadable: the
+            # server replaces this desktop's row when it registers under its name.
+            await asyncio.to_thread(forget_registration, sid)
+            return
         if reg is None:
             return
         conn = await asyncio.to_thread(store.connection, sid)
@@ -409,7 +430,10 @@ class DesktopRunners:
         async with self._lock:
             await self._stop(server_id)
             self._status.pop(server_id, None)
-            reg = await asyncio.to_thread(registration, server_id)
+            try:
+                reg = await asyncio.to_thread(registration, server_id)
+            except RegistrationUnreadable:
+                reg = None
             if reg is not None and member_token:
                 with contextlib.suppress(ServerRefused):
                     await unregister(url, member_token, reg.runner_id)
@@ -435,7 +459,8 @@ def _agent(
     A lease here runs as this computer's person, for that same person only, so
     the agent's rule against running a pool's leases as its own user (anyone the
     pool admits could read its token) does not apply: the pool admits no one else
-    to this runner, and the token is in the vault, not a file.
+    to this runner, and the token is in the vault, not a file. What it runs stays
+    in this computer's sandbox, as the person's chats here do.
     """
     from kiro_crew.owner_only_files import mkdirs_owner_only
     from kiro_crew.private_crews.pools.runner_settings import ISOLATION_PROCESS
@@ -460,6 +485,7 @@ def _agent(
         facts=facts,
         lease_isolations=(ISOLATION_PROCESS,),
         keep_token=keep,
+        confine=True,
     )
     agent.runner_id = reg.runner_id
     agent.pooled = True

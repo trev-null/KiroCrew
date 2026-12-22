@@ -1,5 +1,5 @@
 /**
- * Settings > Agent Harness: a harness's account sign-in for remote profiles.
+ * Settings > Agent Harness: a harness's account sign-in for remote servers.
  *
  * The claims: the card shows only for a harness the gateway lists and only while
  * Private Shared Crews answers; Sign in starts the sign-in and shows its page's

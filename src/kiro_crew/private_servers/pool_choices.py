@@ -48,7 +48,7 @@ def parse_choice_id(value: object) -> Optional[tuple[str, str]]:
     """``(server_id, pool_id)`` for a picker id, or ``None`` for any other id."""
     if not isinstance(value, str):
         return None
-    found = _CHOICE_RE.match(value)
+    found = _CHOICE_RE.fullmatch(value)
     return (found.group(1), found.group(2)) if found else None
 
 
@@ -57,7 +57,7 @@ def _int(value: Any) -> Optional[int]:
 
 
 def _machines(pool: dict[str, Any]) -> str:
-    """The pool's kinds of machine: ``arm64 · macos 15`` for one, else the first and a count."""
+    """The pool's kinds of machine: ``arm64 · macOS 15`` for one, else the first and a count."""
     raw = pool.get("targets")
     kinds = (
         [facts_text(t.get("facts")) for t in raw if isinstance(t, dict)]

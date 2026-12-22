@@ -20,6 +20,7 @@ from kiro_crew.acp.structured_error_data import SESSION_HOST_REFUSAL_DATA
 from kiro_crew.private_servers import runner_session
 from kiro_crew.private_servers import session_host_contract as contract
 from kiro_crew.private_servers.runner_session import PreparedRunnerSession, RunnerSessionRelay
+from kiro_crew.testing.wait import FALLBACK_TIMEOUT_SECS, async_wait_until
 
 KEY = "dashboard:runner-chat"
 
@@ -125,16 +126,13 @@ async def test_a_message_on_a_channel_the_server_will_not_open_is_answered(
             for request_id in (1, 2):
                 prompt = {"jsonrpc": "2.0", "id": request_id, "method": "session/prompt"}
                 reader.feed_data(json.dumps(prompt).encode() + b"\n")
-                for _ in range(500):
-                    if len(writer.lines) == request_id:
-                        break
-                    await asyncio.sleep(0.01)
+                await async_wait_until(lambda: len(writer.lines) == request_id)
                 assert writer.lines[-1]["id"] == request_id
                 assert says in writer.lines[-1]["error"]["message"]
             assert relay._pending == {} and dials >= 2
             # The chat closes: the relay ends instead of dialing on.
             reader.feed_eof()
-            await asyncio.wait_for(carried, 5)
+            await asyncio.wait_for(carried, FALLBACK_TIMEOUT_SECS)
         finally:
             carried.cancel()
 
@@ -171,17 +169,14 @@ async def test_an_answer_ends_the_wait_and_a_second_copy_is_dropped():
 
 @pytest.mark.asyncio
 async def test_a_runner_that_never_answers_fails_the_start_with_a_reason(monkeypatch):
-    monkeypatch.setattr(runner_session, "START_ANSWER_SECONDS", 0.06)
+    monkeypatch.setattr(runner_session, "START_ANSWER_SECONDS", 0)
     relay, writer = _relay(), _Writer()
     _sent(relay, _INIT, 0.0)
     prompt = {"jsonrpc": "2.0", "id": 5, "method": "session/prompt", "params": {}}
     _sent(relay, prompt, 0.0)
     watch = asyncio.ensure_future(relay._watch_start(writer))  # type: ignore[arg-type]
     try:
-        for _ in range(200):
-            if writer.lines:
-                break
-            await asyncio.sleep(0.01)
+        await async_wait_until(lambda: writer.lines)
     finally:
         watch.cancel()
     [answer] = writer.lines

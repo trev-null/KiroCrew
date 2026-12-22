@@ -310,7 +310,7 @@ class AgentAuthDeclaration:
     #: matching that result in the command's output. Settings > Agent Harness
     #: offers it while Private Shared Crews is on
     #: (``dashboard/handlers/harness_remote_login.py``), and keeps the result in
-    #: this computer's vault under the variable's name, where a remote profile
+    #: this computer's vault under the variable's name, where a remote server
     #: finds it. Empty means the harness has no such sign-in.
     remote_login_argv: Tuple[str, ...] = ()
     remote_login_env: str = ""

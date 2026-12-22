@@ -23,6 +23,7 @@ from private_crews_pool_helpers import (
 
 from kiro_crew.private_crews import harness_profiles
 from kiro_crew.private_servers import session_host_contract as contract
+from kiro_crew.testing.wait import FALLBACK_TIMEOUT_SECS, async_wait_until
 
 # -- harness sign-in profiles --------------------------------------------------------------
 
@@ -104,7 +105,7 @@ async def _ada_token(w: World) -> str:
 
 
 async def _next(ws: Any) -> dict[str, Any]:
-    msg = await asyncio.wait_for(ws.receive(), timeout=5)
+    msg = await asyncio.wait_for(ws.receive(), timeout=FALLBACK_TIMEOUT_SECS)
     return dict(json.loads(msg.data))
 
 
@@ -261,10 +262,8 @@ async def test_the_session_host_runs_the_harness_signed_in_and_replays_its_histo
             try:
                 client_path = contract.CLIENT_PATH.format(lease_id=lease["id"])
                 auth = {"Authorization": f"Bearer {token}", **lease["secret"]}
-                for _ in range(100):  # the host leg dials in the background
-                    if host.ws is not None:
-                        break
-                    await asyncio.sleep(0.05)
+                # The host leg dials in the background.
+                await async_wait_until(lambda: host.ws is not None)
                 client = await w.client.ws_connect(client_path, headers=auth)
                 await client.send_str(json.dumps({"type": "hello", "since": 0}))
 
@@ -433,5 +432,97 @@ async def test_a_harness_the_host_stops_reading_is_ended(
         with pytest.raises(OSError):
             await session.reader
         assert session.proc is None
+    finally:
+        await host.stop()
+
+
+#: Asks at each prompt, always with the id 1, and says which prompt was allowed. Told
+#: to ``die``, it exits with the ask open and leaves a child holding its stderr.
+_ASKING_HARNESS = r"""
+import json, subprocess, sys
+
+def send(msg):
+    sys.stdout.write(json.dumps({"jsonrpc": "2.0", **msg}) + "\n")
+    sys.stdout.flush()
+
+prompt = None
+for line in sys.stdin:
+    msg = json.loads(line)
+    if msg.get("method") == "initialize":
+        send({"id": msg["id"], "result": {"protocolVersion": 1}})
+    elif msg.get("method") == "session/prompt":
+        prompt = msg
+        text = msg["params"]["text"]
+        send({"id": 1, "method": "session/request_permission", "params": {
+            "about": text, "options": [{"optionId": "yes", "kind": "allow_once"}]}})
+        if text == "die":
+            subprocess.Popen(
+                [sys.executable, "-c", "import time; time.sleep(4)"],
+                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+            )
+            sys.exit(0)
+    elif "method" not in msg and msg["id"] == 1:
+        send({"id": prompt["id"], "result": {"allowed": prompt["params"]["text"]}})
+"""
+
+
+@pytest.mark.asyncio
+async def test_an_ask_ends_with_the_agent_that_made_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An answer to a stopped agent's ask must not approve what the next one asks."""
+    import sys
+
+    from kiro_crew.private_crews.sandboxes.runner_lease_shell import LeaseShell
+    from kiro_crew.private_crews.sandboxes.session_host import SessionHost
+
+    script = tmp_path / "harness.py"
+    script.write_text(_ASKING_HARNESS, encoding="utf-8")
+    folder = tmp_path / "l-abc" / "work"
+    folder.mkdir(parents=True)
+    host = SessionHost(
+        "l-abc",
+        LeaseShell("l-abc", folder),
+        "ws://unused",
+        lambda: "",
+        argv_for=lambda _h: [sys.executable, "-I", str(script)],
+    )
+    host.dir.mkdir()
+    host.clients["c-1"] = "m-1"
+    sent: "asyncio.Queue[dict[str, Any]]" = asyncio.Queue()
+    monkeypatch.setattr(host, "_send", sent.put)
+
+    async def say(msg: dict[str, Any]) -> None:
+        frame = {"type": "acp", "session": "s-1", "harness": "claude", "msg": msg}
+        await host._on_frame(json.dumps({**frame, "client": "c-1", "member": "m-1"}))
+
+    async def prompt(msg_id: int, text: str) -> None:
+        await say({"id": msg_id, "method": "session/prompt", "params": {"text": text}})
+
+    async def heard(test: Any) -> dict[str, Any]:
+        while True:
+            msg = (await asyncio.wait_for(sent.get(), 30)).get("msg", {})
+            if test(msg):
+                return msg
+
+    def asks_about(text: str) -> Any:
+        return lambda m: m.get("params", {}).get("about") == text
+
+    allow = {"outcome": {"outcome": "selected", "optionId": "yes"}}
+    try:
+        await prompt(1, "die")
+        old = await heard(asks_about("die"))
+        proc = host.sessions["s-1"].proc
+        assert proc is not None
+        await asyncio.wait_for(proc.wait(), 30)
+        # At once: the host is still reading what the stopped agent left behind.
+        await prompt(2, "delete it")
+        new = await heard(asks_about("delete it"))
+        assert list(host.sessions["s-1"].asks) == [new["id"]]
+        await say({"id": old["id"], "result": allow})
+        assert list(host.sessions["s-1"].asks) == [new["id"]], "the old answer approved it"
+        await say({"id": new["id"], "result": allow})
+        done = await heard(lambda m: m.get("id") == 2 and "method" not in m)
+        assert done["result"] == {"allowed": "delete it"}
     finally:
         await host.stop()

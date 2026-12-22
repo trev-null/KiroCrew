@@ -35,6 +35,7 @@ _LISTED_RAW_VALUES = {
     ("cli_server_requests.py", "ttl"): "a duration the CLI already checked: digits, h or m",
     ("cli_server_restart.py", "ttl"): "the constant ``20h``",
     ("cli_server_status.py", "token"): "quote()d on the line before",
+    ("embedding/cli.py", "ttl"): "the constant ``_SESSION_TTL``",
     ("mcp_cron_list_render.py", "limit"): "a number",
     ("mcp_tools/spawn_parts/wave.py", "wait_secs"): "a number",
 }

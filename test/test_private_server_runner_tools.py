@@ -80,8 +80,7 @@ async def _runner(w: World, tmp_path: Path, secret: str) -> AsyncIterator[Runner
 
         async def loop() -> None:
             while True:
-                await agent.cycle(http, wait=0)
-                await asyncio.sleep(0.05)
+                await agent.cycle(http, wait=1)
 
         task = asyncio.ensure_future(loop())
         try:
@@ -99,7 +98,7 @@ async def _call(gateway: TestClient, path: str, body: Any) -> tuple[int, Any]:
 
 @pytest.mark.asyncio
 @pytest.mark.skipif(sys.platform == "win32", reason="the command is a POSIX shell line")
-async def test_a_thread_borrows_a_runner_sends_files_and_gets_results_back(
+async def test_an_agent_borrows_a_runner_sends_files_and_gets_results_back(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     async with world(tmp_path / "server") as w:
@@ -112,7 +111,7 @@ async def test_a_thread_borrows_a_runner_sends_files_and_gets_results_back(
             [row] = body["pools"]
             # The pool is offered through the Default compute group that shares it.
             assert row["pool"] == "Default" and row["lends_runners"] is True
-            assert row["machines"][0]["kind"].startswith("x86_64 · linux")
+            assert row["machines"][0]["kind"].startswith("x86_64 · Linux")
 
             work = tmp_path / "thread"
             (work / "src").mkdir(parents=True)
@@ -248,3 +247,133 @@ def test_a_label_names_one_chat_and_one_requirement() -> None:
     assert one != runner_run.label_for("b", {"os": "macos"}, "")
     assert one != runner_run.label_for("a", {"os": "linux"}, "")
     assert one.startswith(runner_run.LABEL_PREFIX) and len(one) <= 120
+
+
+def test_a_runners_facts_read_the_way_a_person_writes_them() -> None:
+    facts = {"arch": "arm64", "os": "macos", "os_version": "15.6", "cpu": 10, "memory_gb": 32.0}
+    assert runner_run.facts_text(facts) == "arm64 · macOS 15.6 · 10 CPU · 32 GB"
+    assert runner_run.facts_text({"os": "linux", "memory_gb": 15.5}) == "Linux · 15.5 GB"
+
+
+def _tool(monkeypatch: pytest.MonkeyPatch, answer: Any) -> list[dict[str, Any]]:
+    """The tool in a verified chat whose gateway says ``answer``; the bodies it was sent."""
+    sent: list[dict[str, Any]] = []
+
+    def post(_path: str, body: dict[str, Any], **_kw: Any) -> Any:
+        sent.append(body)
+        return answer
+
+    monkeypatch.setattr(tools.mcp_core, "require_strict_session_key", lambda refusal: (SESSION, ""))
+    monkeypatch.setattr(tools.mcp_core, "_post", post)
+    return sent
+
+
+def test_an_unverified_chat_borrows_nothing(monkeypatch: pytest.MonkeyPatch) -> None:
+    sent = _tool(monkeypatch, {})
+    monkeypatch.setattr(tools.mcp_core, "require_strict_session_key", lambda refusal: ("", refusal))
+    for name, tool in tools.HANDLERS.items():
+        assert tool(name, {"command": "make"}).startswith("Refused:")
+    assert sent == []
+
+
+def test_a_gateway_that_refuses_or_does_not_answer_is_said_so(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run = {"command": "make", "workdir": str(tmp_path), "send": []}
+    _tool(monkeypatch, {"error": "Every runner is busy.", "code": "POOL_FULL"})
+    assert tools.runner_targets("", {}) == "Error: Every runner is busy. (POOL_FULL)"
+    assert tools.runner_run("", run) == "Error: Every runner is busy. (POOL_FULL)"
+    _tool(monkeypatch, None)
+    assert "did not answer" in tools.runner_targets("", {"server": "Corp"})
+    # The command may have run: the agent must not be told that it did not.
+    assert "nothing is known about the command" in tools.runner_run("", run)
+
+
+def test_what_cannot_be_sent_or_unpacked_does_not_lose_the_answer(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    done = {"status": "done", "exit_code": 0, "output": "x" * 20000}
+    sent = _tool(monkeypatch, {**done, "collected": base64.b64encode(b"cut sh").decode()})
+    run = {"command": "make", "workdir": str(tmp_path), "bring_back": ["dist"]}
+    answer = json.loads(tools.runner_run("", {**run, "send": [f"no-{n}" for n in range(25)]}))
+    assert answer["status"] == "done" and "could not be unpacked" in answer["bring_back_error"]
+    assert answer["files_not_sent"][-1] == "+5 more" and answer["files_sent"] == 0
+    assert len(answer["output"]) == tools.MAX_OUTPUT_CHARS + 1
+    # Asked again with a continue value, no file goes a second time.
+    tools.runner_run("", {**run, "continue": "c-1"})
+    assert "archive" not in sent[-1] and sent[-1]["continue"] == "c-1"
+
+    assert "workdir" in tools.runner_run("", {**run, "workdir": "relative"})
+    assert "workdir" in tools.runner_run("", {**run, "workdir": str(tmp_path / "gone")})
+    (tmp_path / "big").write_bytes(b"0123456789")
+    monkeypatch.setattr(tools, "MAX_SEND_BYTES", 1)
+    before = len(sent)
+    assert "name fewer with send" in tools.runner_run("", {**run, "send": ["big"]})
+    assert len(sent) == before
+
+
+def test_a_folder_is_sent_whole_and_only_a_checkout_has_tracked_files(tmp_path: Path) -> None:
+    (tmp_path / "src" / ".git").mkdir(parents=True)
+    (tmp_path / "src" / ".git" / "config").write_text("c", encoding="utf-8")
+    (tmp_path / "src" / "a.py").write_text("a", encoding="utf-8")
+    assert tools._tracked(tmp_path) == []
+    archive, sent, _ = tools.pack(tmp_path, ["src"])
+    with tarfile.open(fileobj=io.BytesIO(archive), mode="r:gz") as tar:
+        assert tar.getnames() == ["src/a.py"] and sent == 1
+
+
+@pytest.mark.parametrize("catalog", ["runner_pools", "server_secrets"])
+def test_the_tools_are_listed_unless_pools_are_readably_off(
+    catalog: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import importlib
+
+    from kiro_crew.runner_pools import flag
+
+    listed = importlib.import_module(f"kiro_crew.mcp_tools.catalog.{catalog}")
+    monkeypatch.setattr(flag, "runner_pools_enabled", lambda: False)
+    assert listed.advertised() == []
+    monkeypatch.setattr(flag, "runner_pools_enabled", lambda: True)
+    assert listed.advertised() == listed.schemas()
+
+    def unreadable() -> bool:
+        raise OSError("config.json cannot be read")
+
+    monkeypatch.setattr(flag, "runner_pools_enabled", unreadable)
+    assert listed.advertised() == listed.schemas()
+
+
+@pytest.mark.asyncio
+async def test_the_routes_say_which_server_or_field_is_wrong(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run, targets = "/api/private-servers/runner-run", "/api/private-servers/runner-targets"
+    async with world(tmp_path / "server") as w, _gateway(w, monkeypatch) as gateway:
+        for wrong in (
+            {},
+            {"command": "  "},
+            {"command": "make", "requires": "macos"},
+            {"command": "make", "archive": "not base64"},
+            {"command": "make", "collect": "dist"},
+        ):
+            status, body = await _call(gateway, run, wrong)
+            assert (status, body["code"]) == (400, "invalid_request"), wrong
+        status, body = await _call(gateway, targets, {"server": "Elsewhere"})
+        assert (status, body["code"]) == (404, "NOT_FOUND") and "Corp" in body["error"]
+        assert (await _call(gateway, targets, {"server": "Corp"}))[0] == 200
+
+        [corp] = store.servers()
+        monkeypatch.setattr(store, "servers", lambda: [corp, {**corp, "name": "Lab"}])
+        status, body = await _call(gateway, targets, {})
+        assert (status, body["code"]) == (400, "SERVER_AMBIGUOUS") and "Lab" in body["error"]
+
+        # The server took this computer's sign-in back.
+        monkeypatch.setattr(store, "servers", lambda: [corp])
+        monkeypatch.setattr(store, "connection", lambda _id: Connection("gone", "t", "Ada", ""))
+        for path in (targets, run):
+            status, body = await _call(gateway, path, {"command": "make"})
+            assert 400 <= status < 500 and body["code"], path
+        monkeypatch.setattr(store, "connection", lambda _id: None)
+        assert (await _call(gateway, targets, {}))[1]["code"] == "SIGNED_OUT"
+        monkeypatch.setattr(store, "servers", list)
+        assert (await _call(gateway, targets, {}))[1]["code"] == "NOT_CONNECTED"

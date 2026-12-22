@@ -35,6 +35,7 @@ from kiro_crew.private_crews.server import (
     forwarded_client,
     is_public_host,
 )
+from kiro_crew.testing.wait import FALLBACK_TIMEOUT_SECS
 
 HTTPS_URL = "https://crews.example.com"
 
@@ -305,7 +306,7 @@ async def test_the_upkeep_loop_prunes_at_start(tmp_path: Path) -> None:
 
     ctx.store.prune = prune  # type: ignore[method-assign]
     async with running(ctx):
-        await asyncio.wait_for(pruned.wait(), timeout=10)
+        await asyncio.wait_for(pruned.wait(), timeout=FALLBACK_TIMEOUT_SECS)
 
 
 def test_the_access_log_never_carries_a_query(caplog: pytest.LogCaptureFixture) -> None:

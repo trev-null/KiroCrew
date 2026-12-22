@@ -2890,7 +2890,7 @@ Probes, self-heal, token refresh and the peer reads above it are the shared ones
 `dashboard/runner_crew_rows.py` adds, names and removes these rows. The record
 needs `runner_lease` (`<server id>/<lease id>`), so one typed by hand is refused.
 `GET /api/instances` returns them as `runner_chats`, apart from `instances`: the
-session list shows a runner chat's threads and no crew setting, switcher or
+session list shows a runner chat's sessions and no crew setting, switcher or
 picker lists it. The chat the gateway keeps for the conversation itself is left
 out of `chat-slots`, since that chat is already open here.
 

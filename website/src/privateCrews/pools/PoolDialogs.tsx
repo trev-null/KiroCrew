@@ -103,6 +103,7 @@ export function PoolDialog({ open, pool, onClose, onSaved, suggestions = [] }: {
 
   return (
     <Modal
+      deferInitialFocus
       open={open}
       onClose={close}
       title={pool ? i18nT('privateCrews.pools.edit_title', { name: pool.name }) : i18nT('privateCrews.pools.add')}

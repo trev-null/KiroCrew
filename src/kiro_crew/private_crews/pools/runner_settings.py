@@ -53,7 +53,7 @@ NESTED_STRATEGIES = (NESTED_SYSBOX, NESTED_PODMAN, NESTED_PRIVILEGED)
 SETTING_ISOLATIONS = "isolations"
 
 #: What one lease of each isolation is sized at for a recommendation: vCPUs and GB.
-#: A thread's commands, a build or two; a nested lease also runs an engine and the
+#: An agent's commands, a build or two; a nested lease also runs an engine and the
 #: containers it starts.
 LEASE_FOOTPRINT: Mapping[str, tuple[float, float]] = {
     ISOLATION_CONTAINER: (1.0, 2.0),

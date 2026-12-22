@@ -1,14 +1,14 @@
-"""The rows that show, on this computer, the threads a runner chat started.
+"""The rows that show, on this computer, the sessions a runner chat opened.
 
 A runner chat's Kiro Crew runs in its lease on the runner
 (:mod:`kiro_crew.private_servers.runner_crew`). While it serves, this gateway keeps
 one ``runner`` instance row for it, named after the chat and connected, so the
-sidebar lists its threads and opens them like any other crew's. Nobody adds or
+sidebar lists its sessions and opens them like any other crew's. Nobody adds or
 edits these rows: they come with the chat, sleep when its runner does, and go when
 its lease ends. Off when instances are off; the chat's tools run on the runner
 either way.
 
-A chat with a board, threads or memory here keeps its tools here instead
+A chat with a board, sessions it opened or memory here keeps its tools here instead
 (:meth:`RunnerCrewRows.keeps`), and has no row.
 """
 
@@ -29,7 +29,7 @@ logger = logging.getLogger(__name__)
 #: The refresh frame that makes open dashboards read the instance list again.
 REFRESH_KIND = "instances"
 _ENDED = ("ended", "failed")
-#: Runner chats started before this kept their board, threads and memory on the
+#: Runner chats started before this kept their board, sessions and memory on the
 #: computer; it is when a Kiro Crew on the runner became theirs.
 TOOLS_ON_RUNNER_SINCE = datetime(2026, 12, 21, 22, 50, 22, tzinfo=timezone.utc)
 #: The value of a choice row's ``tools``: the chat's tools are on its runner for good.
@@ -102,7 +102,7 @@ class RunnerCrewRows:
         return here
 
     async def _has_records(self, slot: Any) -> bool:
-        """Whether this computer holds the chat's board, a thread it opened, or the
+        """Whether this computer holds the chat's board, a session it opened, or the
         chat that opened it, which has the board it reports to."""
         from kiro_crew import work_ledger
         from kiro_crew.crew_log import emit as crew_log_emit
@@ -200,7 +200,7 @@ class RunnerCrewRows:
         except (InstanceDisabledError, KeyError):
             pass
         except InstancesError as exc:
-            logger.warning("could not list a runner chat's threads: %s", exc)
+            logger.warning("could not list a runner chat's sessions: %s", exc)
         finally:
             self._queued.discard(ref)
 
