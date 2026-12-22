@@ -17,14 +17,6 @@ carries embed claims it:
    :func:`cookie_attrs` reads to mint ``SameSite=None; Secure; Partitioned``
    cookies over https.
 
-:func:`enforce_relay_embed` makes the same judgement for a relay-delivered request
-whose verified Kiro access token carries an embed grant (a Crew hosted by a Private
-Shared Crews server, opened in a console's iframe). The relay is that request's
-authentication, so the grant is a second claim source beside the dashboard token,
-judged by the same live checks: it is honored only while this Crew's own
-``dashboard.embedding`` is on and allows that origin, and it narrows the caller,
-never widens them. A relayed request without a grant is untouched.
-
 :func:`shell_redirect` sends a top-level SPA navigation outside ``/embed/`` to the
 token's first component, so an embedded session cannot wander into the full
 dashboard UI. It is navigation hygiene, not the security boundary: step 2 is.
@@ -174,30 +166,6 @@ def _admit(
     request[LIVE_COMPONENTS_KEY] = live_components(claims, cfg)
     request[FRAME_ORIGIN_KEY] = claims.origin
     return None
-
-
-def enforce_relay_embed(
-    request: web.Request, origin: str, components: tuple[str, ...]
-) -> web.Response | None:
-    """Judge a relayed request's verified embed grant; ``None`` lets it through.
-
-    The same checks as :func:`enforce_embed_scope`, synchronously: a relay grant
-    names no host key, so the live check reads only the config. A grant this Crew
-    does not allow ends the request (``embed_revoked``), never reads as no grant.
-    An admitted top-level navigation outside ``/embed/`` gets :func:`shell_redirect`.
-    """
-    from kiro_crew.dashboard.token_auth_paths import _deny
-
-    claims = EmbedClaims(
-        origin=origin, components=components, principal=None, host="", session_exp=None
-    )
-    request[CLAIMS_KEY] = claims
-    cfg = live_embedding()
-    path = request.path
-    if not session_is_live(claims, cfg):
-        _audit(request, "embed_revoked", path)
-        return _deny(request, "embedded session ended", "embed_revoked")
-    return _admit(request, claims, cfg, path) or shell_redirect(request)
 
 
 def request_claims(request: web.Request) -> EmbedClaims | None:

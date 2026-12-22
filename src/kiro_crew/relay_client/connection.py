@@ -111,9 +111,7 @@ class HostConnection:
         self._session = session
         #: Service sources this connection offers in ``hello`` (``relay_client.services``).
         self._services = services
-        #: The extension features this connection offers beyond the contract's: one
-        #: word per service source.
-        self._extra_features: Tuple[str, ...] = tuple(service_feature(s) for s in services)
+        self._service_features = tuple(service_feature(s) for s in services)
         self._binding = binding
         self._url = url
         self._credential = credential
@@ -256,7 +254,7 @@ class HostConnection:
             await self.send(
                 build_hello(
                     client_version=self._client_version,
-                    extra_features=self._extra_features,
+                    extra_features=self._service_features,
                 )
             )
             return await self._read_loop(ws)
@@ -530,7 +528,7 @@ class HostConnection:
         if frame["protocolVersion"] != PROTOCOL_VERSION:
             raise FrameError(ERR_INVALID_MESSAGE, "ready names a protocol version not offered")
         self.ready_frame = frame
-        self.features = set(frame["features"]) & {*OFFERED_FEATURES, *self._extra_features}
+        self.features = set(frame["features"]) & {*OFFERED_FEATURES, *self._service_features}
         crew_kind, owner_user_id = self._binding
         try:
             # Bound before ready is marked, so no request this connection carries
