@@ -12,24 +12,25 @@ supersedes: []
 superseded-by: []
 ---
 
-# RFC: Crew Anywhere -- Branding and Embed
+# RFC: Crew Anywhere -- Branding and Embedding
 
 - Status: `draft`. Acceptance requested from a maintainer. Nothing of it is on
   main at `cb92d48181`. A reference implementation exists on a fork
-  (`trev-null/KiroCrew` at `785b446463`), described by its specs
-  `docs/system-specs/modules/white-label.md` and `embed.md` and the operator
-  guide `src/kiro_crew/docs/embed.md`; this document proposes how it would land
+  (`trev-null/KiroCrew` at `d22a597e6`), described by its specs
+  `docs/system-specs/modules/white-label.md` and `embedding.md` and the operator
+  guide `src/kiro_crew/docs/embedding.md`; this document proposes how it would land
   upstream, in the phases of section 9.
 - Upstream code read at `cb92d48181`. The fork's code is cited by symbol at
-  `785b446463`.
+  `d22a597e6`.
 - Two halves, one name. **Branding** changes how a Crew's dashboard looks.
-  **Embed** lets another web console frame chosen dashboard components. Each
-  half ships and can be refused on its own.
+  **Embedding** lets another web console frame chosen dashboard components. Each
+  half ships and can be refused on its own. Section 6.3 is the one place they
+  meet [rfc-private-shared-crews](rfc-private-shared-crews.md).
 
 ## 1. Summary
 
-An operator who runs a Crew for other people, such as an
-internal platform team, wants it to look like their product and to show up
+An operator who runs a Crew for other people, an internal platform team or a
+Private Shared Crews server, wants it to look like their product and to show up
 inside the consoles their people already use. Today they can do neither without
 forking the frontend.
 
@@ -39,9 +40,9 @@ forking the frontend.
   The served `index.html` and `manifest.json` are patched before the dashboard
   holds a token, so the tab, icon and installed app show the brand from the first
   paint.
-- **Embed** (`dashboard.embed`, off by default): an owner lists the
+- **Embedding** (`dashboard.embedding`, off by default): an owner lists the
   origins that may frame the Crew and the components they may show (`chat`,
-  `sessions`, `settings`, `projects`, `channels`). The host console's
+  `sessions`, `settings`, `projects`, `channels`). The embedding product's
   backend holds a host key, mints a short-lived link per page load, and frames
   `/embed/<component>`. The frame and the host talk over a versioned
   `postMessage` protocol, `kirocrew-embed/1`, wrapped by a small SDK
@@ -82,7 +83,7 @@ its own name and help desk.
    built.
 3. An external console can frame a listed component, for its own signed-in user,
    without ever holding a long-lived Crew credential.
-4. Embed cannot reach the owner-admin surface, cannot outlive the owner's
+4. Embedding cannot reach the owner-admin surface, cannot outlive the owner's
    decision to stop it, and never widens framing for a request it did not sign.
 5. The host can theme the frame and react to it (size, navigation, turn state)
    through a documented, versioned protocol.
@@ -104,7 +105,7 @@ its own name and help desk.
 | Term | Meaning |
 |---|---|
 | Branding | The `dashboard.white_label` section and what it paints. |
-| Host | The console that embeds: its backend (holds a host key) and its page (holds a frame). |
+| Host | The embedding product: its backend (holds a host key) and its page (holds a frame). |
 | Host key | `kce_<id>_<secret>`, shown once, stored as a SHA-256, scoped to the host's origins. |
 | Link token | A 5-minute token in the frame's first URL, exchanged for an HttpOnly session cookie. |
 | Component | One of `chat`, `sessions`, `settings`, `projects`, `channels`. |
@@ -140,9 +141,9 @@ its own name and help desk.
 - **UI.** Settings > Branding (owner only) with a live preview and a navigation
   checklist from the surface registry.
 
-### 6.2 Embed
+### 6.2 Embedding
 
-- **Off by default.** With `dashboard.embed.enabled` false nothing can be
+- **Off by default.** With `dashboard.embedding.enabled` false nothing can be
   minted, every embed session ends at its next request, and no response gains a
   frame ancestor. Only a literal `true` turns it on.
 - **Minting.** `POST /api/embed/tokens` takes an owner dashboard session or a host
@@ -151,7 +152,7 @@ its own name and help desk.
   host.
 - **Scope.** `policy.enforce_embed_scope` runs in every middleware branch that
   admits a token. It re-checks the claims against the live config, refuses the
-  owner-admin surface with 403 `embed_scope` (Embed, host keys, tokens,
+  owner-admin surface with 403 `embed_scope` (embedding, host keys, tokens,
   white label, secrets, security, governance writes, Shared Crew access, instances,
   config writes), and only then publishes the frame origin.
 - **Framing.** `frame-ancestors` gains exactly one origin, only for a request
@@ -160,7 +161,7 @@ its own name and help desk.
 - **Cookies.** Embed cookies are `SameSite=None; Secure; Partitioned` over HTTPS,
   so a third-party frame can send them in a browser that partitions storage. Non-
   embed cookies are unchanged. Cross-site embedding requires HTTPS.
-- **Revocation.** Turning Embed off, removing an origin, disabling a component
+- **Revocation.** Turning embedding off, removing an origin, disabling a component
   or deleting a host ends every affected session at its next request or refresh,
   with no token list to revoke. The whole chain has a hard TTL ceiling.
 - **Frame.** `website/src/embed/EmbedShell.tsx` reads `/api/embed/context` once,
@@ -180,11 +181,36 @@ its own name and help desk.
 - **CLI.** `kirocrew embed` manages hosts and mints for an operator. It is not
   LLM-facing; the routes refuse every embed session and every teammate.
 
+### 6.3 With a Private Shared Crews server
+
+*Superseded: the Private Shared Crews server no longer hosts Crews
+([rfc-private-shared-crews](rfc-private-shared-crews.md), section 11), so `join`
+and the server's relay are gone, and since 2026-12-21 the server has no
+organization branding at all: no product name, colour, logo or mascot, no
+Branding settings section and no `branding` key (a config that still holds one
+loads with a warning). Nothing writes `managed_fields` any more. Kept as
+history; a gateway's own Branding (6.1) and Embedding (6.2) are unchanged.*
+
+Both halves work on a hosted Crew through the server rather than the Crew's own
+routes ([rfc-private-shared-crews](rfc-private-shared-crews.md)):
+
+- **Organization branding.** The server's `branding` section is validated with the
+  Crew's own field rules and written into every hosted Crew by `join`, which lists
+  each field in `managed_fields`. An owner write to a managed field is refused 409
+  `white_label_managed`; the panel shows those fields read-only. A Crew not hosted
+  that way has an empty list.
+- **Relay-verified grants.** A hosted Crew is embedded through the server's relay,
+  not a link token. The server's ES256 access token carries `embed_origin` and
+  `embed_components`; the relay client reads them only from a token that verified
+  (`relay_client.embed_grant.embed_grant`) and stamps them beside the caller, and
+  `policy.enforce_relay_embed` applies the same rules as section 6.2 against the
+  Crew's own live config. A client-sent copy of the stamp never survives.
+
 ## 7. Backward compatibility
 
 Compatible. With no `dashboard.white_label` the served shell and manifest are byte
 for byte as built and every reader sees the stock value. With
-`dashboard.embed` absent or off, no route mints, no response gains a frame
+`dashboard.embedding` absent or off, no route mints, no response gains a frame
 ancestor, and no cookie changes. An older gateway that sends no `white_label` in
 its branding answer is the stock dashboard to a newer frontend. A frame without an
 embed token behaves as the IDE plugins' frame does today. Removes nothing.
@@ -194,7 +220,7 @@ embed token behaves as the IDE plugins' frame does today. Removes nothing.
 | Threat | Control |
 |---|---|
 | Clickjacking | One extra ancestor, only from verified claims, only while the live config allows it; every other response keeps `'self'` and `X-Frame-Options: DENY`. |
-| Host key leak | Shown once, SHA-256 at rest in a `HIDDEN` crew-home leaf (`embed/`), constant-time compare, scoped to the host's origins, dies with the host. |
+| Host key leak | Shown once, SHA-256 at rest in a `HIDDEN` crew-home leaf (`embedding/`), constant-time compare, scoped to the host's origins, dies with the host. |
 | Token in the URL | A 5-minute link, exchanged for an HttpOnly cookie on first request and stripped from the address; `Referrer-Policy: strict-origin-when-cross-origin`. |
 | Scope escalation from the frame or the host page | `embed_scope` refusal in every admitting branch; an embed session cannot mint another. |
 | Stale grant | Live re-check on every request and refresh; TTL ceiling. |
@@ -202,7 +228,7 @@ embed token behaves as the IDE plugins' frame does today. Removes nothing.
 | A brand asset as an attack | Sniffed bytes, no SVG, 1 MiB cap, `sandbox` CSP on the read. |
 | Mistaking cosmetics for control | `hidden_surfaces` is documented, named and tested as cosmetic. |
 
-The `embed/` host store and the `white_label/` assets are new crew-home
+The `embedding/` host store and the `white_label/` assets are new crew-home
 leaves; `test_sandbox_governance_mask.py` places each in exactly one disposition.
 
 ## 9. Migration plan
@@ -212,8 +238,9 @@ leaves; `test_sandbox_governance_mask.py` places each in exactly one disposition
 | 0 | This document and its index row. | Accepted, or the open questions answered. |
 | 1 | Branding: config, routes, assets, the shell and manifest patch, the runtime name, Settings > Branding. | With Branding inactive the shell and manifest equal the built files byte for byte; an SVG upload is 415; a teammate's `PUT` is 403; the sandbox cannot write `white_label/`. |
 | 2 | Brand accent and theme lock. | The accent meets the contrast floor in both modes for every `#rrggbb`; High Contrast is untouched; a locked theme refuses a mode change and accepts the same values re-sent. |
-| 3 | Embed: config, catalogue, owner mint, scope, framing, cookies, revocation, `/embed/*`, protocol. | An owner-admin route is 403 `embed_scope` from an embed session in every middleware branch; removing the origin ends the session at the next request; no response outside an embed session gains a frame ancestor. |
+| 3 | Embedding: config, catalogue, owner mint, scope, framing, cookies, revocation, `/embed/*`, protocol. | An owner-admin route is 403 `embed_scope` from an embed session in every middleware branch; removing the origin ends the session at the next request; no response outside an embed session gains a frame ancestor. |
 | 4 | Host keys, `kirocrew embed`, the SDK package. | A host key mints only for its own origins; deleting the host ends its sessions; the SDK's protocol copy equals the frame's (parity test). |
+| 5 | *Superseded with 6.3: no server writes managed branding or mints relay-verified grants.* Organization-managed branding and relay-verified grants. | A managed field refuses an owner write with 409; a forged `x-kiro-relay-embed` header from a client never reaches the policy. |
 
 Phases 1 and 3 are independent of each other.
 
@@ -224,7 +251,7 @@ Phases 1 and 3 are independent of each other.
   operator configuration, the same class as `/api/theme/boot`.
 - **A theme pack carrying the name.** Theme packs are per-person looks; a product
   name is per-Crew, before sign-in, and must reach the served manifest.
-- **Embed with the owner's dashboard token.** Rejected: it hands a long-lived
+- **Embedding with the owner's dashboard token.** Rejected: it hands a long-lived
   owner credential to a third party's browser, and nothing could narrow or revoke
   it per host.
 - **Web components instead of frames.** They would run the dashboard's code in the
@@ -248,15 +275,16 @@ Phases 1 and 3 are independent of each other.
 4. **The SDK package.** Who publishes `kirocrew-embed`, under which npm name, and
    on what versioning tie to the protocol version?
 5. **The name.** "Crew Anywhere" is the umbrella; the code keeps descriptive
-   names (`white_label`, `embed`). Is a user-facing umbrella name wanted at all,
-   or should the dashboard say only "Branding" and "Embed"?
+   names (`white_label`, `embedding`). Is a user-facing umbrella name wanted at all,
+   or should the dashboard say only "Branding" and "Embedding"?
 
 ## 12. Testing and verification
 
 Backend: `test_white_label_config.py`, `test_white_label_assets.py`,
 `test_white_label_shell.py`, `test_white_label_routes.py`;
-`test_embed_config.py`, `test_embed_tokens.py`, `test_embed_routes.py`,
-`test_embed_hosts.py`, `test_embed_cli.py` and `test_embed_sdk.py`.
+`test_embedding_config.py`, `test_embedding_tokens.py`, `test_embedding_routes.py`,
+`test_embedding_hosts.py`, `test_embedding_cli.py`, `test_embed_sdk.py`, and for
+section 6.3 `test_kiro_relay_embed_grant.py` and `test_private_crews_relay_embed.py`.
 Frontend: the brand accent's contrast and parity tests, `embedProtocolParity.test.ts`,
 and the frame's host-channel tests. Each phase's PR carries a browser run: a mock
 console on another origin frames a component, themes it, and loses it when the
