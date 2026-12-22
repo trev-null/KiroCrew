@@ -44,6 +44,7 @@ from kiro_crew.atomic_write import atomic_write
 from kiro_crew.owner_only_files import mkdirs_owner_only, owner_only_opener
 from kiro_crew.platform_compat import make_process_undumpable
 from kiro_crew.private_crews import ids
+from kiro_crew.private_crews.pools.disabled_members import ACTION_LEASE_STOP
 from kiro_crew.private_crews.pools.leases import (
     ACTION_LEASE_EXEC,
     ACTION_LEASE_SAVE,
@@ -786,6 +787,8 @@ class RunnerAgent:
                 detail = await self._save(http, lease_id, str(payload.get("snapshot_id")), key)
             elif action == ACTION_LEASE_SUSPEND:
                 detail = await self._quiesce(lease_id)
+            elif action == ACTION_LEASE_STOP:
+                detail = await self._stop_for(lease_id, payload, http)
             elif action == ACTION_LEASE_STREAM:
                 raise SandboxError("a stream is served in the background, not here")
             else:
@@ -797,6 +800,11 @@ class RunnerAgent:
 
     async def _quiesce(self, lease_id: str) -> str:
         """Stop the lease's work and take its secrets back; its folder stays."""
+        await self._clear(lease_id)
+        self._quiet = True
+        return "ready to be suspended"
+
+    async def _clear(self, lease_id: str) -> None:
         folder = self.workspaces.path(lease_id)
         if not folder.is_dir():
             raise SandboxError("this runner has no folder for the lease")
@@ -804,8 +812,21 @@ class RunnerAgent:
         await self._end_lease_processes(lease_id)
         await kill_leftovers(lease_id)
         await asyncio.to_thread(self.shell_for(lease_id).secrets.clear)
-        self._quiet = True
-        return "ready to be suspended"
+
+    async def _stop_for(
+        self, lease_id: str, payload: dict[str, Any], http: Optional[aiohttp.ClientSession]
+    ) -> str:
+        """Stop what runs in the lease for a member who was disabled; its folder stays."""
+        host = self._hosts.get(lease_id)
+        if payload.get("alone") is not True:
+            if host is not None:
+                await host.stop_member(str(payload.get("member") or ""))
+            return "their agents stopped"
+        await self._clear(lease_id)
+        if host is not None:
+            # With no agent and no sign-in, for when the lease is taken back.
+            self._start_host(lease_id, http)
+        return "stopped"
 
     async def _end_lease(self, lease_id: str, *, purge: bool) -> str:
         """Stop the lease's work and remove its folder; with ``purge``, all it left."""

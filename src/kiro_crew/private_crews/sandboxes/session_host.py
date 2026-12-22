@@ -150,6 +150,8 @@ class _Session:
     harness: str
     proc: Optional[asyncio.subprocess.Process] = None
     env: dict[str, str] = field(default_factory=dict)
+    #: The member whose sign-in ``env`` is.
+    env_member: str = ""
     #: The secrets' environment its harness was started with.
     secret_env: dict[str, str] = field(default_factory=dict)
     init_result: Any = None
@@ -528,7 +530,7 @@ class SessionHost:
             await asyncio.wait({session.reader}, timeout=_READER_END_SECONDS)
             await self._kill(session)
         if env is not None:
-            session.env = {str(k): str(v) for k, v in env.items()}
+            self._sign_in(session, env)
         argv = await asyncio.to_thread(self.argv_for, session.harness)
         session.stderr_tail = b""
         session.opened = session.loading = None
@@ -605,7 +607,29 @@ class SessionHost:
 
     async def _restart(self, session: _Session, env: dict[str, str]) -> None:
         await self._kill(session)
+        self._sign_in(session, env)
+
+    @staticmethod
+    def _sign_in(session: _Session, env: dict[str, str]) -> None:
         session.env = {str(k): str(v) for k, v in env.items()}
+        session.env_member = session.member
+
+    async def stop_member(self, member: str) -> None:
+        """Stop the agents that run on ``member``'s sign-in, and drop what they asked."""
+        for session in list(self.sessions.values()):
+            # First, so that a turn that ends does not start one of theirs.
+            session.queue = [q for q in session.queue if q[1] != member]
+            # Once without the session's lock, which an agent that hangs as it starts
+            # holds, and once with it, for one that was being started meanwhile.
+            await self._stop_if_theirs(session, member)
+            async with self._locks.setdefault(session.key, asyncio.Lock()):
+                await self._stop_if_theirs(session, member)
+
+    async def _stop_if_theirs(self, session: _Session, member: str) -> None:
+        turn = session.turn
+        if session.env_member == member or (turn is not None and turn.member == member):
+            session.env, session.env_member = {}, ""
+            await self._kill(session)
 
     async def _kill(self, session: _Session) -> None:
         proc, session.proc = session.proc, None
