@@ -4,7 +4,7 @@ status: draft
 author: kyonz
 created: 2026-12-22
 last-audited: 2026-12-22
-audited-at: 9f6d713060
+audited-at: 9818a902c2
 doc-pr: null
 implementation-prs: []
 tracking-issues: []
@@ -17,7 +17,7 @@ superseded-by: []
 - Status: `draft`. Acceptance requested from a maintainer. Nothing of this is on
   upstream main.
 - A complete reference implementation exists on a fork (`trev-null/KiroCrew`).
-  This document describes that code, read at the fork's `9f6d713060`, and cites it
+  This document describes that code, read at the fork's `9818a902c2`, and cites it
   by module and symbol. Section 9 says what has run for real, what has only run
   against stand-ins, and what is not built.
 - The design was written up after it was built. Accepting it does not accept the
@@ -191,7 +191,8 @@ where it is and posts its prompts and replies to the server (5.11).
 **Still weak.** Everyone in a shared folder uses one container and one OS user, so
 an agent working for one person could read another's sign-in while that person's
 agent is also running there. Sharing a folder therefore means trusting the people in
-it with that. Shared transcripts are readable by the server's operator, and removing
+it with that. The proposal is to keep sign-ins out of the container (open question
+8). Shared transcripts are readable by the server's operator, and removing
 a person does not take back what they have already received.
 
 ## 3. Goals
@@ -624,8 +625,9 @@ Who is trusted with what:
   off.
 - Keeping an unread result longer than a read one (2.3).
 - A time limit on shared transcripts.
-- Telling the server a chat was closed: its lease lasts until its idle time and hold
-  run out.
+- Ending a lease when its chat is closed: it lasts until its idle time and hold run
+  out. Deleting the chat for good does end it, unless other work still uses it.
+- A proxy that keeps sign-ins out of the lease's container (open question 8).
 
 ## 10. Alternatives considered
 
@@ -688,8 +690,14 @@ Phases 1 to 3 are the smallest useful set. 4 and 5 build on 3, 6 on 5, 7 on 3, a
    one-lease runner?
 6. **Should sharing say that prompts and replies go to the server** before the first
    post, or is choosing *Share* enough? Proposed: say it.
-7. **How long should data live by default** (2.3)? Proposed: turn snapshots on, so
-   work finished overnight survives to the next day, and give shared transcripts an
-   administrator-set limit.
-8. **May people in a shared folder share one container** (2.3), or must each
-   participant's agent get its own user or container before phase 8 ships?
+7. **How long should data live by default** (2.3)? Proposed: turn snapshots on for
+   cloud sandbox pools, and give shared transcripts an
+   administrator-set limit. Whether other runner pools should also save by default,
+   so work finished overnight survives to the next day, is open.
+8. **How should a sign-in be kept from the agents that use it** (2.3)? Proposed: keep
+   it out of the lease's container. A proxy on the runner adds it to each request to
+   the model, so neither the agent nor anyone else's agent in a shared folder can read
+   it. Not built yet. It needs a way to redirect each harness, and should be done
+   before phase 8 ships. One container per person was the alternative: it separates
+   people but still shows each agent its own sign-in, and needs a second way to share
+   the files.
