@@ -561,6 +561,13 @@ and the runner-side routes) and `api` (the HTTP routes).
     `"crew": true` on `state`; a shared folder's lease drops them
     (`folders.admit_for`). The computer lists the sessions through a `runner`
     instance row (`instances.md` section 13).
+- **Permanently deleting a chat** ends its lease, and with it the folder on the
+  runner (`dashboard.deleted_runner_chat`, from the delete's teardown). The lease
+  is left to the pool's own limits while anything else can be using it: another
+  chat's row names it or is still to start as a copy of its sandbox, a sub-agent
+  of the chat has not ended, or its own Kiro Crew has another session or cannot
+  be asked. Closing a chat ends nothing, and a shared folder's lease is never
+  ended this way.
 - **Picking another runner for a started chat** waits for the person's next
   message, so the running reply and subagents finish on the runner they are on.
   The conversation moves and the old folder's files do not
