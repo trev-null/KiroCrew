@@ -95,6 +95,7 @@ from kiro_crew.private_crews.sandboxes.runner_suspend import (
     kill_leftovers,
 )
 from kiro_crew.private_crews.sandboxes.runners import (
+    BODY_MAX_BYTES,
     LONG_POLL_SECONDS,
     POLL_PATH,
     REGISTER_PATH,
@@ -115,6 +116,8 @@ ENROLLMENT_TOKEN_ENV = "KIROCREW_PRIVATE_CREWS_ENROLLMENT_TOKEN"
 SNAPSHOT_SCRATCH = "snapshots"
 #: The long poll while a lease command runs, so its result is reported promptly.
 EXEC_POLL_SECONDS = 1.0
+#: What one report may weigh, a little under what the server reads.
+REPORT_MAX_BYTES = BODY_MAX_BYTES - 4096
 #: The longest one snapshot upload or download may take.
 SNAPSHOT_TRANSFER_SECONDS = 3600.0
 #: Leases a runner holds at once unless ``--capacity`` says otherwise.
@@ -217,6 +220,27 @@ class RunnerState:
         mkdirs_owner_only(self.dir)
         body = json.dumps(data)
         atomic_write(self.path, body.encode("utf-8"), mode=0o600, restrict_to_owner=True)
+
+
+def _transfers(item: dict[str, Any]) -> bool:
+    """Whether the work moves a snapshot of the lease's folder."""
+    payload = item.get("payload")
+    return item.get("action") == ACTION_LEASE_SAVE or (
+        item.get("action") == ACTION_LEASE_START
+        and isinstance(payload, dict)
+        and bool(payload.get("restore"))
+    )
+
+
+async def _in_thread(work: Callable[..., Any], *args: Any) -> Any:
+    """``work`` in a thread, which a cancelled caller waits for: what cancels it removes
+    the folder the thread is still reading or writing."""
+    task = asyncio.ensure_future(asyncio.to_thread(work, *args))
+    try:
+        return await asyncio.shield(task)
+    except asyncio.CancelledError:
+        await asyncio.wait({task})
+        raise
 
 
 class RunnerAgent:
@@ -386,12 +410,16 @@ class RunnerAgent:
         self.runner_id, self._runner_token = runner_id, token
 
     async def rotate(self, http: aiohttp.ClientSession) -> None:
-        """Swap the runner token for a new one; the old one works a minute more."""
+        """Swap the runner token for a new one; the old one works until that is used."""
         answer = await self._post(http, ROTATE_PATH, {}, bearer=self._runner_token)
         token = answer.get("runner_token")
         if not isinstance(token, str) or not token.startswith(ids.RUNNER_TOKEN_PREFIX):
             raise AgentError("the server's rotation answer is malformed")
-        self._keep(self.runner_id, token)
+        try:
+            self._keep(self.runner_id, token)
+        except Exception as exc:  # noqa: BLE001 - whatever keeps it: disk or vault
+            # Not kept, so not used: the server asks again at the next poll.
+            raise AgentError(f"the new runner token could not be kept: {short_detail(exc)}")
         logger.info("rotated this runner's token")
 
     async def tell_draining(self, http: aiohttp.ClientSession) -> None:
@@ -418,11 +446,7 @@ class RunnerAgent:
         self._harvest()
         if not self._hosts_resumed:
             self._resume_hosts(http)
-        if self._results:
-            await self._post(
-                http, REPORT_PATH, {"results": self._results}, bearer=self._runner_token
-            )
-            self._results = []
+        await self._report(http)
         if self.draining and not self._drain_told:
             await self.tell_draining(http)
         elif self._lift_drain and not self.draining:
@@ -470,13 +494,25 @@ class RunnerAgent:
             if item.get("action") == ACTION_LEASE_STREAM and isinstance(item.get("id"), int):
                 self._start_stream(item, http)
                 continue
+            if _transfers(item) and isinstance(item.get("id"), int):
+                await self._start_transfer(item, http)
+                continue
             self._results.append(await self.do(item, http))
-        if self._results:
-            await self._post(
-                http, REPORT_PATH, {"results": self._results}, bearer=self._runner_token
-            )
-            self._results = []
+        await self._report(http)
         return len(items)
+
+    async def _report(self, http: aiohttp.ClientSession) -> None:
+        """Tell the server what is done, in as many reports as its size limit takes."""
+        while self._results:
+            size, count = 0, 0
+            for result in self._results:
+                size += len(json.dumps(result)) + 2
+                if count and size > REPORT_MAX_BYTES:
+                    break
+                count += 1
+            body = {"results": self._results[:count]}
+            await self._post(http, REPORT_PATH, body, bearer=self._runner_token)
+            del self._results[:count]
 
     async def do(
         self, item: dict[str, Any], http: Optional[aiohttp.ClientSession] = None
@@ -515,6 +551,20 @@ class RunnerAgent:
             )
         )
         self._running[work_id] = (str(payload.get("lease_id", "")), task)
+
+    async def _start_transfer(self, item: dict[str, Any], http: aiohttp.ClientSession) -> None:
+        """Save or restore a lease's folder in the background, polling meanwhile.
+
+        A large folder takes long to pack and move, and a runner that did not poll for
+        all of it would be taken for lost, with every lease it holds.
+        """
+        raw = item.get("payload")
+        lease_id = str(raw.get("lease_id", "")) if isinstance(raw, dict) else ""
+        if item.get("action") == ACTION_LEASE_START:
+            # An earlier start of it, for a server that gave it up, would write here too.
+            await self._stop_work(lease_id)
+        task = asyncio.ensure_future(self.do(item, http))
+        self._running[int(item["id"])] = (lease_id, task)
 
     def _resume_hosts(self, http: aiohttp.ClientSession) -> None:
         """Serve again the chats this runner held when it last stopped.
@@ -687,10 +737,12 @@ class RunnerAgent:
             else:
                 self._results.append(task.result())
 
-    def _stop_execs(self, lease_id: str) -> None:
-        for _work_id, (lease, task) in self._running.items():
-            if lease == lease_id:
-                task.cancel()
+    async def _stop_work(self, lease_id: str) -> None:
+        """Stop what runs in the background for the lease, and wait until it has."""
+        tasks = [task for lease, task in self._running.values() if lease == lease_id]
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
 
     async def _lease_work(
         self,
@@ -742,9 +794,7 @@ class RunnerAgent:
         folder = self.workspaces.path(lease_id)
         if not folder.is_dir():
             raise SandboxError("this runner has no folder for the lease")
-        tasks = [task for lease, task in self._running.values() if lease == lease_id]
-        self._stop_execs(lease_id)
-        await asyncio.gather(*tasks, return_exceptions=True)
+        await self._stop_work(lease_id)
         await self._end_lease_processes(lease_id)
         await kill_leftovers(lease_id)
         await asyncio.to_thread(self.shell_for(lease_id).secrets.clear)
@@ -753,7 +803,7 @@ class RunnerAgent:
 
     async def _end_lease(self, lease_id: str, *, purge: bool) -> str:
         """Stop the lease's work and remove its folder; with ``purge``, all it left."""
-        self._stop_execs(lease_id)
+        await self._stop_work(lease_id)
         await self._end_lease_processes(lease_id)
         purger = self._purger(lease_id) if purge else None
         if purger is not None:
@@ -806,7 +856,7 @@ class RunnerAgent:
         # restore refuses, and the next runner places its own.
         await asyncio.to_thread(self.shell_for(lease_id).secrets.clear)
         try:
-            size = await asyncio.to_thread(
+            size = await _in_thread(
                 runner_snapshots.pack,
                 self.workspaces.path(lease_id),
                 sealed,
@@ -852,7 +902,7 @@ class RunnerAgent:
                 with open(sealed, "wb", opener=owner_only_opener) as out:
                     async for chunk in resp.content.iter_chunked(1 << 20):
                         out.write(chunk)
-            await asyncio.to_thread(
+            await _in_thread(
                 runner_snapshots.unpack, sealed, folder, base64.b64decode(key), snapshot_id
             )
         finally:
@@ -869,7 +919,7 @@ class RunnerAgent:
 
     def _done(self) -> bool:
         """Whether this runner has nothing left to do: drained, or its one lease over."""
-        idle = not self.workspaces.live()
+        idle = not self.workspaces.live() and not self._running
         if self.draining and idle:
             return True
         return self.ephemeral and self._served_lease and idle

@@ -67,14 +67,19 @@ class Wakes:
         """Resume ``lease`` and wait for its host; why it did not come back, or ``""``."""
         from kiro_crew.private_crews.pools.leases import LeaseError
 
-        store = self.ctx.store
         try:
             await self.leases.resume(lease, member)
+            return await self._wait_back(lease, host_there, wanted)
         except LeaseError as exc:
             return str(exc)
         except Exception:  # noqa: BLE001 -- the client is told, and may ask again
             logger.warning("lease %s: its sandbox was not resumed", lease.id, exc_info=True)
             return _GONE_MESSAGE
+
+    async def _wait_back(
+        self, lease: RunnerLease, host_there: Callable[[], bool], wanted: Callable[[], bool]
+    ) -> str:
+        store = self.ctx.store
         deadline = time.monotonic() + WAKE_WAIT_SECONDS
         while time.monotonic() < deadline and wanted():
             current = await store.call(store.runner_lease, lease.id)

@@ -56,6 +56,7 @@ import contextlib
 import json
 import logging
 import os
+import secrets as random_secrets
 from dataclasses import dataclass, field
 from functools import partial
 from typing import Any, Callable, Optional
@@ -166,8 +167,10 @@ class _Session:
     #: The ``session/load`` the harness is answering, and the client that asked for
     #: it; ``None`` client: the host's own.
     loading: Optional[tuple[int, Optional[str]]] = None
-    #: Harness requests no client has answered yet, by the harness's id.
-    asks: dict[Any, dict[str, Any]] = field(default_factory=dict)
+    #: Requests of the running harness no client has answered yet, by the host's id.
+    asks: dict[int, dict[str, Any]] = field(default_factory=dict)
+    #: The harness's own id of each of ``asks``.
+    ask_ids: dict[int, Any] = field(default_factory=dict)
     reader: Optional["asyncio.Task[None]"] = None
     #: The last of what the harness wrote to stderr, and any stdout line that is no
     #: ACP frame (``docker exec`` reports a missing program there), named when it
@@ -221,6 +224,10 @@ class SessionHost:
         self._stopping = asyncio.Event()
         self._write = asyncio.Lock()
         self._locks: dict[str, asyncio.Lock] = {}
+        #: The next ask's id. A harness counts its own from the start each time it
+        #: starts, so an answer to an old ask would be taken for a new one's; begun at
+        #: random, since a runner that restarted must not repeat its last ones either.
+        self._next_ask = random_secrets.randbelow(2**40)
         self.local = LocalClients(self)
         self.readers = Readers(self)
         self.mcp = McpTunnels(shell, self._send, self._mcp_route, self.local.serve)
@@ -377,9 +384,10 @@ class SessionHost:
         method, msg_id = msg.get("method"), msg.get("id")
         if method is None and msg_id is not None:
             # The client's answer to the harness's ask.
-            ask = session.asks.pop(msg_id, None)
-            if ask is not None and session.proc is not None:
-                await self._to_harness(session, msg)
+            if session.asks.pop(msg_id, None) is not None:
+                own_id = session.ask_ids.pop(msg_id)
+                if session.proc is not None:
+                    await self._to_harness(session, {**msg, "id": own_id})
             return
         if method == "initialize":
             await self._ensure(session, env)
@@ -510,6 +518,10 @@ class SessionHost:
     async def _ensure(self, session: _Session, env: Optional[dict[str, str]]) -> None:
         if session.proc is not None and session.proc.returncode is None:
             return
+        if session.reader is not None:
+            # Its end clears what the last harness left open, which must not be this one's.
+            await asyncio.wait({session.reader}, timeout=_READER_END_SECONDS)
+            await self._kill(session)
         if env is not None:
             session.env = {str(k): str(v) for k, v in env.items()}
         argv = await asyncio.to_thread(self.argv_for, session.harness)
@@ -651,8 +663,11 @@ class SessionHost:
                 elif line.strip():
                     session.stderr_tail = (session.stderr_tail + line)[-_STDERR_TAIL:]
         finally:
+            session.asks.clear()
+            session.ask_ids.clear()
             # What it printed as it died (``command not found``) names why it did.
-            with contextlib.suppress(asyncio.TimeoutError, Exception):
+            # Cancelled here, it still clears the rest.
+            with contextlib.suppress(asyncio.CancelledError, Exception):
                 await asyncio.wait_for(asyncio.shield(stderr), 1.0)
             stderr.cancel()
             abandoned = session.proc is proc
@@ -747,7 +762,10 @@ class SessionHost:
     async def _ask(self, session: _Session, msg: dict[str, Any]) -> None:
         """A harness request: to the turn's client, else the sender's, else the turn's mode."""
         turn = session.turn
-        session.asks[msg["id"]] = msg
+        own_id, ask_id = msg["id"], self._next_ask
+        self._next_ask += 1
+        msg = {**msg, "id": ask_id}
+        session.asks[ask_id], session.ask_ids[ask_id] = msg, own_id
         targets = []
         if turn is not None and turn.client in self.clients:
             targets = [turn.client]
@@ -765,8 +783,9 @@ class SessionHost:
         if turn is not None and turn.mode == contract.MODE_TRUST:
             answer = _trusting_answer(msg)
             if answer is not None:
-                session.asks.pop(msg["id"], None)
-                await self._to_harness(session, answer)
+                session.asks.pop(ask_id, None)
+                session.ask_ids.pop(ask_id, None)
+                await self._to_harness(session, {**answer, "id": own_id})
                 return
         # ``ask`` with nobody here: held until one of the sender's clients says hello,
         # or answered by the chat's own Kiro Crew, whose own rules decide it.
@@ -1078,6 +1097,9 @@ def _trusting_answer(msg: dict[str, Any]) -> Optional[dict[str, Any]]:
 
 #: How much of a harness's stderr is kept to name a failed start.
 _STDERR_TAIL = 2048
+
+#: How long a stopped harness's output is read on before the next one starts.
+_READER_END_SECONDS = 3.0
 
 #: What a request the harness never answered fails with when it exits.
 _EXITED = "the harness exited"

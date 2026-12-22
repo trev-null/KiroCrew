@@ -6,8 +6,9 @@
   revoked; each runner still gets its own runner token, shown once. An
   ``ephemeral`` runner (or any runner of an ephemeral pool) holds one lease.
 * ``POST /runner/v1/rotate`` swaps the caller's runner token for a new one. The
-  old one keeps working for :data:`ROTATE_OVERLAP_SECONDS`, so a runner that
-  lost the answer retries with it. A poll answers ``rotate: true`` once the
+  old one keeps working until the new one is first used and for
+  :data:`ROTATE_OVERLAP_SECONDS` more, so a runner that lost the answer goes on
+  with it and is asked to rotate again. A poll answers ``rotate: true`` once the
   token is older than :data:`ROTATE_AFTER_SECONDS`.
 * ``POST /runner/v1/drain`` marks the caller draining (a scale-in, a SIGTERM):
   nothing new is placed on it and its leases finish. ``{"draining": false}``
@@ -39,13 +40,13 @@ from kiro_crew.private_crews.pools.store_pools import (
     TOKEN_SCALE,
 )
 from kiro_crew.private_crews.store import Runner, StoreError
-from kiro_crew.private_crews.store_runners import STATUS_RETIRED
+from kiro_crew.private_crews.store_runners import STATUS_RETIRED, TOKEN_OVERLAP_SECONDS
 
 ROTATE_PATH = "/runner/v1/rotate"
 DRAIN_PATH = "/runner/v1/drain"
 SCALE_PATH = "/runner/v1/pools/{pool_id}/scale"
-#: How long a rotated-out runner token keeps working.
-ROTATE_OVERLAP_SECONDS = 60.0
+#: How long a rotated-out runner token keeps working once the new one was used.
+ROTATE_OVERLAP_SECONDS = TOKEN_OVERLAP_SECONDS
 #: A runner token older than this is asked to rotate at its next poll.
 ROTATE_AFTER_SECONDS = 24 * 3600.0
 
@@ -123,7 +124,9 @@ def poll_hints(ctx: ServerContext, runner: Runner) -> dict[str, Any]:
     """What a poll answer tells a pool runner besides its work."""
     if not runner.pool_id:
         return {}
-    due = ctx.clock() - (runner.rotated_at or runner.created_at) >= ROTATE_AFTER_SECONDS
+    # A new token it never used is one it never got.
+    age = ctx.clock() - (runner.rotated_at or runner.created_at)
+    due = runner.token_unused or age >= ROTATE_AFTER_SECONDS
     hints: dict[str, Any] = {"rotate": due, "draining": runner.draining}
     if runner.retiring:
         # Its pool retires a runner after a lease: exit once idle, never serve again.
@@ -196,7 +199,7 @@ class PoolRunnerApi:
         if runner is None:
             return _error(401, "unauthorized", "a valid runner token is required")
         store = self.ctx.store
-        secret = await store.call(store.rotate_runner_token, runner.id, ROTATE_OVERLAP_SECONDS)
+        secret = await store.call(store.rotate_runner_token, runner.id)
         self.ctx.audit("runner:" + runner.id, "runner.rotate", runner.id)
         return _json(
             {

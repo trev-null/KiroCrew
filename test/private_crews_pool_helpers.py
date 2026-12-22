@@ -16,7 +16,9 @@ from private_crews_helpers import Browser, Clock, make_ctx, running
 from kiro_crew.private_crews.context import ServerContext
 from kiro_crew.private_crews.pools.api import LEASES_KEY
 from kiro_crew.private_crews.pools.leases import LeaseService
+from kiro_crew.private_crews.sandboxes.runner_agent import RunnerAgent
 from kiro_crew.private_servers.lease_secret_contract import LEASE_SECRET_HEADER
+from kiro_crew.testing.wait import async_wait_until
 
 ADMIN = "boss@corp.example"
 LINUX = {"os": "linux", "arch": "x86_64", "cpu": 8, "memory_gb": 32}
@@ -65,6 +67,13 @@ class World:
         status, body = await self.runner_call("/runner/v1/poll", token, {"wait": 0})
         assert status == 200, body
         return dict(body)
+
+
+async def run_out(agent: RunnerAgent, http: Any) -> None:
+    """One turn of the agent, what it began in the background, and the report of that."""
+    await agent.cycle(http, wait=0)
+    await async_wait_until(lambda: all(task.done() for _id, task in agent._running.values()))
+    await agent.cycle(http, wait=0)
 
 
 def lease_secret(asked: dict[str, Any]) -> dict[str, str]:
