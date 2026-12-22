@@ -9,7 +9,7 @@
  */
 import { useQuery } from '@tanstack/react-query'
 import { api } from '../api/client'
-import type { EmbedContext } from '../api/client/embedding'
+import type { EmbedContext } from '../api/client/embed'
 import { EMBED_PROTOCOL, isPostableOrigin } from './protocol'
 
 export const embedContextKey = ['embed', 'context'] as const

@@ -48,7 +48,7 @@ class _Sessions:
 def pools(monkeypatch):
     async def rows():
         return [
-            {"id": i, "name": n, "server": "Srv", "provider": "private_server_pool"}
+            {"id": i, "name": n, "server": "Srv", "provider": "connected_server_pool"}
             for i, n in ((POOL_A, "A"), (POOL_B, "B"))
         ]
 
@@ -56,7 +56,7 @@ def pools(monkeypatch):
 
 
 def _on_pool_a():
-    se._choices().set(KEY, POOL_A, "private_server_pool", placement=LEASE)
+    se._choices().set(KEY, POOL_A, "connected_server_pool", placement=LEASE)
 
 
 async def _apply(monkeypatch, sessions, *, children=False):
@@ -82,7 +82,7 @@ async def test_a_pick_on_a_working_chat_waits_and_leaves_its_runner_alone(
         assert body["profile"] == POOL_A and body["placement"]["lease"] == "l-1"
         assert body["next"] == {"profile": POOL_B, "name": "B on Srv"}
         # The start still in progress records its lease: the pick keeps waiting.
-        se._choices().set(KEY, POOL_A, "private_server_pool", placement={**LEASE, "lease": "l-2"})
+        se._choices().set(KEY, POOL_A, "connected_server_pool", placement={**LEASE, "lease": "l-2"})
         assert (await _env_of(client))["next"]["profile"] == POOL_B
         # Picking the runner it is on takes the pick back.
         assert (await _choose(client, POOL_A)).status == 200

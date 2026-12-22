@@ -26,7 +26,7 @@ class SessionEnvironmentUnavailable(RuntimeError):
 #: Ordered start stages: sign-in and lookup, a free runner, compute, guest worker,
 #: local engine.
 #: ``waiting_for_runner`` is entered only by a chat waiting for a free runner
-#: on a server's pool (``private_servers.runner_session``), between checking and provisioning.
+#: on a server's pool (``connected_servers.runner_session``), between checking and provisioning.
 START_STAGES: tuple[str, ...] = (
     "checking",
     "waiting_for_runner",
@@ -459,7 +459,7 @@ def session_runs_remotely(session_key: str | None) -> bool:
 def session_runs_on_server_runner(session_key: str | None) -> bool:
     """Whether ``session_key``'s harness runs on a server runner, not here.
 
-    Such a chat's runtime pipes to the runner (``private_servers.runner_engine``),
+    Such a chat's runtime pipes to the runner (``connected_servers.runner_engine``),
     so it starts on the runtime arm with any harness. Unreadable is False: the
     caller then takes its usual remote refusal.
     """

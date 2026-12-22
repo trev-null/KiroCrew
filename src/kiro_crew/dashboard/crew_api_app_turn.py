@@ -69,10 +69,10 @@ def app_row_replay_refusal(slot: Any, row: Any) -> web.Response | None:
     """The dashboard's 409 for a stored row that must not run again here.
 
     That is app text outside a grant's session, and a row copied from a shared
-    chat's transcript (``private_servers.incoming``): a teammate's prompt ran on
+    chat's transcript (``connected_servers.incoming``): a teammate's prompt ran on
     their side, so this chat's agent has no turn to re-run or edit it in.
     """
-    from kiro_crew.private_servers.mirror import SHARED_ENTRY_META_KEY
+    from kiro_crew.connected_servers.mirror import SHARED_ENTRY_META_KEY
 
     meta = row.get("meta") if isinstance(row, dict) else None
     if isinstance(meta, dict) and SHARED_ENTRY_META_KEY in meta:

@@ -1,7 +1,7 @@
 """``server_secrets``: an agent manages the secrets its person keeps on their server.
 
-A thin call to the gateway (``/api/private-servers/chat-secrets``,
-:mod:`kiro_crew.dashboard.handlers.private_server_secrets`) for the strictly
+A thin call to the gateway (``/api/connected-servers/chat-secrets``,
+:mod:`kiro_crew.dashboard.handlers.connected_server_secrets`) for the strictly
 verified calling session. The gateway signs in to the server as the person;
 this process holds no sign-in, and no answer carries a secret's value.
 """
@@ -15,7 +15,7 @@ from typing import Any
 from kiro_crew import mcp_core
 from kiro_crew.mcp_tools.catalog.server_secrets import schemas  # noqa: F401
 
-PATH = "/api/private-servers/chat-secrets"
+PATH = "/api/connected-servers/chat-secrets"
 _REFUSAL = (
     "Refused: this session's identity could not be verified strictly, so it cannot "
     "manage secrets. Ask from the parent session instead."

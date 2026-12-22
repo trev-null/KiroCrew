@@ -15,7 +15,7 @@ def schemas() -> list[dict[str, Any]]:
         {
             "name": "server_secrets",
             "description": (
-                "Manage the secrets the person keeps on their connected Private Shared Crews "
+                "Manage the secrets the person keeps on their connected Kiro Crew Server "
                 "server. Every chat they run on its runners starts with them in place: GitHub "
                 "sign-in for gh and git, AWS profiles for the aws CLI and SDKs, environment "
                 "variables, files in the home folder. list shows names and where each one "
@@ -64,7 +64,7 @@ def schemas() -> list[dict[str, Any]]:
 def advertised() -> list[dict[str, Any]]:
     """The tool while runner pools are on (Session Environments); none while readably off."""
     try:
-        from kiro_crew.private_servers.flag import runner_pools_enabled
+        from kiro_crew.connected_servers.flag import runner_pools_enabled
 
         if not runner_pools_enabled():
             return []

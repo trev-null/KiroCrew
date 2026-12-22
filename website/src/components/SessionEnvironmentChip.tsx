@@ -23,10 +23,10 @@ import {
 
 /** Radix radio values are strings; this one stands for "no profile". */
 const LOCAL_VALUE = '__local__'
-/** A connected Private Shared Crews server's runner pool. */
-const SERVER_POOL_PROVIDER = 'private_server_pool'
+/** A connected Kiro Crew Server's runner pool. */
+const SERVER_POOL_PROVIDER = 'connected_server_pool'
 /** A connected server's shared folder: its chats run on the folder's pool. */
-const SERVER_FOLDER_PROVIDER = 'private_server_folder'
+const SERVER_FOLDER_PROVIDER = 'connected_server_folder'
 /** A chat on one of these runs on a server runner: a pick waits for its next message. */
 const SERVER_RUNNER_PROVIDERS = [SERVER_POOL_PROVIDER, SERVER_FOLDER_PROVIDER]
 

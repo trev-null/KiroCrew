@@ -263,8 +263,8 @@ describe('a second HTML entry', () => {
   // The walk starts at src/main.tsx only, so the portal entry's own keys are in
   // the rest, and its pages are static imports no lazy wrapper waits on. Its
   // first paint must wait for the rest itself, or a build shows bare keys.
-  it('the Private Shared Crews portal loads the English rest before it renders', () => {
-    const main = readFileSync(path.join(__dirname, '..', 'privateCrews', 'main.tsx'), 'utf8')
+  it('the Kiro Crew Server portal loads the English rest before it renders', () => {
+    const main = readFileSync(path.join(__dirname, '..', 'kiroCrewServer', 'main.tsx'), 'utf8')
     expect(main).toMatch(/import \{ loadEnglishRest \} from '\.\.\/i18n\/enRest'/)
     expect(main).toMatch(/const catalogReady = Promise\.all\(\[[\s\S]*loadEnglishRest\(\),[\s\S]*\]\)/)
     expect(main).toMatch(/catalogReady\.then\(/)

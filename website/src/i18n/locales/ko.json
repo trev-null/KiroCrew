@@ -8559,10 +8559,10 @@
       "message_normal": "YOLO는 설정 > 보안으로 옮겨졌고 꺼져 있습니다. 조직 정책이 신뢰를 허용하지 않아 채팅은 표준으로 유지되며 도구마다 먼저 묻습니다.",
       "dismiss_failed": "이 알림을 닫은 것을 저장하지 못해 다시 표시될 수 있습니다."
     },
-    "privateServers": {
+    "connectedServers": {
       "connect_button": "서버 연결",
-      "connect_title": "비공개 서버에 연결",
-      "connect_desc": "조직의 Crew 서버 주소를 입력하세요. 관리자에게 받을 수 있습니다.",
+      "connect_title": "{{productName}} 서버에 연결",
+      "connect_desc": "조직의 {{productName}} 서버 주소를 입력하세요. 관리자에게 받을 수 있습니다.",
       "address_label": "서버 주소",
       "continue": "계속",
       "sign_in_desc": "새 탭에서 {{name}}에 로그인한 다음 {{productName}}이(가) 계정을 사용하도록 허용하세요.",
@@ -8580,9 +8580,9 @@
       "disconnect_title": "‘{{name}}’과(와)의 연결을 해제할까요?",
       "disconnect_body": "{{productName}}이(가) 서버에서 로그아웃하고 서버를 삭제합니다. 다시 연결할 때까지 채팅에서 해당 러너를 사용할 수 없습니다.",
       "signed_out": "{{name}}이(가) 더 이상 이 로그인을 허용하지 않습니다. 러너를 사용하려면 다시 연결하세요.",
-      "list_failed": "비공개 서버를 불러오지 못했습니다.",
+      "list_failed": "{{productName}} 서버를 불러오지 못했습니다.",
       "refusal_invalid_url": "서버 주소를 입력하세요(예: https://shared.example.com).",
-      "refusal_not_a_server": "이 주소는 Crew 서버가 아닙니다. 관리자에게 확인하세요.",
+      "refusal_not_a_server": "이 주소는 {{productName}} 서버가 아닙니다. 관리자에게 확인하세요.",
       "refusal_unreachable": "해당 서버에 연결할 수 없습니다. 주소와 네트워크를 확인하세요.",
       "refusal_signed_out": "서버가 더 이상 이 로그인을 받지 않습니다. 다시 연결하세요.",
       "refusal_flow_expired": "이 로그인이 만료되었습니다. 다시 시작하세요.",
@@ -8601,7 +8601,7 @@
       "harness_not_shared": "공유 안 됨",
       "share_notice": "연결만으로는 아무것도 공유되지 않습니다. 공유를 켜면 Agent Harness의 에이전트 로그인(API 키와 계정 토큰)이 {{name}}(으)로 전송되어, 그 러너의 채팅이 내 계정으로 로그인합니다."
     },
-    "privateServerDesktopRunner": {
+    "connectedServerDesktopRunner": {
       "label": "이 컴퓨터에서 내 작업 실행",
       "hint": "나 또는 내 에이전트가 이 서버에서 채팅이나 단계를 내 데스크톱으로 보내면 여기에서 나로 실행됩니다. 내 작업만 여기로 옵니다.",
       "ready": "{{name}}(으)로 준비됨",
@@ -8609,7 +8609,7 @@
       "signed_out": "여기에서 작업을 실행하려면 다시 연결하세요.",
       "failed": "서버가 이 컴퓨터를 받지 않았습니다. 몇 분 후에 다시 시도합니다."
     },
-    "privateServerIdle": {
+    "connectedServerIdle": {
       "label": "작업이 멈추면 러너 해제(분)",
       "hint": "작업이 멈추면 러너를 이 서버에 더 빨리 돌려줍니다. 비워 두면 서버의 한도를 따릅니다.",
       "server_after": "이 서버는 최대 {{n}}분 후에 해제합니다.",
@@ -13519,13 +13519,13 @@
         "title": "크레딧"
       },
       "remoteSignIn": {
-        "title": "원격 서버용 로그인",
+        "title": "{{productName}} 서버용 로그인",
         "signed_in": "로그인됨",
         "not_signed_in": "로그인 안 됨",
         "sign_in": "{{name}} 계정으로 로그인",
         "sign_in_again": "다시 로그인",
         "remove": "제거",
-        "remove_label": "원격 서버용 {{name}} 로그인 제거",
+        "remove_label": "{{productName}} 서버용 {{name}} 로그인 제거",
         "open_page": "로그인 페이지 열기",
         "code_label": "로그인 페이지에 코드가 표시되면 그 코드",
         "send_code": "코드 보내기",
@@ -20048,14 +20048,14 @@
         "pick_color": "브랜드 색상 선택",
         "saving": "저장 중…"
       },
-      "embedding": {
-        "owner_only": "이 Crew의 소유자만 임베딩을 관리할 수 있습니다.",
-        "load_failed": "임베딩 설정을 불러오지 못했습니다.",
-        "save_failed": "임베딩 설정을 저장하지 못했습니다.",
+      "embed": {
+        "owner_only": "이 Crew의 소유자만 임베드를 관리할 수 있습니다.",
+        "load_failed": "임베드 설정을 불러오지 못했습니다.",
+        "save_failed": "임베드 설정을 저장하지 못했습니다.",
         "retry": "다시 시도",
         "section_access": "접근",
         "section_access_description": "이 대시보드를 프레임으로 넣을 수 있는 콘솔과 표시할 수 있는 내용입니다.",
-        "enabled_label": "임베딩 허용",
+        "enabled_label": "임베드 허용",
         "enabled_description": "끄면 임베드 토큰을 발급할 수 없고 다른 사이트에서 대시보드를 프레임으로 넣을 수 없습니다.",
         "origins_label": "허용된 오리진",
         "origins_description": "한 줄에 하나씩 입력하세요(예: https://console.example.com). https를 사용하고 http는 localhost에만 쓰세요. 경로나 와일드카드는 쓸 수 없습니다.",
@@ -20095,7 +20095,7 @@
         "copy_failed": "복사하지 못했습니다. 텍스트를 선택해 복사하세요.",
         "section_try": "사용해 보기",
         "section_try_description": "내 세션으로 단기 토큰을 하나 발급하고 테스트 페이지에 붙여 넣을 스니펫을 받으세요.",
-        "try_disabled": "토큰을 발급하려면 임베딩 허용을 켜세요.",
+        "try_disabled": "토큰을 발급하려면 임베드 허용을 켜세요.",
         "try_no_origins": "먼저 허용된 오리진을 추가하세요.",
         "try_origin_label": "호스트 오리진",
         "try_component_label": "구성 요소",
@@ -21563,8 +21563,8 @@
       "branding": {
         "label": "브랜딩"
       },
-      "embedding": {
-        "label": "임베딩"
+      "embed": {
+        "label": "임베드"
       }
     },
     "secrets": {
@@ -22505,8 +22505,8 @@
     "managementHintBoxd": "채팅마다 전용 boxd 머신이 생기며, 머신은 파일을 보관하고 유휴 상태에서 최대 절전 모드로 들어갑니다. 채팅을 보관하면 머신이 최대 절전 모드로 들어가고, 7일 뒤 머신과 그 파일이 제거됩니다.",
     "computeSurvivesStopMicroVm": "잘 모르겠다면 켜 두세요. 단, 워크스페이스가 중지될 때 이 템플릿의 파일이 사라진다면 끄세요.",
     "checkCoderLogin": "로그인하려면 이 머신의 터미널에서 <code>coder login</code>을(를) 실행하세요.",
-    "remoteServer": {
-      "title": "원격 서버",
+    "connectedServer": {
+      "title": "{{productName}} 서버",
       "pools": "러너",
       "noPools": "{{name}}에서 사용할 수 있는 러너가 없습니다.",
       "free": "{{free}}개 사용 가능"
@@ -23265,7 +23265,7 @@
       "message": "이 콘솔의 접근 권한에는 {{component}}이(가) 포함되어 있지 않습니다. {{productName}} 관리자에게 허용을 요청하세요."
     }
   },
-  "privateCrews": {
+  "kiroCrewServer": {
     "account": {
       "dark": "다크 모드",
       "light": "라이트 모드",

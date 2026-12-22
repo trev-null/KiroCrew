@@ -72,7 +72,7 @@ export function embedComponentForPath(pathname: string): { id: EmbedComponentId;
 
 /**
  * Whether a token scoped to *allowed* may show *id*. An empty list means every
- * component, as `dashboard.embedding.components` defines it.
+ * component, as `dashboard.embed.components` defines it.
  */
 export function embedComponentAllowed(id: EmbedComponentId, allowed: readonly string[]): boolean {
   return allowed.length === 0 || allowed.includes(id)

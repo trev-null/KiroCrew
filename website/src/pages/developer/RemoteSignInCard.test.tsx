@@ -1,8 +1,8 @@
 /**
- * Settings > Agent Harness: a harness's account sign-in for remote servers.
+ * Settings > Agent Harness: a harness's account sign-in for Kiro Crew Servers.
  *
  * The claims: the card shows only for a harness the gateway lists and only while
- * Private Shared Crews answers; Sign in starts the sign-in and shows its page's
+ * Kiro Crew Server answers; Sign in starts the sign-in and shows its page's
  * address and a code field inline; a pasted code is sent; the poll's `done`
  * turns the card to signed in; Remove forgets the kept token.
  */
@@ -25,7 +25,7 @@ beforeEach(() => {
   codes = []
   forgot = false
   server.use(
-    http.get('*/api/private-servers', () => HttpResponse.json({ servers: [] })),
+    http.get('*/api/connected-servers', () => HttpResponse.json({ servers: [] })),
     http.get('*/api/harness-remote-login', () => HttpResponse.json({
       harnesses: { claude: { env: 'CLAUDE_CODE_OAUTH_TOKEN', signedIn } },
     })),
@@ -71,14 +71,14 @@ describe('RemoteSignInCard', () => {
     expect(await screen.findByTestId('remote-sign-in-missing')).toBeInTheDocument()
   })
 
-  it('shows nothing for a harness without such a sign-in, or with Private Shared Crews off', async () => {
+  it('shows nothing for a harness without such a sign-in, or with Kiro Crew Server off', async () => {
     const { unmount } = renderWithProviders(<RemoteSignInCard harness="kiro" />)
     await waitFor(() => expect(screen.queryByTestId('remote-sign-in-card')).toBeNull())
     unmount()
     let asked = 0
     let listed = 0
     server.use(
-      http.get('*/api/private-servers', () => { asked += 1; return HttpResponse.json({ code: 'PRIVATE_SERVERS_OFF' }, { status: 404 }) }),
+      http.get('*/api/connected-servers', () => { asked += 1; return HttpResponse.json({ code: 'CONNECTED_SERVERS_OFF' }, { status: 404 }) }),
       http.get('*/api/harness-remote-login', () => { listed += 1; return HttpResponse.json({ harnesses: {} }) }),
     )
     renderWithProviders(<RemoteSignInCard harness="claude" />)

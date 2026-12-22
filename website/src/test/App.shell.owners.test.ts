@@ -14,7 +14,7 @@
  * opens). This pins that order, the facade's public exports, and the
  * one-way edge: owners never import the facade, and nothing outside the shell
  * imports an owner but the other composition roots: the embed entry's
- * `EmbedShell.tsx` and the Private Crews portal's shell.
+ * `EmbedShell.tsx` and the Kiro Crew Server portal's shell.
  */
 import { describe, it, expect } from 'vitest'
 import { readFileSync, readdirSync, statSync } from 'node:fs'
@@ -113,19 +113,19 @@ describe('app shell composition', () => {
         continue
       }
       // Only the app's own shell counts: the portal keeps a shell of its own
-      // under `privateCrews/shell/`, which these owners know nothing about.
+      // under `kiroCrewServer/shell/`, which these owners know nothing about.
       const intoShell = (s: string) => s.startsWith('.') && resolve(dirname(file), s).startsWith(shellDir + '/')
       if (specs.some(intoShell)) importers.push(rel)
     }
     // The embed entry is a second composition root: it mounts the same pages
     // through the shell's route table without the shell around them. The
-    // Private Crews portal is a third: its own shell draws the dashboard's rail
+    // Kiro Crew Server portal is a third: its own shell draws the dashboard's rail
     // rows, rail toggle and phone header so it looks like the app it hosts.
     expect(importers).toEqual([
       'App.tsx',
       'embed/EmbedShell.tsx',
-      'privateCrews/shell/AccountMenu.tsx',
-      'privateCrews/shell/PortalShell.tsx',
+      'kiroCrewServer/shell/AccountMenu.tsx',
+      'kiroCrewServer/shell/PortalShell.tsx',
     ])
   })
 })

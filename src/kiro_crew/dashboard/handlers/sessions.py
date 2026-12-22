@@ -302,7 +302,7 @@ if TYPE_CHECKING:
     from kiro_crew.messaging.link import _in_namespace  # noqa: F401
     from kiro_crew.messaging.link import canonical_key  # noqa: F401
     from kiro_crew.platform import redact_log_via_context  # noqa: F401
-    from kiro_crew.private_servers import hosted_sessions  # noqa: F401
+    from kiro_crew.connected_servers import hosted_sessions  # noqa: F401
     from kiro_crew.runtime_ownership import release_session_lease  # noqa: F401
     from kiro_crew.sandbox import configured_sandbox_mode  # noqa: F401
     from kiro_crew.sandbox import scrub_agent_subprocess_env  # noqa: F401

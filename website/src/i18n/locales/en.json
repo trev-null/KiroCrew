@@ -3788,10 +3788,10 @@
       "reason_unsupported": "Not available here",
       "reason_other": "Paused"
     },
-    "privateServers": {
+    "connectedServers": {
       "connect_button": "Connect a server",
-      "connect_title": "Connect to a private server",
-      "connect_desc": "Enter the address of your organization's Crew server. Your administrator can give it to you.",
+      "connect_title": "Connect to a {{productName}} Server",
+      "connect_desc": "Enter the address of your organization's {{productName}} Server. Your administrator can give it to you.",
       "address_label": "Server address",
       "continue": "Continue",
       "sign_in_desc": "Sign in to {{name}} in a new tab, then allow {{productName}} to use your account.",
@@ -3809,9 +3809,9 @@
       "disconnect_title": "Disconnect from “{{name}}”?",
       "disconnect_body": "{{productName}} signs out of the server and forgets it. Chats can't use its runners until you connect again.",
       "signed_out": "{{name}} no longer accepts this sign-in. Connect again to use its runners.",
-      "list_failed": "Couldn't load your private servers.",
+      "list_failed": "Couldn't load your {{productName}} Servers.",
       "refusal_invalid_url": "Enter the server's address, like https://shared.example.com.",
-      "refusal_not_a_server": "That address isn't a Crew server. Check it with your administrator.",
+      "refusal_not_a_server": "That address isn't a {{productName}} Server. Check it with your administrator.",
       "refusal_unreachable": "Can't reach that server. Check the address and your network.",
       "refusal_signed_out": "The server no longer accepts this sign-in. Connect again.",
       "refusal_flow_expired": "This sign-in expired. Start again.",
@@ -3830,7 +3830,7 @@
       "harness_not_shared": "Not shared",
       "share_notice": "Connecting shares nothing yet. Turning on sharing sends your agent sign-ins from Agent Harness (API keys and account tokens) to {{name}}, so chats on its runners sign in as you."
     },
-    "privateServerDesktopRunner": {
+    "connectedServerDesktopRunner": {
       "label": "Run my work on this computer",
       "hint": "When you or your agent send a chat or a step to your desktop on this server, it runs here, as you. Only your own work comes here.",
       "ready": "Ready as {{name}}",
@@ -3838,7 +3838,7 @@
       "signed_out": "Connect again to run work here.",
       "failed": "The server didn't take this computer. It tries again in a few minutes."
     },
-    "privateServerIdle": {
+    "connectedServerIdle": {
       "label": "Release a runner after work stops (minutes)",
       "hint": "Hand a runner back to this server sooner once your work on it stops. Leave empty to use the server's limit.",
       "server_after": "This server releases it after {{n}} minutes at most.",
@@ -6138,13 +6138,13 @@
         "title": "Credits"
       },
       "remoteSignIn": {
-        "title": "Sign-in for remote servers",
+        "title": "Sign-in for {{productName}} Servers",
         "signed_in": "Signed in",
         "not_signed_in": "Not signed in",
         "sign_in": "Sign in with your {{name}} account",
         "sign_in_again": "Sign in again",
         "remove": "Remove",
-        "remove_label": "Remove the {{name}} sign-in for remote servers",
+        "remove_label": "Remove the {{name}} sign-in for {{productName}} Servers",
         "open_page": "Open the sign-in page",
         "code_label": "Code from the sign-in page, if it shows one",
         "send_code": "Send code",
@@ -9668,14 +9668,14 @@
         "tokens_count_other": "{{count}} access tokens",
         "could_not_read_webhook_status": "Could not read webhook status — check that the gateway is running"
       },
-      "embedding": {
-        "owner_only": "Only the owner of this Crew can manage embedding.",
-        "load_failed": "Could not load the embedding settings.",
-        "save_failed": "Could not save the embedding settings.",
+      "embed": {
+        "owner_only": "Only the owner of this Crew can manage embeds.",
+        "load_failed": "Could not load the Embed settings.",
+        "save_failed": "Could not save the Embed settings.",
         "retry": "Try again",
         "section_access": "Access",
         "section_access_description": "Which consoles may frame this dashboard, and what they may show.",
-        "enabled_label": "Allow embedding",
+        "enabled_label": "Allow embeds",
         "enabled_description": "Off: no embed token can be minted and no other site may frame the dashboard.",
         "origins_label": "Allowed origins",
         "origins_description": "One per line, such as https://console.example.com. Use https; http only for localhost. No paths or wildcards.",
@@ -9715,7 +9715,7 @@
         "copy_failed": "Could not copy; select the text and copy it.",
         "section_try": "Try it",
         "section_try_description": "Mint one short-lived token with your own session and get a snippet to paste into a test page.",
-        "try_disabled": "Turn on Allow embedding to mint a token.",
+        "try_disabled": "Turn on Allow embeds to mint a token.",
         "try_no_origins": "Add an allowed origin first.",
         "try_origin_label": "Host origin",
         "try_component_label": "Component",
@@ -10223,8 +10223,8 @@
         "label": "Secrets",
         "description": "Store API keys and credentials securely"
       },
-      "embedding": {
-        "label": "Embedding"
+      "embed": {
+        "label": "Embed"
       }
     },
     "secrets": {
@@ -10709,7 +10709,7 @@
       "message": "This console's access does not include {{component}}. Ask the administrator of {{productName}} to allow it."
     }
   },
-  "privateCrews": {
+  "kiroCrewServer": {
     "account": {
       "dark": "Dark mode",
       "light": "Light mode",

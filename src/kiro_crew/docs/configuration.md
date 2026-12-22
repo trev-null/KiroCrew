@@ -1233,13 +1233,13 @@ The dev settings of the list of remote Crews you can open through the Kiro relay
 | `tunnel.relay_viewer_oidc_scope_prefix` | For testing against a non-prod control plane only, like kiro-cli's `api.oidc.scopePrefix`. Builder ID and IAM Identity Center sign-ins request their scopes under this prefix instead of the public one. Lower-case letters and underscores only; any other value is ignored with a warning. Applies to the next sign-in | `""` (public scopes) |
 | `tunnel.relay_viewer_relay_domain` | For testing only, read only while `tunnel.relay_viewer_enabled` is on and `tunnel.relay_viewer_cps_url` is set. Set, a Crew's address must be exactly `https://<endpoint ID>.<this domain>` with no port, so a value that isn't the relay's domain lists no Crews, and the top bar's Crew switcher and Settings → Remote Crew say that this setting hid them. Otherwise a Crew is listed at the address the control plane gives, when it is `https://<endpoint ID>.<host>` with no port, and opened at exactly that address | `""` |
 
-### Private servers
+### Kiro Crew Servers
 
-The self-hosted Private Shared Crews servers you connected this Kiro Crew to. Connect and disconnect them in Settings → Session Environments → Kiro Crew Server; see [Private Shared Crews servers](remote-crew.md#private-shared-crews-servers). The gateway reads the list on every request, so a change needs no restart.
+The self-hosted Kiro Crew Servers you connected this Kiro Crew to. Connect and disconnect them in Settings → Session Environments → Kiro Crew Server; see [Kiro Crew Servers](remote-crew.md#kiro-crew-servers). The gateway reads the list on every request, so a change needs no restart.
 
 | Key | Description | Default |
 |-----|-------------|---------|
-| `private_servers.servers` | Each server as `{id, url, name}`: its base URL (`https://`, or `http://` on this machine's loopback for a local trial server) and the name it showed when you connected. The sign-in each connection uses is kept in the secrets vault as `private-server.<id>`, never in `config.json`; an entry without one shows Connect again. An entry with an unusable URL is left out with a warning; at most 16 are kept | `[]` |
+| `connected_servers.servers` | Each server as `{id, url, name}`: its base URL (`https://`, or `http://` on this machine's loopback for a local trial server) and the name it showed when you connected. The sign-in each connection uses is kept in the secrets vault as `connected-server.<id>`, never in `config.json`; an entry without one shows Connect again. An entry with an unusable URL is left out with a warning; at most 16 are kept | `[]` |
 
 ### Plan credit alerts
 

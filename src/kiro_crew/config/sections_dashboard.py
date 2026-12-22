@@ -9,7 +9,7 @@ from dataclasses import dataclass, field
 from typing import overload
 
 from kiro_crew.config.fields import _meta
-from kiro_crew.config.sections_embedding import EmbeddingConfig
+from kiro_crew.config.sections_embed import EmbedConfig
 from kiro_crew.config.sections_limits import (
     CHAT_ENTRY_CACHE_BYTES_DEFAULT,
     CHAT_ENTRY_CACHE_ENTRIES_DEFAULT,
@@ -186,7 +186,7 @@ FEATURE_PREVIEW_FLAGS: tuple[str, ...] = (
     # engine this host's Crew sign-in (access tokens only) while it is on.
     "pod_host_sign_in",
     "remote_crew_chat",
-    # Has server behavior: kiro_crew.private_servers.flag reads it to gate a
+    # Has server behavior: kiro_crew.connected_servers.flag reads it to gate a
     # connected server's runner pools and shared folders, in the picker and the tools.
     "session_environments",
     "session_harness",
@@ -411,10 +411,10 @@ class DashboardConfig:
             "in Settings > Branding.",
         ),
     )
-    embedding: EmbeddingConfig = field(
-        default_factory=EmbeddingConfig,
+    embed: EmbedConfig = field(
+        default_factory=EmbedConfig,
         metadata=_meta(
-            "Embedding",
+            "Embed",
             "Let other consoles frame dashboard components with an embed token.",
         ),
     )

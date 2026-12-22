@@ -45,9 +45,9 @@ class NewEnvironment(NamedTuple):
 
 def _forked_from(provider: str, row: dict[str, str]) -> str:
     """The lease whose sandbox a chat placed as *row* can have copied."""
-    from kiro_crew.coder.session_launch import PRIVATE_SERVER_POOL_PROVIDER_ID
+    from kiro_crew.coder.session_launch import CONNECTED_SERVER_POOL_PROVIDER_ID
 
-    lease = row.get("lease", "") if provider == PRIVATE_SERVER_POOL_PROVIDER_ID else ""
+    lease = row.get("lease", "") if provider == CONNECTED_SERVER_POOL_PROVIDER_ID else ""
     if not lease:
         raise SessionControlError(
             "fork_sandbox copies the cloud sandbox this session runs in, and this "

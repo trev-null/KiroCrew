@@ -1438,7 +1438,7 @@ cannot be read refuses the create (`environment_unavailable`, 409, a dry run too
 it never falls back to the gateway machine. The reply names it as `environment`, and
 the SEL record carries its id. `fork_sandbox: true` makes the child's sandbox a copy of
 the caller's: its row also holds `fork_from`, the caller's lease, until the child is
-placed on its copy ([private-crews](private-crews.md) section 4, "Forked sandboxes").
+placed on its copy ([kirocrew-server](kirocrew-server.md) section 4, "Forked sandboxes").
 A caller with no lease on a server's runner pool is refused (`fork_unsupported`, 409, a
 dry run too), a value that is not a boolean (`invalid_field_type`) and one beside a
 `crew` or work item (`fork_with_crew`) with 400. A fork follows its source the same way, a withdrawn one

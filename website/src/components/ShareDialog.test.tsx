@@ -5,30 +5,30 @@ import { server } from '../../integration/mocks/server'
 import { renderWithProviders } from '../test/helpers'
 import { ShareDialogHost, openShareDialog } from './ShareDialog'
 import { emailsIn } from './SharePeoplePicker'
-import type { PrivateServer, SharedOnServer, ShareSuggestion } from '../api/client'
+import type { ConnectedServer, SharedOnServer, ShareSuggestion } from '../api/client'
 
-const A: PrivateServer = { id: 'ps-aaaaaaaaaaaa', url: 'https://a.example.com', name: 'A', signedIn: true, member: { name: 'Ada', email: 'ada@example.com' } }
-const B: PrivateServer = { ...A, id: 'ps-bbbbbbbbbbbb', url: 'https://b.example.com', name: 'B' }
+const A: ConnectedServer = { id: 'ps-aaaaaaaaaaaa', url: 'https://a.example.com', name: 'A', signedIn: true, member: { name: 'Ada', email: 'ada@example.com' } }
+const B: ConnectedServer = { ...A, id: 'ps-bbbbbbbbbbbb', url: 'https://b.example.com', name: 'B' }
 
 const PEOPLE: ShareSuggestion[] = [
   { type: 'member', id: 'm-bea', name: 'Bea Brown', email: 'bea@corp.example' },
   { type: 'group', id: 'okta:design', name: 'okta:design', email: '' },
 ]
 
-function answers(servers: PrivateServer[], share: SharedOnServer | null, puts: unknown[] = [], deletes: string[] = []) {
+function answers(servers: ConnectedServer[], share: SharedOnServer | null, puts: unknown[] = [], deletes: string[] = []) {
   server.use(
-    http.get('*/api/private-servers/shares/people', ({ request }) => {
+    http.get('*/api/connected-servers/shares/people', ({ request }) => {
       const q = (new URL(request.url).searchParams.get('q') ?? '').toLowerCase()
       return HttpResponse.json({ people: PEOPLE.filter(p => `${p.name} ${p.email} ${p.id}`.toLowerCase().includes(q)) })
     }),
-    http.get('*/api/private-servers', () => HttpResponse.json({ servers })),
-    http.get('*/api/private-servers/shares', () => HttpResponse.json({ enabled: true, folders: [], sessions: [] })),
-    http.get('*/api/private-servers/shares/one', () => HttpResponse.json({ share })),
-    http.put('*/api/private-servers/shares/one', async ({ request }) => {
+    http.get('*/api/connected-servers', () => HttpResponse.json({ servers })),
+    http.get('*/api/connected-servers/shares', () => HttpResponse.json({ enabled: true, folders: [], sessions: [] })),
+    http.get('*/api/connected-servers/shares/one', () => HttpResponse.json({ share })),
+    http.put('*/api/connected-servers/shares/one', async ({ request }) => {
       puts.push(await request.json())
       return HttpResponse.json({ share: share ?? { serverId: A.id, serverName: 'A', folderId: 'f-aaaaaaaaaaaaaaaa', people: [] } })
     }),
-    http.delete('*/api/private-servers/shares/one', ({ request }) => {
+    http.delete('*/api/connected-servers/shares/one', ({ request }) => {
       deletes.push(new URL(request.url).search)
       return HttpResponse.json({ stopped: true })
     }),

@@ -1,16 +1,16 @@
 /**
- * Settings > Agent Harness: a harness's account sign-in for remote servers.
+ * Settings > Agent Harness: a harness's account sign-in for Kiro Crew Servers.
  *
- * A chat on a Private Shared Crews server's runner signs its harness in with what
+ * A chat on a Kiro Crew Server's runner signs its harness in with what
  * the person keeps on that server. Claude Code can sign such a machine in with
  * the person's own Claude account instead of an API key: the gateway runs
  * `claude setup-token` on this computer, which opens the account's sign-in page
  * here, and keeps the token it prints in Secrets
- * (`handlers/harness_remote_login.py`). A remote server's *Enable* then sends it
+ * (`handlers/harness_remote_login.py`). A Kiro Crew Server's *Enable* then sends it
  * to that server; this computer's own chats keep their own sign-in.
  *
- * Shown for a harness the gateway lists, and only while Private Shared Crews is
- * on (the routes answer the private-servers gate, so a build without it hides
+ * Shown for a harness the gateway lists, and only while Kiro Crew Server is
+ * on (the routes answer the connected-servers gate, so a build without it hides
  * the card). Inline, never a modal: the address, the code field and the result
  * all sit in the card.
  */
@@ -22,7 +22,7 @@ import { api, type HarnessRemoteLogin } from '../../api/client'
 import { acpBackendName } from '../../api/acpBackend'
 import ErrorNotice from '../../components/ErrorNotice'
 import { Badge, Btn, Input } from '../../components/ui'
-import { PRIVATE_SERVERS_KEY, privateServerErrorCode, privateServerRefusalText, usePrivateServers } from '../../hooks/usePrivateServers'
+import { CONNECTED_SERVERS_KEY, connectedServerErrorCode, connectedServerRefusalText, useConnectedServers } from '../../hooks/useConnectedServers'
 
 export const REMOTE_LOGINS_KEY = ['harness-remote-login'] as const
 /** One sign-in's poll: its own key, so refreshing the status above never refetches it. */
@@ -37,7 +37,7 @@ export const REMOTE_LOGIN_POLL_MS = 1_500
 export function RemoteSignInCard({ harness, onSignedIn, reauth = false }: { harness: string; onSignedIn?: () => void; reauth?: boolean }) {
   const { t } = useTranslation()
   const queryClient = useQueryClient()
-  const servers = usePrivateServers()
+  const servers = useConnectedServers()
   const hidden = servers.hidden || servers.loading
   const status = useQuery({
     queryKey: REMOTE_LOGINS_KEY,
@@ -50,8 +50,8 @@ export function RemoteSignInCard({ harness, onSignedIn, reauth = false }: { harn
   const [code, setCode] = useState('')
   const settled = () => {
     void queryClient.invalidateQueries({ queryKey: REMOTE_LOGINS_KEY, exact: true })
-    // A remote server's rows read what this computer keeps.
-    void queryClient.invalidateQueries({ queryKey: PRIVATE_SERVERS_KEY })
+    // A Kiro Crew Server's rows read what this computer keeps.
+    void queryClient.invalidateQueries({ queryKey: CONNECTED_SERVERS_KEY })
   }
   const isOpen = (l: HarnessRemoteLogin | null | undefined) => !!l && (l.state === 'starting' || l.state === 'waiting')
   const poll = useQuery({
@@ -146,7 +146,7 @@ export function RemoteSignInCard({ harness, onSignedIn, reauth = false }: { harn
         <ErrorNotice variant="inline" message={current.error} testId="remote-sign-in-failed" />
       )}
       {/* No hand-off: the code field may hold an unsent code. */}
-      {failed && <ErrorNotice variant="inline" message={privateServerRefusalText(privateServerErrorCode(failed))} testId="remote-sign-in-error" />}
+      {failed && <ErrorNotice variant="inline" message={connectedServerRefusalText(connectedServerErrorCode(failed))} testId="remote-sign-in-error" />}
     </section>
   )
 }

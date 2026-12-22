@@ -8,7 +8,7 @@
  * not match exactly is dropped without an answer: it is either not ours or not
  * trustworthy, and answering it would tell a probing page what we accept.
  *
- * Spec: docs/system-specs/modules/embedding.md, "Frontend and SDK".
+ * Spec: docs/system-specs/modules/embed.md, "Frontend and SDK".
  */
 
 export const EMBED_PROTOCOL = 'kirocrew-embed/1'

@@ -13164,8 +13164,8 @@
     "managementHintBoxd": "Each chat gets its own boxd machine, which keeps its files and hibernates when idle. If you archive the chat, the machine hibernates, and 7 days later the machine and its files are removed.",
     "computeSurvivesStopMicroVm": "Not sure? Leave it on unless this template's files are lost when a workspace stops.",
     "checkCoderLogin": "To sign in, run <code>coder login</code> in a terminal on this machine.",
-    "remoteServer": {
-      "title": "Remote servers",
+    "connectedServer": {
+      "title": "{{productName}} Servers",
       "pools": "Runners",
       "noPools": "No runners you can use on {{name}}.",
       "free": "{{free}} free"

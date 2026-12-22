@@ -2881,10 +2881,10 @@ The legacy `ssm_proxy_ssh_host` helper is kept for reference only.
 ### The runner method
 
 `connection_method = "runner"` reaches the gateway a runner chat has in its lease
-([private-crews](private-crews.md), "A runner chat's own Kiro Crew"). There is no
+([kirocrew-server](kirocrew-server.md), "A runner chat's own Kiro Crew"). There is no
 host to dial: `RunnerTunnel` (`runner_tunnel.py`) listens on the instance's
 loopback port and carries each connection over the chat's session channel
-(`private_servers.runner_crew.CrewChannel`), which also answers the sign-in.
+(`connected_servers.runner_crew.CrewChannel`), which also answers the sign-in.
 Probes, self-heal, token refresh and the peer reads above it are the shared ones.
 
 `dashboard/runner_crew_rows.py` adds, names and removes these rows. The record

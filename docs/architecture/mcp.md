@@ -4492,8 +4492,8 @@ answers `tools/list` from):
   a pre-approved call is refused. Local sessions only. Contract:
   [rfc-aws-owner-granted-access](../request-for-change/rfc-aws-owner-granted-access.md) §8)
 - **Borrowed pool runners:** `runner_targets` (optional `server`) lists the
-  machines the person may borrow from the runner pools of a connected Private
-  Shared Crews server: per pool, each kind of machine, how many are free and the
+  machines the person may borrow from the runner pools of a connected Kiro
+  Crew Server: per pool, each kind of machine, how many are free and the
   typical wait. `runner_run` (`command`; optional `requires`, `pool`, `workdir`,
   `send`, `bring_back`, `timeout_seconds`, `keep`, `continue`, `server`) packs
   the files to send in its own process (by default the folder's git-tracked
@@ -4504,7 +4504,7 @@ answers `tools/list` from):
   requirement and is still held is taken back. A long wait answers
   `waiting` or `running` with a `continue` value, so the tool keeps no state.
   Strict session identity only, attested by the transport
-  (`handlers/private_server_runners.py`); listed and answered only while runner
+  (`handlers/connected_server_runners.py`); listed and answered only while runner
   pools are on (the Session Environments switches). `runner_run` is local-only, since it
   reads and writes this machine's disk. Contract:
   [rfc-private-crews-runner-pools](../request-for-change/rfc-private-crews-runner-pools.md) §4.9)
@@ -4512,8 +4512,8 @@ answers `tools/list` from):
   `on`, `off`, `remove`; `name`, `kind`, `fields`, `server`) manages the secrets
   the person's chats on a server's runners start with. No action answers a
   value. Strict session identity only, refused for a chat other people write in,
-  listed while runner pools are on (`handlers/private_server_secrets.py`).
-  Contract: [private-crews](../system-specs/modules/private-crews.md), "Secrets
+  listed while runner pools are on (`handlers/connected_server_secrets.py`).
+  Contract: [kirocrew-server](../system-specs/modules/kirocrew-server.md), "Secrets
   for chats".
 - **Sessions and history:** `list_sessions`, `get_chat_session`,
   `search_chat_history`

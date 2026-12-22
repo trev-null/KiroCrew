@@ -40,7 +40,7 @@ def test_registrar_tuple_is_explicit_and_not_alphabetical() -> None:
         "crew_api",
         "local_authorization",
         "white_label",
-        "embedding",
+        "embed",
     )
     assert list(routes_pkg.REGISTRAR_NAMES) != sorted(
         routes_pkg.REGISTRAR_NAMES

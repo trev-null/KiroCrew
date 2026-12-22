@@ -17,7 +17,7 @@ from kiro_crew.acp.session_handle import AcpRuntimeError
 from kiro_crew.agent_sdk.backends import ACP_BACKEND_CLAUDE
 from kiro_crew.coder import session_launch
 from kiro_crew.config import live, paths
-from kiro_crew.private_servers import runner_engine, runner_session
+from kiro_crew.connected_servers import runner_engine, runner_session
 from kiro_crew.providers import acp as acp_facade
 from kiro_crew.providers import acp_lifecycle
 from kiro_crew.providers import acp_runtime_start as start
@@ -64,7 +64,7 @@ async def test_a_server_runner_chat_is_prepared_without_the_kas_fence(
 ):
     home.set(KEY, "pool-1", provider_id)
     prepared = _prepared()
-    from kiro_crew.private_servers import folder_choices
+    from kiro_crew.connected_servers import folder_choices
 
     monkeypatch.setattr(runner_session, "prepare_runner_session", AsyncMock(return_value=prepared))
     monkeypatch.setattr(folder_choices, "prepare_folder_session", AsyncMock(return_value=prepared))
@@ -84,7 +84,7 @@ async def test_a_per_chat_harness_on_a_server_runner_takes_the_runtime_arm(
     home, monkeypatch, bound
 ):
     if bound == "pool":
-        home.set(KEY, "pool-1", session_launch.PRIVATE_SERVER_POOL_PROVIDER_ID)
+        home.set(KEY, "pool-1", session_launch.CONNECTED_SERVER_POOL_PROVIDER_ID)
     elif bound == "workspace":
         home.set(KEY, "dev")
     # Not bound anywhere: the per-chat arm, as the chat got no shared placement.
@@ -107,7 +107,7 @@ async def test_a_per_chat_harness_on_a_server_runner_takes_the_runtime_arm(
 async def test_a_claude_chat_on_a_server_runner_spawns_its_own_piped_runtime(
     home, tmp_path, monkeypatch
 ):
-    home.set(KEY, "pool-1", session_launch.PRIVATE_SERVER_POOL_PROVIDER_ID)
+    home.set(KEY, "pool-1", session_launch.CONNECTED_SERVER_POOL_PROVIDER_ID)
     runtime = MagicMock(spawn=AsyncMock(side_effect=RuntimeError("spawn reached")))
     # A claude runtime cannot fence a workspace; a runner chat never asks it to.
     runtime.check_remote_workspace_supported = MagicMock(side_effect=_refuse)
@@ -182,7 +182,7 @@ def test_a_runner_chat_is_never_sent_the_servers_that_stay_on_this_computer() ->
         _remote_session_servers,
         _remote_workspace_agents,
     )
-    from kiro_crew.private_servers.runner_mcp_tunnel import _local_only_servers
+    from kiro_crew.connected_servers.runner_mcp_tunnel import _local_only_servers
 
     stays = sorted(_local_only_servers())
     servers = [{"name": name} for name in ("kirocrew-core", *stays)]

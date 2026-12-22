@@ -3732,87 +3732,87 @@ export const SETTINGS_REGISTRY: SettingEntry[] =
     }
   },
   {
-    "id": "embedding.allow-embedding",
-    "label": "Allow embedding",
-    "labelKey": "pages.settings.embedding.enabled_label",
+    "id": "embed.allow-embeds",
+    "label": "Allow embeds",
+    "labelKey": "pages.settings.embed.enabled_label",
     "description": "Off: no embed token can be minted and no other site may frame the dashboard.",
-    "tab": "embedding",
+    "tab": "embed",
     "type": "toggle",
     "occurrence": 1,
-    "configKey": "dashboard.embedding.enabled"
+    "configKey": "dashboard.embed.enabled"
   },
   {
-    "id": "embedding.allowed-origins",
+    "id": "embed.allowed-origins",
     "label": "Allowed origins",
-    "labelKey": "pages.settings.embedding.origins_label",
+    "labelKey": "pages.settings.embed.origins_label",
     "description": "One per line, such as https://console.example.com. Use https; http only for localhost. No paths or wildcards.",
-    "tab": "embedding",
+    "tab": "embed",
     "type": "input",
     "occurrence": 1,
-    "configKey": "dashboard.embedding.allowed_origins"
+    "configKey": "dashboard.embed.allowed_origins"
   },
   {
-    "id": "embedding.component",
+    "id": "embed.component",
     "label": "Component",
-    "labelKey": "pages.settings.embedding.try_component_label",
-    "tab": "embedding",
+    "labelKey": "pages.settings.embed.try_component_label",
+    "tab": "embed",
     "type": "select",
     "occurrence": 1,
-    "settingId": "embedding.try.component"
+    "settingId": "embed.try.component"
   },
   {
-    "id": "embedding.components",
-    "labelKey": "pages.settings.embedding.components_label",
-    "tab": "embedding",
+    "id": "embed.components",
+    "labelKey": "pages.settings.embed.components_label",
+    "tab": "embed",
     "type": "input",
     "occurrence": 1,
     "label": "Components",
     "description": "What a token may show."
   },
   {
-    "id": "embedding.host-origin",
+    "id": "embed.host-origin",
     "label": "Host origin",
-    "labelKey": "pages.settings.embedding.try_origin_label",
-    "tab": "embedding",
+    "labelKey": "pages.settings.embed.try_origin_label",
+    "tab": "embed",
     "type": "select",
     "occurrence": 1,
-    "settingId": "embedding.try.origin"
+    "settingId": "embed.try.origin"
   },
   {
-    "id": "embedding.let-hosts-restyle-the-frame",
+    "id": "embed.let-hosts-restyle-the-frame",
     "label": "Let hosts restyle the frame",
-    "labelKey": "pages.settings.embedding.theme_overrides_label",
+    "labelKey": "pages.settings.embed.theme_overrides_label",
     "description": "A host may send color tokens from the theme allowlist. They apply only inside its frame and are never saved.",
-    "tab": "embedding",
+    "tab": "embed",
     "type": "toggle",
     "occurrence": 1,
-    "configKey": "dashboard.embedding.allow_theme_overrides"
+    "configKey": "dashboard.embed.allow_theme_overrides"
   },
   {
-    "id": "embedding.name",
+    "id": "embed.name",
     "label": "Name",
-    "labelKey": "pages.settings.embedding.host_name_label",
-    "tab": "embedding",
+    "labelKey": "pages.settings.embed.host_name_label",
+    "tab": "embed",
     "type": "input",
     "occurrence": 1
   },
   {
-    "id": "embedding.origins-this-key-may-mint-for",
+    "id": "embed.origins-this-key-may-mint-for",
     "label": "Origins this key may mint for",
-    "labelKey": "pages.settings.embedding.host_origins_label",
+    "labelKey": "pages.settings.embed.host_origins_label",
     "description": "One per line; each must also be an allowed origin above.",
-    "tab": "embedding",
+    "tab": "embed",
     "type": "input",
     "occurrence": 1
   },
   {
-    "id": "embedding.token-lifetime-minutes",
+    "id": "embed.token-lifetime-minutes",
     "label": "Token lifetime (minutes)",
-    "labelKey": "pages.settings.embedding.ttl_label",
-    "tab": "embedding",
+    "labelKey": "pages.settings.embed.ttl_label",
+    "tab": "embed",
     "type": "input",
     "occurrence": 1,
-    "configKey": "dashboard.embedding.token_ttl_seconds"
+    "configKey": "dashboard.embed.token_ttl_seconds"
   },
   {
     "id": "general.back-up-restore-configuration",

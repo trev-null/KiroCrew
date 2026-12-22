@@ -720,8 +720,8 @@ desktop.
 owner-only for teammates too: they read the machine owner's own Kiro account
 memories, and the handler (`dashboard/handlers/memory_kiro.py`) refuses a teammate on
 its own as well.
-So are the owner's Private Shared Crews server connections, `/api/private-servers/*`
-(`PRIVATE_SERVER_PATH_PREFIXES`): the stored member token acts on that server as the
+So are the owner's Kiro Crew Server connections, `/api/connected-servers/*`
+(`CONNECTED_SERVER_PATH_PREFIXES`): the stored member token acts on that server as the
 owner, leasing its runners and reading and setting the owner's harness sign-ins there.
 
 Three things stay the machine owner's (`is_owner_only_for_teammates`). The
@@ -2543,9 +2543,9 @@ that lands on a 401 or 403 after its renewal stopped with no notice up mints
 again, as choosing its row does; a refused mint for a page still on the relay's
 error page shows the unavailable notice (`electron/relay-crew-open.js`).
 
-**Private Shared Crews servers.** A Private Shared Crews server hosts no Crew, so
+**Kiro Crew Servers.** A Kiro Crew Server hosts no Crew, so
 it adds no row to this switcher and no control of its own: it lends this gateway
-its runner pools ([private-crews](private-crews.md), "Connecting a Kiro Crew
+its runner pools ([kirocrew-server](kirocrew-server.md), "Connecting a Kiro Crew
 client").
 
 ### A relay Crew tab's top bar (desktop app)

@@ -471,7 +471,7 @@ class TestLeafOnlyNamesHaveNoBetterHold:
         "<crew>/decisions_consent.json": "standard",
         "<crew>/denied_commands.json": "standard",
         "<crew>/diag": "standard",
-        "<crew>/embedding": "standard",
+        "<crew>/embed": "standard",
         "<crew>/engines": "standard",
         "<crew>/extras": "standard",
         "<crew>/gateway_id": "standard",
