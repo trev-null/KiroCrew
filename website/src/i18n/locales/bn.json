@@ -22852,8 +22852,6 @@
       "stepSkipped": "বাদ দেওয়া হয়েছে, দরকার নেই",
       "stepPending": "এখনো শুরু হয়নি",
       "startingHeader": "{{name}} প্রস্তুত হচ্ছে",
-      "runnersLoad": "শেয়ার করা রানার · {{capacity}}টির মধ্যে {{load}}টি ব্যবহৃত",
-      "runnersBusy": "শেয়ার করা রানার · এখন সবগুলো ব্যস্ত",
       "serverPool": "{{server}} · {{free}}টি খালি",
       "serverPoolMachines": "{{server}} · {{machines}} · {{free}}টি খালি"
     },

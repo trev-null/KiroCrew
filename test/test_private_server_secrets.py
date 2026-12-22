@@ -52,7 +52,7 @@ async def _gateway(w: World, monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[T
     )
     monkeypatch.setattr(signed_in, "_gate", owner)
     monkeypatch.setattr(tools, "session_key_is_attested", lambda _r, _key: True)
-    monkeypatch.setattr("kiro_crew.runner_pools.flag.refusal", lambda cfg=None: None)
+    monkeypatch.setattr("kiro_crew.private_servers.flag.refusal", lambda cfg=None: None)
     app = web.Application(middlewares=[_internal])
     routes.install(app)
     app.router.add_post(CHAT, routes.api_chat_secrets)

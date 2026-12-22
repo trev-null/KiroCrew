@@ -48,7 +48,7 @@ _QUERY_MAX = 100
 
 
 def _enabled() -> bool:
-    from kiro_crew.runner_pools.flag import runner_pools_enabled
+    from kiro_crew.private_servers.flag import runner_pools_enabled
 
     return runner_pools_enabled()
 

@@ -22818,8 +22818,6 @@
       "switchFailed": "{{target}} hedefine geçilemedi, bu yüzden bu sohbet hâlâ {{current}} üzerinde çalışıyor. {{reason}}",
       "thisMachine": "Bu makine",
       "unknownProfile": "Bu profil artık Ayarlar'da kurulu değil.",
-      "runnersLoad": "Paylaşılan çalıştırıcılar · {{capacity}} içinden {{load}} kullanımda",
-      "runnersBusy": "Paylaşılan çalıştırıcılar · şu an hepsi meşgul",
       "serverPool": "{{server}} · {{free}} boş",
       "serverPoolMachines": "{{server}} · {{machines}} · {{free}} boş"
     },

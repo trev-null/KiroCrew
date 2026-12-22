@@ -22330,8 +22330,6 @@
       "stepSkipped": "필요 없어 건너뜀",
       "stepPending": "아직 시작 안 함",
       "startingHeader": "{{name}} 준비 중",
-      "runnersLoad": "공유 러너 · {{capacity}}개 중 {{load}}개 사용 중",
-      "runnersBusy": "공유 러너 · 지금은 모두 사용 중",
       "serverPool": "{{server}} · {{free}}개 사용 가능",
       "serverPoolMachines": "{{server}} · {{machines}} · {{free}}개 사용 가능"
     },

@@ -65,7 +65,7 @@ async def _desktop(
     monkeypatch.setattr(desktop_runner, "state_dir", lambda sid: tmp_path / "desktop" / sid)
     monkeypatch.setattr(desktop_runner, "desktop_name", lambda: "ada-pc")
     monkeypatch.setattr(routes, "session_key_is_attested", lambda _r, key: key == SESSION)
-    monkeypatch.setattr("kiro_crew.runner_pools.flag.refusal", lambda cfg=None: None)
+    monkeypatch.setattr("kiro_crew.private_servers.flag.refusal", lambda cfg=None: None)
     app = web.Application(middlewares=[_internal], client_max_size=60 * (1 << 20))
     app.router.add_post("/api/private-servers/runner-targets", routes.api_runner_targets)
     app.router.add_post("/api/private-servers/runner-run", routes.api_runner_run)

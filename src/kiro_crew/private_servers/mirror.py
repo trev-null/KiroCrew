@@ -331,7 +331,7 @@ async def post_turns(
 def gated() -> bool:
     """Whether sharing is off here: runner pools are off or the build locks ``tunnel``."""
     from kiro_crew.edition_locks import local_enable_locked
-    from kiro_crew.runner_pools.flag import runner_pools_enabled
+    from kiro_crew.private_servers.flag import runner_pools_enabled
 
     return local_enable_locked("tunnel") or not runner_pools_enabled()
 

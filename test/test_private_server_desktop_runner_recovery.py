@@ -83,7 +83,7 @@ async def desk(monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[_World]:
     conn = store.Connection("member-token", "t", "Ada", "ada@corp.example")
     monkeypatch.setattr(store, "servers", lambda: made.rows)
     monkeypatch.setattr(store, "connection", lambda _sid: conn if made.signed_in else None)
-    monkeypatch.setattr("kiro_crew.runner_pools.flag.runner_pools_enabled", lambda: True)
+    monkeypatch.setattr("kiro_crew.private_servers.flag.runner_pools_enabled", lambda: True)
     monkeypatch.setattr(desktop_runner, "_request", made.request)
     monkeypatch.setattr(desktop_runner, "_facts", dict)
     loop = asyncio.get_running_loop()
@@ -204,7 +204,7 @@ async def test_it_says_when_the_sign_in_or_the_feature_is_missing(
     assert desk.state == ("signed_out", "")
     desk.signed_in = True
     await desk.up()
-    monkeypatch.setattr("kiro_crew.runner_pools.flag.runner_pools_enabled", lambda: False)
+    monkeypatch.setattr("kiro_crew.private_servers.flag.runner_pools_enabled", lambda: False)
     await desk.runners.reconcile()
     assert desk.state == ("feature_off", "") and desk.agents[0].end.cancelled()
 

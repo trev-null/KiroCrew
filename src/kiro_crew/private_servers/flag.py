@@ -1,8 +1,8 @@
 """Whether runner pools are on: they are part of Session Environments.
 
-Runner pools (this gateway's compute groups, and a connected Private Shared
-Crews server's runner pools) are an option inside Session Environments, not a
-preview of their own, so they follow Session Environments' two switches:
+A connected Private Shared Crews server's runner pools and shared folders are an
+option inside Session Environments, not a preview of their own, so they follow
+Session Environments' two switches:
 
 * its developer flag
   (:func:`kiro_crew.session_environment.session_environments_enabled`), which a
@@ -11,11 +11,8 @@ preview of their own, so they follow Session Environments' two switches:
   Developer > Feature Previews), read per call, so turning it on or off needs no
   restart.
 
-While either is off no chat is placed on a runner, no lease is taken, the picker
-offers no runner profile or server pool and every ``/api/runners`` route reports
-the feature off. A chat already placed on a runner keeps running there (its files
-are there); it simply holds no lease while it is off. A stored
-``runner_pools`` switch from before the fold is ignored.
+While either is off the picker offers no server pool or folder. A chat already on
+a server runner keeps running there (its files are there).
 """
 
 from __future__ import annotations
@@ -52,14 +49,5 @@ def refusal(cfg: Any = None) -> Optional[str]:
 
 
 def runner_pools_enabled(cfg: Any = None) -> bool:
-    """Whether this gateway places chats on runner pools."""
+    """Whether this gateway places chats on a server's runner pools."""
     return refusal(cfg) is None
-
-
-def refusal_code(cfg: Any = None) -> Optional[str]:
-    """:func:`refusal` as a stable code for the dashboard: ``developer_flag``,
-    ``preview_off``, or None when runner pools are on."""
-    reason = refusal(cfg)
-    if reason is None:
-        return None
-    return "developer_flag" if reason == DEVELOPER_GATE_REASON else "preview_off"

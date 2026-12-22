@@ -22330,8 +22330,6 @@
       "stepSkipped": "已跳过，无需执行",
       "stepPending": "尚未开始",
       "startingHeader": "正在准备 {{name}}",
-      "runnersLoad": "共享运行器 · 已用 {{load}}/{{capacity}}",
-      "runnersBusy": "共享运行器 · 当前全部占用",
       "serverPool": "{{server}} · 空闲 {{free}}",
       "serverPoolMachines": "{{server}} · {{machines}} · 空闲 {{free}}"
     },

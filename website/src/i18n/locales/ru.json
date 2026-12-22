@@ -23896,8 +23896,6 @@
       "stepSkipped": "пропущено, не требуется",
       "stepPending": "ещё не начато",
       "startingHeader": "Подготовка {{name}}",
-      "runnersLoad": "Общие раннеры · занято {{load}} из {{capacity}}",
-      "runnersBusy": "Общие раннеры · сейчас все заняты",
       "serverPool": "{{server}} · свободно: {{free}}",
       "serverPoolMachines": "{{server}} · {{machines}} · свободно: {{free}}"
     },

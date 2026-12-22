@@ -553,8 +553,7 @@ async def test_a_harness_sign_in_is_sent_from_this_computer_and_read_back_by_nam
 async def test_the_picker_lists_the_pools_a_connected_server_lends(
     env: Env, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from kiro_crew.private_servers import pool_choices
-    from kiro_crew.runner_pools import flag
+    from kiro_crew.private_servers import flag, pool_choices
 
     await env.connect()
     admin = await env.person("boss@corp.example")

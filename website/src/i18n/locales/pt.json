@@ -23374,8 +23374,6 @@
       "stepSkipped": "ignorado, não era necessário",
       "stepPending": "ainda não iniciado",
       "startingHeader": "Preparando {{name}}",
-      "runnersLoad": "Runners compartilhados · {{load}} de {{capacity}} em uso",
-      "runnersBusy": "Runners compartilhados · todos ocupados agora",
       "serverPool": "{{server}} · {{free}} livres",
       "serverPoolMachines": "{{server}} · {{machines}} · {{free}} livres"
     },

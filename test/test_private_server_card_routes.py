@@ -24,6 +24,7 @@ from kiro_crew.dashboard.handlers import private_server_share as share_routes
 from kiro_crew.private_servers import (
     client,
     desktop_runner,
+    flag,
     folder_client,
     idle,
     incoming,
@@ -32,7 +33,6 @@ from kiro_crew.private_servers import (
     store,
 )
 from kiro_crew.private_servers.store import Connection
-from kiro_crew.runner_pools import flag
 
 SERVER = "ps-0123456789ab"
 FOLDER = "f-" + "a" * 16

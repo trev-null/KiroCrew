@@ -12987,8 +12987,6 @@
       "stepSkipped": "skipped, not needed",
       "stepPending": "not started yet",
       "startingHeader": "Setting up {{name}}",
-      "runnersLoad": "Shared runners · {{load}} of {{capacity}} in use",
-      "runnersBusy": "Shared runners · all busy now",
       "serverPool": "{{server}} · {{free}} free",
       "serverPoolMachines": "{{server}} · {{machines}} · {{free}} free"
     },

@@ -50,10 +50,6 @@ PROVIDER_ID = "coder"
 #: ``connected_computers.provider.PROVIDER_ID``: an enrolled computer, not a
 #: configured profile, so it is in no ``config.session_environments`` list.
 CONNECTED_COMPUTER_PROVIDER_ID = "connected_computer"
-#: ``runner_pools.orchestrator.RUNNER_PROFILE_PROVIDER_ID``: a chat bound to a
-#: runner profile and not yet placed. Its first start rewrites the row to name
-#: the runner it was placed on (``runner_pools.orchestrator.place_session``).
-RUNNER_PROFILE_PROVIDER_ID = "runner_profile"
 #: ``private_servers.pool_choices.PROVIDER_ID``: a chat whose agent runs on a
 #: connected Private Shared Crews server's runner pool, in a workspace lease.
 PRIVATE_SERVER_POOL_PROVIDER_ID = "private_server_pool"
@@ -67,21 +63,17 @@ SERVER_RUNNER_PROVIDERS = frozenset(
 )
 CHOICE_PROVIDERS = frozenset(PROVIDER_IDS) | {
     CONNECTED_COMPUTER_PROVIDER_ID,
-    RUNNER_PROFILE_PROVIDER_ID,
     PRIVATE_SERVER_POOL_PROVIDER_ID,
     PRIVATE_SERVER_FOLDER_PROVIDER_ID,
 }
 #: Placement keys a row may carry beside its provider and configuration
-#: (``runner_pools.orchestrator.PLACEMENT_KEYS``; ``server`` and ``lease`` name a
-#: server pool chat's workspace lease, ``private_servers.runner_session``;
+#: (``server`` and ``lease`` name a server pool chat's workspace lease, ``private_servers.runner_session``;
 #: ``folder`` and ``session`` a shared folder chat's folder and folder session,
 #: ``private_servers.folder_choices``; ``label`` the name the person picked it by,
 #: shown when a live list omits the choice; ``fork_from`` the lease whose sandbox the
 #: chat's own starts as a copy of, until it has), each a short string.
 _PLACEMENT_KEYS = (
     "pool",
-    "runner_profile",
-    "person",
     "server",
     "lease",
     "folder",
@@ -352,7 +344,7 @@ class SessionEnvironmentChoices:
             self._computer_marker(key).unlink(missing_ok=True)
 
     def placement(self, session_key: str) -> dict[str, str]:
-        """The runner-pool placement keys on ``session_key``'s own row (empty when
+        """The placement keys on ``session_key``'s own row (empty when
         it has none). Read without the lock; never raises on an unreadable store."""
         try:
             entry = self._read().get(session_key)
@@ -373,7 +365,7 @@ class SessionEnvironmentChoices:
         """Bind a session to a profile, or clear it (None) so it runs locally.
 
         ``provider`` is the provider ``profile_id`` resolves to, recorded on the row.
-        ``placement`` adds the runner-pool keys (:data:`_PLACEMENT_KEYS`).
+        ``placement`` adds the placement keys (:data:`_PLACEMENT_KEYS`).
         """
         if not session_key or len(session_key) > _MAX_SESSION_KEY:
             raise ValueError("session key is invalid")
@@ -784,49 +776,6 @@ async def prepare_for_session(
     if config is None:
         config = await asyncio.to_thread(KiroCrewConfig.load)
     section = config.session_environments
-    from kiro_crew.runner_pools import orchestrator as runners
-    from kiro_crew.runner_pools.flag import refusal as runner_pools_refusal
-
-    # Read once per start, live: the preview turns on and off without a restart.
-    runners_off = runner_pools_refusal(config)
-    if recorded_provider == RUNNER_PROFILE_PROVIDER_ID:
-        if runners_off is not None:
-            raise runners.RunnerUnavailable(runners_off)
-        if owner_key != session_key:
-            raise SessionEnvironmentUnavailable(
-                "This subagent's parent chat has not started on a runner yet. Start "
-                "the parent chat first."
-            )
-        # A runner profile, not yet placed: pick a runner now, by current load,
-        # and pin the chat to it for good.
-        person = await asyncio.to_thread(lambda: choices.placement(session_key).get("person", ""))
-        profile_id, recorded_provider = await runners.place_session(
-            home, section, choices, session_key, profile_id, person
-        )
-    elif runners_off is None:
-        # A chat placed on a runner still runs there while runner pools are off
-        # (its files are there); it only holds no lease then.
-        placement = await asyncio.to_thread(choices.placement, owner_key)
-        await runners.admit_placed_session(home, session_key, owner_key, profile_id, placement)
-    try:
-        return await _prepare_placed(
-            section, home, session_key, owner_key, profile_id, recorded_provider
-        )
-    except BaseException:
-        # No runtime will end to release a lease this start took.
-        await runners.release_failed_start(session_key)
-        raise
-
-
-async def _prepare_placed(
-    section: Any,
-    home: Path,
-    session_key: str,
-    owner_key: str,
-    profile_id: str,
-    recorded_provider: str,
-) -> PreparedRemoteSession:
-    """Prepare the session on its (placed) environment profile."""
     # A sprite or boxd session is prepared by its own provider; None is Coder.
     vm = await prepare_vm_session(
         section, home, session_key, owner_key, profile_id, recorded_provider

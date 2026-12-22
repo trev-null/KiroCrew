@@ -22852,8 +22852,6 @@
       "stepSkipped": "छोड़ा गया, ज़रूरत नहीं",
       "stepPending": "अभी शुरू नहीं हुआ",
       "startingHeader": "{{name}} तैयार हो रहा है",
-      "runnersLoad": "साझा रनर · {{capacity}} में से {{load}} उपयोग में",
-      "runnersBusy": "साझा रनर · अभी सभी व्यस्त",
       "serverPool": "{{server}} · {{free}} खाली",
       "serverPoolMachines": "{{server}} · {{machines}} · {{free}} खाली"
     },
