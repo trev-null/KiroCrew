@@ -4,7 +4,7 @@ status: draft
 author: kyonz
 created: 2026-12-22
 last-audited: 2026-12-22
-audited-at: ba82c0ada4
+audited-at: f2ead43aac
 doc-pr: null
 implementation-prs: []
 tracking-issues: []
@@ -17,7 +17,7 @@ superseded-by: []
 > **Status:** `draft`. Acceptance requested from a maintainer. Nothing here is on
 > upstream main. A complete reference implementation is on a fork
 > (`trev-null/KiroCrew`), and §5 to §8 describe that code as read at the fork's
-> `ba82c0ada4`. Statements about what Kiro Crew does today were read at upstream's
+> `f2ead43aac`. Statements about what Kiro Crew does today were read at upstream's
 > `f79206f31b`. §9 lists what has run for real, what has run only against
 > stand-ins, and what is not built.
 >
@@ -218,9 +218,9 @@ its approval requests to that sender, and reaches tools on that sender's compute
 Access is checked on every frame. Sharing a local chat leaves it running where it is
 and posts its prompts and replies to the server (§5.11).
 
-**Not solved.** Everyone in a shared folder uses one container and one OS user. A sign-in
-that stays on the server cannot be read there, but one that goes to the harness's
-environment can (§5.7). In a cloud sandbox the runner is inside the sandbox too, so
+**Not solved.** Everyone in a shared folder uses one container and one OS user, so no agent
+sign-in is ever sent there. An agent whose sign-in cannot stay on the server does not start
+in a shared folder (§5.7). In a cloud sandbox the runner is inside the sandbox too, so
 another member's agent that takes it over could spend an account while that member's turn
 runs, without getting the credential.
 Shared transcripts are readable by the server's operator, and removing a person does
@@ -484,7 +484,9 @@ lease holds only a signed grant that names the lease, chat, member and harness.
 - Where other people may run agents on the lease, a grant runs a model only while its own
   member's request in that chat is unanswered.
 - Strands, a sign-in with extra variables, and one whose address the person set still go to
-  the harness as environment variables, inside the frames that start or prompt the session.
+  the harness as environment variables, but only in a chat or folder that its owner alone can
+  open. In a shared folder the agent does not start, and the person is told why. Sharing a
+  private folder stops any agent there that already holds such a sign-in.
 - The server never sends the credential to a runner that is too old for this. The person is
   told that the runner needs an update.
 
@@ -695,8 +697,8 @@ that names who made it, without secret values.
 - A time limit on shared transcripts.
 - Ending a lease when its chat is closed: it lasts until its idle time and hold run
   out. Deleting the chat for good does end it, unless other work still uses it.
-- Keeping a Strands sign-in, or one with extra variables or its own address, out of the lease
-  (open question 8).
+- Keeping a Strands sign-in, or one with extra variables or its own address, on the server.
+  Such an agent cannot run in a shared folder (§5.7).
 
 ## 10. Alternatives considered
 
@@ -767,4 +769,4 @@ Phase 9 needs only 1.
    Recommended: yes. It protects shared folders and cloud sandboxes alike, at the cost of
    model traffic passing through the server. One container per person was the alternative. It
    separates people but still shows each agent its own sign-in, and needs a second way to
-   share the files. Strands is not covered yet.
+   share the files. Strands is not covered yet, so it cannot run in shared folders.
