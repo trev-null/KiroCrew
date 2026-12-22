@@ -1038,6 +1038,20 @@ A member whose status is not `active` can do neither.
   runner's session is seeded with the earlier ones. Files a
   runner turn changed stay on the runner, and skills and files on a person's
   computer never reach a runner chat.
+- **On the client: one name for a shared chat** (`private_servers/shared_titles.py`).
+  A folder session starts with the chat's name, or none while the chat has none, and
+  the same `POLL_SECONDS` pass then keeps the two the same: a name given or
+  generated here since they were last settled (the link's `title` and `named`) is
+  sent with `PATCH .../sessions/{session_id}`, or with `PATCH /folders/{id}` for a
+  chat shared on its own from here, and one the server got since is taken as a
+  rename. When both changed the server's stands. It does not wait for a turn to
+  end, and links a chat in its first turn on the folder's runner so its name is
+  seen from the start. A stand-in ("New Session", or the `Chat 22a09b` earlier
+  versions sent) is never sent or taken, so chats shared before this get their
+  names. Only its owner renames a chat shared on its own: another person's name
+  for it stays on their computer until the owner's next. An incognito or
+  temporary chat's name is never sent. A session without a name is listed under
+  who started it.
 
 ### Network isolation
 

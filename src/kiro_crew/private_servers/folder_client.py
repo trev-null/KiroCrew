@@ -142,6 +142,18 @@ async def create_session(url: str, token: str, folder_id: str, title: str = "") 
     return _field(payload, "session", status, "start folder session")
 
 
+async def rename_session(
+    url: str, token: str, folder_id: str, session_id: str, title: str
+) -> dict[str, Any]:
+    tail = "/sessions/" + quote(session_id, safe="")
+    status, payload = await _request(
+        "PATCH", url + _path(folder_id, tail), token=token, body={"title": title}
+    )
+    if status != 200:
+        raise _refused_with_message(status, payload, "rename folder session")
+    return _field(payload, "session", status, "rename folder session")
+
+
 async def list_entries(
     url: str, token: str, folder_id: str, session_id: str, after: int = 0
 ) -> list[dict[str, Any]]:
@@ -201,5 +213,6 @@ __all__ = [
     "list_sessions",
     "open_folder",
     "rename_folder",
+    "rename_session",
     "set_shares",
 ]

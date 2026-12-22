@@ -16,6 +16,8 @@ and never run again here.
 * The chat's own agent did not run those turns, so its next turn starts with them
   as background context (:meth:`IncomingTurns.admitted`), once.
 
+The same pass keeps the chat's name and its session's the same (:mod:`.shared_titles`).
+
 The marks are on the chat's link: ``seen``, the newest entry looked at, ``told``,
 the newest its agent was handed, and ``joined``, the newest there when the chat was
 opened on the session.
@@ -29,7 +31,7 @@ import logging
 import time
 from typing import Any, Iterable, Optional
 
-from kiro_crew.private_servers import folder_client, mirror, shares
+from kiro_crew.private_servers import folder_client, mirror, shared_titles, shares
 from kiro_crew.private_servers.client import ServerRefused
 
 logger = logging.getLogger(__name__)
@@ -130,6 +132,11 @@ def _takes_rows(state: Any, key: str, slot: Any) -> bool:
     )
 
 
+def _keeps_shared(slot: Any) -> bool:
+    """Whether anything of the chat may leave: an incognito or temporary one never does."""
+    return getattr(slot, "memory_mode", "persistent") not in ("incognito", "temporary")
+
+
 def context_text(rows: list[dict[str, Any]]) -> str:
     """The copied rows as background for this chat's agent, or ``""`` for none."""
     from kiro_crew.security import redact_credentials
@@ -172,6 +179,7 @@ class IncomingTurns:
         """One pass over every shared chat open here; how many rows were added."""
         if mirror.gated():
             return 0
+        await self._link_running()
         links = (await asyncio.to_thread(shares.links))["sessions"]
         folders: dict[tuple[str, str], list[tuple[str, dict[str, Any]]]] = {}
         for key, link in links.items():
@@ -193,6 +201,21 @@ class IncomingTurns:
             else:
                 added += result
         return added
+
+    async def _link_running(self) -> None:
+        """Link the chats in their first turn on a folder's runner to their session.
+
+        Posting that turn links them too, but only once it ends, and the people the
+        folder is shared with see the chat, by its name, from its start.
+        """
+        from kiro_crew.dashboard.chat_utils import effective_session_key
+
+        for key, slot in list(self._state._slots.items()):
+            if not slot.running or not _keeps_shared(slot):
+                continue
+            bound = await asyncio.to_thread(mirror.runner_target, effective_session_key(slot))
+            if bound is not None:
+                await asyncio.to_thread(shares.join_session, key, *bound)
 
     async def _pull_folder(
         self, server_id: str, folder_id: str, chats: list[tuple[str, dict[str, Any]]]
@@ -218,6 +241,12 @@ class IncomingTurns:
                     added += await self._pull_chat(
                         key, link, last_seq if isinstance(last_seq, int) else None, reach
                     )
+                    # The slot as it is after that wait, and a name needs no turn to end.
+                    slot = self._state._slots.get(key)
+                    if slot is not None and _keeps_shared(slot):
+                        await shared_titles.sync(
+                            self._state, slot, link, session.get("title"), reach
+                        )
         except (ServerRefused, OSError, asyncio.TimeoutError) as exc:
             wait = min(max(POLL_SECONDS, waited * 2), MAX_RETRY_SECONDS)
             self._retry[where] = (time.monotonic() + wait, wait)

@@ -8,8 +8,8 @@ the folder session's transcript (``private_crews.api_folder_entries``), so the
 people the folder is shared with see what happened, wherever the chat ran.
 
 A chat shared through its folder gets its own session of the remote folder on its
-first turn after the folder was shared, titled like the chat, and posts the
-rows its window already holds first. A failed post is logged and left: the next
+first turn after the folder was shared, titled like the chat
+(:mod:`.shared_titles` keeps the two the same), and posts the rows its window already holds first. A failed post is logged and left: the next
 turn posts what it missed (``through`` only moves on success).
 
 Rows a client wrote from the shared transcript itself (``meta.sharedEntry``, see
@@ -26,7 +26,7 @@ import hashlib
 import logging
 from typing import Any, Iterable, Optional
 
-from kiro_crew.private_servers import folder_client, shares
+from kiro_crew.private_servers import folder_client, shared_titles, shares
 from kiro_crew.private_servers.client import ServerRefused
 
 logger = logging.getLogger(__name__)
@@ -265,7 +265,7 @@ async def _target(
         if reach is None:
             return None
         made = await folder_client.create_session(
-            reach[0], reach[1], shared["folder"], (title or "Chat")[:120]
+            reach[0], reach[1], shared["folder"], shared_titles.session_title(title)
         )
         session = str(made.get("id") or "")
         await asyncio.to_thread(

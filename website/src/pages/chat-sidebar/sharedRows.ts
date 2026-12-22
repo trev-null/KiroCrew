@@ -59,7 +59,7 @@ function sharedRow(serverId: string, folderId: string, session: PrivateServerFol
     running: false,
     messages: session.turns,
     ...(session.last_active_at > 0 ? { last_turn_ts: new Date(session.last_active_at * 1000).toISOString() } : {}),
-    shared: { serverId, folderId, sessionId: session.id, by, container },
+    shared: { serverId, folderId, sessionId: session.id, title, by, container },
   }
 }
 
@@ -190,7 +190,7 @@ export function useSharedRows({ slots, folders, onSelectSlot }: {
       try {
         await placeSharedChat(queryClient, key, serverId, folderId, session)
         if (session) {
-          // The chat carries the shared session's name, as the sidebar lists it.
+          // The chat carries the shared session's name; one not named yet gets it later.
           if (title) await api.renameSlot(key, title)
           const { added } = await api.privateServerCatchUp(serverId, folderId, session, key)
           if (added || title) void dispatch(refreshSlot(key))
@@ -211,9 +211,9 @@ export function useSharedRows({ slots, folders, onSelectSlot }: {
   const openRow = useCallback((key: string): boolean => {
     const row = latest.current.rows.find(r => r.key === key)
     if (!row?.shared) return false
-    const { serverId, folderId, sessionId, container } = row.shared
+    const { serverId, folderId, sessionId, title, container } = row.shared
     if (!latest.current.isPending) {
-      mutate({ serverId, folderId, session: sessionId, title: row.title, localFolderId: isSharedFolderRowId(container) ? undefined : container })
+      mutate({ serverId, folderId, session: sessionId, title, localFolderId: isSharedFolderRowId(container) ? undefined : container })
     }
     return true
   }, [mutate])

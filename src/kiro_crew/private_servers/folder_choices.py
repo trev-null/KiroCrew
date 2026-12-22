@@ -19,7 +19,6 @@ once its first start has them.
 from __future__ import annotations
 
 import asyncio
-import hashlib
 import logging
 import re
 from dataclasses import replace
@@ -121,10 +120,6 @@ async def picker_rows() -> list[dict[str, object]]:
     return out
 
 
-def _title(session_key: str) -> str:
-    return "Chat " + hashlib.sha256(session_key.encode("utf-8")).hexdigest()[:6]
-
-
 async def prepare_folder_session(
     choices: Any, session_key: str, owner_key: str, choice_id_value: str
 ) -> Any:
@@ -167,9 +162,8 @@ async def prepare_folder_session(
             # A shared session holds one chat: whoever opens it talks in that one.
             folder_session = str(shared.get("id") or "")
         if owner_key == session_key and not is_session_key(folder_session):
-            made = await folder_client.create_session(
-                row["url"], token, folder_id, _title(session_key)
-            )
+            # Untitled: the chat's name follows once it has one (:mod:`.shared_titles`).
+            made = await folder_client.create_session(row["url"], token, folder_id)
             folder_session = str(made.get("id") or "")
             created = True
         if placement.get("lease") != lease_id or placement.get("session", "") != folder_session:

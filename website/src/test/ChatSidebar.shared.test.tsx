@@ -131,6 +131,25 @@ describe('shared chats and folders in the sessions list', () => {
     expect(await screen.findByTestId('shared-open-error')).toBeInTheDocument()
   })
 
+  it('opens a chat that has no name yet without naming it after who started it', async () => {
+    const renamed: unknown[] = []
+    let caughtUp = false
+    gatewayWithNewChat()(true)
+    server.use(
+      http.patch('*/api/chat/slots/:slot/title', async ({ request }) => { renamed.push(await request.json()); return HttpResponse.json({ ok: true }) }),
+      http.post('*/catch-up', () => { caughtUp = true; return HttpResponse.json({ added: 0 }) }),
+    )
+    renderSidebar({ shared: [folder({})], sessions: [session('fs-new', SITE, '')] })
+    // The folder names its owner too, and is drawn before its chats are read.
+    fireEvent.click(await waitFor(() => {
+      const row = screen.getAllByText('Ada').map(el => el.closest<HTMLElement>('[data-row-identity], [data-session-row]')).find(Boolean)
+      expect(row).toBeTruthy()
+      return row!
+    }))
+    await waitFor(() => expect(caughtUp).toBe(true))
+    expect(renamed).toEqual([])
+  })
+
   it('draws a folder someone shared as a folder, with its chats and the ones opened from it', async () => {
     const { container } = renderSidebar({
       slots: [chat('a', 'Opened from it')],
