@@ -27,7 +27,8 @@ CREATE TABLE IF NOT EXISTS lease_suspensions (
     state TEXT NOT NULL,
     wanted INTEGER NOT NULL DEFAULT 0,
     changed_at REAL NOT NULL,
-    run_since REAL NOT NULL DEFAULT 0
+    run_since REAL NOT NULL DEFAULT 0,
+    kept_until REAL NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS lease_suspensions_pool ON lease_suspensions (pool_id);
 """
@@ -60,6 +61,8 @@ class Suspension:
     changed_at: float
     #: When the sandbox last came back; 0 before it first does.
     run_since: float
+    #: Until when the provider was asked to keep the paused sandbox.
+    kept_until: float
 
 
 def _suspension(row: sqlite3.Row) -> Suspension:
@@ -72,6 +75,7 @@ def _suspension(row: sqlite3.Row) -> Suspension:
         wanted=bool(row["wanted"]),
         changed_at=row["changed_at"],
         run_since=row["run_since"],
+        kept_until=row["kept_until"],
     )
 
 
@@ -134,6 +138,19 @@ class SuspensionRecords:
                 (lease_id, QUIETING, PAUSING),
             )
             > 0
+        )
+
+    def keep_suspension(self, lease_id: str, until: float) -> None:
+        """Note until when the provider keeps the lease's paused sandbox."""
+        self._run(
+            "UPDATE lease_suspensions SET kept_until = ? WHERE lease_id = ?", (until, lease_id)
+        )
+
+    def give_back_suspension_time(self, db: sqlite3.Connection, seconds: float) -> None:
+        """Move every step's start on by ``seconds`` no server ran, in ``db``'s transaction."""
+        db.execute(
+            "UPDATE lease_suspensions SET changed_at = MIN(changed_at + ?, MAX(changed_at, ?))",
+            (seconds, self.clock()),
         )
 
     def delete_suspension(self, lease_id: str) -> bool:

@@ -98,7 +98,7 @@ async def test_a_hold_ending_purges_and_retires_the_runner_and_the_scaler_ends_i
             assert folder.is_dir()
 
             # Idle release and the hold: the runner and its folder stay.
-            w.clock.now += 31 * 60
+            w.pass_time(31 * 60)
             await agent.cycle(http, wait=0)  # seen, so not lost
             w.leases.sweep()
             _s, body, _ = await w.ada.get(f"/api/v1/leases/{lease['id']}")
@@ -109,7 +109,7 @@ async def test_a_hold_ending_purges_and_retires_the_runner_and_the_scaler_ends_i
             assert runner is not None and not runner.retiring and not runner.draining
 
             # The hold ends: lease_end carries the purge and the runner retires.
-            w.clock.now += 31 * 60
+            w.pass_time(31 * 60)
             await agent.cycle(http, wait=0)
             w.leases.sweep()
             queued = w.ctx.store.claim_work(agent.runner_id)
@@ -138,7 +138,7 @@ async def test_a_hold_ending_purges_and_retires_the_runner_and_the_scaler_ends_i
             assert await again.run(http) == 0
             assert again.runner_id == ""
 
-        w.clock.now += RETIRED_KEEP_SECONDS + 1
+        w.pass_time(RETIRED_KEEP_SECONDS + 1)
         w.leases.sweep()
         assert w.ctx.store.runner(agent.runner_id) is None
     actions = [e.action for e in w.ctx.store.audit_entries()]

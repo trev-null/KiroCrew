@@ -12,6 +12,7 @@ import struct
 from dataclasses import replace
 from pathlib import Path
 from typing import Any, Optional
+from unittest.mock import MagicMock
 
 import aiohttp
 import pytest
@@ -681,7 +682,7 @@ async def test_the_e2b_client_speaks_to_a_self_hosted_service_by_its_names() -> 
 
 @pytest.mark.asyncio
 async def test_the_loop_keeps_one_pinned_session_per_pin() -> None:
-    runners = CloudRunners(ctx=None)  # type: ignore[arg-type]  # only its sessions are used
+    runners = CloudRunners(ctx=MagicMock())  # only its sessions are used
     hosted = cloud.parse_settings({"template": "t"})
     space = cloud.parse_settings(
         {"template": "t", "api_url": "http://api.local.e2b.test:28080", "connect_to": "127.0.0.1"}

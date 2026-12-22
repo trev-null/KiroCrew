@@ -95,7 +95,7 @@ async def test_a_runner_back_from_lost_clears_its_failed_leases_folders(tmp_path
             assert (home / TMP_DIR).is_dir()
 
             # Unseen past the limit, its lease fails with no lease_end queued.
-            w.clock.now += RUNNER_LOST_SECONDS + 1
+            w.pass_time(RUNNER_LOST_SECONDS + 1)
             w.leases.sweep()
             failed = w.ctx.store.runner_lease(lease["id"])
             assert failed is not None and failed.end_reason == "runner_lost"

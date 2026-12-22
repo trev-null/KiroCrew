@@ -164,7 +164,7 @@ class Suspender:
         runner = store.runner(lease.runner_id)
         if not box_id or runner is None:
             return None
-        if self.ctx.clock() - runner.last_seen_at > ONLINE_SECONDS:
+        if self.leases.lead.unseen(runner.last_seen_at) > ONLINE_SECONDS:
             return None
         moved = store.update_lease(
             lease.id,
@@ -416,16 +416,25 @@ class Suspender:
         elif row.state == PAUSING:
             if box is None or not box.paused:
                 await provider.pause(row.sandbox_id)
-            await self._keep(provider, row, settings)
+            await self._keep(provider, row, now + settings.suspend_days * DAY_SECONDS)
             self._parked(row, settings)
-        elif row.state == SUSPENDED and now - row.changed_at > SETTLE_SECONDS:
+        elif row.state == SUSPENDED:
+            settled = now - row.changed_at > SETTLE_SECONDS
             if box is None:
-                if await _gone(provider, row.sandbox_id):
+                if settled and await _gone(provider, row.sandbox_id):
                     self._fail(row, GONE_DETAIL)
-            elif not box.paused:
+                return False
+            if not box.paused:
+                if not settled:
+                    return False
                 await provider.pause(row.sandbox_id)
-                await self._keep(provider, row, settings)
+            lease = store.runner_lease(row.lease_id)
+            # The lease may be parked for longer than the provider was told: time the
+            # server was off is given back to it, and a failed resume starts it over.
+            if lease is not None and lease.parked_until > row.kept_until:
+                await self._keep(provider, row, lease.parked_until)
         elif row.state == RESUMING:
+            store.keep_suspension(row.lease_id, 0)
             await provider.connect(row.sandbox_id, cloud.KEEPALIVE_SECONDS)
             # A provider may keep the longer window it had while paused.
             await provider.extend(row.sandbox_id, cloud.KEEPALIVE_SECONDS)
@@ -436,15 +445,18 @@ class Suspender:
             return True
         return False
 
-    async def _keep(
-        self, provider: SuspendProvider, row: Suspension, settings: CloudSettings
-    ) -> None:
-        """Have the provider keep the paused sandbox as long as its lease; best effort."""
-        seconds = int(settings.suspend_days * DAY_SECONDS) + RETENTION_SLACK_SECONDS
+    async def _keep(self, provider: SuspendProvider, row: Suspension, until: float) -> None:
+        """Have the provider keep the paused sandbox past ``until``; best effort."""
+        now = self.ctx.clock()
+        seconds = max(0, int(until - now)) + RETENTION_SLACK_SECONDS
         try:
             await provider.keep_paused(row.sandbox_id, seconds)
         except ProviderError as exc:
             logger.warning("sandbox %s: its time paused was not set (%s)", row.sandbox_id, exc)
+            if not exc.status or exc.status >= 500:
+                # Asked again on the next pass.
+                return
+        self.ctx.store.keep_suspension(row.lease_id, now + seconds)
 
     def _overdue(self, row: Suspension, settings: CloudSettings, why: str) -> None:
         """Give up on a step that has taken too long."""

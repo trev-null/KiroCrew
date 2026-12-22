@@ -119,7 +119,7 @@ class Cloud:
         """Release the chat's lease and let its hold run out."""
         box_id = self.box_of(lease_id)
         await self.w.ada.post(f"/api/v1/leases/{lease_id}/release", {})
-        self.w.clock.now += 31 * 60
+        self.w.pass_time(31 * 60)
         await self.cycle(box_id)
         self.w.leases.sweep()
 
@@ -241,7 +241,7 @@ async def test_a_chat_left_open_comes_back_with_its_files_and_the_sign_in_of_now
         assert c.service.status[c.pool_id].suspended == 1
 
         # A day asleep: neither the silent runner nor its sandbox is cleaned up.
-        c.w.clock.now += DAY
+        c.w.pass_time(DAY)
         c.w.leases.sweep()
         await c.service.pass_once()
         assert c.fake.killed == [] and len(c.fake.runs) == 1
@@ -299,7 +299,7 @@ async def test_a_suspended_chat_is_purged_after_its_days_or_when_it_is_ended(
         first, _ = await c.ask()
         box_id = c.box_of(first)
         await c.suspend(first)
-        c.w.clock.now += 2 * DAY + 1
+        c.w.pass_time(2 * DAY + 1)
         c.w.leases.sweep()
         assert c.lease(first).end_reason == suspend.END_SUSPEND_EXPIRED
         await c.service.pass_once()
@@ -383,7 +383,7 @@ async def test_a_provider_that_does_not_answer_is_asked_again_and_loses_no_files
         await c.w.ada.post(f"/api/v1/leases/{lease_id}/resume", {})
         await c.service.pass_once()
         assert c.lease(lease_id).state == "starting"
-        c.w.clock.now += suspend.PROVIDER_SECONDS + 1
+        c.w.pass_time(suspend.PROVIDER_SECONDS + 1)
         c.w.leases.sweep()
         await c.service.pass_once()
         # Parked again with its sandbox, to be tried again later.
@@ -430,6 +430,35 @@ async def test_turning_the_pool_off_ends_what_is_suspended_in_it(tmp_path: Path)
 
 
 @pytest.mark.asyncio
+async def test_time_the_server_was_off_costs_a_suspended_chat_nothing(tmp_path: Path) -> None:
+    async with cloud_pool(tmp_path) as c:
+        asleep, _ = await c.ask()
+        await c.suspend(asleep)
+        going, _ = await c.ask()
+        box_id = c.box_of(going)
+        await c.go_idle(going)
+        await c.w.leases.tick()
+        await c.service.tick()
+        until = c.lease(asleep).parked_until
+        c.fake.calls.clear()
+
+        # Off for a day, or a computer that slept.
+        c.w.clock.now += DAY
+        await c.w.leases.tick()
+        await c.service.tick()
+        assert c.lease(asleep).parked_until > until + DAY - 600
+        # The provider is told of the longer wait, once.
+        assert c.fake.calls == [("keep", c.fake.runs[0][0])]
+        await c.service.tick()
+        assert len(c.fake.calls) == 1
+        # The chat being suspended still has its minutes to stop its agents.
+        assert c.lease(going).state == "saving"
+        await c.cycle(box_id)
+        await c.service.tick()
+        assert c.lease(going).state == "parked" and c.fake.killed == []
+
+
+@pytest.mark.asyncio
 async def test_a_chat_in_use_at_its_sandboxes_lifetime_is_suspended_not_killed(
     tmp_path: Path,
 ) -> None:
@@ -438,7 +467,7 @@ async def test_a_chat_in_use_at_its_sandboxes_lifetime_is_suspended_not_killed(
         box_id = c.box_of(lease_id)
         client = await _open_chat(c, lease_id, secret)
         await client.send_str(_acp(2, "session/prompt", hang=True))
-        c.w.clock.now += 3600 - suspend.LIFETIME_MARGIN_SECONDS + 1
+        c.w.pass_time(3600 - suspend.LIFETIME_MARGIN_SECONDS + 1)
         await c.cycle(box_id)
         await c.service.pass_once()
         assert c.lease(lease_id).state == "saving"
@@ -448,11 +477,11 @@ async def test_a_chat_in_use_at_its_sandboxes_lifetime_is_suspended_not_killed(
         await c.service.pass_once()
         assert c.lease(lease_id).state == "parked"
         # Back, it runs a lifetime of its own, whatever the provider says it started at.
-        c.w.clock.now += 3600
+        c.w.pass_time(3600)
         await c.w.ada.post(f"/api/v1/leases/{lease_id}/resume", {})
         await c.service.pass_once()
         await c.cycle(box_id)
-        c.w.clock.now += 60
+        c.w.pass_time(60)
         await c.cycle(box_id)
         await c.service.pass_once()
         assert c.lease(lease_id).state == "active" and c.fake.killed == []
