@@ -12,7 +12,7 @@ supersedes: []
 superseded-by: []
 ---
 
-# RFC: Crew Anywhere -- Branding and Embedding
+# RFC: Crew Anywhere -- Branding and Embed
 
 - Status: `draft`. Acceptance requested from a maintainer. Nothing of it is on
   main at `cb92d48181`. A reference implementation exists on a fork
@@ -23,7 +23,7 @@ superseded-by: []
 - Upstream code read at `cb92d48181`. The fork's code is cited by symbol at
   `d22a597e6`.
 - Two halves, one name. **Branding** changes how a Crew's dashboard looks.
-  **Embedding** lets another web console frame chosen dashboard components. Each
+  **Embed** lets another web console frame chosen dashboard components. Each
   half ships and can be refused on its own.
 
 ## 1. Summary
@@ -39,9 +39,9 @@ forking the frontend.
   The served `index.html` and `manifest.json` are patched before the dashboard
   holds a token, so the tab, icon and installed app show the brand from the first
   paint.
-- **Embedding** (`dashboard.embedding`, off by default): an owner lists the
+- **Embed** (`dashboard.embedding`, off by default): an owner lists the
   origins that may frame the Crew and the components they may show (`chat`,
-  `sessions`, `settings`, `projects`, `channels`). The embedding product's
+  `sessions`, `settings`, `projects`, `channels`). The embedding console's
   backend holds a host key, mints a short-lived link per page load, and frames
   `/embed/<component>`. The frame and the host talk over a versioned
   `postMessage` protocol, `kirocrew-embed/1`, wrapped by a small SDK
@@ -82,7 +82,7 @@ its own name and help desk.
    built.
 3. An external console can frame a listed component, for its own signed-in user,
    without ever holding a long-lived Crew credential.
-4. Embedding cannot reach the owner-admin surface, cannot outlive the owner's
+4. Embed cannot reach the owner-admin surface, cannot outlive the owner's
    decision to stop it, and never widens framing for a request it did not sign.
 5. The host can theme the frame and react to it (size, navigation, turn state)
    through a documented, versioned protocol.
@@ -140,7 +140,7 @@ its own name and help desk.
 - **UI.** Settings > Branding (owner only) with a live preview and a navigation
   checklist from the surface registry.
 
-### 6.2 Embedding
+### 6.2 Embed
 
 - **Off by default.** With `dashboard.embedding.enabled` false nothing can be
   minted, every embed session ends at its next request, and no response gains a
@@ -160,7 +160,7 @@ its own name and help desk.
 - **Cookies.** Embed cookies are `SameSite=None; Secure; Partitioned` over HTTPS,
   so a third-party frame can send them in a browser that partitions storage. Non-
   embed cookies are unchanged. Cross-site embedding requires HTTPS.
-- **Revocation.** Turning embedding off, removing an origin, disabling a component
+- **Revocation.** Turning Embed off, removing an origin, disabling a component
   or deleting a host ends every affected session at its next request or refresh,
   with no token list to revoke. The whole chain has a hard TTL ceiling.
 - **Frame.** `website/src/embed/EmbedShell.tsx` reads `/api/embed/context` once,
@@ -212,7 +212,7 @@ leaves; `test_sandbox_governance_mask.py` places each in exactly one disposition
 | 0 | This document and its index row. | Accepted, or the open questions answered. |
 | 1 | Branding: config, routes, assets, the shell and manifest patch, the runtime name, Settings > Branding. | With Branding inactive the shell and manifest equal the built files byte for byte; an SVG upload is 415; a teammate's `PUT` is 403; the sandbox cannot write `white_label/`. |
 | 2 | Brand accent and theme lock. | The accent meets the contrast floor in both modes for every `#rrggbb`; High Contrast is untouched; a locked theme refuses a mode change and accepts the same values re-sent. |
-| 3 | Embedding: config, catalogue, owner mint, scope, framing, cookies, revocation, `/embed/*`, protocol. | An owner-admin route is 403 `embed_scope` from an embed session in every middleware branch; removing the origin ends the session at the next request; no response outside an embed session gains a frame ancestor. |
+| 3 | Embed: config, catalogue, owner mint, scope, framing, cookies, revocation, `/embed/*`, protocol. | An owner-admin route is 403 `embed_scope` from an embed session in every middleware branch; removing the origin ends the session at the next request; no response outside an embed session gains a frame ancestor. |
 | 4 | Host keys, `kirocrew embed`, the SDK package. | A host key mints only for its own origins; deleting the host ends its sessions; the SDK's protocol copy equals the frame's (parity test). |
 
 Phases 1 and 3 are independent of each other.
@@ -224,7 +224,7 @@ Phases 1 and 3 are independent of each other.
   operator configuration, the same class as `/api/theme/boot`.
 - **A theme pack carrying the name.** Theme packs are per-person looks; a product
   name is per-Crew, before sign-in, and must reach the served manifest.
-- **Embedding with the owner's dashboard token.** Rejected: it hands a long-lived
+- **Embed with the owner's dashboard token.** Rejected: it hands a long-lived
   owner credential to a third party's browser, and nothing could narrow or revoke
   it per host.
 - **Web components instead of frames.** They would run the dashboard's code in the
@@ -249,7 +249,7 @@ Phases 1 and 3 are independent of each other.
    on what versioning tie to the protocol version?
 5. **The name.** "Crew Anywhere" is the umbrella; the code keeps descriptive
    names (`white_label`, `embedding`). Is a user-facing umbrella name wanted at all,
-   or should the dashboard say only "Branding" and "Embedding"?
+   or should the dashboard say only "Branding" and "Embed"?
 
 ## 12. Testing and verification
 

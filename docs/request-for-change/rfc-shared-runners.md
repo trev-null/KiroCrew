@@ -31,7 +31,7 @@ the agent stops, and a team has no way to offer its people a shared set of
 machines to run agents on.
 
 This RFC adds **runners**. A runner is a machine, container or cloud sandbox
-running `kirocrew private-crews runner`. It dials out to a **server** the
+running `kirocrew private-crews runner`. It dials out to a **Kiro Crew Server** the
 organization hosts itself (`kirocrew private-crews serve`), and the server lends
 it to people as **leases**. In a person's Kiro Crew, the server is one more
 Session Environments provider: they pick where a chat runs, and the chat's agent
@@ -173,7 +173,7 @@ then delete them. Administrators set each limit, and a person can only shorten t
 runner pool with the defaults, an agent that finishes at midnight has its lease ended
 about 90 minutes later. If the person's computer was off, that deletes both the files
 and the reply before they saw either. An administrator avoids it today by turning on
-snapshots or longer holds. The default needs a decision (open question 8).
+snapshots or longer holds. The default needs a decision (open question 7).
 
 #### Sharing sessions
 
@@ -225,7 +225,7 @@ a person does not take back what they have already received.
 
 | Term | Meaning |
 |---|---|
-| Server | `kirocrew private-crews serve`, one process with one SQLite database. |
+| Server | Kiro Crew Server: `kirocrew private-crews serve`, one process with one SQLite database. |
 | Member | A person the server knows, keyed by identity provider, issuer and subject. |
 | Client | A person's own gateway, connected to a server with a member token. |
 | Runner | A machine, container or cloud sandbox running `kirocrew private-crews runner`. |
@@ -265,7 +265,7 @@ a gateway that is asleep does not run. The cost is stated here so it can be judg
 Because the harness is the runner's, this works with any harness, where the
 workspace-tool route needs KAS.
 
-### 5.2 The server
+### 5.2 Kiro Crew Server
 
 The server signs people in, keeps pools, leases and shares, and passes frames
 between two WebSockets. It runs no agent and hosts no Crew. Server code is under
@@ -675,12 +675,9 @@ Phases 1 to 3 are the smallest useful set. 4 and 5 build on 3, 6 on 5, 7 on 3, a
    one-lease runner?
 6. **Should sharing say that prompts and replies go to the server** before the first
    post, or is choosing *Share* enough? Proposed: say it.
-7. **What is it called?** The fork says "Private Shared Crews" in commands and docs
-   and "Kiro Crew Server" in Settings, but the server hosts no Crew. This
-   document says "shared runners" and "server" until a name is chosen.
-8. **How long should data live by default** (2.3)? Proposed: turn snapshots on, so
+7. **How long should data live by default** (2.3)? Proposed: turn snapshots on, so
    work finished overnight survives to the next day; give shared transcripts an
    administrator-set limit; and delete a member's sign-ins and secrets when they are
    disabled.
-9. **May people in a shared folder share one container** (2.3), or must each
+8. **May people in a shared folder share one container** (2.3), or must each
    participant's agent get its own user or container before phase 8 ships?
