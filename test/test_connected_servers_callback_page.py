@@ -36,8 +36,7 @@ def test_a_missing_server_name_reads_as_the_server() -> None:
 
 
 @pytest.mark.asyncio
-async def test_the_policy_admits_exactly_the_pages_own_script(monkeypatch) -> None:
-    monkeypatch.setattr(page, "_product_name", lambda: "Kiro Crew")
+async def test_the_policy_admits_exactly_the_pages_own_script() -> None:
     resp = await page.callback_page(
         "connected", "Acme Crews", headers={"Cache-Control": "no-store"}
     )

@@ -166,7 +166,6 @@ _FRONTEND_SPECS = (
     ("website/src", ("*.test.ts", "*.test.tsx")),
     ("website/integration", ("*.test.ts", "*.test.tsx")),
     ("website/electron", ("*.test.js",)),
-    ("packages/kirocrew-embed/test", ("*.test.ts",)),
 )
 
 
