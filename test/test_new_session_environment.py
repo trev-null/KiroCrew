@@ -116,6 +116,66 @@ def test_a_created_session_runs_where_its_creator_does(
     assert payload["environment"] == (want_placement.get("label") or want_profile)
 
 
+def test_a_session_can_start_in_a_copy_of_its_creators_sandbox(tmp_path):
+    state = _make_state(tmp_path)
+    placement = {"server": "ps-0123456789ab", "lease": "l-parent", "label": "Linux on Acme"}
+    caller = _caller_on(state, RUNNER_TYPE, POOL, placement)
+
+    status, payload = _create(state, caller, {"fork_sandbox": True})
+
+    assert status == 200, payload
+    assert payload["fork_sandbox"] is True
+    child = state.get_slot(payload["target"])
+    key = effective_session_key(child)
+    # The lease to copy, never as the child's own.
+    want = {"label": "Linux on Acme", "fork_from": "l-parent"}
+    assert _row(child) == ((RUNNER_TYPE, key, POOL), want)
+    # A session that copy opens in the ordinary way copies nothing.
+    status, payload = _create(state, child)
+    assert status == 200, payload
+    assert _row(state.get_slot(payload["target"]))[1] == {"label": "Linux on Acme"}
+
+
+@pytest.mark.parametrize(
+    "where",
+    [
+        pytest.param(None, id="this-machine"),
+        pytest.param((RUNNER_TYPE, POOL, {}), id="not-placed-yet"),
+        pytest.param((SHARED_FOLDER, FOLDER, {"lease": "l-1"}), id="shared-folder"),
+        pytest.param(("dev", "coder", {}), id="saved-environment"),
+    ],
+)
+@pytest.mark.parametrize("dry_run", [True, False])
+def test_a_session_with_no_sandbox_of_its_own_has_none_to_copy(tmp_path, where, dry_run):
+    state = _make_state(tmp_path)
+    caller = _caller_on(state, *where) if where else state.get_or_create_slot("chat-1")
+    before = state.live_slot_count()
+
+    status, payload = _create(state, caller, {"fork_sandbox": True, "dry_run": dry_run})
+
+    assert (status, payload["code"]) == (409, "fork_unsupported")
+    assert state.live_slot_count() == before
+
+
+@pytest.mark.parametrize(
+    "body, code",
+    [
+        pytest.param({"fork_sandbox": "yes"}, None, id="not-a-boolean"),
+        pytest.param({"fork_sandbox": True, "crew": "ops"}, "fork_with_crew", id="with-a-crew"),
+    ],
+)
+def test_a_copy_that_cannot_be_read_or_kept_apart_is_refused(tmp_path, body, code):
+    state = _make_state(tmp_path)
+    caller = _caller_on(state, RUNNER_TYPE, POOL, {"lease": "l-parent"})
+    before = state.live_slot_count()
+
+    status, payload = _create(state, caller, body)
+
+    assert status == 400, payload
+    assert code is None or payload["code"] == code
+    assert state.live_slot_count() == before
+
+
 def test_a_session_created_from_a_local_chat_stays_local(tmp_path):
     state = _make_state(tmp_path)
     caller = state.get_or_create_slot("chat-1")

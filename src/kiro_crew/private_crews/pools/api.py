@@ -47,7 +47,7 @@ from kiro_crew.private_crews.pools import (
     streams,
 )
 from kiro_crew.private_crews.pools.cloud_sandboxes import TOKEN_NAME_PREFIX as CLOUD_TOKEN_PREFIX
-from kiro_crew.private_crews.pools.lease_access import SECRET_PARAMETER, owned_lease
+from kiro_crew.private_crews.pools.lease_access import SECRET_PARAMETER, lease_opened, owned_lease
 from kiro_crew.private_crews.pools.leases import (
     END_CANCELLED,
     MAX_COMMAND_CHARS,
@@ -55,6 +55,7 @@ from kiro_crew.private_crews.pools.leases import (
     ONLINE_SECONDS,
     LeaseError,
     LeaseService,
+    Requested,
     admits,
     pool_settings,
 )
@@ -153,6 +154,13 @@ LEASE_BODY: dict[str, Any] = {
         },
         "label": {"type": "string", "maxLength": 120},
         "parent_id": {"type": "string", "maxLength": 40},
+        "fork_from": {
+            "type": "string",
+            "maxLength": 40,
+            "description": "One of your active workspace leases on a cloud sandbox: start on a"
+            " copy of that sandbox's disk, in that lease's pool, instead of an empty one."
+            f" Send that lease's exec_secret as {LEASE_SECRET_HEADER}.",
+        },
     },
 }
 PREVIEW_BODY: dict[str, Any] = {
@@ -365,7 +373,10 @@ def _lease_view(ctx: ServerContext, lease: RunnerLease) -> dict[str, Any]:
     view["pool_name"] = pool.name if pool else None
     view["runner_name"] = runner.name if runner else None
     view["runner_facts"] = runner.facts if runner else None
-    view["availability"] = _availability(ctx, lease)
+    fork = store.lease_fork(lease.id)
+    view["forked_from"] = fork.source_lease_id if fork else None
+    # A lease waiting for its copy waits on no runner of the pool's.
+    view["availability"] = None if fork and fork.open else _availability(ctx, lease)
     return view
 
 
@@ -707,6 +718,8 @@ async def request_lease(request: web.Request) -> web.Response:
     body = await read_body(request, LEASE_BODY)
     service = leases_of(ctx)
     try:
+        if body.get("fork_from"):
+            return await _fork_lease(request, body)
         made = await service.request(
             member,
             kind=body["kind"],
@@ -719,6 +732,10 @@ async def request_lease(request: web.Request) -> web.Response:
         )
     except LeaseError as exc:
         raise _from_lease_error(exc) from None
+    return await _requested(ctx, made)
+
+
+async def _requested(ctx: ServerContext, made: Requested) -> web.Response:
     return json_ok(
         {
             "lease": await call(ctx, _lease_view, ctx, made.lease),
@@ -727,6 +744,25 @@ async def request_lease(request: web.Request) -> web.Response:
         },
         created=True,
     )
+
+
+async def _fork_lease(request: web.Request, body: dict[str, Any]) -> web.Response:
+    """A lease on a copy of ``fork_from``'s sandbox, for whoever holds that lease's secret."""
+    ctx = ctx_of(request)
+    if body["kind"] != "workspace":
+        raise ApiError(400, "invalid_request", "Only a workspace lease starts as a copy.")
+    source = await lease_opened(request, body["fork_from"])
+    made = await leases_of(ctx).fork(
+        member_of(request),
+        source.id,
+        hold_minutes=body.get("hold_minutes"),
+        idle_minutes=body.get("idle_minutes"),
+        label=str(body.get("label") or ""),
+    )
+    cloud = api_cloud.service_of(ctx)
+    if cloud is not None:
+        cloud.wake()
+    return await _requested(ctx, made)
 
 
 async def _lease(request: web.Request, *, folder_readers: bool = False) -> RunnerLease:
@@ -1032,6 +1068,8 @@ ROUTES: list[Route] = [
             "exec_secret is shown once: the caller keeps it and sends it as"
             f" {LEASE_SECRET_HEADER} to work in the lease (commands, files, streams,"
             " sessions). 409 unsatisfiable names what no runner in the pools has."
+            " With fork_from, 409 fork_unsupported when that lease's sandbox cannot be"
+            " copied and fork_limit when it, the pool or you may have no more."
         ),
         tag="pools",
         body=LEASE_BODY,

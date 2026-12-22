@@ -144,6 +144,19 @@ class Suspender:
             row.runner_id for row in self.ctx.store.suspensions() if row.state in SUSPENSION_BUSY
         }
 
+    def asleep(self, pool_id: str) -> set[str]:
+        """The pool's sandboxes that are suspended, or on their way there or back."""
+        return {
+            row.sandbox_id
+            for row in self.ctx.store.suspensions(pool_id)
+            if row.state in SUSPENSION_BUSY
+        }
+
+    def being_copied(self, lease: RunnerLease) -> bool:
+        """Whether another lease waits for a copy of ``lease``'s sandbox (:mod:`.cloud_forks`)."""
+        sources = self.ctx.store.forking_sources()
+        return bool(sources) and self.sandbox_of(lease) in sources
+
     def excuses(self, lease: RunnerLease, now: float) -> bool:
         """Whether a silent runner is expected of this placed lease."""
         row = self.held_back(lease.id)
@@ -162,7 +175,7 @@ class Suspender:
             return None
         box_id = self.sandbox_of(lease)
         runner = store.runner(lease.runner_id)
-        if not box_id or runner is None:
+        if not box_id or runner is None or self.being_copied(lease):
             return None
         if self.leases.lead.unseen(runner.last_seen_at) > ONLINE_SECONDS:
             return None

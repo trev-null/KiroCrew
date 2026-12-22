@@ -317,6 +317,10 @@ LEASE = _obj(
         "runner_id": _NULL_STR,
         "runner_name": _NULL_STR,
         "runner_facts": {"type": ["object", "null"]},
+        "forked_from": {
+            "type": ["string", "null"],
+            "description": "The lease whose sandbox this one's was copied from.",
+        },
         "availability": {
             "type": ["object", "null"],
             "description": "While the lease waits: the first pool it asked for, how many "

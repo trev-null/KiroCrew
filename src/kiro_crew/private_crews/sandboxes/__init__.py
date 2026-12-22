@@ -47,7 +47,7 @@ def install(app: web.Application, ctx: ServerContext) -> None:
     TransferRunnerApi(ctx).install(app)
     MetricsExport(ctx).install(app)
     # Pools an admin pointed at a cloud sandbox provider get their runners from it.
-    cloud_runners = CloudRunners(ctx)
+    cloud_runners = CloudRunners(ctx, leases)
     ctx.extras[CLOUD_KEY] = cloud_runners
 
     async def on_startup(_app: web.Application) -> None:

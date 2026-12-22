@@ -140,12 +140,23 @@ def demand_of(ctx: ServerContext, pool_id: str) -> Optional[model.Demand]:
     settings = pool_settings(pool)
     counts = store.lease_counts().get(pool_id, {})
     now = ctx.clock()
-    runners = [r for r in store.runners() if r.pool_id == pool_id and r.status == "active"]
+    # A lease on a copied sandbox has its runner made for it (``cloud_forks``): it
+    # asks the pool for none, and that runner serves nobody else.
+    copies = set(store.fork_runners().values())
+    for fork in store.open_forks(pool_id):
+        lease = store.runner_lease(fork.lease_id)
+        if lease is not None and counts.get(lease.state):
+            counts[lease.state] -= 1
+    runners = [
+        r
+        for r in store.runners()
+        if r.pool_id == pool_id and r.status == "active" and r.id not in copies
+    ]
     online = [r for r in runners if now - r.last_seen_at <= ONLINE_SECONDS]
     busy = {
         lease.runner_id
         for lease in store.runner_leases(pool_id=pool_id, states=LEASE_PLACED, limit=10000)
-    }
+    } - copies
     return model.demand(
         settings,
         active=counts.get(LEASE_ACTIVE, 0) + counts.get(LEASE_STARTING, 0),

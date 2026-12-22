@@ -9,16 +9,16 @@ from __future__ import annotations
 
 import json
 import struct
-from dataclasses import replace
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any
 from unittest.mock import MagicMock
 
 import aiohttp
 import pytest
 from aiohttp import web
 from aiohttp.test_utils import TestServer
-from private_crews_pool_helpers import LINUX, World, pool_of, world
+from private_crews_cloud_helpers import FakeProvider, audit_rows, cloud_service, put_cloud
+from private_crews_pool_helpers import LINUX, pool_of, world
 
 from kiro_crew.private_crews.pools import cloud_sandboxes as cloud
 from kiro_crew.private_crews.pools.cloud_e2b import (
@@ -30,14 +30,12 @@ from kiro_crew.private_crews.pools.cloud_e2b import (
 )
 from kiro_crew.private_crews.pools.cloud_runners import (
     ENROLLMENT_TOKEN_ENV,
-    EXTRA_KEY,
     CloudRunners,
     server_tag,
 )
 from kiro_crew.private_crews.pools.cloud_sandboxes import (
     BOOT_GRACE_SECONDS,
     KEEPALIVE_SECONDS,
-    CloudSettings,
     Sandbox,
     SandboxRunner,
 )
@@ -235,99 +233,14 @@ def test_the_runner_command_carries_no_token_and_names_the_sandbox() -> None:
 # -- the loop in a server -------------------------------------------------------------------
 
 
-class FakeProvider:
-    """A provider holding sandboxes in memory; one per test, shared by every pool."""
-
-    def __init__(self) -> None:
-        self.boxes: dict[str, tuple[Sandbox, dict[str, str]]] = {}
-        self.runs: list[tuple[str, str, dict[str, str]]] = []
-        self.killed: list[str] = []
-        self.keys: list[str] = []
-        self.exit_code = 0
-        #: The suspend and resume calls, in order, and the error the next ones raise.
-        self.calls: list[tuple[str, str]] = []
-        self.fails: dict[str, Exception] = {}
-        self._n = 0
-
-    def __call__(self, _http: Any, _settings: CloudSettings, key: str) -> "FakeProvider":
-        self.keys.append(key)
-        return self
-
-    async def list(self, metadata: dict[str, str]) -> list[Sandbox]:
-        return [b for b, tags in self.boxes.values() if tags == metadata]
-
-    async def create(
-        self, metadata: dict[str, str], timeout_seconds: int, now: float
-    ) -> tuple[Sandbox, str, str]:
-        self._n += 1
-        box = Sandbox(id=f"sbx{self._n}", started_at=now, end_at=now + timeout_seconds)
-        self.boxes[box.id] = (box, dict(metadata))
-        return box, "e2b.app", "envd-token"
-
-    async def extend(self, sandbox_id: str, seconds: int) -> None:
-        pass
-
-    async def kill(self, sandbox_id: str) -> None:
-        self.killed.append(sandbox_id)
-        self.boxes.pop(sandbox_id, None)
-
-    def _call(self, name: str, sandbox_id: str, paused: Optional[bool] = None) -> None:
-        self.calls.append((name, sandbox_id))
-        if name in self.fails:
-            raise self.fails[name]
-        if sandbox_id not in self.boxes:
-            raise ProviderError("no such sandbox", 404)
-        if paused is not None:
-            box, tags = self.boxes[sandbox_id]
-            self.boxes[sandbox_id] = (replace(box, paused=paused), tags)
-
-    async def pause(self, sandbox_id: str) -> None:
-        self._call("pause", sandbox_id, True)
-
-    async def keep_paused(self, sandbox_id: str, seconds: int) -> None:
-        self._call("keep", sandbox_id)
-
-    async def connect(self, sandbox_id: str, seconds: int) -> None:
-        self._call("connect", sandbox_id, False)
-
-    async def exists(self, sandbox_id: str) -> bool:
-        return sandbox_id in self.boxes
-
-    async def run(
-        self, sandbox_id: str, domain: str, access_token: str, command: str, env: dict[str, str]
-    ) -> int:
-        self.runs.append((sandbox_id, command, dict(env)))
-        return self.exit_code
-
-
-async def _service(w: World, fake: FakeProvider) -> CloudRunners:
-    service = w.ctx.extras[EXTRA_KEY]
-    assert isinstance(service, CloudRunners)
-    # The test drives each pass itself; the server's own loop would race it.
-    await service.close()
-    service.factory = fake
-    return service
-
-
-async def _put(w: World, pool_id: str, **body: Any) -> tuple[int, Any]:
-    status, answer, _ = await w.admin.request(
-        "PUT", f"/api/v1/admin/pools/{pool_id}/cloud", json_body=body
-    )
-    return status, answer
-
-
-def _audit(w: World, action: str) -> list[Any]:
-    return [row for row in w.ctx.store.audit_entries(limit=500) if row.action == action]
-
-
 @pytest.mark.asyncio
 async def test_the_key_is_write_only_and_sealed(tmp_path: Path) -> None:
     async with world(tmp_path) as w:
-        await _service(w, FakeProvider())
+        await cloud_service(w, FakeProvider())
         pool = await pool_of(w, autoscale={"min": 0, "max": 3})
-        status, body = await _put(w, pool["id"], template="kirocrew-runner")
+        status, body = await put_cloud(w, pool["id"], template="kirocrew-runner")
         assert (status, body["error"]["code"]) == (400, "invalid_cloud")
-        status, body = await _put(
+        status, body = await put_cloud(
             w, pool["id"], template="kirocrew-runner", api_key="e2b_secretkey1234"
         )
         assert status == 200, body
@@ -338,7 +251,7 @@ async def test_the_key_is_write_only_and_sealed(tmp_path: Path) -> None:
         row = w.ctx.store.pool_cloud(pool["id"])
         assert row is not None and "secretkey" not in row.key_sealed
         # A change without a key keeps the stored one.
-        status, body = await _put(w, pool["id"], template="other", max_lifetime_minutes=30)
+        status, body = await put_cloud(w, pool["id"], template="other", max_lifetime_minutes=30)
         assert status == 200 and body["cloud"]["key_hint"] == "…1234"
         assert body["cloud"]["template"] == "other"
         # Only an admin's session may set it.
@@ -346,15 +259,15 @@ async def test_the_key_is_write_only_and_sealed(tmp_path: Path) -> None:
             "PUT", f"/api/v1/admin/pools/{pool['id']}/cloud", json_body={"template": "x"}
         )
         assert status == 403
-        assert len(_audit(w, "pool.cloud_set")) == 2
+        assert len(audit_rows(w, "pool.cloud_set")) == 2
 
 
 @pytest.mark.asyncio
 async def test_the_static_pool_takes_no_cloud(tmp_path: Path) -> None:
     async with world(tmp_path) as w:
-        await _service(w, FakeProvider())
+        await cloud_service(w, FakeProvider())
         static = w.ctx.store.static_pool_id()
-        status, body = await _put(w, static, template="t", api_key="e2b_secretkey1234")
+        status, body = await put_cloud(w, static, template="t", api_key="e2b_secretkey1234")
         assert (status, body["error"]["code"]) == (400, "fixed_pool")
 
 
@@ -362,9 +275,9 @@ async def test_the_static_pool_takes_no_cloud(tmp_path: Path) -> None:
 async def test_a_sandbox_serves_one_lease_then_is_stopped(tmp_path: Path) -> None:
     async with world(tmp_path) as w:
         fake = FakeProvider()
-        service = await _service(w, fake)
+        service = await cloud_service(w, fake)
         pool = await pool_of(w, autoscale={"min": 1, "max": 3})
-        status, _body = await _put(w, pool["id"], template="t", api_key="e2b_secretkey1234")
+        status, _body = await put_cloud(w, pool["id"], template="t", api_key="e2b_secretkey1234")
         assert status == 200
 
         await service.pass_once()
@@ -401,7 +314,7 @@ async def test_a_sandbox_serves_one_lease_then_is_stopped(tmp_path: Path) -> Non
         assert fake.killed == [box_id]
         runner = w.ctx.store.runner(enrolled["runner_id"])
         assert runner is not None and runner.status == "revoked"
-        stops = _audit(w, "pool.cloud_sandbox_stop")
+        stops = audit_rows(w, "pool.cloud_sandbox_stop")
         assert stops and stops[0].detail["reason"] == cloud.KILL_LEASE_ENDED
         # The pool's minimum is one, so a fresh sandbox replaces it.
         assert len(fake.runs) == 2
@@ -411,16 +324,16 @@ async def test_a_sandbox_serves_one_lease_then_is_stopped(tmp_path: Path) -> Non
 async def test_a_sandbox_a_restart_left_unhanded_is_stopped_and_replaced(tmp_path: Path) -> None:
     async with world(tmp_path) as w:
         fake = FakeProvider()
-        service = await _service(w, fake)
+        service = await cloud_service(w, fake)
         pool = await pool_of(w, autoscale={"min": 1, "max": 3})
-        status, _body = await _put(w, pool["id"], template="t", api_key="e2b_secretkey1234")
+        status, _body = await put_cloud(w, pool["id"], template="t", api_key="e2b_secretkey1234")
         assert status == 200
         # The last server created it, then stopped before handing it the runner.
         await fake.create(service._tags(pool["id"]), KEEPALIVE_SECONDS, w.clock())
         await service.pass_once()
         assert fake.killed == ["sbx1"]
         assert [r[0] for r in fake.runs] == ["sbx2"]
-        stop = _audit(w, "pool.cloud_sandbox_stop")[0]
+        stop = audit_rows(w, "pool.cloud_sandbox_stop")[0]
         assert stop.detail["reason"] == cloud.KILL_NEVER_ENROLLED
         assert service.status[pool["id"]].booting == 1
 
@@ -429,16 +342,16 @@ async def test_a_sandbox_a_restart_left_unhanded_is_stopped_and_replaced(tmp_pat
 async def test_a_runner_enrolled_under_another_name_is_revoked(tmp_path: Path) -> None:
     async with world(tmp_path) as w:
         fake = FakeProvider()
-        service = await _service(w, fake)
+        service = await cloud_service(w, fake)
         pool = await pool_of(w, autoscale={"min": 1, "max": 1})
-        await _put(w, pool["id"], template="t", api_key="e2b_secretkey1234")
+        await put_cloud(w, pool["id"], template="t", api_key="e2b_secretkey1234")
         await service.pass_once()
         ((_box_id, _command, env),) = fake.runs
         stolen = await w.enroll(env[ENROLLMENT_TOKEN_ENV], "not-the-sandbox", LINUX)
         await service.pass_once()
         runner = w.ctx.store.runner(stolen["runner_id"])
         assert runner is not None and runner.status == "revoked"
-        assert _audit(w, "runner.cloud_revoke")
+        assert audit_rows(w, "runner.cloud_revoke")
 
 
 @pytest.mark.asyncio
@@ -446,9 +359,9 @@ async def test_a_template_without_kirocrew_takes_its_sandbox_down(tmp_path: Path
     async with world(tmp_path) as w:
         fake = FakeProvider()
         fake.exit_code = 127
-        service = await _service(w, fake)
+        service = await cloud_service(w, fake)
         pool = await pool_of(w, autoscale={"min": 1, "max": 1})
-        await _put(w, pool["id"], template="t", api_key="e2b_secretkey1234")
+        await put_cloud(w, pool["id"], template="t", api_key="e2b_secretkey1234")
         await service.pass_once()
         assert fake.boxes == {} and len(fake.killed) == 1
         assert "no kirocrew" in service.status[pool["id"]].error
@@ -460,18 +373,18 @@ async def test_a_template_without_kirocrew_takes_its_sandbox_down(tmp_path: Path
 async def test_turning_it_off_or_removing_it_stops_every_sandbox(tmp_path: Path) -> None:
     async with world(tmp_path) as w:
         fake = FakeProvider()
-        service = await _service(w, fake)
+        service = await cloud_service(w, fake)
         pool = await pool_of(w, autoscale={"min": 2, "max": 2})
-        await _put(w, pool["id"], template="t", api_key="e2b_secretkey1234")
+        await put_cloud(w, pool["id"], template="t", api_key="e2b_secretkey1234")
         await service.pass_once()
         assert len(fake.boxes) == 2
-        await _put(w, pool["id"], template="t", enabled=False)
+        await put_cloud(w, pool["id"], template="t", enabled=False)
         await service.pass_once()
         assert fake.boxes == {} and len(fake.killed) == 2
         await service.pass_once()
         assert len(fake.runs) == 2
         # On again, then removed: stopped with the key the loop last used.
-        await _put(w, pool["id"], template="t", enabled=True)
+        await put_cloud(w, pool["id"], template="t", enabled=True)
         await service.pass_once()
         assert len(fake.boxes) == 2
         status, _body, _ = await w.admin.request(
@@ -480,7 +393,7 @@ async def test_turning_it_off_or_removing_it_stops_every_sandbox(tmp_path: Path)
         assert status == 204
         await service.pass_once()
         assert fake.boxes == {}
-        assert _audit(w, "pool.cloud_remove")
+        assert audit_rows(w, "pool.cloud_remove")
 
 
 # -- the E2B client -------------------------------------------------------------------------
@@ -502,6 +415,8 @@ class StandInE2B:
         self.headers: list[dict[str, str]] = []
         self.hosts: list[str] = []
         self.redirect = False
+        self.forked: list[tuple[str, Any, str]] = []
+        self.fork_answer: tuple[int, Any] = (201, [{"sandbox": {"sandboxID": "sbxC"}}])
         #: ``(method, what, body)`` of each suspend and resume call; ``what`` answered 501.
         self.asked: list[tuple[str, str, Any]] = []
         self.unsupported: set[str] = set()
@@ -510,6 +425,7 @@ class StandInE2B:
         app.router.add_get("/v2/sandboxes", self.list)
         app.router.add_post("/sandboxes/{id}/timeout", self.timeout)
         app.router.add_get("/sandboxes/{id}", self.show)
+        app.router.add_post("/sandboxes/{id}/fork", self.fork)
         app.router.add_route("*", "/sandboxes/{id}/{what}", self.ask)
         app.router.add_delete("/sandboxes/{id}", self.kill)
         app.router.add_post("/process.Process/Start", self.start)
@@ -555,6 +471,12 @@ class StandInE2B:
             ]
         )
 
+    async def fork(self, request: web.Request) -> web.Response:
+        key = request.headers.get("Idempotency-Key", "")
+        self.forked.append((request.match_info["id"], await request.json(), key))
+        status, body = self.fork_answer
+        return web.json_response(body, status=status)
+
     async def timeout(self, request: web.Request) -> web.Response:
         self.timeouts.append((request.match_info["id"], (await request.json())["timeout"]))
         return web.Response(status=204)
@@ -562,7 +484,8 @@ class StandInE2B:
     async def show(self, request: web.Request) -> web.Response:
         if request.match_info["id"] == "gone":
             return web.json_response({"code": 404, "message": "not found"}, status=404)
-        return web.json_response({"sandboxID": request.match_info["id"], "state": "paused"})
+        box = {"sandboxID": request.match_info["id"], "state": "paused", "domain": None}
+        return web.json_response({**box, "envdAccessToken": "acc2"})
 
     async def ask(self, request: web.Request) -> web.Response:
         what = request.match_info["what"]
@@ -681,8 +604,50 @@ async def test_the_e2b_client_speaks_to_a_self_hosted_service_by_its_names() -> 
 
 
 @pytest.mark.asyncio
+async def test_the_e2b_client_copies_a_sandbox() -> None:
+    stand_in = StandInE2B()
+    await stand_in.server.start_server()
+    try:
+        port = stand_in.server.port
+        settings = cloud.parse_settings(
+            {
+                "template": "kirocrew-runner",
+                "api_url": f"http://api.local.e2b.test:{port}",
+                "sandbox_domain": f"local.e2b.test:{port}",
+                "connect_to": "127.0.0.1",
+            }
+        )
+        async with pinned_session(settings) as http:
+            provider = E2BProvider(http, settings, "e2b_key_1234")
+            assert await provider.access("sbxA") == (f"local.e2b.test:{port}", "acc2")
+            assert await provider.fork("sbxA", 600, "k-1") == "sbxC"
+            assert stand_in.forked == [("sbxA", {"timeout": 600, "count": 1}, "k-1")]
+
+            # SPACE lists the sandbox itself, where E2B wraps it.
+            stand_in.fork_answer = (201, [{"sandboxID": "sbxD", "templateID": "t", "domain": "d"}])
+            assert await provider.fork("sbxA", 600, "k-space") == "sbxD"
+
+            # A copy that could not be made is an error inside a successful answer.
+            stand_in.fork_answer = (201, [{"error": {"code": 500, "message": "no room"}}])
+            with pytest.raises(ProviderError, match="no room") as failed:
+                await provider.fork("sbxA", 600, "k-2")
+            assert failed.value.status == 0
+            for unread in ([], {}, [{"sandbox": {}}], ["sbxE"]):
+                stand_in.fork_answer = (201, unread)
+                with pytest.raises(ProviderError, match="malformed") as lost:
+                    await provider.fork("sbxA", 600, "k-3")
+                assert lost.value.status == 201
+            stand_in.fork_answer = (503, {"message": "Sandbox fork is unavailable"})
+            with pytest.raises(ProviderError, match="fork is unavailable") as off:
+                await provider.fork("sbxA", 600, "k-4")
+            assert off.value.status == 503
+    finally:
+        await stand_in.server.close()
+
+
+@pytest.mark.asyncio
 async def test_the_loop_keeps_one_pinned_session_per_pin() -> None:
-    runners = CloudRunners(ctx=MagicMock())  # only its sessions are used
+    runners = CloudRunners(ctx=MagicMock(), leases=MagicMock())  # only its sessions are used
     hosted = cloud.parse_settings({"template": "t"})
     space = cloud.parse_settings(
         {"template": "t", "api_url": "http://api.local.e2b.test:28080", "connect_to": "127.0.0.1"}

@@ -10,7 +10,9 @@
 * ``admin setup-code``, ``admin registration-token`` and ``admin promote`` work on the server's own files, for the first admin and
   for recovery when nobody can sign in.
 * ``runner`` hands the rest of the line to
-  ``private_crews.sandboxes.runner_agent``, and ``scaler`` to
+  ``private_crews.sandboxes.runner_agent``, ``runner-fork`` (which the server
+  runs in a cloud sandbox it copies) to
+  ``private_crews.sandboxes.fork_prepare``, and ``scaler`` to
   ``private_crews.pools.scaler``.
 
 An operator command, not an LLM-facing one: it manages a server, so it has no MCP
@@ -28,6 +30,7 @@ import sys
 from typing import Any, Sequence
 
 RUNNER_MODULE = "kiro_crew.private_crews.sandboxes.runner_agent"
+RUNNER_FORK_MODULE = "kiro_crew.private_crews.sandboxes.fork_prepare"
 SCALER_MODULE = "kiro_crew.private_crews.pools.scaler"
 DEV_PROVIDER_NOTE = "Developer sign-in is on: anyone on this computer can sign in as anyone."
 _LABEL_RE = re.compile(r"[a-z0-9][a-z0-9_.-]{0,62}")
@@ -259,6 +262,8 @@ def run(args: argparse.Namespace) -> int:
         return cmd_serve(args)
     if command == "runner":
         return delegate(RUNNER_MODULE, args.pc_args)
+    if command == "runner-fork":
+        return delegate(RUNNER_FORK_MODULE, args.pc_args)
     if command == "scaler":
         return delegate(SCALER_MODULE, args.pc_args)
     if command == "admin":

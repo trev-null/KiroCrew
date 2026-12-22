@@ -75,7 +75,8 @@ CHOICE_PROVIDERS = frozenset(PROVIDER_IDS) | {
 #: server pool chat's workspace lease, ``private_servers.runner_session``;
 #: ``folder`` and ``session`` a shared folder chat's folder and folder session,
 #: ``private_servers.folder_choices``; ``label`` the name the person picked it by,
-#: shown when a live list omits the choice), each a short string.
+#: shown when a live list omits the choice; ``fork_from`` the lease whose sandbox the
+#: chat's own starts as a copy of, until it has), each a short string.
 _PLACEMENT_KEYS = (
     "pool",
     "runner_profile",
@@ -85,6 +86,7 @@ _PLACEMENT_KEYS = (
     "folder",
     "session",
     "label",
+    "fork_from",
     "tools",
 )
 _PLACEMENT_VALUE_MAX = 256

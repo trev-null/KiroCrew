@@ -6,8 +6,9 @@ Two surfaces, both over HTTPS with the pool's API key or the sandbox's own token
 * the platform API (``https://api.e2b.app`` or an E2B-compatible service's):
   ``POST /sandboxes`` starts one from a template with a timeout and metadata,
   ``GET /v2/sandboxes?metadata=...`` lists the pool's, ``POST
-  /sandboxes/{id}/timeout`` extends one, ``POST /sandboxes/{id}/pause`` suspends
-  one, ``POST /sandboxes/{id}/connect`` brings it back and ``DELETE
+  /sandboxes/{id}/timeout`` extends one, ``GET /sandboxes/{id}`` says how to reach
+  one, ``POST /sandboxes/{id}/fork`` copies one, ``POST /sandboxes/{id}/pause``
+  suspends one, ``POST /sandboxes/{id}/connect`` brings it back and ``DELETE
   /sandboxes/{id}`` kills it, each with ``X-API-Key``;
 * the sandbox's own daemon (envd, ``<scheme>://49983-<id>.<domain>``, the
   domain carrying a port when the setting gives one), whose
@@ -39,6 +40,9 @@ logger = logging.getLogger(__name__)
 ENVD_PORT = 49983
 _TIMEOUT = aiohttp.ClientTimeout(total=30)
 _START_TIMEOUT = aiohttp.ClientTimeout(total=60)
+#: A service that copies a sandbox's disk answers once it has: SPACE holds the
+#: call up to 245 s.
+_FORK_TIMEOUT = aiohttp.ClientTimeout(total=270)
 #: The most sandboxes one list reads, page by page.
 MAX_LISTED = 2000
 _PAGE = 100
@@ -247,13 +251,67 @@ class E2BProvider:
         if not isinstance(answer, dict) or not isinstance(answer.get("sandboxID"), str):
             raise ProviderError("starting a sandbox: the provider's answer is malformed")
         box = Sandbox(id=answer["sandboxID"], started_at=now, end_at=now + timeout_seconds)
+        return (box, *self._reached(answer))
+
+    async def access(self, sandbox_id: str) -> tuple[str, str]:
+        """A running sandbox's domain and its daemon's access token."""
+        async with self.http.get(
+            self._url(f"/sandboxes/{quote(sandbox_id, safe='')}"),
+            headers=self._headers,
+            timeout=_TIMEOUT,
+            allow_redirects=False,
+        ) as resp:
+            if resp.status >= 300:
+                raise await _fail(resp, "reading a sandbox")
+            answer = await resp.json(content_type=None)
+        if not isinstance(answer, dict):
+            raise ProviderError("reading a sandbox: the provider's answer is malformed")
+        return self._reached(answer)
+
+    async def fork(self, sandbox_id: str, timeout_seconds: int, request_key: str) -> str:
+        """Copy a running sandbox into one new one; the copy's id.
+
+        Asking again with the same ``request_key`` answers the same copy. A service
+        that copies disks may take minutes. ``ProviderError.status`` is 0 when the
+        service answered that it could not make this copy, and the answer's own (2xx)
+        when it may have made one but the answer does not say which.
+        """
+        async with self.http.post(
+            self._url(f"/sandboxes/{quote(sandbox_id, safe='')}/fork"),
+            json={"timeout": int(timeout_seconds), "count": 1},
+            headers={**self._headers, "Idempotency-Key": request_key},
+            timeout=_FORK_TIMEOUT,
+            allow_redirects=False,
+        ) as resp:
+            if resp.status >= 300:
+                raise await _fail(resp, "copying the sandbox")
+            status = resp.status
+            try:
+                answer = await resp.json(content_type=None)
+            except ValueError:
+                answer = None
+        result = answer[0] if isinstance(answer, list) and answer else None
+        if isinstance(result, dict):
+            # E2B wraps each copy (``{"sandbox": ...}`` or ``{"error": ...}``); SPACE
+            # lists the sandboxes themselves.
+            made = result.get("sandbox", result)
+            if isinstance(made, dict) and isinstance(made.get("sandboxID"), str):
+                return str(made["sandboxID"])
+            error = result.get("error")
+            if isinstance(error, dict):
+                text = str(error.get("message") or "")[:200]
+                raise ProviderError("copying the sandbox: " + (text or "the provider made no copy"))
+        raise ProviderError("copying the sandbox: the provider's answer is malformed", status)
+
+    def _reached(self, answer: Mapping[str, Any]) -> tuple[str, str]:
+        """Where a sandbox the provider described answers, and its daemon's access token."""
         # A domain the setting names wins: the provider's answer carries no port
         # and, for a self-hosted service, may name what this machine cannot reach.
         domain = answer.get("domain") if isinstance(answer.get("domain"), str) else ""
         token = answer.get("envdAccessToken")
         if self.settings.sandbox_domain or not domain:
             domain = self.settings.domain
-        return box, domain, token if isinstance(token, str) else ""
+        return str(domain), token if isinstance(token, str) else ""
 
     async def extend(self, sandbox_id: str, seconds: int) -> None:
         await self._ask(sandbox_id, "timeout", {"timeout": int(seconds)}, "extending a sandbox")

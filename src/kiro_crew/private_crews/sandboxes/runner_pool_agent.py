@@ -141,7 +141,12 @@ class LeaseWorkspaces:
 
     def live(self) -> set[str]:
         try:
-            return {p.name for p in self.root.iterdir() if ids.LEASE_ID_RE.fullmatch(p.name)}
+            # A link is a copied sandbox's old name for its folder (``fork_prepare``).
+            return {
+                p.name
+                for p in self.root.iterdir()
+                if ids.LEASE_ID_RE.fullmatch(p.name) and not p.is_symlink()
+            }
         except OSError:
             return set()
 

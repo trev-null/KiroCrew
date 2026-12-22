@@ -17,8 +17,8 @@ from typing import Any, AsyncIterator
 
 import aiohttp
 import pytest
+from private_crews_cloud_helpers import FakeProvider, cloud_service, put_cloud
 from private_crews_pool_helpers import LINUX, World, lease_secret, pool_of, world
-from test_private_crews_cloud_sandboxes import FakeProvider, _put, _service
 from test_private_crews_runner_sessions import _ada_token, _until
 
 from kiro_crew.private_crews.pools import cloud_sandboxes as cloud
@@ -143,7 +143,7 @@ async def cloud_pool(
 ) -> AsyncIterator[Cloud]:
     async with world(tmp_path) as w:
         fake = FakeProvider()
-        service = await _service(w, fake)
+        service = await cloud_service(w, fake)
         pool = await pool_of(
             w,
             everyone=True,
@@ -152,7 +152,7 @@ async def cloud_pool(
             snapshots={"enabled": snapshots},
         )
         setting = {"max_lifetime_minutes": 24 * 60, **setting}
-        status, body = await _put(w, pool["id"], template="t", api_key=KEY, **setting)
+        status, body = await put_cloud(w, pool["id"], template="t", api_key=KEY, **setting)
         assert status == 200, body
         async with aiohttp.ClientSession() as http:
             made = Cloud(w, fake, service, pool["id"], http, tmp_path)
@@ -416,7 +416,7 @@ async def test_turning_the_pool_off_ends_what_is_suspended_in_it(tmp_path: Path)
     async with cloud_pool(tmp_path) as c:
         lease_id, _ = await c.ask()
         await c.suspend(lease_id)
-        await _put(c.w, c.pool_id, template="t", enabled=False)
+        await put_cloud(c.w, c.pool_id, template="t", enabled=False)
         await c.service.pass_once()
         assert c.fake.boxes == {} and c.lease(lease_id).end_reason == suspend.END_SANDBOX_GONE
 

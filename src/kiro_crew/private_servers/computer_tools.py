@@ -11,7 +11,9 @@ the computer is not connected.
 Started with a command (``-- kirocrew mcp-core``) it is that server instead, run
 here, with one difference: the few tools that need the person or their accounts
 (:data:`PERSON_TOOLS`) act on their computer while it is connected, so a question
-shows up on the chat they are reading.
+shows up on the chat they are reading. A ``session_create`` with ``fork_sandbox``
+only ever acts there: that computer holds what asking for another sandbox takes,
+which nothing in this one does.
 
 Stdlib only, as the bridge is: it runs in a lease container's Python.
 """
@@ -46,6 +48,20 @@ PERSON_TOOLS = frozenset(
         "send_notification",
         "dismiss_notification",
     }
+)
+SESSION_SERVER = "kirocrew-dashboard"
+#: The servers with a tool :func:`_acts_there` sends to the person's computer.
+CARRIED_SERVERS = frozenset({"kirocrew-core", SESSION_SERVER})
+FORK_AWAY = (
+    "A session in a copy of this sandbox is started from the person's computer, which "
+    "is not connected now ({reason}). Try again when it is, or start one without "
+    "fork_sandbox: that one works in this sandbox."
+)
+FORK_NOTE = (
+    "This session was started from the person's computer. Reach it with "
+    "computer_tool_call, server `kirocrew-dashboard`: session_send, "
+    "session_read_message, session_status and session_close there take its key. The "
+    "same tools called directly do not see it."
 )
 
 TOOLS: list[dict[str, Any]] = [
@@ -261,8 +277,22 @@ def answer(computer: Computer, msg: dict[str, Any]) -> Optional[dict[str, Any]]:
     return {"jsonrpc": "2.0", "id": msg_id, "result": result}
 
 
+def _forks(params: dict[str, Any]) -> bool:
+    """Whether a ``tools/call`` starts a session in a copy of this sandbox."""
+    given = params.get("arguments")
+    return (
+        params.get("name") == "session_create"
+        and isinstance(given, dict)
+        and given.get("fork_sandbox") is True
+    )
+
+
+def _acts_there(params: dict[str, Any]) -> bool:
+    return params.get("name") in PERSON_TOOLS or _forks(params)
+
+
 class Beside:
-    """A tool server run here, whose :data:`PERSON_TOOLS` act on the person's computer."""
+    """A tool server run here, some of whose calls act on the person's computer."""
 
     def __init__(self, command: list[str], server: str, computer: Callable[..., Computer]) -> None:
         self.server = server
@@ -296,16 +326,25 @@ class Beside:
 
     def _call(self, line: bytes, msg: dict[str, Any]) -> None:
         key = json.dumps(msg["id"])
+        forks = _forks(msg["params"])
         computer = self.computer(seconds=None, notice=lambda note: self._to_harness(_line(note)))
         self._calls[key] = computer
         try:
             try:
                 computer.reach(self.server)
-            except Unreachable:
-                self._to_child(line)
+            except Unreachable as exc:
+                if not forks:
+                    self._to_child(line)
+                    return
+                away = _text(FORK_AWAY.format(reason=exc), failed=True)
+                self._to_harness(_line({"jsonrpc": "2.0", "id": msg["id"], "result": away}))
                 return
             try:
                 result = computer.ask(self.server, "tools/call", msg["params"])
+                if forks and not result.get("isError"):
+                    content = result.get("content")
+                    note = {"type": "text", "text": FORK_NOTE}
+                    result["content"] = [*(content if isinstance(content, list) else ()), note]
             except Unreachable as exc:
                 result = _text(str(exc), failed=True)
             self._to_harness(_line({"jsonrpc": "2.0", "id": msg["id"], "result": result}))
@@ -325,7 +364,7 @@ class Beside:
             params = msg.get("params") if isinstance(msg, dict) else None
             if isinstance(params, dict):
                 if msg.get("method") == "tools/call" and msg.get("id") is not None:
-                    if params.get("name") in PERSON_TOOLS:
+                    if _acts_there(params):
                         threading.Thread(target=self._call, args=(line, msg), daemon=True).start()
                         continue
                 if msg.get("method") == "notifications/cancelled":

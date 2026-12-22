@@ -61,6 +61,7 @@ from kiro_crew.private_crews import ids
 from kiro_crew.private_crews.context import ServerContext
 from kiro_crew.private_crews.pools import (
     compute_groups,
+    fork_leases,
     model,
     runner_settings,
     snapshots,
@@ -222,7 +223,7 @@ class LeaseService:
         self._exec_waiters: dict[str, asyncio.Event] = {}
 
     # -- reading ---------------------------------------------------------------------------
-    def _online(self, runner: Runner) -> bool:
+    def online(self, runner: Runner) -> bool:
         return runner.status == "active" and self.ctx.clock() - runner.last_seen_at <= (
             ONLINE_SECONDS
         )
@@ -231,8 +232,12 @@ class LeaseService:
         """Placement's view of ``pool_ids`` for ``member``, in order (runs under the store)."""
         store = self.ctx.store
         # A desktop runner is its member's own computer: no one else's lease goes there.
+        # A copied sandbox's runner is its own lease's (``fork_leases.plan_on_copy``).
+        reserved = set(store.fork_runners().values())
         runners = [
-            r for r in store.runners() if r.pool_id and (not r.owner_id or r.owner_id == member.id)
+            r
+            for r in store.runners()
+            if r.pool_id and (not r.owner_id or r.owner_id == member.id) and r.id not in reserved
         ]
         lease_load = store.runner_lease_load()
         person = store.person_lease_load(member.id)
@@ -247,7 +252,7 @@ class LeaseService:
                 _candidate(
                     r,
                     used=lease_load.get(r.id, 0),
-                    online=self._online(r),
+                    online=self.online(r),
                     pool_labels=settings.labels,
                 )
                 for r in runners
@@ -320,6 +325,35 @@ class LeaseService:
             parent_id,
             with_secret,
         )
+
+    async def fork(
+        self,
+        member: Member,
+        source_id: str,
+        *,
+        hold_minutes: Optional[int] = None,
+        idle_minutes: Optional[int] = None,
+        label: str = "",
+    ) -> Requested:
+        """A new workspace lease on a copy of ``source_id``'s sandbox (:mod:`.fork_leases`).
+
+        The caller has checked that the request holds the source's secret.
+        """
+
+        def begin() -> Requested:
+            exec_secret = ids.new_secret(ids.LEASE_EXEC_PREFIX)
+            lease = fork_leases.begin(
+                self,
+                member,
+                source_id,
+                hold_minutes=hold_minutes,
+                idle_minutes=idle_minutes,
+                label=label[:MAX_LABEL],
+                exec_secret=exec_secret,
+            )
+            return Requested(lease, self._try_place(lease, member), exec_secret)
+
+        return await self.ctx.store.call(begin)
 
     def _request(
         self,
@@ -489,12 +523,14 @@ class LeaseService:
             return lease
         if lease.state != LEASE_ACTIVE or not hold:
             return self._end(lease, END_RELEASED, actor)
-        if lease.hold_minutes <= 0:
+        # A sandbox being copied is held until it is, then suspended or ended by the sweep.
+        copying = self.suspender.being_copied(lease)
+        if lease.hold_minutes <= 0 and not copying:
             return self.suspender.begin(lease, actor) or self._end(lease, END_RELEASED, actor)
         pool = store.pool(lease.pool_id)
         settings = pool_settings(pool) if pool else model.PoolSettings()
         held = store.person_lease_load(lease.owner_id).get(lease.pool_id, {}).get("held", 0)
-        if settings.hold.per_person and held >= settings.hold.per_person:
+        if settings.hold.per_person and held >= settings.hold.per_person and not copying:
             return self.suspender.begin(lease, actor) or self._end(lease, END_RELEASED, actor)
         until = self.ctx.clock() + lease.hold_minutes * 60
         moved = store.update_lease(
@@ -602,6 +638,12 @@ class LeaseService:
         return store.runner_lease(lease.id) or waiting
 
     def _try_place(self, lease: RunnerLease, member: Member) -> Plan:
+        fork = fork_leases.waiting_fork(self, lease)
+        if fork is not None:
+            on_copy = fork_leases.plan_on_copy(self, lease, fork)
+            if on_copy.placed:
+                self._place(lease, member, on_copy)
+            return on_copy
         try:
             need = model.parse_requires(lease.requires)
         except model.PoolError:
@@ -863,6 +905,11 @@ class LeaseService:
             raise LeaseError(404, "not_found", "No such lease.")
         return self._end(lease, reason, actor)
 
+    def end_failed(self, lease: RunnerLease, reason: str, detail: str) -> RunnerLease:
+        """End ``lease`` as failed, saying why (runs under the store)."""
+        lease = self.ctx.store.update_lease(lease.id, detail=detail) or lease
+        return self._end(lease, reason, "leases", failed=True)
+
     def finish(
         self, lease: RunnerLease, reason: str, actor: Member | str, *, failed: bool = False
     ) -> RunnerLease:
@@ -1038,6 +1085,8 @@ class LeaseService:
                 lost_runners[lease.runner_id] = lease.pool_id
                 did["lost"] += 1
             elif lease.state == LEASE_HELD and lease.hold_until and lease.hold_until <= now:
+                if self.suspender.being_copied(lease):
+                    continue
                 store.bump_counter("pcs_holds_expired_total", lease.pool_id)
                 if self.suspender.begin(lease, "leases") is None and not self.save_if_on(lease):
                     self._end(lease, END_HOLD_EXPIRED, "leases")

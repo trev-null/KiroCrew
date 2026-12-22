@@ -252,7 +252,9 @@ async def test_a_chat_that_asks_gets_its_tools_from_its_own_kiro_crew(
         contract.CLIENT_TOOLS_SERVER,
     }
     dashboard = servers["kirocrew-dashboard"]
-    assert (dashboard["command"], dashboard["args"]) == ("kirocrew", ["mcp-dashboard"])
+    # Behind the module that sends what only the person's computer can do there.
+    assert "kiro_crew.private_servers.computer_tools" in dashboard["args"]
+    assert dashboard["args"][-3:] == ["--", "kirocrew", "mcp-dashboard"]
     env = {e["name"]: e["value"] for e in dashboard["env"]}
     assert env["KIROCREW_STUB_SESSION_TOKEN"] == "t-1"
     assert env["KIROCREW_SESSION_KEY"] == "dashboard:k"
@@ -488,7 +490,7 @@ async def test_a_chat_that_keeps_its_tools_here_gets_them_back_from_the_runner(
     def tools() -> dict[str, str]:
         return {e["name"]: " ".join(e["args"]) for e in session.mcp_servers}
 
-    assert tools()["kirocrew-dashboard"] == "mcp-dashboard"
+    assert tools()["kirocrew-dashboard"].endswith("-- kirocrew mcp-dashboard")
     params = {"sessionId": "acp-1", "mcpServers": [_placeholder("kirocrew-dashboard")]}
     for n in (3, 4):
         msg = {"jsonrpc": "2.0", "id": n, "method": "session/load", "params": params}

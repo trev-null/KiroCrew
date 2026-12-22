@@ -168,6 +168,7 @@ async def create_session(
     backend: str | None = None,
     trigger_skills: object = None,
     context_withheld: frozenset[str] = frozenset(),
+    fork_sandbox: bool = False,
 ) -> dict[str, Any]:
     """Open a new session in the caller's workspace, persisted at birth.
 
@@ -278,6 +279,8 @@ async def create_session(
     against the child's scope before the dry-run return and kept on the slot.
     ``context_withheld`` is the context groups the caller left out (``session_context_scope``).
 
+    ``fork_sandbox`` starts it on a copy of the caller's cloud sandbox.
+
     ``dry_run`` runs every gate up to the allocation, including the two slot
     ceilings, and returns ``{"dry_run": True}`` instead of minting a slot. It
     spends no rate-limit token and writes nothing. The MCP ``session_create``
@@ -386,7 +389,7 @@ async def create_session(
             "incognito and temporary sessions cannot create sessions", code="ephemeral_caller"
         )
 
-    environment = await environment_for_child(caller_slot)
+    environment = await environment_for_child(caller_slot, fork_sandbox=fork_sandbox)
     # The child is created in the CALLER'S workspace, not the default one.
     # Workspace is the memory boundary and `authorize_target` refuses a
     # cross-workspace target, so a child left in "default" would be a boundary
@@ -1712,6 +1715,7 @@ async def create_session(
         **({"reasoning_effort": effort_name} if effort_name else {}),
         **({"backend": backend_stored} if backend_stored else {}),
         **({"environment": environment.label} if environment else {}),
+        **({"fork_sandbox": True} if fork_sandbox else {}),
         **({"autocompact_pct": pct_override} if pct_override is not None else {}),
         **({"skills": list(listed)} if listed else {}),
         **withheld_meta,

@@ -43,17 +43,36 @@ class NewEnvironment(NamedTuple):
         return self.placement.get("label") or self.profile
 
 
-def _environment_like(source_key: str) -> NewEnvironment | None:
+def _forked_from(provider: str, row: dict[str, str]) -> str:
+    """The lease whose sandbox a chat placed as *row* can have copied."""
+    from kiro_crew.coder.session_launch import PRIVATE_SERVER_POOL_PROVIDER_ID
+
+    lease = row.get("lease", "") if provider == PRIVATE_SERVER_POOL_PROVIDER_ID else ""
+    if not lease:
+        raise SessionControlError(
+            "fork_sandbox copies the cloud sandbox this session runs in, and this "
+            "session runs in none; leave it out",
+            code="fork_unsupported",
+            status=409,
+        )
+    return lease
+
+
+def _environment_like(source_key: str, fork_sandbox: bool = False) -> NewEnvironment | None:
     """The environment a new session opened from *source_key* takes; None for local."""
     from kiro_crew.coder.session_launch import RUNNER_PROFILE_PROVIDER_ID
 
     choices = _choices()
     resolved = choices.resolve_choice(source_key)
     if resolved is None:
+        if fork_sandbox:
+            _forked_from("", {})
         return None
     profile, owner, provider = resolved
     row = choices.placement(owner)
     placement = {k: row[k] for k in _KEPT_PLACEMENT if row.get(k)}
+    if fork_sandbox:
+        placement["fork_from"] = _forked_from(provider, row)
     if row.get("runner_profile"):
         # Placed on one runner of a pool: the child is placed afresh by the same
         # runner profile, by the pool's load when it starts.
@@ -61,14 +80,21 @@ def _environment_like(source_key: str) -> NewEnvironment | None:
     return NewEnvironment(profile, provider, placement)
 
 
-async def environment_for_child(source: "_ChatSlot") -> NewEnvironment | None:
+async def environment_for_child(
+    source: "_ChatSlot", *, fork_sandbox: bool = False
+) -> NewEnvironment | None:
     """The environment a session opened from *source* takes; None for this machine.
+
+    With *fork_sandbox* its own sandbox starts as a copy of *source*'s; refused
+    when *source* runs in none that a server started.
 
     A placement that cannot be read refuses the create: reading it as "local" would
     run the work on the wrong machine.
     """
     try:
-        return await asyncio.to_thread(_environment_like, effective_session_key(source))
+        return await asyncio.to_thread(
+            _environment_like, effective_session_key(source), fork_sandbox
+        )
     except SessionEnvironmentUnavailable as exc:
         raise SessionControlError(
             f"cannot tell where this session runs, so a new one was not opened: {exc}",
