@@ -148,6 +148,93 @@ export const SETTINGS_REGISTRY: SettingEntry[] =
     "description": "Which bot the waiting agents start as. Empty uses the default bot."
   },
   {
+    "id": "branding.brand-color",
+    "label": "Brand color",
+    "labelKey": "pages.settings.brandingPanel.theme_color",
+    "hint": "Colors the browser toolbar and the installed app. A six-digit hex value such as #0055aa.",
+    "tab": "branding",
+    "type": "input",
+    "occurrence": 1,
+    "configKey": "dashboard.white_label.theme_color"
+  },
+  {
+    "id": "branding.favicon",
+    "labelKey": "pages.settings.brandingPanel.favicon",
+    "tab": "branding",
+    "type": "input",
+    "occurrence": 1,
+    "label": "Browser icon",
+    "description": "PNG, JPEG, WebP or ICO, up to {{size}}. SVG files are not accepted."
+  },
+  {
+    "id": "branding.hidden-pages",
+    "labelKey": "pages.settings.brandingPanel.hidden_pages",
+    "tab": "branding",
+    "type": "input",
+    "occurrence": 1,
+    "label": "Hidden pages",
+    "description": "Hide pages your organization does not use. A hidden page leaves the sidebar and search, and its address opens the home page. This does not restrict access: use governance profiles for that."
+  },
+  {
+    "id": "branding.lock-the-theme",
+    "label": "Lock the theme",
+    "labelKey": "pages.settings.brandingPanel.lock_theme",
+    "description": "Everyone keeps the current theme and mode, and the theme pickers are hidden.",
+    "tab": "branding",
+    "type": "toggle",
+    "occurrence": 1,
+    "configKey": "dashboard.white_label.lock_theme"
+  },
+  {
+    "id": "branding.logo",
+    "labelKey": "pages.settings.brandingPanel.logo",
+    "tab": "branding",
+    "type": "input",
+    "occurrence": 1,
+    "label": "Logo",
+    "description": "PNG, JPEG, WebP or ICO, up to {{size}}. SVG files are not accepted."
+  },
+  {
+    "id": "branding.product-name",
+    "label": "Product name",
+    "labelKey": "pages.settings.brandingPanel.product_name",
+    "hint": "Shown in place of the stock product name in titles, menus and messages. Leave it empty to keep the stock name.",
+    "tab": "branding",
+    "type": "input",
+    "occurrence": 1,
+    "configKey": "dashboard.white_label.product_name"
+  },
+  {
+    "id": "branding.short-name",
+    "label": "Short name",
+    "labelKey": "pages.settings.brandingPanel.short_name",
+    "hint": "Used where space is tight, such as the label under an installed app's icon. Empty uses the product name.",
+    "tab": "branding",
+    "type": "input",
+    "occurrence": 1,
+    "configKey": "dashboard.white_label.short_name"
+  },
+  {
+    "id": "branding.support-link",
+    "label": "Support link",
+    "labelKey": "pages.settings.brandingPanel.support_url",
+    "hint": "Where Settings > About sends people for help. It must start with https://.",
+    "tab": "branding",
+    "type": "input",
+    "occurrence": 1,
+    "configKey": "dashboard.white_label.support_url"
+  },
+  {
+    "id": "branding.use-the-brand-color-as-the-accent",
+    "label": "Use the brand color as the accent",
+    "labelKey": "pages.settings.brandingPanel.brand_accent",
+    "description": "Buttons, links, focus rings and highlights take the brand color, adjusted for light and dark mode so they stay readable. The High Contrast setting keeps its own colors.",
+    "tab": "branding",
+    "type": "toggle",
+    "occurrence": 1,
+    "configKey": "dashboard.white_label.brand_accent"
+  },
+  {
     "id": "browser.browser-isolation",
     "label": "Browser isolation",
     "labelKey": "pages.settings.browserPanel.isolation_label",
@@ -3643,6 +3730,89 @@ export const SETTINGS_REGISTRY: SettingEntry[] =
     "params": {
       "sub": "appearance"
     }
+  },
+  {
+    "id": "embed.allow-embeds",
+    "label": "Allow embeds",
+    "labelKey": "pages.settings.embed.enabled_label",
+    "description": "Off: no embed token can be minted and no other site may frame the dashboard.",
+    "tab": "embed",
+    "type": "toggle",
+    "occurrence": 1,
+    "configKey": "dashboard.embed.enabled"
+  },
+  {
+    "id": "embed.allowed-origins",
+    "label": "Allowed origins",
+    "labelKey": "pages.settings.embed.origins_label",
+    "description": "One per line, such as https://console.example.com. Use https; http only for localhost. No paths or wildcards.",
+    "tab": "embed",
+    "type": "input",
+    "occurrence": 1,
+    "configKey": "dashboard.embed.allowed_origins"
+  },
+  {
+    "id": "embed.component",
+    "label": "Component",
+    "labelKey": "pages.settings.embed.try_component_label",
+    "tab": "embed",
+    "type": "select",
+    "occurrence": 1,
+    "settingId": "embed.try.component"
+  },
+  {
+    "id": "embed.components",
+    "labelKey": "pages.settings.embed.components_label",
+    "tab": "embed",
+    "type": "input",
+    "occurrence": 1,
+    "label": "Components",
+    "description": "What a token may show."
+  },
+  {
+    "id": "embed.host-origin",
+    "label": "Host origin",
+    "labelKey": "pages.settings.embed.try_origin_label",
+    "tab": "embed",
+    "type": "select",
+    "occurrence": 1,
+    "settingId": "embed.try.origin"
+  },
+  {
+    "id": "embed.let-hosts-restyle-the-frame",
+    "label": "Let hosts restyle the frame",
+    "labelKey": "pages.settings.embed.theme_overrides_label",
+    "description": "A host may send color tokens from the theme allowlist. They apply only inside its frame and are never saved.",
+    "tab": "embed",
+    "type": "toggle",
+    "occurrence": 1,
+    "configKey": "dashboard.embed.allow_theme_overrides"
+  },
+  {
+    "id": "embed.name",
+    "label": "Name",
+    "labelKey": "pages.settings.embed.host_name_label",
+    "tab": "embed",
+    "type": "input",
+    "occurrence": 1
+  },
+  {
+    "id": "embed.origins-this-key-may-mint-for",
+    "label": "Origins this key may mint for",
+    "labelKey": "pages.settings.embed.host_origins_label",
+    "description": "One per line; each must also be an allowed origin above.",
+    "tab": "embed",
+    "type": "input",
+    "occurrence": 1
+  },
+  {
+    "id": "embed.token-lifetime-minutes",
+    "label": "Token lifetime (minutes)",
+    "labelKey": "pages.settings.embed.ttl_label",
+    "tab": "embed",
+    "type": "input",
+    "occurrence": 1,
+    "configKey": "dashboard.embed.token_ttl_seconds"
   },
   {
     "id": "general.back-up-restore-configuration",

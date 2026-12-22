@@ -13,7 +13,8 @@
  * the update modal's auto-update refetch, which does nothing until the modal
  * opens). This pins that order, the facade's public exports, and the
  * one-way edge: owners never import the facade, and nothing outside the shell
- * imports an owner.
+ * imports an owner but the other composition root: the embed entry's
+ * `EmbedShell.tsx`.
  */
 import { describe, it, expect } from 'vitest'
 import { readFileSync, readdirSync, statSync } from 'node:fs'
@@ -113,6 +114,8 @@ describe('app shell composition', () => {
       }
       if (specs.some(s => /(^|\/)shell\//.test(s) && s.startsWith('.'))) importers.push(rel)
     }
-    expect(importers).toEqual(['App.tsx'])
+    // The embed entry is a second composition root: it mounts the same pages
+    // through the shell's route table without the shell around them.
+    expect(importers).toEqual(['App.tsx', 'embed/EmbedShell.tsx'])
   })
 })

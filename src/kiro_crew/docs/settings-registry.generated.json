@@ -120,6 +120,84 @@
       "guidable": true
     },
     {
+      "id": "branding.brand-color",
+      "label": "Brand color",
+      "tab": "branding",
+      "route": "/settings/branding?highlight=key%3Adashboard.white_label.theme_color",
+      "hint": "Colors the browser toolbar and the installed app. A six-digit hex value such as #0055aa.",
+      "configKey": "dashboard.white_label.theme_color",
+      "guidable": true
+    },
+    {
+      "id": "branding.favicon",
+      "label": "Browser icon",
+      "tab": "branding",
+      "route": "/settings/branding?highlight=branding.favicon",
+      "description": "PNG, JPEG, WebP or ICO, up to {{size}}. SVG files are not accepted.",
+      "guidable": true
+    },
+    {
+      "id": "branding.hidden-pages",
+      "label": "Hidden pages",
+      "tab": "branding",
+      "route": "/settings/branding?highlight=branding.hidden-pages",
+      "description": "Hide pages your organization does not use. A hidden page leaves the sidebar and search, and its address opens the home page. This does not restrict access: use governance profiles for that.",
+      "guidable": true
+    },
+    {
+      "id": "branding.lock-the-theme",
+      "label": "Lock the theme",
+      "tab": "branding",
+      "route": "/settings/branding?highlight=key%3Adashboard.white_label.lock_theme",
+      "description": "Everyone keeps the current theme and mode, and the theme pickers are hidden.",
+      "configKey": "dashboard.white_label.lock_theme",
+      "guidable": true
+    },
+    {
+      "id": "branding.logo",
+      "label": "Logo",
+      "tab": "branding",
+      "route": "/settings/branding?highlight=branding.logo",
+      "description": "PNG, JPEG, WebP or ICO, up to {{size}}. SVG files are not accepted.",
+      "guidable": true
+    },
+    {
+      "id": "branding.product-name",
+      "label": "Product name",
+      "tab": "branding",
+      "route": "/settings/branding?highlight=key%3Adashboard.white_label.product_name",
+      "hint": "Shown in place of the stock product name in titles, menus and messages. Leave it empty to keep the stock name.",
+      "configKey": "dashboard.white_label.product_name",
+      "guidable": true
+    },
+    {
+      "id": "branding.short-name",
+      "label": "Short name",
+      "tab": "branding",
+      "route": "/settings/branding?highlight=key%3Adashboard.white_label.short_name",
+      "hint": "Used where space is tight, such as the label under an installed app's icon. Empty uses the product name.",
+      "configKey": "dashboard.white_label.short_name",
+      "guidable": true
+    },
+    {
+      "id": "branding.support-link",
+      "label": "Support link",
+      "tab": "branding",
+      "route": "/settings/branding?highlight=key%3Adashboard.white_label.support_url",
+      "hint": "Where Settings > About sends people for help. It must start with https://.",
+      "configKey": "dashboard.white_label.support_url",
+      "guidable": true
+    },
+    {
+      "id": "branding.use-the-brand-color-as-the-accent",
+      "label": "Use the brand color as the accent",
+      "tab": "branding",
+      "route": "/settings/branding?highlight=key%3Adashboard.white_label.brand_accent",
+      "description": "Buttons, links, focus rings and highlights take the brand color, adjusted for light and dark mode so they stay readable. The High Contrast setting keeps its own colors.",
+      "configKey": "dashboard.white_label.brand_accent",
+      "guidable": true
+    },
+    {
       "id": "browser.browser-isolation",
       "label": "Browser isolation",
       "tab": "browser",
@@ -2447,6 +2525,78 @@
       "tab": "display",
       "route": "/settings/display/appearance?highlight=display.zoom-level",
       "guidable": true
+    },
+    {
+      "id": "embed.allow-embeds",
+      "label": "Allow embeds",
+      "tab": "embed",
+      "route": "/settings/embed?highlight=key%3Adashboard.embed.enabled",
+      "description": "Off: no embed token can be minted and no other site may frame the dashboard.",
+      "configKey": "dashboard.embed.enabled",
+      "guidable": true
+    },
+    {
+      "id": "embed.allowed-origins",
+      "label": "Allowed origins",
+      "tab": "embed",
+      "route": "/settings/embed?highlight=key%3Adashboard.embed.allowed_origins",
+      "description": "One per line, such as https://console.example.com. Use https; http only for localhost. No paths or wildcards.",
+      "configKey": "dashboard.embed.allowed_origins",
+      "guidable": false
+    },
+    {
+      "id": "embed.component",
+      "label": "Component",
+      "tab": "embed",
+      "route": "/settings/embed?highlight=embed.component",
+      "guidable": true
+    },
+    {
+      "id": "embed.components",
+      "label": "Components",
+      "tab": "embed",
+      "route": "/settings/embed?highlight=embed.components",
+      "description": "What a token may show.",
+      "guidable": true
+    },
+    {
+      "id": "embed.host-origin",
+      "label": "Host origin",
+      "tab": "embed",
+      "route": "/settings/embed?highlight=embed.host-origin",
+      "guidable": true
+    },
+    {
+      "id": "embed.let-hosts-restyle-the-frame",
+      "label": "Let hosts restyle the frame",
+      "tab": "embed",
+      "route": "/settings/embed?highlight=key%3Adashboard.embed.allow_theme_overrides",
+      "description": "A host may send color tokens from the theme allowlist. They apply only inside its frame and are never saved.",
+      "configKey": "dashboard.embed.allow_theme_overrides",
+      "guidable": true
+    },
+    {
+      "id": "embed.name",
+      "label": "Name",
+      "tab": "embed",
+      "route": "/settings/embed?highlight=embed.name",
+      "guidable": true
+    },
+    {
+      "id": "embed.origins-this-key-may-mint-for",
+      "label": "Origins this key may mint for",
+      "tab": "embed",
+      "route": "/settings/embed?highlight=embed.origins-this-key-may-mint-for",
+      "description": "One per line; each must also be an allowed origin above.",
+      "guidable": false
+    },
+    {
+      "id": "embed.token-lifetime-minutes",
+      "label": "Token lifetime (minutes)",
+      "tab": "embed",
+      "route": "/settings/embed?highlight=key%3Adashboard.embed.token_ttl_seconds",
+      "configKey": "dashboard.embed.token_ttl_seconds",
+      "guidable": false
     },
     {
       "id": "general.back-up-restore-configuration",

@@ -25,6 +25,7 @@ agent loads only the one it needs.
 | [session-summary.md](session-summary.md) | Intent-level session summaries: the sidecar cache, extraction, and the turn-end pass. |
 | [member-event-log.md](member-event-log.md) | Per-member append-only event log, its four projections, the whole-value push frames, and load-time closers behind the Members page. |
 | [session-work-ledger.md](session-work-ledger.md) | Per-session durable work state (goal, phase, tried, artifacts) on disk, its MCP tools, and monitor-loop snapshot injection. |
+| [white-label.md](white-label.md) | Branding, the white-label half of Crew Anywhere: the `dashboard.white_label` section, its owner routes and public asset read, the pre-boot shell and manifest patch, the theme lock, and the dashboard side (runtime product name, hidden pages, Settings > Branding). |
 | [shared-crew.md](shared-crew.md) | Multi-person Crews. So far: the `dashboard.shared_crew` config section and its defaults. |
 | [crew-log-core.md](crew-log-core.md) | Append-only per-crew and per-session crew logs: the wire format, type ownership and guest namespacing, the torn-tail rule, and the session-log compatibility rule. |
 | [crew-log-emitter.md](crew-log-emitter.md) | The flag-gated writer that turns the ACP turn lifecycle into an append-only per-session `log.jsonl`: which facts are recorded, from which call site, and which are deliberately not. |
@@ -46,6 +47,7 @@ agent loads only the one it needs.
 | [route-access.md](route-access.md) | The action name and stability tier a gateway route can declare: the route table (few entries so far) and the shrink-only baseline of unlabelled routes. |
 | [file-diff.md](file-diff.md) | The file viewer's any-size, any-format diff: the `/api/file-diff/*` routes, bases, the owner/OFF no-redaction rule, formats, reasons and the cache. |
 | [dashboard-token-auth.md](dashboard-token-auth.md) | Signed, IP-pinned dashboard tokens, session TTLs, and the refresh chain. Owns the mechanism; `security.md` owns the threat model. |
+| [embed.md](embed.md) | Crew Anywhere embedding: the `dashboard.embed` section, host keys, embed token claims and minting, the embed scope refusal, framing, partitioned cookies, revocation, the dashboard frame, the `kirocrew-embed/1` postMessage protocol, Settings > Embed and the host SDK. |
 | [governance.md](governance.md) | The two-level governance model, the scope catalog, and the PreToolUse gate. |
 | [platform-context.md](platform-context.md) | The Composed Platform Providers seam, edition resolution, and signed-plugin admission. |
 | [computer-use.md](computer-use.md) | Native desktop GUI automation, its keystone opt-in, and the in-band refusals. |

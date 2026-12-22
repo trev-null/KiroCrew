@@ -109,6 +109,7 @@ export function useViewerIsNotOwner(client?: QueryClient) {
   return {
     notOwner: query.data === false,
     owner: query.data === true,
+    settled: !query.isPending,
     failed,
     refusal: failed ? authRefusalOf(query.error) : null,
     fetching: query.isFetching,
