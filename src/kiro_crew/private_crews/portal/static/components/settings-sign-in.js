@@ -81,7 +81,7 @@ export class KcSettingsSignIn extends SettingsSection {
     doc.providers = Array.isArray(doc.providers) ? doc.providers : [];
     const list = h('div', { class: 'providers', part: 'providers' });
     if (!doc.providers.length) {
-      list.append(h('div', { class: 'panel empty' }, emptyArt(icon('shield', { size: 24 }), 'pose-2'), h('h3', { text: t('settings.sign_in.empty_title') }), h('p', { text: t('settings.sign_in.empty_body') })));
+      list.append(h('div', { class: 'panel empty' }, emptyArt('pose-2'), h('h3', { text: t('settings.sign_in.empty_title') }), h('p', { text: t('settings.sign_in.empty_body') })));
     }
     for (const provider of doc.providers) list.append(this.providerRow(provider));
     const admins = this._admins || [];
@@ -97,7 +97,7 @@ export class KcSettingsSignIn extends SettingsSection {
         { class: 'panel card' },
         h('h3', { text: t('settings.sign_in.local_title') }),
         switchRow(doc, 'local_login', t('settings.sign_in.local_login'), t('settings.sign_in.local_login_hint'), true),
-        field(t('settings.sign_in.session_hours'), numberInput(doc, 'session_hours', { min: 1, max: 168, placeholder: '12' }), { hint: t('settings.sign_in.session_hours_hint') }),
+        field(t('settings.sign_in.session_hours'), numberInput(doc, 'session_hours', { min: 0, max: 168, placeholder: '0' }), { hint: t('settings.sign_in.session_hours_hint') }),
       ),
       h(
         'div',

@@ -12,7 +12,7 @@
 // host of an aside or of an empty-state ghost adopts.
 
 import { KcElement, h } from './base.js';
-import { EASE, GHOST_POSES, asset, floatingGhost, kiroGhost, mascotOn, reducedMotion } from './ghost-art.js';
+import { EASE, GHOST_POSES, asset, floatingGhost, kiroGhost, reducedMotion } from './ghost-art.js';
 
 /** The CSS for `ghostAside()`, `floatingGhost()` and the Kiro ghost glyph. */
 export const ghostStyles = `
@@ -48,23 +48,16 @@ export const ghostStyles = `
 /**
  * The accent panel of the sign-in and setup screens: the brand lockup, a
  * headline and a line of copy, and four ghosts floating in from the edges at
- * OnboardingChapterShell's positions and delays. A logo replaces the lockup's
- * ghost; with the mascot off the floating ghosts are left out.
+ * OnboardingChapterShell's positions and delays.
  */
-export function ghostAside({ productName, logoUrl = '', headline, body }) {
-  const glyph = logoUrl
-    ? h('img', { src: logoUrl, alt: '', part: 'logo' })
-    : mascotOn()
-      ? h('span', { class: 'glyph', part: 'logo' }, kiroGhost())
-      : null;
-  const ghosts = mascotOn()
-    ? [
-        floatingGhost({ className: 'g1', delay: 0.15, rotate: 90 }),
-        floatingGhost({ className: 'g2', delay: 0.35, rotate: -12 }),
-        floatingGhost({ className: 'g3', delay: 0.55 }),
-        floatingGhost({ className: 'g4', delay: 0.75, rotate: 180 }),
-      ]
-    : [];
+export function ghostAside({ productName, headline, body }) {
+  const glyph = h('span', { class: 'glyph', part: 'logo' }, kiroGhost());
+  const ghosts = [
+    floatingGhost({ className: 'g1', delay: 0.15, rotate: 90 }),
+    floatingGhost({ className: 'g2', delay: 0.35, rotate: -12 }),
+    floatingGhost({ className: 'g3', delay: 0.55 }),
+    floatingGhost({ className: 'g4', delay: 0.75, rotate: 180 }),
+  ];
   return h(
     'aside',
     { class: 'aside', part: 'aside' },

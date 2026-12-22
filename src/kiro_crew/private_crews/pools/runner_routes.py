@@ -25,6 +25,7 @@ from typing import Any, Optional
 from aiohttp import web
 
 from kiro_crew.private_crews import ids
+from kiro_crew.private_crews.api_common import error_response
 from kiro_crew.private_crews.context import ServerContext
 from kiro_crew.private_crews.pools import model
 from kiro_crew.private_crews.pools.leases import ONLINE_SECONDS, pool_settings
@@ -38,6 +39,7 @@ from kiro_crew.private_crews.pools.store_pools import (
     TOKEN_SCALE,
 )
 from kiro_crew.private_crews.store import Runner, StoreError
+from kiro_crew.private_crews.store_runners import STATUS_RETIRED
 
 ROTATE_PATH = "/runner/v1/rotate"
 DRAIN_PATH = "/runner/v1/drain"
@@ -53,7 +55,7 @@ def _json(body: dict[str, Any], status: int = 200) -> web.Response:
 
 
 def _error(status: int, code: str, message: str) -> web.Response:
-    return _json({"error": {"code": code, "message": message}, "code": code}, status)
+    return error_response(status, code, message)
 
 
 def _bearer(request: web.Request) -> str:
@@ -122,7 +124,11 @@ def poll_hints(ctx: ServerContext, runner: Runner) -> dict[str, Any]:
     if not runner.pool_id:
         return {}
     due = ctx.clock() - (runner.rotated_at or runner.created_at) >= ROTATE_AFTER_SECONDS
-    return {"rotate": due, "draining": runner.draining}
+    hints: dict[str, Any] = {"rotate": due, "draining": runner.draining}
+    if runner.retiring:
+        # Its pool retires a runner after a lease: exit once idle, never serve again.
+        hints["retire"] = True
+    return hints
 
 
 def demand_of(ctx: ServerContext, pool_id: str) -> Optional[model.Demand]:
@@ -134,12 +140,23 @@ def demand_of(ctx: ServerContext, pool_id: str) -> Optional[model.Demand]:
     settings = pool_settings(pool)
     counts = store.lease_counts().get(pool_id, {})
     now = ctx.clock()
-    runners = [r for r in store.runners() if r.pool_id == pool_id and r.status == "active"]
+    # A lease on a copied sandbox has its runner made for it (``cloud_forks``): it
+    # asks the pool for none, and that runner serves nobody else.
+    copies = set(store.fork_runners().values())
+    for fork in store.open_forks(pool_id):
+        lease = store.runner_lease(fork.lease_id)
+        if lease is not None and counts.get(lease.state):
+            counts[lease.state] -= 1
+    runners = [
+        r
+        for r in store.runners()
+        if r.pool_id == pool_id and r.status == "active" and r.id not in copies
+    ]
     online = [r for r in runners if now - r.last_seen_at <= ONLINE_SECONDS]
     busy = {
         lease.runner_id
         for lease in store.runner_leases(pool_id=pool_id, states=LEASE_PLACED, limit=10000)
-    }
+    } - copies
     return model.demand(
         settings,
         active=counts.get(LEASE_ACTIVE, 0) + counts.get(LEASE_STARTING, 0),
@@ -148,6 +165,9 @@ def demand_of(ctx: ServerContext, pool_id: str) -> Optional[model.Demand]:
         online_runners=len(online),
         protected=busy,
         protected_names=[r.name for r in runners if r.id in busy],
+        retired_names=[
+            r.name for r in store.runners() if r.pool_id == pool_id and r.status == STATUS_RETIRED
+        ],
     )
 
 

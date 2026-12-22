@@ -15,8 +15,7 @@ import type { MetricsSnapshot, Pool, RunnerLease, ServerInfo } from './types'
 
 const NOW = 1_800_000_000
 const INFO: ServerInfo = {
-  api_version: 1, product_name: 'Acme Crews', accent_color: null, logo_url: null, short_name: null,
-  lock_theme: false, hidden_surfaces: [], support_url: null, show_powered_by: true, mascot: true,
+  api_version: 1, product_name: 'Acme Crews',
   public_url: 'https://crews.example.com', providers: [], dev_login: false, local_login: true,
   setup_required: false, hosted_ui: true,
 }
@@ -64,7 +63,7 @@ describe('runner pools in the portal', () => {
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(NOW * 1000)
     portalApi.rememberCsrf('')
-    server.use(http.get('*/api/v1/info', () => HttpResponse.json(INFO)))
+    server.use(http.get('*/api/v1/info', () => HttpResponse.json({ server: INFO })))
   })
   afterEach(() => { vi.useRealTimers() })
 
@@ -86,22 +85,22 @@ describe('runner pools in the portal', () => {
     let resumed = ''
     server.use(
       http.get('*/api/v1/me', () => HttpResponse.json({ member: BOB, csrf: 'c' })),
-      http.get('*/api/v1/pools', () => HttpResponse.json({ pools: [pool()] })),
+      http.get('*/api/v1/compute', () => HttpResponse.json({ choices: [pool()] })),
       http.get('*/api/v1/leases', () => HttpResponse.json({ leases: [lease()] })),
       http.post('*/api/v1/leases/:id/resume', ({ params }) => {
         resumed = String(params.id)
         return HttpResponse.json({ lease: lease({ state: 'active' }) })
       }),
     )
-    const view = renderPortal('/machines')
-    expect(await screen.findByTestId('pool-card')).toHaveTextContent('Mac builders')
+    const view = renderPortal('/')
+    expect(await screen.findByTestId('pool-cell')).toHaveTextContent('Mac builders')
     expect(screen.getByTestId('pool-target')).toHaveTextContent('arm64 · macOS 15')
     const row = await screen.findByTestId('lease-row')
     expect(row).toHaveTextContent('Borrowed by a chat 1a2b')
     expect(within(row).getByTestId('lease-state')).toHaveTextContent('Kept')
-    expect(row).toHaveTextContent('mini-1 · arm64 · macOS 15 · Mac builders')
-    // Members see Machines in the rail, never the admin pages.
-    expect(document.querySelector('[data-onboarding-nav="machines"]')).not.toBeNull()
+    expect(row).toHaveTextContent('Mac builders · arm64 · macOS 15 · mini-1')
+    // Members see Home in the rail, never the admin pages.
+    expect(document.querySelector('[data-onboarding-nav="home"]')).not.toBeNull()
     expect(document.querySelector('[data-onboarding-nav="pools"]')).toBeNull()
     fireEvent.click(within(row).getByTestId('lease-resume'))
     await waitFor(() => expect(resumed).toBe('l-1'))
@@ -111,17 +110,18 @@ describe('runner pools in the portal', () => {
   it('says so when a member holds no runner', async () => {
     server.use(
       http.get('*/api/v1/me', () => HttpResponse.json({ member: BOB, csrf: 'c' })),
-      http.get('*/api/v1/pools', () => HttpResponse.json({ pools: [pool({ targets: [], free: 0, runners_online: 0 })] })),
+      http.get('*/api/v1/compute', () => HttpResponse.json({ choices: [pool({ targets: [], free: 0, runners_online: 0 })] })),
       http.get('*/api/v1/leases', () => HttpResponse.json({ leases: [] })),
     )
-    const view = renderPortal('/machines')
+    const view = renderPortal('/')
     expect(await screen.findByTestId('no-leases')).toBeVisible()
     expect(await screen.findByText('No runners online.')).toBeVisible()
     view.unmount()
   })
 
   it('lists pools for an administrator with runners, demand and tokens, and drains a runner', async () => {
-    let drained: unknown = null
+    let drained = ''
+    let patched: unknown = null
     const admin = pool({
       settings: {
         isolation: 'container', strategy: 'least_loaded', spill_at: 100, requires: {},
@@ -144,9 +144,13 @@ describe('runner pools in the portal', () => {
         id: 'pt-1', pool_id: 'p-mac', kind: 'enroll', name: 'Mac minis', labels: [], created_at: NOW - 100,
         expires_at: NOW + 86400, revoked_at: null, last_used_at: null, uses: 1, live: true,
       }] })),
-      http.post('*/api/v1/admin/runners/:id/drain', async ({ request }) => {
-        drained = await request.json()
-        return HttpResponse.json({ draining: true })
+      http.post('*/api/v1/admin/runners/:id/drain', ({ params }) => {
+        drained = String(params.id)
+        return new HttpResponse(null, { status: 204 })
+      }),
+      http.patch('*/api/v1/admin/pools/:id', async ({ request }) => {
+        patched = await request.json()
+        return HttpResponse.json({ pool: admin })
       }),
     )
     const view = renderPortal('/admin/pools')
@@ -157,7 +161,39 @@ describe('runner pools in the portal', () => {
     expect(within(panel).getByTestId('pool-runner')).toHaveTextContent('mini-1')
     expect(await within(panel).findByTestId('pool-token')).toHaveTextContent('Mac minis')
     fireEvent.click(within(panel).getByTestId('pool-runner-drain'))
-    await waitFor(() => expect(drained).toEqual({ draining: true }))
+    await waitFor(() => expect(drained).toBe('r-1'))
+    // What a lease's end does on its runner is switched in place: both on by default.
+    const cleanup = within(panel).getByTestId('pool-cleanup')
+    const retire = within(cleanup).getByRole('switch', { name: 'Replace the runner with a fresh one' })
+    expect(within(cleanup).getByRole('switch', { name: 'Purge its containers and volumes' })).toBeChecked()
+    expect(retire).toBeChecked()
+    fireEvent.click(retire)
+    await waitFor(() => expect(patched).toMatchObject({ settings: { cleanup: { purge: true, retire_runners: false } } }))
+    view.unmount()
+  })
+
+  it('offers the desktops pool no way to add runners or delete it', async () => {
+    const desktops = pool({ id: 'p-desk', name: 'Desktops', desktop: true, runners: [], settings: {
+      isolation: 'process', strategy: 'least_loaded', spill_at: 100, requires: {},
+      hold: { minutes: 60, max_minutes: 480, per_person: 3 }, idle_minutes: 30, per_person: 0,
+      autoscale: { min: 0, max: 0, spare: 0, slots_per_runner: 2 }, snapshots: { enabled: false, retention_days: 14 },
+      aux: { enabled: true, per_person: 2 }, everyone: true,
+    } })
+    const linux = { ...desktops, id: 'p-linux', name: 'Linux builders', desktop: false }
+    server.use(
+      http.get('*/api/v1/me', () => HttpResponse.json({ member: ADA, csrf: 'c' })),
+      http.get('*/api/v1/admin/pools', () => HttpResponse.json({ pools: [desktops, linux] })),
+      http.get('*/api/v1/admin/runners', () => HttpResponse.json({ runners: [] })),
+      http.get('*/api/v1/admin/pools/:id/tokens', () => HttpResponse.json({ tokens: [] })),
+    )
+    const view = renderPortal('/admin/runners')
+    const panels = await screen.findAllByTestId('pool-panel')
+    const desk = panels.find(p => within(p).queryByText('Desktops'))!
+    const other = panels.find(p => within(p).queryByText('Linux builders'))!
+    expect(within(desk).queryByTestId('pool-add-runners')).toBeNull()
+    expect(within(desk).queryByTestId('pool-delete')).toBeNull()
+    expect(within(other).getByTestId('pool-add-runners')).toBeInTheDocument()
+    expect(within(other).getByTestId('pool-delete')).toBeInTheDocument()
     view.unmount()
   })
 
@@ -198,7 +234,7 @@ describe('runner pools in the portal', () => {
     }
     server.use(
       http.get('*/api/v1/me', () => HttpResponse.json({ member: ADA, csrf: 'c' })),
-      http.get('*/api/v1/metrics', () => HttpResponse.json(metrics)),
+      http.get('*/api/v1/metrics', () => HttpResponse.json({ metrics })),
       http.get('*/api/v1/admin/metrics-tokens', () => HttpResponse.json({ tokens: [] })),
     )
     const view = renderPortal('/admin/monitoring')

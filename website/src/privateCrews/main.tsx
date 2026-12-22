@@ -22,7 +22,6 @@ import { DEFAULT_LANGUAGE } from '../i18n/languages'
 import { AppMotionConfig } from '../AppMotionConfig'
 import ErrorBoundary from '../components/ErrorBoundary'
 import { NavigationLeaveGuardProvider } from '../components/NavigationLeaveGuard'
-import { applyBrandAccentFromMeta } from '../whiteLabel/brandAccent'
 import { installScrollReveal } from '../lib/scrollReveal'
 import { newPortalQueryClient } from './queryClient'
 import { PortalApp } from './PortalApp'
@@ -43,8 +42,6 @@ const catalogReady = Promise.all([
 // The portal is a set of pages, not the chat app: pinch-zoom stays on (WCAG
 // 1.4.4), so the dashboard's page-zoom suppression is not installed here.
 installScrollReveal()
-// The organization's accent from the page's meta, before the first paint.
-applyBrandAccentFromMeta()
 
 // The portal before this one routed on the hash (`/#/crews`), and a server
 // still hands out `/#/set-password?token=...` links: move such an address onto

@@ -5,7 +5,8 @@ A one-shot command (``lease_exec``) runs in a fresh container of the runner's
 A ``workspace`` lease also runs processes that outlive one command: the agent's
 harness, which its session host keeps across turns, and a stream's command.
 Those share one container per lease, ``kcw-<lease>``, started at the first need
-with the same confinement (only the folder mounted at ``/workspace``, every
+with the same confinement (only the folder mounted at ``/workspace``, beside it the
+chat's secrets read-only (:mod:`.lease_secrets`), every
 capability dropped, no new privileges, the runner's own uid) and removed when
 the lease ends. On a runner with no lease image they run as the runner's user,
 in the folder, with the scrubbed environment a lease command gets.
@@ -15,18 +16,21 @@ from __future__ import annotations
 
 import asyncio
 import os
+import shutil
 import sys
 from pathlib import Path
 from typing import Optional
 
 from kiro_crew.private_crews.sandboxes.base import SandboxError
+from kiro_crew.private_crews.sandboxes.lease_mounts import engine_call, mount_source
+from kiro_crew.private_crews.sandboxes.lease_secrets import CONTAINER_SECRETS, LeaseSecrets
 from kiro_crew.private_crews.sandboxes.runner_pool_agent import (
     CONTAINER_WORKDIR,
     lease_command_env,
+    lease_label,
 )
 
 CONTAINER_PREFIX = "kcw-"
-_ENGINE_CALL_SECONDS = 120.0
 
 
 class LeaseShell:
@@ -40,6 +44,7 @@ class LeaseShell:
         self.engine = engine if image else None
         self.image = image
         self._ready = asyncio.Lock()
+        self.secrets = LeaseSecrets(folder, seen_as=CONTAINER_SECRETS if self.engine else None)
 
     @property
     def container(self) -> str:
@@ -52,20 +57,7 @@ class LeaseShell:
 
     async def _engine(self, *args: str) -> tuple[int, str]:
         assert self.engine is not None
-        proc = await asyncio.create_subprocess_exec(
-            self.engine,
-            *args,
-            stdin=asyncio.subprocess.DEVNULL,
-            stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.STDOUT,
-        )
-        try:
-            out, _ = await asyncio.wait_for(proc.communicate(), _ENGINE_CALL_SECONDS)
-        except asyncio.TimeoutError:
-            proc.kill()
-            await proc.wait()
-            raise SandboxError(f"{self.engine} {args[0]} did not answer") from None
-        return proc.returncode or 0, out.decode("utf-8", "replace").strip()
+        return await engine_call(self.engine, *args)
 
     async def ensure(self) -> None:
         """The lease's container, started if it is not running."""
@@ -74,10 +66,18 @@ class LeaseShell:
         if self.engine is None:
             return
         async with self._ready:
+            # The leases folder is two up: ``<leases>/<lease>/work``.
+            source = await mount_source(
+                self.engine, self.image, self.folder, self.folder.parent.parent
+            )
+            secrets_dir = await asyncio.to_thread(self.secrets.ensure_dir)
+            secrets = await mount_source(
+                self.engine, self.image, secrets_dir, self.folder.parent.parent
+            )
             code, out = await self._engine(
                 "inspect", "--format", "{{.State.Running}}", self.container
             )
-            if code == 0 and out == "true":
+            if code == 0 and out == "true" and await self._mounts(source, secrets):
                 return
             if code == 0:
                 await self._engine("rm", "-f", self.container)
@@ -87,6 +87,8 @@ class LeaseShell:
                 "-d",
                 "--name",
                 self.container,
+                "--label",
+                lease_label(self.lease_id),
                 *user,
                 "--cap-drop",
                 "ALL",
@@ -97,7 +99,9 @@ class LeaseShell:
                 "-e",
                 f"KIROCREW_LEASE_ID={self.lease_id}",
                 "-v",
-                f"{self.folder}:{CONTAINER_WORKDIR}",
+                f"{source}:{CONTAINER_WORKDIR}",
+                "-v",
+                f"{secrets}:{CONTAINER_SECRETS}:ro",
                 "-w",
                 CONTAINER_WORKDIR,
                 "--entrypoint",
@@ -109,10 +113,21 @@ class LeaseShell:
             if code != 0:
                 raise SandboxError(f"could not start the lease's container: {out[-200:]}")
 
+    async def _mounts(self, source: str, secrets: str) -> bool:
+        """Whether the running container has both folders: one an older runner started may not."""
+        code, out = await self._engine(
+            "inspect", "--format", "{{json .HostConfig.Binds}}", self.container
+        )
+        return (
+            code == 0
+            and f'"{source}:{CONTAINER_WORKDIR}' in out
+            and f'"{secrets}:{CONTAINER_SECRETS}:ro' in out
+        )
+
     def argv(self, argv: list[str], env: Optional[dict[str, str]] = None) -> list[str]:
         """``argv`` as it starts inside the lease, with ``env`` added to its environment."""
         if self.engine is None:
-            return list(argv)
+            return windows_launchable(argv, (self.env(env) or {}).get("PATH"))
         # Names only: the engine reads each value from its own environment
         # (:meth:`env`), so a credential never shows in a process listing.
         pairs: list[str] = []
@@ -131,9 +146,14 @@ class LeaseShell:
         return env
 
     async def start(
-        self, argv: list[str], env: Optional[dict[str, str]] = None
+        self,
+        argv: list[str],
+        env: Optional[dict[str, str]] = None,
+        *,
+        line_limit: int = 1 << 16,
     ) -> asyncio.subprocess.Process:
-        """Start ``argv`` in the lease with stdio piped."""
+        """Start ``argv`` in the lease with stdio piped; ``line_limit`` is the longest
+        line its output's ``readline`` returns."""
         await self.ensure()
         return await asyncio.create_subprocess_exec(
             *self.argv(argv, env),
@@ -142,6 +162,7 @@ class LeaseShell:
             stdin=asyncio.subprocess.PIPE,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
+            limit=line_limit,
             start_new_session=sys.platform != "win32",
         )
 
@@ -152,4 +173,23 @@ class LeaseShell:
         await self._engine("rm", "-f", self.container)
 
 
-__all__ = ["CONTAINER_PREFIX", "LeaseShell"]
+def windows_launchable(argv: list[str], path: Optional[str]) -> list[str]:
+    """``argv`` as Windows can start it without a shell; unchanged elsewhere.
+
+    A process launch on Windows finds only ``.exe`` files by a bare name, and npm
+    installs a harness (``claude-agent-acp``, ``codex-acp``...) as a ``.cmd``
+    shim. The name is looked up on ``path`` with ``PATHEXT``, and a ``.cmd`` or
+    ``.bat`` runs through ``cmd /d /c``. A name not found stays as it is, so the
+    launch fails with "not found" as it would have.
+    """
+    if sys.platform != "win32" or not argv:
+        return list(argv)
+    found = shutil.which(argv[0], path=path)
+    if found is None:
+        return list(argv)
+    if os.path.splitext(found)[1].casefold() in (".cmd", ".bat"):
+        return [os.environ.get("COMSPEC") or "cmd.exe", "/d", "/c", found, *argv[1:]]
+    return [found, *argv[1:]]
+
+
+__all__ = ["CONTAINER_PREFIX", "LeaseShell", "windows_launchable"]

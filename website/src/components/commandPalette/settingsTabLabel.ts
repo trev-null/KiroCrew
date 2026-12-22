@@ -23,8 +23,6 @@ const IRREGULAR_TAB_LABEL_KEYS: Record<string, string> = {
   // Owned by the privacy disclosure copy, not the settings tab block.
   privacy: 'privacyDisclosure.settingsLabel',
   'session-environments': 'sessionEnvironments.title',
-  // The section's own title: one name for the tab and the list it holds.
-  'private-servers': 'components.privateServers.section_title',
 }
 
 /** Catalog key holding a tab's display name. */

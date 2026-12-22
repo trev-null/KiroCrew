@@ -21,8 +21,9 @@ from typing import Any, Optional
 
 from aiohttp import web
 
+from kiro_crew.private_crews.api_common import error_response
 from kiro_crew.private_crews.context import ServerContext
-from kiro_crew.private_crews.pools import model
+from kiro_crew.private_crews.pools import lease_cleanup, model
 from kiro_crew.private_crews.pools import runner_routes as pool_routes
 from kiro_crew.private_crews.pools import snapshots as pool_snapshots
 from kiro_crew.private_crews.pools.leases import LEASE_ACTIONS, LeaseService
@@ -105,9 +106,7 @@ def _exec_outcome(payload: dict[str, Any], result: dict[str, Any]) -> dict[str, 
 
 
 def _error(status: int, code: str, message: str) -> web.Response:
-    return web.json_response(
-        {"error": {"code": code, "message": message}, "code": code}, status=status
-    )
+    return error_response(status, code, message)
 
 
 class _Refused(Exception):
@@ -190,6 +189,11 @@ class RunnerApi:
         token = _bearer(request)
         store = self.ctx.store
         runner = await store.call(store.runner_for_token, token) if token else None
+        if runner is not None and runner.owner_id:
+            # A desktop runner acts for its member: it stops when they do.
+            owner = await store.call(store.member, runner.owner_id)
+            if owner is None or not owner.is_active:
+                runner = None
         if runner is None:
             await store.call(store.bump_counter, "pcs_runner_auth_failures_total")
             raise _Refused(401, "unauthorized", "a valid runner token is required")
@@ -289,8 +293,14 @@ class RunnerApi:
                 claimed = await store.call(store.claim_work, runner.id)
         items = [await self._deliver(work) for work in claimed]
         fresh = await store.call(store.runner, runner.id) or runner
+        hints = pool_routes.poll_hints(self.ctx, fresh)
+        kept = lease_cleanup.listed(body)
+        if fresh.pool_id and kept:
+            stale = await store.call(lease_cleanup.stale, self.ctx, fresh, kept)
+            if stale:
+                hints["stale_leases"] = stale
         return web.json_response(
-            {"work": items, **pool_routes.poll_hints(self.ctx, fresh)},
+            {"work": items, **hints},
             headers={"Cache-Control": "no-store"},
         )
 

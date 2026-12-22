@@ -9,20 +9,27 @@ document publishes (:func:`validate`, a strict subset: ``object`` with
 another reader checks), ``string`` with lengths, ``enum`` and
 ``pattern``, ``integer`` with bounds, ``boolean``, ``array`` of one item shape).
 
-Errors are always ``{"error": {"code", "message"}, "code"}`` with a stable ``code`` a
-program branches on and a ``message`` a person reads; the top-level ``code``
-repeats the nested one for clients written to the dashboard's error contract. A
-refusal the caller can answer (a share that needs confirming) adds its facts to
-``error`` under names of its own (:attr:`ApiError.detail`).
+Errors are always ``{"error": {"code", "message"}}`` with a stable ``code`` a
+program branches on and a ``message`` a person reads. A refusal the caller can
+answer (a share that needs confirming) adds its facts to ``error`` under names of
+its own (:attr:`ApiError.detail`). Every HTTP route of the server, the runner
+protocol's included, answers a refusal through :func:`error_response`.
+
+A list that can grow pages the one way (:func:`read_page`, :func:`paged`): the
+caller sends ``limit`` and the previous answer's ``next_cursor`` as ``cursor``, and
+each answer carries ``next_cursor``, ``null`` on the last page. A cursor is opaque
+to the caller.
 """
 
 from __future__ import annotations
 
+import base64
+import binascii
 import json
 import logging
 import re
 from dataclasses import dataclass, field
-from typing import Any, Awaitable, Callable, Mapping, Optional
+from typing import Any, Awaitable, Callable, Mapping, Optional, Sequence, TypeVar
 
 from aiohttp import web
 
@@ -57,8 +64,16 @@ _STATUS_FOR_STORE_CODE = {
     "token_limit": 409,
     "pool_in_use": 409,
     "too_many_tokens": 409,
+    "desktop_limit": 409,
+    "static_pool": 409,
+    "desktop_pool": 409,
+    "group_in_use": 409,
+    "too_many_groups": 409,
 }
 _CONTROL_RE = re.compile(r"[\x00-\x1f\x7f]")
+# What a string marked ``x-multiline`` (prose, such as a prompt or a reply) may not
+# hold: control characters other than tab, line feed and carriage return.
+_PROSE_CONTROL_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 
 
 class ApiError(Exception):
@@ -78,8 +93,9 @@ class ApiError(Exception):
 def error_response(
     status: int, code: str, message: str, detail: Optional[Mapping[str, Any]] = None
 ) -> web.Response:
+    """The one refusal body every route of the server answers."""
     error = {**(detail or {}), "code": code, "message": message}
-    return web.json_response({"error": error, "code": code}, status=status)
+    return web.json_response({"error": error}, status=status, headers={"Cache-Control": "no-store"})
 
 
 def not_found(what: str) -> ApiError:
@@ -89,6 +105,11 @@ def not_found(what: str) -> ApiError:
 def from_store_error(exc: StoreError) -> ApiError:
     status = _STATUS_FOR_STORE_CODE.get(exc.code, 400)
     return ApiError(status, exc.code, str(exc))
+
+
+def no_content() -> web.Response:
+    """A success with nothing to say: what a ``DELETE`` answers unless its body informs."""
+    return web.Response(status=204, headers={"Cache-Control": "no-store"})
 
 
 def json_ok(payload: Any, *, created: bool = False) -> web.Response:
@@ -166,6 +187,81 @@ def query_text(request: web.Request, name: str, limit: int = 128) -> str:
     return value
 
 
+# -- paging ----------------------------------------------------------------------------
+
+#: The page size a list answers when the caller names none, and the most it answers.
+DEFAULT_PAGE = 100
+MAX_PAGE = 500
+#: The query parameters of every paged list, as a route row documents them.
+PAGE_QUERY: tuple[tuple[str, str, str], ...] = (
+    ("limit", "integer", f"1-{MAX_PAGE}, default {DEFAULT_PAGE}"),
+    ("cursor", "string", "The previous page's next_cursor"),
+)
+_MAX_CURSOR_CHARS = 512
+
+T = TypeVar("T")
+SortKey = tuple[Any, ...]
+
+
+@dataclass(frozen=True)
+class Page:
+    """What a paged list was asked for: how many, and after which item's sort key."""
+
+    limit: int
+    after: Optional[SortKey]
+
+
+def encode_cursor(key: SortKey) -> str:
+    """An opaque cursor naming the item with sort key ``key``."""
+    raw = json.dumps(list(key), separators=(",", ":")).encode("utf-8")
+    return base64.urlsafe_b64encode(raw).decode("ascii").rstrip("=")
+
+
+def _decode_cursor(text: str) -> SortKey:
+    try:
+        raw = base64.urlsafe_b64decode(text + "=" * (-len(text) % 4))
+        value = json.loads(raw.decode("utf-8"))
+    except (binascii.Error, UnicodeDecodeError, ValueError):
+        value = None
+    if not isinstance(value, list) or not value:
+        raise ApiError(400, "invalid_cursor", "cursor is not one this server answered.")
+    if not all(isinstance(v, (str, int, float)) and not isinstance(v, bool) for v in value):
+        raise ApiError(400, "invalid_cursor", "cursor is not one this server answered.")
+    return tuple(value)
+
+
+def read_page(request: web.Request, default: int = DEFAULT_PAGE) -> Page:
+    """The ``limit`` and ``cursor`` a paged list was called with."""
+    limit = query_int(request, "limit", default, 1, MAX_PAGE)
+    cursor = query_text(request, "cursor", _MAX_CURSOR_CHARS)
+    return Page(limit, _decode_cursor(cursor) if cursor else None)
+
+
+def paged(
+    items: Sequence[T],
+    key: Callable[[T], SortKey],
+    page: Page,
+    *,
+    descending: bool = False,
+) -> tuple[list[T], Optional[str]]:
+    """One page of ``items`` and the cursor of the next, or ``None`` on the last.
+
+    ``items`` may come in any order: they are ordered by ``key`` (largest first with
+    ``descending``), which must be unique per item, so a cursor names a place in the
+    list that survives items being added or removed before it.
+    """
+    ordered = sorted(items, key=key, reverse=descending)
+    if page.after is not None:
+        after = page.after
+        try:
+            ordered = [i for i in ordered if (key(i) < after if descending else key(i) > after)]
+        except TypeError:
+            raise ApiError(400, "invalid_cursor", "cursor is not one for this list.") from None
+    out = ordered[: page.limit]
+    more = len(ordered) > page.limit
+    return out, (encode_cursor(key(out[-1])) if more and out else None)
+
+
 # -- validation ------------------------------------------------------------------------
 
 
@@ -174,7 +270,10 @@ def _invalid(where: str, message: str) -> ApiError:
 
 
 def validate(value: Any, schema: Mapping[str, Any], where: str) -> Any:
-    """``value`` checked against ``schema``; strings marked ``x-trim`` come back trimmed."""
+    """``value`` checked against ``schema``; strings marked ``x-trim`` come back trimmed.
+
+    A string marked ``x-multiline`` may hold tabs and line breaks.
+    """
     kind = schema.get("type")
     if isinstance(kind, list):
         # OpenAPI 3.1 spells a field that may be null as ``[<type>, "null"]``.
@@ -209,7 +308,7 @@ def validate(value: Any, schema: Mapping[str, Any], where: str) -> Any:
             raise _invalid(where, "must be a string")
         if schema.get("x-trim"):
             value = value.strip()
-        if _CONTROL_RE.search(value):
+        if (_PROSE_CONTROL_RE if schema.get("x-multiline") else _CONTROL_RE).search(value):
             raise _invalid(where, "must not contain control characters")
         if len(value) < schema.get("minLength", 0):
             raise _invalid(where, f"must be at least {schema['minLength']} characters")
@@ -260,6 +359,8 @@ class Route:
     response: Optional[Mapping[str, Any]] = None
     status: int = 200
     query: tuple[tuple[str, str, str], ...] = ()
+    #: OpenAPI parameters beyond the path's and ``query`` (a header).
+    parameters: tuple[Mapping[str, Any], ...] = ()
     #: Only a browser session may call it, never an API token.
     session_only: bool = False
     description: str = ""

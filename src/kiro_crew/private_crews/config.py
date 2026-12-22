@@ -31,10 +31,6 @@ from pathlib import Path
 from typing import Any, Mapping, Optional, Protocol, Union
 from urllib.parse import urlsplit
 
-from kiro_crew.config.sections_white_label import (
-    WhiteLabelFieldError,
-    validate_white_label_patch,
-)
 from kiro_crew.embedding.origins import OriginError, normalize_origin_list
 from kiro_crew.relay_client.protocol import is_loopback_host
 
@@ -46,17 +42,22 @@ DEFAULT_HOME = Path("~/.kiro/private-crews")
 HOME_ENV = "KIROCREW_PRIVATE_CREWS_HOME"
 
 DEFAULT_PORT = 8443
-DEFAULT_SESSION_HOURS = 12
+#: ``auth.session_hours`` 0: a sign-in lasts until its person signs out.
+SESSION_NEVER_EXPIRES = 0
+DEFAULT_SESSION_HOURS = SESSION_NEVER_EXPIRES
 MAX_SESSION_HOURS = 24 * 7
+#: What a sign-in that never expires is given: the longest a browser keeps a cookie.
+NEVER_EXPIRES_SECONDS = 400 * 24 * 3600
 MAX_PROVIDERS = 10
 DEFAULT_PRODUCT_NAME = "Kiro Crew"
 #: Top-level keys of the hosted Crews' settings: read once, ignored now. A
 #: ``server.json`` or saved settings still holding one loads, with a warning.
 RETIRED_KEYS = ("crew_domain", "region", "sandboxes", "limits", "run_as")
+#: Top-level keys of settings this server does not offer (an organization's
+#: custom branding): ignored the same way, with a warning naming them.
+REMOVED_KEYS = ("branding",)
 
 _ID_RE = re.compile(r"[a-z0-9][a-z0-9_-]{0,62}")
-_HOST_RE = re.compile(r"(?=.{1,189}\Z)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}", re.ASCII)
-_COLOR_RE = re.compile(r"#[0-9a-fA-F]{6}")
 _SECRET_REF_RE = re.compile(
     r"(env:[A-Za-z_][A-Za-z0-9_]{0,127}|file:/.{1,1023}|vault:[A-Za-z0-9_.:-]{1,200})"
 )
@@ -220,46 +221,17 @@ PROVIDER_TYPES = ("oidc", "saml")
 class AuthConfig:
     providers: tuple[Provider, ...] = ()
     admins: tuple[str, ...] = ()
+    #: How long a web sign-in lasts; :data:`SESSION_NEVER_EXPIRES` until sign-out.
     session_hours: int = DEFAULT_SESSION_HOURS
     #: A sign-in form that admits any name, for a server on loopback only.
     dev_login: bool = False
     #: Username and password sign-in for the accounts admins create on this server.
     local_login: bool = True
 
-
-@dataclass(frozen=True)
-class Branding:
-    """The organization's look, for the portal and the clients that connect to it.
-
-    Cosmetic only: every field is public through ``GET /api/v1/info``.
-    ``hidden_surfaces`` hides navigation entries; it is not a security control.
-    """
-
-    product_name: str = DEFAULT_PRODUCT_NAME
-    accent_color: str = ""
-    logo_url: str = ""
-    short_name: str = ""
-    brand_accent: bool = True
-    lock_theme: bool = False
-    hidden_surfaces: tuple[str, ...] = ()
-    support_url: str = ""
-    show_powered_by: bool = True
-    #: The portal's ghost mascot: the boot splash, the sign-in and setup panel and
-    #: the empty states. Off, the portal draws its plain marks instead.
-    mascot: bool = True
-
     @property
-    def logo_origin(self) -> str:
-        """``https://host[:port]`` of an ``https`` logo, the one source the CSP adds.
-
-        Rebuilt from the parsed host and port, never the raw netloc, so nothing
-        else in ``logo_url`` reaches the Content-Security-Policy header.
-        """
-        if not self.logo_url.startswith("https://"):
-            return ""
-        parts = urlsplit(self.logo_url)
-        port = f":{parts.port}" if parts.port else ""
-        return f"https://{parts.hostname}{port}"
+    def session_seconds(self) -> int:
+        """How long a web sign-in and its cookie last."""
+        return self.session_hours * 3600 or NEVER_EXPIRES_SECONDS
 
 
 @dataclass(frozen=True)
@@ -291,7 +263,6 @@ class ServerConfig:
     tls_key: str = ""
     trusted_proxies: tuple[str, ...] = ()
     hosted_ui: bool = True
-    branding: Branding = Branding()
     embedding: EmbeddingSettings = EmbeddingSettings()
     auth: AuthConfig = AuthConfig()
     connect: ConnectSettings = ConnectSettings()
@@ -397,41 +368,6 @@ def _vault_ref(value: str, name: str) -> str:
     return VaultRef(value, vault)
 
 
-#: Characters a logo URL never needs and a header or attribute could split on.
-_LOGO_FORBIDDEN_RE = re.compile(r"[\s;,'\"<>\\]")
-
-
-def _logo_url(logo: str) -> str:
-    """``branding.logo_url``: a path on this server, or an https URL on a DNS host.
-
-    Its host becomes an ``img-src`` source in the Content-Security-Policy, so it
-    must be a plain host name (``_HOST_RE``) with at most a numeric port: a ``;``
-    or a space there would add a directive of the URL's choosing.
-    """
-    bad = ConfigError("branding.logo_url must be https://<host>/... or a path on this server")
-    if not logo:
-        return ""
-    if _LOGO_FORBIDDEN_RE.search(logo) or logo.startswith("//"):
-        raise bad
-    if logo.startswith("/"):
-        return logo
-    if not logo.startswith("https://"):
-        raise bad
-    try:
-        parts = urlsplit(logo)
-        parts.port  # raises ValueError for a port that is not a number
-    except ValueError as exc:
-        raise bad from exc
-    host = parts.hostname or ""
-    if parts.username is not None or parts.password is not None:
-        raise bad
-    if not (_HOST_RE.fullmatch(host) or is_loopback_host(host)):
-        raise bad
-    if parts.netloc.lower() not in (host, f"{host}:{parts.port}"):
-        raise bad
-    return logo
-
-
 def _https_url(value: str, name: str, *, allow_loopback_http: bool) -> str:
     try:
         parts = urlsplit(value)
@@ -533,60 +469,10 @@ def _auth(raw: object, *, loopback: bool) -> AuthConfig:
         providers=providers,
         admins=_strings(data, "admins", "auth", lower=True),
         session_hours=_int(
-            data, "session_hours", "auth", DEFAULT_SESSION_HOURS, 1, MAX_SESSION_HOURS
+            data, "session_hours", "auth", DEFAULT_SESSION_HOURS, 0, MAX_SESSION_HOURS
         ),
         dev_login=dev_login,
         local_login=local_login,
-    )
-
-
-#: ``branding`` keys that follow a Kiro Crew's own ``dashboard.white_label`` rule.
-_WHITE_LABEL_BRANDING_KEYS = (
-    "short_name",
-    "brand_accent",
-    "lock_theme",
-    "hidden_surfaces",
-    "support_url",
-    "show_powered_by",
-)
-
-
-def _white_label_fields(data: Mapping[str, Any]) -> dict[str, Any]:
-    """The white-label ``branding`` keys, checked by the rule a Kiro Crew applies to them."""
-    given = {key: data[key] for key in _WHITE_LABEL_BRANDING_KEYS if key in data}
-    try:
-        return validate_white_label_patch(given)
-    except WhiteLabelFieldError as exc:
-        raise ConfigError(f"branding.{exc.field}: {exc}") from None
-
-
-def _branding(raw: object) -> Branding:
-    data = _obj(raw, "branding")
-    _known(
-        data,
-        "branding",
-        ("product_name", "accent_color", "logo_url", "mascot") + _WHITE_LABEL_BRANDING_KEYS,
-    )
-    mascot = data.get("mascot", True)
-    if not isinstance(mascot, bool):
-        raise ConfigError("branding.mascot must be true or false")
-    accent = _text(data, "accent_color", "branding", limit=7)
-    if accent and not _COLOR_RE.fullmatch(accent):
-        raise ConfigError("branding.accent_color must be a #rrggbb color")
-    logo = _logo_url(_text(data, "logo_url", "branding", limit=2048))
-    fields = _white_label_fields(data)
-    return Branding(
-        product_name=_text(data, "product_name", "branding", default=DEFAULT_PRODUCT_NAME, limit=64)
-        or DEFAULT_PRODUCT_NAME,
-        accent_color=accent,
-        logo_url=logo,
-        short_name=fields.get("short_name", ""),
-        brand_accent=fields.get("brand_accent", True),
-        lock_theme=fields.get("lock_theme", False),
-        hidden_surfaces=tuple(fields.get("hidden_surfaces", ())),
-        support_url=fields.get("support_url", ""),
-        show_powered_by=fields.get("show_powered_by", True),
-        mascot=mascot,
     )
 
 
@@ -617,7 +503,6 @@ _TOP_KEYS = (
     "tls",
     "trusted_proxies",
     "hosted_ui",
-    "branding",
     "embedding",
     "auth",
     "connect",
@@ -644,7 +529,12 @@ def _parse(raw: object, home: Path) -> ServerConfig:
         logger.warning(
             "private crews: ignoring %s: this server does not host Crews", ", ".join(retired)
         )
-    _known(data, "config", _TOP_KEYS + RETIRED_KEYS)
+    removed = sorted(k for k in REMOVED_KEYS if k in data)
+    if removed:
+        logger.warning(
+            "private crews: ignoring %s: this server has no custom branding", ", ".join(removed)
+        )
+    _known(data, "config", _TOP_KEYS + RETIRED_KEYS + REMOVED_KEYS)
     if data.get("version", CONFIG_VERSION) != CONFIG_VERSION:
         raise ConfigError(f"version must be {CONFIG_VERSION}")
     public_url = _https_url(
@@ -671,7 +561,6 @@ def _parse(raw: object, home: Path) -> ServerConfig:
         tls_key=tls_key,
         trusted_proxies=_trusted_proxies(data),
         hosted_ui=_bool(data, "hosted_ui", "config", True),
-        branding=_branding(data.get("branding")),
         embedding=_embedding(data.get("embedding")),
         auth=auth,
         connect=connect,

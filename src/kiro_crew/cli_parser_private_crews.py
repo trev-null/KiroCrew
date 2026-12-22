@@ -104,6 +104,7 @@ def register_private_crews_parser(sub: _Commands) -> None:
 
     for name, text in (
         ("runner", "Run a registered runner that serves leases on this machine"),
+        ("runner-fork", "Run by the server in a cloud sandbox it copies"),
         ("scaler", "Set an ECS service's runner count from a runner pool's demand"),
     ):
         # Their own parsers read every argument after the verb; with `-` not a prefix

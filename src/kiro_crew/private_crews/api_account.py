@@ -1,10 +1,9 @@
-"""The caller and the server: ``/info``, ``/me``, ``/directory``, ``/tokens``.
+"""The caller and the server: ``/info``, ``/me``, ``/directory``, ``/me/tokens``.
 
 ``GET /api/v1/info`` is the public call a sign-in page or an embedding console
-needs before anyone signs in: the product's name and look, the sign-in
-providers, whether password, developer sign-in and the hosted portal are on,
-and whether the server still needs its first administrator. Every branding
-field in it is cosmetic. Nothing that decides
+needs before anyone signs in: the product's name, the sign-in providers,
+whether password, developer sign-in and the hosted portal are on, and whether
+the server still needs its first administrator. Nothing that decides
 access (the embedding origins among them) is ever part of it.
 
 A member API token (``pcs_pat_...``) is shown once, when it is made, and stored
@@ -25,12 +24,15 @@ from kiro_crew.private_crews.api_common import (
     ctx_of,
     json_ok,
     member_of,
+    no_content,
     not_found,
+    paged,
     query_int,
     query_text,
     read_body,
+    read_page,
 )
-from kiro_crew.private_crews.config import ServerConfig
+from kiro_crew.private_crews.config import DEFAULT_PRODUCT_NAME, ServerConfig
 from kiro_crew.private_crews.store import Member, WebSession
 from kiro_crew.private_crews.web_auth import SESSION_KEY
 
@@ -64,19 +66,9 @@ CREATE_TOKEN_BODY: dict[str, Any] = {
 
 def info_fields(config: ServerConfig) -> dict[str, Any]:
     """``/info`` without the setup state: what a client shows for this server."""
-    branding = config.branding
     return {
         "api_version": API_VERSION,
-        "product_name": branding.product_name,
-        "accent_color": branding.accent_color or None,
-        "logo_url": branding.logo_url or None,
-        "short_name": branding.short_name or None,
-        "brand_accent": branding.brand_accent,
-        "lock_theme": branding.lock_theme,
-        "hidden_surfaces": list(branding.hidden_surfaces),
-        "support_url": branding.support_url or None,
-        "show_powered_by": branding.show_powered_by,
-        "mascot": branding.mascot,
+        "product_name": DEFAULT_PRODUCT_NAME,
         "public_url": config.public_url,
         "providers": [{"id": p.id, "name": p.name} for p in config.auth.providers],
         "dev_login": config.auth.dev_login,
@@ -91,7 +83,7 @@ async def info(request: web.Request) -> web.Response:
     ctx = ctx_of(request)
     fields = info_fields(ctx.config)
     fields["setup_required"] = await state_of(ctx).needed(ctx)
-    return json_ok(fields)
+    return json_ok({"server": fields})
 
 
 async def me(request: web.Request) -> web.Response:
@@ -136,8 +128,10 @@ async def directory(request: web.Request) -> web.Response:
 async def list_tokens(request: web.Request) -> web.Response:
     ctx = ctx_of(request)
     member = member_of(request)
+    page = read_page(request)
     tokens = await call(ctx, ctx.store.api_tokens, member.id)
-    return json_ok({"tokens": [t.to_public() for t in tokens]})
+    shown, cursor = paged(tokens, lambda t: (t.created_at, t.id), page, descending=True)
+    return json_ok({"tokens": [t.to_public() for t in shown], "next_cursor": cursor})
 
 
 async def create_token(request: web.Request) -> web.Response:
@@ -162,4 +156,4 @@ async def delete_token(request: web.Request) -> web.Response:
     if not deleted:
         raise not_found("token")
     await call(ctx, ctx.audit, member, "token.delete", token_id)
-    return web.Response(status=204)
+    return no_content()

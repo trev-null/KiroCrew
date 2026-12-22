@@ -43,7 +43,7 @@ async def _internal(request: web.Request, handler: Any) -> web.StreamResponse:
 
 @contextlib.asynccontextmanager
 async def _gateway(w: World, monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[TestClient]:
-    status, body, _ = await w.ada.post("/api/v1/tokens", {"name": "gateway"})
+    status, body, _ = await w.ada.post("/api/v1/me/tokens", {"name": "gateway"})
     assert status == 201, body
     row = {"id": "ps-0123456789ab", "url": str(w.client.make_url("")).rstrip("/"), "name": "Corp"}
     monkeypatch.setattr(store, "servers", lambda: [row])
@@ -110,7 +110,8 @@ async def test_a_thread_borrows_a_runner_sends_files_and_gets_results_back(
             assert status == 200, body
             assert body["server"] == "Corp"
             [row] = body["pools"]
-            assert row["pool"] == "Build" and row["lends_runners"] is True
+            # The pool is offered through the Default compute group that shares it.
+            assert row["pool"] == "Default" and row["lends_runners"] is True
             assert row["machines"][0]["kind"].startswith("x86_64 · linux")
 
             work = tmp_path / "thread"

@@ -15,14 +15,19 @@ from aiohttp import web
 from kiro_crew.private_crews import ids
 from kiro_crew.private_crews.api_common import (
     ApiError,
+    Page,
     call,
     ctx_of,
+    encode_cursor,
     json_ok,
     member_of,
+    no_content,
     not_found,
+    paged,
     query_int,
     query_text,
     read_body,
+    read_page,
 )
 from kiro_crew.private_crews.pools.commands import cli_command, docker_command
 from kiro_crew.private_crews.store import (
@@ -80,9 +85,10 @@ def runner_command(public_url: str, token: str, *, labels: tuple[str, ...] = ())
 async def list_members(request: web.Request) -> web.Response:
     ctx = ctx_of(request)
     query = query_text(request, "q")
-    limit = query_int(request, "limit", 200, 1, 1000)
-    members = await call(ctx, ctx.store.members, query=query, limit=limit)
-    return json_ok({"members": [m.to_public() for m in members]})
+    page = read_page(request)
+    members = await call(ctx, ctx.store.members, query=query, limit=-1)
+    shown, cursor = paged(members, lambda m: (m.name.lower(), m.id), page)
+    return json_ok({"members": [m.to_public() for m in shown], "next_cursor": cursor})
 
 
 async def update_member(request: web.Request) -> web.Response:
@@ -122,7 +128,7 @@ async def delete_runner(request: web.Request) -> web.Response:
     if not deleted:
         raise not_found("runner")
     await call(ctx, ctx.audit, actor, "runner.delete", runner_id)
-    return web.Response(status=204)
+    return no_content()
 
 
 async def create_registration_token(request: web.Request) -> web.Response:
@@ -151,7 +157,7 @@ async def create_registration_token(request: web.Request) -> web.Response:
 
 
 def _label_of(store: Store, value: str, cache: dict[str, str]) -> Optional[str]:
-    """A person's, runner's, pool's or lease's name for an id the audit log holds, else None."""
+    """A person's, runner's, pool's, group's or lease's name for an id the audit log holds, else None."""
     if value in cache:
         return cache[value]
     label: Optional[str] = None
@@ -164,6 +170,9 @@ def _label_of(store: Store, value: str, cache: dict[str, str]) -> Optional[str]:
     elif ids.POOL_ID_RE.fullmatch(value):
         pool = store.pool(value)
         label = pool.name if pool is not None else None
+    elif ids.MEMBER_GROUP_ID_RE.fullmatch(value):
+        group = store.member_group(value)
+        label = group.name if group is not None else None
     elif ids.LEASE_ID_RE.fullmatch(value):
         lease = store.runner_lease(value)
         label = (lease.label or None) if lease is not None else None
@@ -200,14 +209,26 @@ def _audit_page_sync(
             if isinstance(value, str) and value:
                 _label_of(store, value, labels)
         out.append(view)
-    next_before = entries[-1].id if len(entries) == limit else None
-    return {"entries": out, "next_before": next_before, "labels": labels}
+    next_cursor = encode_cursor((entries[-1].id,)) if len(entries) == limit else None
+    return {"entries": out, "next_cursor": next_cursor, "labels": labels}
+
+
+def _audit_before(page: Page) -> int:
+    """The id a page of the audit log starts below: newest first, so a cursor names the
+    last id shown."""
+    if page.after is None:
+        return 0
+    first = page.after[0]
+    if len(page.after) != 1 or not isinstance(first, int) or first < 1:
+        raise ApiError(400, "invalid_cursor", "cursor is not one for the audit log.")
+    return first
 
 
 async def audit_log(request: web.Request) -> web.Response:
     ctx = ctx_of(request)
-    before = query_int(request, "before", 0, 0, 2**62)
-    limit = query_int(request, "limit", 100, 1, AUDIT_PAGE_MAX)
+    page = read_page(request)
+    before = _audit_before(page)
+    limit = min(page.limit, AUDIT_PAGE_MAX)
     target = query_text(request, "target")
     actor = query_text(request, "actor")
     action = query_text(request, "action")

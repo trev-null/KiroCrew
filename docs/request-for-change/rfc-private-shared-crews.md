@@ -1,10 +1,10 @@
 ---
-title: Private Shared Crews -- a self-hosted server for an organization's sign-in, sandboxes and shared Crews
+title: Private Shared Crews -- a self-hosted server that signs an organization's people in and lends their desktop Kiro Crew its compute
 status: draft
 author: kyonz
 created: 2026-12-20
-last-audited: 2026-12-20
-audited-at: cb92d48181
+last-audited: 2026-12-21
+audited-at: 26050b3a1f
 doc-pr: null
 implementation-prs: []
 tracking-issues: []
@@ -14,60 +14,78 @@ superseded-by: []
 
 # RFC: Private Shared Crews
 
-**Hosting withdrawn.** Hosting Crews on the server was withdrawn in this release
-(2026-12-21). The server no longer hosts or runs a Kiro Crew for anyone: it
-serves desktop Kiro Crew clients only, with sign-in, members, branding, runner
-registration, runner pools, harness profiles, the audit log, settings, first
-boot, local accounts and the connect page. Multiplayer and shared folders live
-in the desktop client, which talks to the server. Every part of this document
-about a hosted Crew (the relay server side and the crew-host API, the owner
-binding, shares, sandboxes, profiles and the reconciler, `run_as`, `join`, the
-in-Crew Crew switcher and the load-test capacity figures) is kept below as
-history and marked superseded; the server as built is
-[private-crews](../system-specs/modules/private-crews.md), whose section 3 says
-what an upgraded server keeps of it.
-
 - Status: `draft`. Acceptance requested from a maintainer. Nothing of it is on
-  main at `cb92d48181`. A reference implementation exists on a fork
-  (`trev-null/KiroCrew` at `d22a597e6`); this document proposes how it would land
-  upstream, in the phases of section 9, and asks the maintainers the questions in
-  section 12 before any of it does.
-- Upstream code read at `cb92d48181`. The fork's code is cited by symbol at
-  `d22a597e6` and is described in full by its own spec,
-  `docs/system-specs/modules/private-crews.md`, which would land with Phase 1.
+  upstream main at `cb92d48181`. A reference implementation is on a fork
+  (`trev-null/KiroCrew`), read for this revision at `26050b3a1f`, and described
+  in full by its spec, [private-crews](../system-specs/modules/private-crews.md),
+  which would land with Phase 1.
+- Upstream code read at `cb92d48181`. The fork's code is cited by module.
 - Child document: [rfc-private-crews-runner-pools.md](rfc-private-crews-runner-pools.md)
-  changes how this server gets its compute. It depends on this one.
+  says how the server's compute works (pools, compute groups, leases, cleanup,
+  cloud sandboxes, desktops). It depends on this one.
+
+**Revision of 2026-12-21.** The first draft (2026-12-20) proposed a server that
+hosted a whole Kiro Crew per person or team on its runners, relayed its
+dashboard under a wildcard domain and ran turns on a `run_as` identity. The
+fork's owner withdrew all of that the same day, and this document now proposes
+the server as the fork built it since (fork PRs #16 to #44):
+
+- **The server hosts no Crew.** Every Crew is a person's own desktop (or
+  self-run) gateway. The server signs people in, lends their gateway its
+  compute, and keeps what several people share (folders and their transcripts).
+  Multiplayer lives in the desktop client. What an upgraded server keeps of the
+  hosting is in section 11.
+- **The client side is a Session Environments provider.** A person connects a
+  server in Settings > Session Environments > Provider > *Kiro Crew Server*,
+  beside Coder, Sprites and boxd, not in a tab of its own. The remote profiles
+  and environment groups an earlier fork build had are gone.
+- **Sign-ins are shared from the desktop.** No harness profile is built or typed
+  per server: one *Share my agent sign-ins* switch sends what Settings > Agent
+  Harness already holds, and Claude Code can be shared with its account
+  sign-in (`claude setup-token`) instead of an API key. A chat whose shared
+  sign-in expires asks the person to sign in again in place and re-shares it.
+- **People are given compute groups, not pools.** An admin shares named
+  groups (a *Default* group of all compute to start), split by OS and
+  architecture with an *Any OS* choice placed on free capacity, each with a cap
+  on how long an idle runner stays with a person.
+- **Two new kinds of compute.** A person's own desktop can run their own work
+  (on by default, a switch per server), and a pool can start its runners as E2B
+  cloud sandboxes. The second reverses this document's earlier rule that the
+  server holds no compute credential, for that one opt-in setting (section 7.4).
+- **Branding is gone from the server**, and so is the portal's agent sign-ins
+  card: the portal's landing page is a *Home* for the person, not a machines
+  dashboard.
 
 ## 1. Summary
 
 Shared Crew lets several people who can already reach one Crew work in it
-together. It does not decide who may reach it: Tailscale, Session Manager or the
-Kiro relay does ([shared-crew](../system-specs/modules/shared-crew.md) section 1).
-An organization that cannot put its people on a tailnet, and cannot or will not
-route its work through the Kiro relay, has no way to use Shared Crew at all.
+together. It does not decide who may reach it, and it gives a team no shared
+compute: each Crew's chats run where that Crew runs. An organization that wants
+its people's agents to run on machines it controls, signed in with its own
+identity provider, with folders several people work in and an audit trail of
+who did what, has no way to get that today.
 
-This RFC proposes **Private Shared Crews**: a server an organization runs itself.
+This RFC proposes **Private Shared Crews**: a server an organization runs
+itself (`kirocrew private-crews serve`) for desktop Kiro Crew clients.
 
 - **Identity.** People sign in with the organization's OpenID Connect or SAML 2.0
   identity provider, or a local account an admin creates. The server is the only
   authority on who is a member.
-- **Relay.** The server speaks the Kiro relay protocol v1, server side. A Crew
-  reaches it with the relay client Crew already ships (`kiro_crew.relay_client`),
-  so a hosted Crew is an ordinary Crew on a different relay.
-- **Sandboxes.** The server starts each Crew in a sandbox on a runner the
-  organization registers. The server holds no cloud credential and provisions no
-  compute itself.
-- **Sharing.** A Crew is private to its owner until they share it with people or
-  groups. Everyone it is shared with reaches it as a Shared Crew teammate, so
-  presence, typing, attribution, fair admission and first-submit-wins are Shared
-  Crew's own and unchanged.
-- **Hosted Kiro.** With `hosted_ui` on, the server also serves a portal (sign in,
-  list, launch, share and open Crews) built from the dashboard's own components.
-  With it off, the server serves the same JSON API, relay and sign-in with no page,
-  for an organization that brings the pieces into its own console
-  ([rfc-crew-anywhere](rfc-crew-anywhere.md)).
-- **Clients.** The desktop app, a dashboard in a browser and a phone can connect
-  to the server with an authorization-code-with-PKCE flow and open its Crews.
+- **Connecting a client.** A person's gateway gets a member API token through an
+  authorization code with PKCE, approved on the server's own page, and keeps it
+  in its vault.
+- **Compute.** Machines the organization deploys register as runners in runner
+  pools; an admin shares pools as named compute groups; a pool may also start
+  its runners as cloud sandboxes, and a person's own desktop may run that
+  person's own work. A chat placed there runs its harness on the runner, so it
+  keeps going while the person's computer is offline. Detail in the child RFC.
+- **Shared folders.** A person shares a folder or a chat from its right-click
+  menu. The people it is shared with see it in their sessions list, read what
+  was done (turns run on a desktop are mirrored to the server) and continue it
+  on the folder's runner.
+- **Administration.** Members, runners, pools, groups, metrics, the audit log,
+  settings, first boot and local accounts, through a JSON API and, with
+  `hosted_ui` on, the server's own portal.
 
 ## 2. Motivation
 
@@ -75,55 +93,52 @@ This RFC proposes **Private Shared Crews**: a server an organization runs itself
 
 Verified at `cb92d48181`:
 
-- Shared Crew admits whoever the network admits. "Tailscale is the only access
-  authority" in Tailscale mode, and the AWS SSM invite is the credential on the
-  Session Manager path (`shared-crew.md` section 1). A team Crew on the Kiro relay
-  admits whoever the relay mints an access token for (`RelayTunnelProvider`,
-  `is_team_crew` in `relay_client/provider.py`).
-- The relay client leases its endpoint only from Kiro's control plane. No
-  server other than Kiro's implements the relay's server side.
-- `relay_client/access_token.py` verifies a relayed access token against the
-  issuer's key set. Nothing in the Crew can tell a self-hosted issuer's owner from
-  its teammates: every relayed person on a team Crew is a teammate.
-- There is no way for an organization to start a Crew per person in compute it
-  controls and have the Crew come up signed in, shared and reachable.
+- Shared Crew admits whoever the network admits: Tailscale, the AWS SSM invite,
+  or the Kiro relay's access token (`shared-crew.md` section 1).
+- Session Environments places a chat's tools on a machine the person names
+  (Coder, Sprites, boxd, a connected computer), signed in with that person's
+  own credentials for that provider. Nothing lets an organization offer its
+  people a shared catalogue of machines, decide who may use which, or see what
+  runs where.
+- A chat's agent runs in the gateway process. When the person's computer
+  sleeps, every chat stops.
+- [rfc-runner-pools](rfc-runner-pools.md) proposed pools inside one gateway; a
+  pool there cannot be shared by several people's gateways.
 
 ### 2.2 What people asked for
 
-An enterprise wants three things Shared Crew alone does not give it: sign-in with
-its own identity provider, Crews that run on its own machines, and a way for
-people to share a Crew or a session with a colleague by name or group, with an
-audit trail of who did what. It wants all of that without running a tailnet for
-every employee and without sending its traffic through a relay it does not
-operate.
+An enterprise wants three things: sign-in with its own identity provider; agent
+work that runs on its own machines (and keeps running when a laptop closes);
+and a way to hand work to a colleague, with a record of who did what. It wants
+that without running a tailnet for every employee, without routing traffic
+through a relay it does not operate, and without making people copy API keys
+around.
 
 ## 3. Goals
 
-1. An organization can run one server, sign its people in with OIDC, SAML or local
-   accounts, and give each person Crews that run on the organization's runners.
-2. A Crew launched by the server is an ordinary Kiro Crew. Its own gates,
-   sandbox, governance and Shared Crew behaviour are unchanged. Nothing changes
-   for a Crew that is not launched by the server.
-3. A Crew can be shared with a member, a group or an email address that has not
-   signed in yet, and shared sessions open as a link.
-4. The server never holds a model credential of its own. Whose Kiro identity a
-   Crew runs on is an explicit, audited choice: the owner's, or a service account
-   the organization owns.
-5. One server process serves at least 3000 running Crews with 3000 active people
-   within a 350 ms p99 for relayed requests (section 10).
-6. The desktop, web and phone clients can point at the server.
+1. An organization runs one server and signs its people in with OIDC, SAML or
+   local accounts.
+2. A person connects their desktop Kiro Crew to the server in a few clicks,
+   from the same place they pick any session environment.
+3. A chat can run its agent on the organization's compute, with any harness,
+   signed in with the person's own sign-ins, and keeps running while their
+   computer is offline.
+4. Admins decide who may use which compute by sharing named groups; people pick
+   by what they need (an OS, an architecture, or anything free).
+5. A person can share a folder or a chat with colleagues, who can read what
+   happened and continue it.
+6. The server never holds a model credential of its own. Whose account a chat
+   runs on is the person's: their own sign-ins, which they share from their
+   computer and can take back.
+7. Nothing changes for a gateway that never connects a server.
 
 ## 4. Non-goals
 
-- Billing, quotas per person, or moving a session between Crews.
-- Per-session access lists. A Crew has none today, and this RFC adds none.
-- Roles inside a Crew. The server's `admin` and `member` roles decide who manages
-  the server, not what a teammate may do in a Crew;
-  [rfc-per-person-execution](rfc-per-person-execution.md) owns roles in a Crew.
-- Provisioning compute from a cloud API. The fork first shipped Kubernetes and E2B
-  backends and removed them
-  ([rfc-private-crews-runner-pools](rfc-private-crews-runner-pools.md)).
-- Running more than one server process per database (section 10).
+- Hosting a Crew on the server, relaying a dashboard, or running turns on an
+  owner's or a service account's identity (the first draft's design, withdrawn).
+- Organization branding of the server or the clients connected to it.
+- Billing or quotas per person beyond the pools' and groups' own limits.
+- Running more than one server process per database (section 9).
 - Any change to the Kiro relay or its control plane.
 
 ## 5. Terminology
@@ -132,294 +147,310 @@ operate.
 |---|---|
 | Server | The Private Shared Crews process, `kirocrew private-crews serve`. |
 | Member | A person the server knows, keyed by `(provider id, issuer, subject)`. |
-| Crew | *(Superseded: hosting withdrawn.)* A Kiro Crew the server launched for one owner, with its own endpoint and volume. |
-| Share | *(Superseded: hosting withdrawn.)* A grant of one Crew to a member, a group or a pending email. |
-| Runner | A process the organization deploys that registers with the server (`kirocrew private-crews runner`). It now serves runner pool leases only. |
-| Profile | *(Superseded: hosting withdrawn.)* An admin's named recipe for a Crew's sandbox: image, resources, runner labels, environment references. |
-| `run_as` | *(Superseded: hosting withdrawn; a retired config key.)* Whose Kiro identity a Crew runs on: `person` (the default), `owner` or `service:<id>`. |
+| Client | A person's own Kiro Crew gateway (desktop app, a browser on it, a phone on a remote gateway) connected to the server with a member API token. |
+| Runner | A machine (or container, or cloud sandbox) running `kirocrew private-crews runner`, registered with the server. |
+| Runner pool | An admin's group of runners with shared settings (hold, idle, snapshots, cleanup, autoscaling, cloud sandboxes). |
+| Compute group | What an admin shares with people: a name over one or more pools, optionally split by OS and architecture. |
+| Lease | One runner's slot for one piece of work: a chat's `workspace` or a thread's borrowed `aux` runner. |
+| Desktop | A member's own connected client registered as a runner that serves only that member's leases. |
+| Shared folder | A named, long-lived workspace lease that its owner shares with people and groups, with per-session transcripts on the server. |
 | Portal | The server's own web pages, shown only while `hosted_ui` is on. |
 
-## 6. Design
+## 6. Design: the server
 
-The fork's spec, `docs/system-specs/modules/private-crews.md`, is the full
+The spec, [private-crews](../system-specs/modules/private-crews.md), is the full
 contract. This section names the decisions a reviewer needs to judge.
 
-### 6.1 One package, one command, no change to a Crew that is not hosted
-
-*Superseded: hosting withdrawn (see the note at the top). Kept as history.*
+### 6.1 One package, one command, nothing on a gateway that does not connect
 
 Everything server side lives under `kiro_crew.private_crews` and runs only from
-`kirocrew private-crews serve` (`cli_private_crews.py`). A gateway never imports it.
-The Crew side is one command, `kirocrew private-crews join`, which a sandbox runs
-in place of `kirocrew gateway`: it checks its environment, stores its crew key in
-the Crew's secrets vault, writes the `tunnel` settings the relay client already
-reads, and starts the gateway. Every other Crew-side change in section 7 reads a
-variable only `join` sets, so a Crew started any other way behaves as on main.
+`kirocrew private-crews serve`, `runner` and `scaler`. A gateway imports none of
+it. The client side is `kiro_crew.private_servers` plus its dashboard handlers
+(`dashboard/handlers/private_server*.py`), and everything in it acts only for a
+server the machine's owner connected.
 
 ### 6.2 Members and sign-in
 
-- A member is keyed by provider, issuer and subject. Their relay user ID is
-  `m-` plus 26 base32 characters of a SHA-256 over that key (`ids.relay_user_id`):
-  stable, opaque, never an email, and inside `relay_client.protocol.USER_ID_RE`, so
-  Shared Crew attributes the same person to the same principal on every visit.
+- A member is keyed by provider, issuer and subject; their id is `m-` plus base32
+  of a SHA-256 over that key (`ids.member_id_for`): stable, opaque, never an email.
+  Provider ids `local` and `dev` are reserved so two namespaces never mint the
+  same member.
 - OIDC (`oidc.py`), SAML 2.0 (`saml.py`, `web_auth_saml.py`) and local accounts
-  with scrypt-hashed passwords (`passwords.py`, `web_auth_local.py`). Provider ids
-  `local` and `dev` are reserved so two namespaces can never mint the same member.
-- An email is used for matching only when it is verified (`members.email_verified`).
-  A share by email claims nothing until the identity provider verifies that
-  address, so nobody can claim a colleague's address before the colleague signs in.
-- First boot prints a one-time setup code; the first person to use it creates the
-  first admin (`setup.py`). Everything but the bootstrap keys in `server.json` is
-  edited in the portal and kept in the database (`settings.py`); secrets typed there
-  are sealed with AES-256-GCM (`secret_box.py`).
+  with scrypt-hashed passwords (`passwords.py`, `web_auth_local.py`).
+- An email is matched only when the identity provider verified it, so nobody can
+  claim a colleague's address before the colleague first signs in.
+- A group is always `<provider>:<group>`, so two providers' `eng` groups never
+  merge.
+- First boot prints a one-time setup code; the first person to use it creates
+  the first admin (`setup.py`). Everything but the bootstrap keys in
+  `server.json` is edited in the portal and kept in the database
+  (`settings.py`); secrets typed there are sealed with AES-256-GCM
+  (`secret_box.py`). A web sign-in lasts until sign-out by default, or a number
+  of hours an admin sets.
+- The server has no branding: no product name, colour, logo or mascot. A
+  `server.json` or saved section that still holds `branding` loads with a
+  warning and is ignored.
 
-### 6.3 The relay, server side
-
-*Superseded: hosting withdrawn (see the note at the top). Kept as history.*
-
-The server implements protocol v1 against the same fixtures the relay client is
-tested against (`test/fixtures/relay_protocol_v1/`):
-
-- **Tokens.** One ES256 key pair, published at `/.well-known/jwks.json`. Host and
-  access tokens carry `kind: team`, because every Crew here can be shared; the relay
-  wire is unchanged.
-- **Crew-host API.** The server's own JSON API under `/crew-host/v1/` (`lease`,
-  `lease/release`, `credentials`, `member-key`, crew key as bearer) leases the
-  endpoint and mints host tokens. It never answers under Kiro's control-plane
-  operation names: a Crew whose tunnel names `relay_private_server_url` uses a
-  separate lease client (`private_servers/host_lease.py`), and the Kiro lease
-  client is unchanged. Viewer access tokens come from
-  `POST /api/v1/crews/{id}/access-token`.
-- **Host leg and viewer leg.** `GET /crew-host/v1/connect` takes the Crew's WebSocket.
-  Requests to `<endpoint>.<crew_domain>` are relayed to it after the viewer's
-  ticket or API token is checked; every relayed request carries a fresh access
-  token for the member, and the Crew verifies it before it stamps the caller.
-- **One extension, negotiated.** `crew-drain` lets the server ask a Crew to let
-  running work finish before a stop or restart. A Crew offers it in `hello` only
-  when it connects through the crew-host lease client and its launch names a drain
-  bound, and the server sends it only on a connection that agreed it. A Crew on the
-  Kiro relay never offers it.
-
-### 6.4 How a hosted Crew tells its owner apart
-
-*Superseded: hosting withdrawn (see the note at the top). Kept as history.*
-
-On the Kiro relay, every relayed person on a team Crew is a teammate. A hosted
-Crew needs one owner, the person who created it, with the Terminal and the owner
-surfaces. The launch names that person (`KIROCREW_PRIVATE_CREWS_OWNER`), and the
-Crew binds them as its relayed owner only on a host connection whose token was
-issued by the launch's own server (`hosted_sign_in.hosted_relay_owner`, bound once
-into `HostBinding.hosted_owner_user_id`). Everyone else stays a teammate under the
-owner gates Shared Crew already has.
-
-### 6.5 Shares
-
-*Superseded: hosting withdrawn (see the note at the top). Kept as history.*
-
-A share grants a Crew to a member, to a group (always `<provider>:<group>`, so two
-providers' `eng` groups never merge), or to a pending email. Removing a share ends
-that person's access at their next request. Sharing a session is sharing its Crew
-plus a link that opens the session's path. A shared folder is a Crew created with
-`folder`, whose workspace is a named folder on its volume.
-
-### 6.6 Sandboxes and runners
-
-*Superseded: hosting withdrawn (see the note at the top). Kept as history.*
-
-A Crew runs on a profile. Every backend starts the same thing, a container or
-process running `join`, with the launch contract in the spec's section 4: the
-server URL, the crew key for this launch, the owner, the `run_as` choice, the
-drain bound, the embedding origins, and the identity's secret half. Secrets are
-resolved only at the moment a runner is handed the launch
-(`LaunchSpec.secrets()`), so a key is never stored in plain text, and the crew key
-is rotated on every launch so a stopped sandbox's copy stops working. A reconciler
-holds a leader lease and moves each Crew toward the state its owner asked for.
-
-### 6.7 Whose identity a Crew runs on
-
-*Superseded: hosting withdrawn (see the note at the top). Kept as history.*
-
-| `run_as` | What the launch delivers | Who may choose it |
-|---|---|---|
-| `person` | No key. Each turn runs on the key of the person who sent it, which the Crew fetches from the server when it starts that person's agent process. The owner's own turns and work nobody sent run on the owner's stored key or the sign-in inside the Crew. A teammate with no stored key is asked to store one and never runs on the owner's. | The creator, the owner or an admin, while `run_as.person.allowed` is on. |
-| `owner` | The owner's own Kiro key, when they stored one; otherwise the owner signs in inside the Crew the first time. | The owner, while `run_as.owner.allowed` is on. An admin can never put a Crew on someone else's credential. |
-| `service:<id>` | The service account's `env` references, resolved at launch. Which variables sign which harness in is each harness's own `server_credential_env` declaration. | The creator, the owner or an admin; a group-limited account only by its groups' members. |
-
-A profile may not set a harness credential, because a profile is shared by every
-Crew on it. The server-wide default is an admin setting (`run_as.default`,
-`person` unless changed), and every Crew, a shared folder included, can choose
-otherwise, so an organization can keep lending the owner's account where it
-wants that.
-
-On `person` the Crew follows [rfc-per-person-execution](rfc-per-person-execution.md)
-R5 and R7 for the hosted case: it never holds a teammate's key at launch; before a
-turn claims its session it names the sender (a Kiro relay teammate is the member
-the relay named), asks the server for that member's key with
-`POST /crew-host/v1/member-key` (crew key as bearer; only on a `person` Crew, only for a
-member who may open it now, audited per delivery, rate-limited per Crew), and
-runs the turn in an agent process of that person's own. When someone else writes
-in the chat, the process is replaced and the new one picks the conversation up
-from the chat's history, because a model conversation loads only on the account
-that wrote it. Known gaps: a sub-agent or schedule a teammate's turn starts runs
-on the owner, and a key in a process environment is readable by another agent
-process of the same Crew under the same user id while it runs.
-
-### 6.8 Connecting a client
+### 6.3 Connecting a client
 
 A gateway gets a member API token with an authorization code and PKCE (`S256`
-only): the person approves the client in the server's own page, and the token is
-named after the client and revocable. A loopback redirect serves the desktop app;
-a paste-a-code redirect serves a gateway on another machine or a phone; any other
-redirect must be listed in `server.json` before anyone signs in.
+only, `connect.py`): the person approves the client on the server's own page,
+which says what it grants (see the compute they may use, and lease runners as
+them), and the token is named after the client, carries its platform, and is
+revocable. A loopback redirect serves the desktop app; a paste-a-code redirect
+serves a gateway on another machine or a phone; any other redirect must be
+listed in `server.json` before anyone signs in. The gateway keeps the token in
+its vault (`private-server.<id>`) and only `{url, name}` in `config.json`.
 
-### 6.9 The portal
+### 6.4 The portal
 
 The portal is built from the dashboard's own components and styles
-(`website/src/privateCrews/`), not a separate design, so a person moving between
-the portal and a Crew sees one product. It is a second Vite entry, served by the
-server, and the gateway's bundle does not include it.
+(`website/src/privateCrews/`), a second Vite entry the gateway's bundle does
+not include. A signed-in person lands on *Home*: how to connect a desktop, what
+runs for them now (with Release, Resume and End), their shared folders, their
+connected desktops, and the compute they may use. It shows no agent sign-ins
+and has no form to type one: sign-ins come only from the desktop (6.6).
+Admins get *Runners* (shared compute groups, static runners, pools, adding
+runners with copyable deploy templates, cloud sandboxes), *Members*,
+*Monitoring*, the audit log and settings. With `hosted_ui` off the server serves
+the same JSON API, sign-in and connect pages and no portal page.
 
-## 7. What changes in core Kiro Crew
+## 7. Design: the client
 
-*Superseded: hosting withdrawn (see the note at the top). Kept as history.*
+### 7.1 A Session Environments provider
 
-Each item is inert unless `join` started the gateway. Measured at `d22a597e6`
-against `cb92d48181`.
+Settings > Session Environments > Provider offers *Kiro Crew Server* as a fourth
+choice beside Coder, Sprites and boxd, behind Session Environments' own
+developer flag and Feature Preview (runner pools have no preview of their own).
+Choosing it shows one card per connected server, named by its address with
+who is signed in under it, and *Connect a server*, all in place, never in a
+modal (`RemoteServerEnvironments.tsx`). There is no profile to build: a card
+carries the compute the server lends, *Share my agent sign-ins*, *Run my work
+on this computer*, and *Release a runner after work stops*.
+
+The server's choices (`ps-<server>_g-<group>[-<kind>]`, and each shared folder)
+appear where a person picks where a chat runs. A chat placed on one takes a
+`workspace` lease, and the runner hosts its harness over ACP on the lease's
+session channel, so the gateway's harness process is a pipe to it. Because the
+harness is the runner's, any harness works (Claude Code included), not only
+KAS. While no runner takes the lease, the chat says why in words (no runner
+online, its place in line, a runner coming up) and names the pool and server,
+never an id; a start the runner cannot serve fails with its reason instead of
+hanging. A chat keeps its lease across its messages, so its folder on the
+runner stays with it.
+
+### 7.2 A thread borrows a runner
+
+The `runner_targets` and `runner_run` MCP tools let a chat's agent list the
+compute the person may use and borrow a matching runner for one step (a macOS
+build from a Linux thread, say), sending named files and bringing named paths
+back. A borrow is labelled for its chat, taken back on the next call while its
+hold lasts, and ended in the background when the thread finishes, so a done
+thread holds no runner.
+
+### 7.3 Sign-ins shared from the desktop
+
+Each member keeps, per harness, the environment variables that sign it in on
+the server (`harness_profiles`, sealed per member and harness, never answered
+back). People never type them there: the client's switch sends what Settings >
+Agent Harness keeps for each harness and this computer's vault value of each
+name the harness declares (`server_credential_env`); off deletes them all;
+*Sync* sends them again. The server adds the sender's sign-in only to the
+harness frames that start or prompt a session on that sender's lease.
+
+Claude Code can be shared without an API key: Settings > Agent Harness runs its
+account sign-in for remote servers (`claude setup-token`) in a pseudo-terminal
+on this computer and keeps the one-year token in the vault as
+`CLAUDE_CODE_OAUTH_TOKEN`. Kiro has no such token (kiro-cli's device login stays
+on the machine that ran it), so a runner signs Kiro in with `KIRO_API_KEY`.
+
+When a harness on a runner is signed out (the shared token expired or was
+revoked), the turn's row names the server and the chat shows an inline *Sign in
+again* card: the remote sign-in where the harness has one, and the new sign-in
+is shared with that server as soon as it lands. It never latches this
+computer's own Kiro sign-in as signed out.
+
+### 7.4 Compute the person and the admin add
+
+- **This computer runs my work.** For each connected server, unless the person
+  turns it off on the server's card, the gateway registers this computer on the
+  server's *Desktops* pool and runs the runner agent in-process, with `process`
+  isolation, for that person's own leases only. An orchestrator can then send a
+  thread or a step to the person's own machine (their tools, OS and files)
+  beside the organization's runners. `runner_run` never picks the desktops'
+  pool unless the call names it.
+- **Cloud sandbox pools.** An admin can point a pool at E2B (or a service
+  speaking its API), and the server starts the pool's runners as sandboxes on
+  demand, one lease each, killed when it ends.
+
+  *Decision, 2026-12-21 (the fork's owner, on fork PR #43).* The first draft held
+  that the server never holds a compute credential and provisions nothing,
+  because it made the server a cloud provisioner; the Kubernetes and E2B sandbox
+  backends were removed for that reason. That rule is relaxed for this one
+  setting: an admin may store an E2B API key on a pool, and the server, not a
+  separately deployed scaler, starts and kills that pool's sandboxes, because the
+  point of E2B is having no infrastructure to run. The key is sealed like the
+  identity provider secrets an admin already types into the portal
+  (`secret_box`, context `pool-cloud-key:<pool id>`), write-only, and never
+  leaves the server; a sandbox gets only a one-use enrollment token. Every other
+  pool still gets its runners from machines the organization deploys, and a
+  server with no cloud setting holds no compute credential.
+
+### 7.5 Sharing a folder or a chat
+
+A sidebar folder or a chat is shared from its own right-click (or ⋯) *Share*:
+people by email, and the server only when the person is signed in to more than
+one. Sharing makes a shared folder on the first non-desktop place the person
+may use and links it on this computer (`private_servers/sharing.py`,
+`shares.py`). Nothing moves: the chats keep running where they ran, and after
+each turn the client posts its prompt and reply to the folder session's
+transcript on the server as `ran: local` (`private_servers/mirror.py`), first
+backfilling the rows the chat already holds. Incognito and temporary chats are
+never shared or posted. Stop sharing deletes the shared folder on the server.
+
+The people it is shared with find it in the sidebar's sessions list.
+Opening a session starts a chat on the folder's runner, copies what others
+posted into it, and the chat's first prompt there carries the turns run on a
+computer since the runner's last, so the agent continues the conversation; its
+own turns are posted as `ran: runner`. Every sender's turns run on their own
+shared sign-in. Not yet: a chat on its sharer's computer does not read the
+turns others ran on the runner.
+
+## 8. What changes in core Kiro Crew
+
+Measured at `26050b3a1f` against `cb92d48181`. Every item is inert until the
+machine's owner connects a server.
 
 | Area | Change | Gate |
 |---|---|---|
-| `relay_client/protocol.py`, `connection.py` | The `crew-drain` feature and its two frames. | Offered only when `KIROCREW_PRIVATE_CREWS_DRAIN_SECONDS` is set. |
-| `relay_client/access_token.py` | Reads `embed_origin` and `embed_components` from a verified token. | Present only on a token this server minted for an embedded viewer. |
-| `hosted_sign_in.py`, `hosted_drain.py`, `hosted_credentials.py` | Owner binding, drain, and the credential-label report. | Read only `KIROCREW_PRIVATE_CREWS_*`. |
-| `hosted_limited_token*.py`, `dashboard/handlers/harness_limited_login.py` | The owner of a team Crew can sign Claude Code in with a limited token. | Hosted owner only. |
-| `dashboard/token_auth.py`, `token_auth_paths.py` | The hosted owner and embed grants on a relayed request. | Hosted Crew only. |
-| `config/sections_white_label.py` | `managed_fields`, written only by `join`. | Empty on every other Crew. |
-| `cli_private_crews.py`, `cli_parser_private_crews.py` | The `private-crews` command group. | A command; not LLM-facing, so no MCP tool. |
+| `private_servers/` | Client, vault store, connect flows, pool and folder choices, the runner session relay, `runner_run`, sign-in sharing, the remote sign-in, the desktop runner, idle release, sharing and the transcript mirror. | A connected server. |
+| `dashboard/handlers/private_server*.py`, `private_servers.py` | The owner's routes; every one is in `teammate_access.PRIVATE_SERVER_PATH_PREFIXES`, refused to a teammate on any transport, since the stored token acts as the owner. | Owner only. |
+| `coder/session_launch.py`, `acp/runtime_remote_engine.py` | Providers `private_server_pool` and `private_server_folder`; a chat on one goes to the runtime arm with any harness. | Session Environments on. |
+| `dashboard/chat_turn/sign_in_row.py`, `pages/chat/HarnessSignInAgain.tsx` | A signed-out harness row names its server and signs in again in place. | A turn that ends signed out. |
+| `dashboard/handlers/harness_remote_login.py` | The account sign-in for remote servers (`claude setup-token`) and its vault entry. | A harness declaring `remote_login_*`. |
+| `website/src/components/ShareDialog.tsx`, `chat-sidebar/sharedRows.ts` | Share from the right-click menu; what others shared, in the sessions list. | A connected server. |
+| `mcp` | `runner_targets`, `runner_run`, stateless. | Session Environments on and a connected server. |
+| `cli_private_crews.py` | The `private-crews` command group (serve, runner, scaler, admin). | A command; not LLM-facing, so no MCP tool. |
 
-## 8. Backward compatibility
+## 9. Capacity
 
-*Superseded: hosting withdrawn (see the note at the top). Kept as history.*
+The server is a control plane: a chat's work runs on the runners, and the
+server carries runner long polls, lease decisions, session channels spliced
+between two WebSockets, transfers and snapshots. No load harness ships for it,
+and this document publishes no figure; the spec's section 9 says where the load
+comes from and what keeps one asyncio process responsive. The store is one
+SQLite file, so one server process per database is the supported shape; the
+lease sweep and the cloud sandbox loop each run only on the holder of their
+leader lease, so a restart's overlap does neither twice.
 
-Compatible. A gateway started by `kirocrew gateway` imports nothing from
-`kiro_crew.private_crews` and reads none of its variables. The relay wire is
-unchanged for the Kiro relay: `crew-drain` is negotiated, and a Crew that did not
-agree it is stopped at once, as today. No route, config key or default of an
-existing Crew changes. Removes nothing.
+## 10. Security considerations
 
-## 9. Migration plan
+- **No model credential of the server's own.** A member's harness sign-ins are
+  sealed, bound to that member and harness, never answered back, set only from
+  that member's own client, and handed only to the session host of that
+  member's own lease (or a shared folder's lease, for that member's own turns).
+- **One compute credential, opt-in.** A cloud sandbox pool's provider key is the
+  only compute credential the server can hold (7.4): sealed, write-only, used
+  only by the leader's loop. A sandbox serves one lease, gets a one-use
+  enrollment token in its environment only, is killed on the pass after its
+  lease ends, and has a 600 s provider timeout extended only while wanted, so a
+  stopped server leaves nothing running.
+- **Leases leave nothing behind.** When a lease ends for good the runner purges
+  every container, volume and file of it, and an autoscaled pool's runner is
+  retired so the next lease gets a fresh machine (both on by default, per pool).
+  A runner that comes back after its lease failed clears the folder it kept.
+- **A desktop is its owner's.** Only its owner's leases reach it; a shared folder
+  may not live there; the person turns it off per server.
+- **A lease opens for the gateway that asked for it.** Commands, files, streams
+  and chats on a lease take the secret it was handed out with, beside its owner's
+  member token; a shared folder's lease follows the folder's shares.
+- **Secrets at rest.** API, runner, registration, enrollment, scale and metrics
+  tokens and session ids are stored as SHA-256 only. Snapshot keys are sealed and
+  travel only in the claimed work item that needs them.
+- **Browser.** `__Host-` cookies; `Origin` and CSRF on every write; the SAML ACS
+  is the one deliberate cross-site POST.
+- **Client.** The stored member token acts on the server as the machine's owner,
+  so every client route is owner-only on every transport.
+- **Audit.** Every decision that changes access or placement (sign-in, role,
+  status, token, runner, pool, group, lease, folder, share, cloud setting) is an
+  audit row naming the acting member.
 
-*Phases 1 to 3, 5 and 7 described hosted Crews and are superseded: the server
-that shipped carries the server core, sign-in, runners, the portal, connecting
-clients and runner pools without the hosting.*
+## 11. What an upgraded server keeps of the hosting
+
+The first draft's hosted Crews (a sandbox per Crew, the relay server side and
+its Crew-host API, the owner binding, Crew shares, sandbox profiles and the
+reconciler, `run_as`, `join`, the in-Crew Crew switcher and the load-test
+figures) were withdrawn. A server upgraded from a build that had them starts:
+`crew_domain`, `region`, `sandboxes`, `limits`, `run_as` and `branding` load
+with a warning and are ignored, the first schema step still creates the old
+tables and nothing reads them, and the audit page still words the `crew.*` and
+`share.*` actions an older server wrote. The server serves only its public
+host (any other `Host` is 421), publishes no key set and mints no relay token.
+
+## 12. Migration plan
 
 Each phase is one PR, independently shippable and independently abandonable.
 
 | Phase | Ships | Exit criteria |
 |---|---|---|
 | 0 | This document and its index row. | Accepted, or the open questions answered. |
-| 1 | Server core: store, members, OIDC and local sign-in, first boot, tokens, the lease service, host and viewer legs, Crews and shares API, `join`, the owner binding (6.4), the spec. | The relay client's own v1 fixtures pass against the server; a Crew started by `join` on a loopback server is reachable by its owner and a teammate it was shared with, and refused to a member it was not; with `join` absent, the gateway's import graph contains no `private_crews` module (test). |
-| 2 | Runners, profiles, the reconciler, the launch contract, a process runner. | A Crew created through the API reaches `running` on a registered runner and `stopped` on request; a crew key from a previous launch is refused `CREW_ACCESS_NOT_GRANTED`. |
-| 3 | `run_as`, each person's own key, and service accounts. | A service-account Crew starts with that account's key and no owner key; a `person` Crew starts with no key, runs a teammate's turn on that teammate's key and refuses a teammate with none; an admin's attempt to put a Crew on another member's credential is refused and audited. |
-| 4 | SAML 2.0. | Sign-in against a test IdP; a replayed assertion is refused; a `local` provider id is refused. |
-| 5 | Draining and holding viewers across a restart (`crew-drain`). | A running turn finishes before the sandbox stops within the bound; a Crew that did not offer the feature stops at once. |
-| 6 | The hosted portal. | The portal renders from the dashboard's components (shared i18n catalog, theme tokens); `hosted_ui: false` serves no page and the same API. |
-| 7 | Connecting clients (6.8) and the in-Crew Crew switcher. | A desktop gateway gets a token with PKCE and lists its Crews; a wrong verifier spends the code. |
-| 8 | Runner pools, per [rfc-private-crews-runner-pools](rfc-private-crews-runner-pools.md). | That document's exit criteria. |
+| 1 | Server core: store, members, OIDC and local sign-in, first boot, settings, audit, the spec. | A local account and an OIDC test provider sign in; a disabled member's token stops at once; with no server connected, the gateway's import graph contains no `private_crews` module (test). |
+| 2 | Connecting clients (6.3) and the *Kiro Crew Server* provider shell (7.1). | A desktop gateway gets a token with PKCE; a wrong verifier spends the code; a teammate is refused every client route. |
+| 3 | Runners, pools, leases and chats on a runner, per [rfc-private-crews-runner-pools](rfc-private-crews-runner-pools.md) Phases 1 to 3. | That document's exit criteria. |
+| 4 | Sign-ins shared from the desktop, the remote Claude Code sign-in, and signing in again from a chat (7.3). | A Claude Code chat on a runner runs on the shared setup-token; a revoked token yields the inline card, and a new sign-in reaches the server without a visit to Settings. |
+| 5 | Compute groups, desktops and cloud sandbox pools, per the child document's Phases 4 and 5. | That document's exit criteria. |
+| 6 | Shared folders, right-click sharing and the transcript mirror (7.5). | A chat shared from its menu shows in a colleague's sessions list with its turns; the colleague's next prompt on the runner carries them. |
+| 7 | SAML 2.0. | Sign-in against a test IdP; a replayed assertion is refused; a `local` provider id is refused. |
+| 8 | The portal (6.4). | The portal renders from the dashboard's components (shared i18n catalog, theme tokens); `hosted_ui: false` serves no page and the same API. |
 
-Phases 2 to 8 each depend on Phase 1 only, except 8, which depends on 2.
+Phase 1 comes first; 2 depends on 1; 3 on 2; 4, 5 and 6 on 3; 7 and 8 on 1.
 
-## 10. Capacity
-
-*Superseded: these figures measured hosted Crews with a load harness that was
-removed with the hosting. The server's load is now its runner pools' control
-plane ([private-crews](../system-specs/modules/private-crews.md) section 9),
-for which no figures are published.*
-
-The fork measured one server process with `scripts/private_crews_loadtest/run.py`
-on 4 vCPU: at 3000 Crews with 3000 active people, relayed HTTP p50 6 ms and p99
-187 ms, no errors, about one core. The store is one SQLite file, so one server
-process per database is the supported shape; a second process during a restart
-reconciles nothing until it holds the leader lease. `test/test_private_crews_scale.py`
-pins the properties the numbers depend on (indexed hot lookups, coalesced writes,
-the checkpointer thread).
-
-## 11. Security considerations
-
-*The bullets about hosted Crews (the access authority, Crew gates, crew keys,
-tickets, the viewer leg, the Crew switcher, a member's Kiro key) are superseded
-with the hosting.*
-
-- **The server is the access authority for its Crews.** A compromised server can
-  admit anyone to any Crew it hosts. That is the same trust a team Crew places in
-  the Kiro relay today, by the same checks: the host token's issuer is the server's
-  URL, and every relayed request carries an access token the Crew verifies against
-  the server's key set before it stamps a caller.
-- **Every Crew gate still applies.** Governance, the OS sandbox, deny rules and the
-  owner gates run in the Crew as they do on main. A teammate gets exactly what a
-  Shared Crew teammate gets.
-- **Secrets.** Crew keys, API tokens, runner tokens, tickets and session ids are
-  stored as SHA-256 only. The crew key lives in the Crew's vault, a sandbox-hidden
-  leaf, so the agent cannot read the key that leases its endpoint.
-- **Browser.** `__Host-` cookies; `Origin` and CSRF on every write; the SAML ACS is
-  the one deliberate cross-site POST; the viewer leg admits only safe methods
-  without the Crew's own `Origin`; the Crew switcher hands one Crew's page nothing
-  for another Crew.
-- **Model credentials.** The server stores none of its own. A member's own Kiro
-  key is sealed, bound to that member, never answered back, and set only from a
-  browser session.
-- **Audit.** Every decision that changes access (sign-in, share, role, status,
-  token, runner, Crew lifecycle, `run_as`) is an audit row naming the acting
-  member.
-
-## 12. Open questions
-
-*Questions 2 to 5 are about hosted Crews and are moot now that hosting is
-withdrawn.*
+## 13. Open questions
 
 1. **Where does the server ship?** In the core package as `kiro_crew.private_crews`
-   (the fork's shape), or as a separate distribution built from this repository
-   that depends on `kiro-crew` for `join`? Core keeps one version of the relay
-   contract on both sides; a separate distribution keeps 33k lines of server code
-   out of every gateway install. Phase 1 can take either shape.
-2. **May a server other than Kiro's speak relay protocol v1?** Decided for the
-   lease side: the server has its own crew-host API and the Crew a second,
-   explicit lease client, so nothing answers under Kiro's operation names. Still
-   open: the relay frames and token `typ`/`aud` values stay those of relay
-   protocol v1, because the Crew's relay connection and token verifier are shared.
-   Should a self-hosted server get its own frame protocol name too?
-3. **Is `crew-drain` a relay contract extension the maintainers want to own?** If
-   so, its frames belong in `test/fixtures/relay_protocol_v1/`; if not, it stays
-   a server-specific feature behind its negotiation, as the fork has it.
-4. **`run_as: owner` still lends the owner's model account to teammates.**
-   [rfc-per-person-execution](rfc-per-person-execution.md) §12 decision 3 says a
-   run-as turn uses the person's own login and leaves lending the Crew's login out
-   of scope. The default, `person`, follows it; `owner` stays available, as a
-   server-wide default an admin picks or a per-Crew choice, because some teams
-   want one bill. Is keeping `owner` behind the owner's explicit share consent
-   acceptable, or should upstream ship `person` and service accounts only?
-5. **Shared Crew is a preview.** `join` sets `KIROCREW_SHARED_CREW_PREVIEW=1` so
-   every hosted Crew can be shared. Is a hosted Crew an acceptable place to turn the
-   preview on by launch, or should the server ship behind the same preview?
+   (the fork's shape), or as a separate distribution built from this repository?
+   Core keeps the runner and session-host contracts on both sides in one
+   version; a separate distribution keeps the server code out of every gateway
+   install. The client half (`private_servers`) stays in core either way.
+2. **The E2B exception.** Is an opt-in, admin-only, sealed provider key on a pool
+   an acceptable exception to "the server holds no compute credential" (7.4), or
+   should cloud sandboxes be started by a separately deployed scaler holding the
+   key, as ECS and EC2 Auto Scaling pools are?
+3. **Desktops on by default.** A connected server may place its person's own
+   work on their computer unless they switch it off. The person connected the
+   server themselves, and only their own leases reach it; is on-by-default the
+   right call upstream?
+4. **Transcripts on the server.** Sharing a chat that runs on a desktop posts its
+   prompts and replies to the server for the people it is shared with. Should the
+   share dialog say so in words before the first post, or is sharing itself the
+   consent?
 
-## 13. Alternatives considered
+## 14. Alternatives considered
 
-- **Tailscale for every member.** Works today, but makes the tailnet the identity
-  provider and gives no group shares, no service accounts and no audit.
-- **Team Crews on the Kiro relay.** The right answer for an organization that can
-  use it. It does not serve one that must keep traffic and identity inside its own
-  network.
-- **A new protocol instead of relay v1.** Rejected: the relay client, its tests and
-  its fixtures already exist, and a second protocol would need a second client in
-  every Crew.
-- **The server provisions compute from cloud APIs.** Built first, then removed: it
-  made the server hold cloud credentials, and runner pools cover the same need
-  ([rfc-private-crews-runner-pools](rfc-private-crews-runner-pools.md)).
+- **Host each person's Crew on the server.** The first draft. Withdrawn: it was
+  most of the server's code and threat surface (a relay, crew keys, key sets,
+  `run_as` credentials, sandbox orchestration, wildcard DNS and certificates) for
+  a product the owner chose not to offer; a person's own desktop Crew with the
+  server's compute covers the need.
+- **Per-server remote profiles of harness keys.** An earlier fork build had a
+  person build a profile per server and type each harness key again. Replaced by
+  sharing the sign-ins the desktop already holds (7.3).
+- **Pools shared as themselves.** Members picked "Static runners" or "Build", and
+  one pool with Linux and Mac runners could land a chat on either. Replaced by
+  compute groups split by OS and architecture.
+- **Tailscale for every member, or team Crews on the Kiro relay.** Both work for
+  reaching a Crew; neither gives an organization shared compute, groups or an
+  audit trail.
+- **The server provisions compute from cloud APIs generally.** Built first
+  (Kubernetes Pods and E2B sandboxes per hosted Crew), then removed; only the
+  pool-level E2B setting came back, as an explicit exception (7.4).
 
-## 14. Testing and verification
+## 15. Testing and verification
 
-The fork carries 44 `test/test_private_crews_*.py` modules, including the relay
-fixtures run against the server, the scale properties, the portal's parity with the
-dashboard's brand accent, and end-to-end Crews on a loopback server. Each phase's
-PR carries the tests for what it ships and a real-machine verification: a server
-and a runner on a fresh host, a Crew launched, shared and opened by a second member,
-then the host deleted.
+The fork carries the `test/test_private_crews_*.py` modules (the store, sign-in,
+connect, pools, leases, compute groups, cleanup, cloud sandboxes against a
+loopback stand-in of E2B's API, folders and transcripts, scale properties) and
+the client's `test_private_server*` modules and Vitest suites. Each phase's PR
+carries the tests for what it ships and a real-machine verification: a server
+and a runner on a fresh host, a desktop connected, a chat run on the runner and
+shared with a second member, then the host deleted.

@@ -4,11 +4,13 @@ The composer's environment picker (``SessionEnvironmentChip``) lists "This
 machine", the saved Session Environments, and, while runner pools are on
 (:mod:`kiro_crew.runner_pools.flag`, Session Environments' switches), one row per pool the person
 may use on each connected server, read live with their member token
-(:func:`.pool_client.list_pools`).
+(:func:`.pool_client.list_compute`).
 
-A row's id names the server and the pool (``ps-<12 hex>_p-<id>``), so a choice
-survives the pool being renamed and never aliases a saved profile id, which may
-not contain the server's ``ps-`` prefix followed by ``_p-``. Listing never takes
+A row's id names the server and the choice (``ps-<12 hex>_g-<id>`` for a
+compute group the server shares, ``ps-<12 hex>_g-<id>-<kind>`` for one kind of
+runner in a split group, ``ps-<12 hex>_p-<id>`` for a pool, as servers before
+compute groups and a member's own desktops list them), so a choice survives a
+rename. Listing never takes
 a lease: a server that is slow, unreachable or refuses the person's sign-in just
 offers no rows, so one bad server cannot hide the picker.
 """
@@ -30,7 +32,11 @@ logger = logging.getLogger(__name__)
 PROVIDER_ID = "private_server_pool"
 #: How long one server's pool list may take before its rows are left out.
 LIST_TIMEOUT_SECONDS = 4.0
-_CHOICE_RE = re.compile(r"^(ps-[0-9a-f]{12})_(p-[A-Za-z0-9]{1,40})$")
+#: A pool (``p-``), or a server's compute group choice: a group (``g-``), or one
+#: kind of runner in a split group (``g-<id>-<kind>``).
+_CHOICE_RE = re.compile(
+    r"^(ps-[0-9a-f]{12})_(p-[A-Za-z0-9]{1,40}|g-[a-z2-7]{16}(?:-[a-z2-7]{8})?)$"
+)
 
 
 def choice_id(server_id: str, pool_id: str) -> str:
@@ -93,7 +99,7 @@ async def server_pool_rows(server: dict[str, str]) -> list[dict[str, object]]:
     if conn is None:
         raise ServerRefused("SIGNED_OUT", "this server has no sign-in here")
     pools = await asyncio.wait_for(
-        pool_client.list_pools(server["url"], conn.token), LIST_TIMEOUT_SECONDS
+        pool_client.list_compute(server["url"], conn.token), LIST_TIMEOUT_SECONDS
     )
     rows = [pool_row(server, p) for p in pools]
     return [r for r in rows if r is not None]

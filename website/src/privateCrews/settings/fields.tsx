@@ -6,7 +6,7 @@
  */
 import { createContext, useContext, useEffect, useId, useState, type ReactNode } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
-import { RotateCcw, Settings } from 'lucide-react'
+import { RotateCcw } from 'lucide-react'
 import { CopyCommand } from '../../components/agentHarness/CopyCommand'
 import ErrorNotice from '../../components/ErrorNotice'
 import InfoTip from '../../components/InfoTip'
@@ -27,7 +27,7 @@ import type { StoredSecret } from '../types'
 import { type Doc, type SectionEditor, isStored, list, secretValue, setOrDelete, str } from './useSectionEditor'
 
 /** The page's ghost and icon for the settings tab on screen; `SettingsPage` provides it. */
-export const SectionArtContext = createContext<{ art: Art; icon: ReactNode }>({ art: ART.settings, icon: <Settings /> })
+export const SectionArtContext = createContext<Art>(ART.settings)
 
 /**
  * One settings tab's body, under its own header: the tab's ghost, its title,
@@ -40,11 +40,11 @@ export function PortalSettingsSection({ title, description, badge, children }: {
   badge?: ReactNode
   children: ReactNode
 }) {
-  const { art, icon } = useContext(SectionArtContext)
+  const art = useContext(SectionArtContext)
   return (
     <>
       <div className={`mb-5 flex items-start gap-3 px-4 pt-2 ${SETTINGS_CONTENT_MAX_W}`} data-testid="settings-hero">
-        <ArtMark art={art} icon={icon} size={48} />
+        <ArtMark art={art} size={48} />
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
             {/* The layout's hidden h2 names the tab for a screen reader. */}
@@ -290,7 +290,7 @@ export function NumberField({ doc, field, onEdit, label, description, min, max, 
     <SettingsInput
       label={label}
       description={description}
-      placeholder={fallback === undefined ? undefined : i18nT('privateCrews.settings.default_value', { value: fallback })}
+      placeholder={fallback === undefined ? undefined : String(fallback)}
       type="number"
       min={min}
       max={max}

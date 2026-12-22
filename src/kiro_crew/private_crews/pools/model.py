@@ -32,6 +32,8 @@ POOL_ISOLATION = (ISOLATION_CONTAINER, ISOLATION_EPHEMERAL)
 DEFAULT_HOLD_MINUTES = 60
 DEFAULT_HOLD_MAX_MINUTES = 480
 MAX_HOLD_MINUTES = 7 * 24 * 60
+#: The longest a pool, group or person may let a lease idle before it is released.
+MAX_IDLE_MINUTES = 10080
 DEFAULT_HOLDS_PER_PERSON = 3
 DEFAULT_IDLE_MINUTES = 30
 DEFAULT_SNAPSHOT_RETENTION_DAYS = 14
@@ -48,6 +50,8 @@ _ARCH_ALIASES = {
 _OS_ALIASES = {"darwin": "macos", "osx": "macos", "mac": "macos", "win32": "windows"}
 _TOKEN_RE = re.compile(r"[a-z0-9][a-z0-9._-]{0,31}")
 _LABEL_RE = re.compile(r"[a-z0-9][a-z0-9._=-]{0,62}")
+#: Labels one runner or pool may carry.
+MAX_LABELS = 32
 #: The numeric facts a requirement may ask a minimum of.
 NUMERIC_FACTS = ("cpu", "memory_gb", "gpu")
 #: The facts a requirement may ask one of several values for.
@@ -235,6 +239,47 @@ class Requires:
         )
 
 
+def system_tags(facts: Mapping[str, Any]) -> tuple[str, ...]:
+    """The tags every runner carries from what it reports: ``os=``, ``arch=`` and ``gpu``.
+
+    A lease asks for them as labels like any other (``requires.labels``), so a
+    profile can say ``os=macos`` without anyone tagging each Mac by hand.
+    """
+    out: list[str] = []
+    os_name = facts.get("os")
+    if isinstance(os_name, str) and os_name.strip():
+        out.append(f"os={norm_os(os_name)}")
+    arch = facts.get("arch")
+    if isinstance(arch, str) and arch.strip():
+        out.append(f"arch={norm_arch(arch)}")
+    gpu = facts.get("gpu")
+    if isinstance(gpu, (int, float)) and not isinstance(gpu, bool) and gpu > 0:
+        out.append("gpu")
+    return tuple(t for t in out if _LABEL_RE.fullmatch(t))
+
+
+#: Labels only a runner's facts give it (:func:`system_tags`): an admin's may not claim them.
+_TAG_LABEL_RE = re.compile(r"(os|arch)=.*|gpu")
+
+
+def parse_labels(raw: object, where: str, *, own: bool = False) -> tuple[str, ...]:
+    """Labels: at most 32, each a label token, folded to lower case and sorted.
+
+    ``own`` is for labels an admin sets on a runner or pool, which may not be a
+    tag its facts decide (``os=``, ``arch=``, ``gpu``): a label saying ``os=macos``
+    on a Linux runner would send macOS work to it.
+    """
+    labels = raw or []
+    if not isinstance(labels, list) or len(labels) > MAX_LABELS:
+        raise PoolError(where, f"must be a list of at most {MAX_LABELS}")
+    for label in labels:
+        if not isinstance(label, str) or not _LABEL_RE.fullmatch(label.strip().lower()):
+            raise PoolError(where, "a label is letters, digits, '.', '_', '=' or '-'")
+        if own and _TAG_LABEL_RE.fullmatch(label.strip().lower()):
+            raise PoolError(where, f"{label.strip().lower()} comes from what the runner reports")
+    return tuple(sorted({label.strip().lower() for label in labels}))
+
+
 def parse_requires(raw: object, where: str = "requires") -> Requires:
     if raw is None:
         return Requires()
@@ -265,12 +310,7 @@ def parse_requires(raw: object, where: str = "requires") -> Requires:
             raise PoolError(f"{where}.{key}", "must be a number from 0")
         return value
 
-    labels = raw.get("labels") or []
-    if not isinstance(labels, list) or len(labels) > 32:
-        raise PoolError(f"{where}.labels", "must be a list of at most 32")
-    for label in labels:
-        if not isinstance(label, str) or not _LABEL_RE.fullmatch(label.strip().lower()):
-            raise PoolError(f"{where}.labels", "a label is letters, digits, '.', '_', '=' or '-'")
+    labels = parse_labels(raw.get("labels"), f"{where}.labels")
     isolation = choices("isolation", lambda v: v.strip().lower())
     unknown_isolation = [i for i in isolation if i not in LEASE_ISOLATIONS]
     if unknown_isolation:
@@ -282,7 +322,7 @@ def parse_requires(raw: object, where: str = "requires") -> Requires:
         cpu=int(minimum("cpu")),
         memory_gb=float(minimum("memory_gb")),
         gpu=int(minimum("gpu")),
-        labels=tuple(sorted({str(x).strip().lower() for x in labels})),
+        labels=labels,
     )
 
 
@@ -306,6 +346,21 @@ class AutoscaleSettings:
 
 
 @dataclass(frozen=True)
+class CleanupSettings:
+    """What happens on a runner once a lease there ends for good (after any hold).
+
+    ``purge``: every container the lease ran (its agent's and any command's
+    still running), their anonymous volumes, and its folder even where a
+    nested engine left files the runner's user cannot remove. ``retire_runners``:
+    in an autoscaled pool, the runner that served it takes no other lease and
+    is removed once it is idle, so the next lease gets a fresh machine.
+    """
+
+    purge: bool = True
+    retire_runners: bool = True
+
+
+@dataclass(frozen=True)
 class PoolSettings:
     isolation: str = ISOLATION_CONTAINER
     strategy: str = STRATEGY_LEAST_LOADED
@@ -324,6 +379,19 @@ class PoolSettings:
     aux_per_person: int = 2
     #: Every active member may use it; otherwise only its members.
     everyone: bool = False
+    #: Labels every runner in the pool carries, beside its own.
+    labels: tuple[str, ...] = ()
+    cleanup: CleanupSettings = field(default_factory=CleanupSettings)
+
+    @property
+    def retires_runners(self) -> bool:
+        """Whether a lease's runner is retired when the lease ends: only where an
+        autoscaler starts the next one, and never a one-lease runner (it exits anyway)."""
+        return (
+            self.cleanup.retire_runners
+            and self.autoscale.max > 0
+            and self.isolation != ISOLATION_EPHEMERAL
+        )
 
     def to_public(self) -> dict[str, Any]:
         return {
@@ -350,6 +418,11 @@ class PoolSettings:
             },
             "aux": {"enabled": self.aux_enabled, "per_person": self.aux_per_person},
             "everyone": self.everyone,
+            "labels": list(self.labels),
+            "cleanup": {
+                "purge": self.cleanup.purge,
+                "retire_runners": self.cleanup.retire_runners,
+            },
         }
 
 
@@ -365,6 +438,8 @@ _SETTINGS_KEYS = (
     "snapshots",
     "aux",
     "everyone",
+    "labels",
+    "cleanup",
 )
 
 
@@ -438,13 +513,16 @@ def parse_settings(raw: object) -> PoolSettings:
         raise PoolError("autoscale.slots_per_runner", "is 1 for an ephemeral pool")
     snaps = _section(raw, "snapshots", ("enabled", "retention_days"))
     aux = _section(raw, "aux", ("enabled", "per_person"))
+    cleanup = _section(raw, "cleanup", ("purge", "retire_runners"))
     return PoolSettings(
         isolation=isolation,
         strategy=strategy,
         spill_at=_whole(raw, "spill_at", "spill_at", 100, 1, 100),
         requires=parse_requires(raw.get("requires")),
         hold=hold,
-        idle_minutes=_whole(raw, "idle_minutes", "idle_minutes", DEFAULT_IDLE_MINUTES, 0, 10080),
+        idle_minutes=_whole(
+            raw, "idle_minutes", "idle_minutes", DEFAULT_IDLE_MINUTES, 0, MAX_IDLE_MINUTES
+        ),
         per_person=_whole(raw, "per_person", "per_person", 0, 0, 1000),
         autoscale=autoscale,
         snapshots=_flag(snaps, "enabled", "snapshots.enabled", False),
@@ -459,6 +537,11 @@ def parse_settings(raw: object) -> PoolSettings:
         aux_enabled=_flag(aux, "enabled", "aux.enabled", True),
         aux_per_person=_whole(aux, "per_person", "aux.per_person", 2, 0, 100),
         everyone=_flag(raw, "everyone", "everyone", False),
+        labels=parse_labels(raw.get("labels"), "labels", own=True),
+        cleanup=CleanupSettings(
+            purge=_flag(cleanup, "purge", "cleanup.purge", True),
+            retire_runners=_flag(cleanup, "retire_runners", "cleanup.retire_runners", True),
+        ),
     )
 
 
@@ -480,6 +563,9 @@ class Demand:
     #: Their names, which an EC2 runner sets to its instance id, so the scaler can
     #: protect those instances from a scale-in.
     protected_names: tuple[str, ...] = ()
+    #: Runners retired after their lease (``cleanup.retire_runners``), by name:
+    #: the scaler ends their EC2 instances instead of letting them serve again.
+    retired_names: tuple[str, ...] = ()
 
     def to_public(self) -> dict[str, Any]:
         return {
@@ -491,6 +577,7 @@ class Demand:
             "desired_runners": self.desired_runners,
             "protected_runners": list(self.protected_runners),
             "protected_names": list(self.protected_names),
+            "retired_names": list(self.retired_names),
         }
 
 
@@ -503,6 +590,7 @@ def demand(
     online_runners: int,
     protected: Iterable[str] = (),
     protected_names: Iterable[str] = (),
+    retired_names: Iterable[str] = (),
 ) -> Demand:
     """``desired = clamp(ceil((active + held + waiting + spare) / slots), min, max)``.
 
@@ -526,7 +614,13 @@ def demand(
         desired_runners=runners,
         protected_runners=tuple(sorted(set(protected))),
         protected_names=tuple(sorted(set(protected_names))),
+        retired_names=tuple(sorted(set(retired_names))),
     )
+
+
+def tightest_idle(*limits: int) -> int:
+    """The shortest of ``limits`` that sets one; 0 (never released for idling) when none does."""
+    return min((int(n) for n in limits if n and n > 0), default=0)
 
 
 def hold_minutes(settings: PoolSettings, asked: Optional[int]) -> int:

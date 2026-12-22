@@ -415,8 +415,7 @@ iframe height from `resize`. The iframe gets a `title`,
 
 A theme may carry `brand` (`#rrggbb`): the SDK expands it to the accent family
 with `website/src/whiteLabel/brandAccentCore.js` (`src/brand.ts`, also exported as
-`brandTokens`), the one formula the dashboard's Branding accent and the Private
-Shared Crews portal paint with, and sends the result as `tokens` (explicit tokens
+`brandTokens`), the one formula the dashboard's Branding accent paints with, and sends the result as `tokens` (explicit tokens
 win). The wire protocol is unchanged: the frame never sees `brand`. With no theme
 a frame keeps the Crew's own look, which is the default the portal's components
 share.

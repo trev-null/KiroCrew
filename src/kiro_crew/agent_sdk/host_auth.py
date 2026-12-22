@@ -79,6 +79,7 @@ from kiro_crew.agent_sdk.backends import (
     ACP_BACKEND_PI,
     ACP_BACKEND_STRANDS,
     ACP_BACKENDS_KNOWN,
+    backend_to_stored,
 )
 from kiro_crew.kiro_cli_bundle import (
     KIRO_CLI_LOGIN_COMMAND,
@@ -89,6 +90,8 @@ from kiro_crew.kiro_cli_bundle import (
 #: The variables a harness reads as its model credential (``server_credential_env``).
 KIRO_API_KEY_ENV = "KIRO_API_KEY"
 ANTHROPIC_API_KEY_ENV = "ANTHROPIC_API_KEY"
+#: Claude Code's long-lived account token, the one ``claude setup-token`` prints.
+CLAUDE_CODE_OAUTH_TOKEN_ENV = "CLAUDE_CODE_OAUTH_TOKEN"
 
 # ── Where a harness's entitlement comes from ──
 # Named sources rather than a free string: the doctor row, the panel and the
@@ -214,7 +217,7 @@ class AgentAuthDeclaration:
     #: need.
     adapter_own_leaves: Tuple[str, ...]
 
-    #: What an operator DOES to sign this harness in. Rendered VERBATIM, through
+    #: What an operator DOES to sign this harness in. Rendered as sent, through
     #: :func:`sign_in_remedy`, which names the kiro-cli command runnable here.
     #:
     #: States the ACTION and never the STATE, because most of the places it
@@ -232,11 +235,13 @@ class AgentAuthDeclaration:
     #: dash. :attr:`signed_out_message` is under no such rule -- it goes to a
     #: terminal row and to the chat error card, which render both.
     #:
-    #: Server-owned and untranslated on purpose. A translated per-harness string
+    #: Server-owned and untranslated by default. A translated per-harness string
     #: is a per-harness edit to thirteen locale files by construction, and an
     #: untranslated remedy that is correct beats a translated one nobody adds.
-    #: Carries no product name for the same reason: the string must survive being
-    #: handed to a renderer that does no interpolation.
+    #: Carries no ``{{productName}}`` placeholder for the same reason: the string
+    #: must survive being handed to a renderer that does no interpolation. The
+    #: dashboard translates one only where its catalog holds that exact English
+    #: (``website/src/components/agentHarness/serverCopy.ts``).
     sign_in_remedy: str
 
     #: The message for a harness the host has EVIDENCE is signed out. Read through
@@ -296,6 +301,27 @@ class AgentAuthDeclaration:
     #: pools (``private_crews.harness_profiles``) from the harness rather than from
     #: a list of its own.
     server_credential_env: Tuple[str, ...] = ()
+
+    #: How the person signs this harness in with their own account for a machine
+    #: other than this one, when the harness has such a sign-in: the command run on
+    #: this computer (in a pseudo-terminal, so it can open the browser and take a
+    #: pasted code), the environment variable its result signs the harness in
+    #: with (one of :attr:`server_credential_env`), and a regular expression
+    #: matching that result in the command's output. Settings > Agent Harness
+    #: offers it while Private Shared Crews is on
+    #: (``dashboard/handlers/harness_remote_login.py``), and keeps the result in
+    #: this computer's vault under the variable's name, where a remote profile
+    #: finds it. Empty means the harness has no such sign-in.
+    remote_login_argv: Tuple[str, ...] = ()
+    remote_login_env: str = ""
+    remote_login_pattern: str = ""
+
+    #: The command that signs this harness in on this machine, run in a terminal:
+    #: what a signed-out chat's card offers to run in the dashboard's Terminal panel
+    #: (or to copy, where no terminal here can run it). Its own sign-in command, so
+    #: it changes nothing until the person completes that sign-in. Empty where the
+    #: harness has no one command that does it (a config file, a provider key).
+    terminal_sign_in: Tuple[str, ...] = ()
 
     # There is deliberately NO field for re-exposing a file the mask hides.
     #
@@ -439,11 +465,9 @@ _KIRO_SIGNED_OUT = (
     f"kiro-cli is not logged in. Run `{KIRO_CLI_LOGIN_COMMAND}` in your terminal, then "
     "send your message again."
 )
-# Choosing KAS means Kiro Crew's own sign-in: the Kiro sign-in card is the remedy
-# on every KAS route. A spawn takes Crew's sign-in through kiro-cli's relay or on
-# Crew's own engine, whichever runs here (``acp/kas_route.py``), so the remedy never
-# sends the user to kiro-cli. :func:`sign_in_remedy` and :func:`signed_out_message`
-# name the route of the running engine in front of it once a spawn has chosen one.
+# Choosing KAS means Kiro Crew's own engine and sign-in (``acp/kas_route.py``): the
+# Kiro sign-in card is the remedy, never kiro-cli. :func:`sign_in_remedy` and
+# :func:`signed_out_message` name the engine in front of it once a spawn has run.
 # Plain prose (no backticks, no "--") in the remedy: the panel renders it as text.
 # The path names the Kiro account tab, which holds the card on every harness.
 _KAS_CARD = "Settings → Kiro account"
@@ -480,18 +504,11 @@ AGENT_AUTH_DECLARATIONS: Tuple[AgentAuthDeclaration, ...] = (
     ),
     AgentAuthDeclaration(
         backend=ACP_BACKEND_KAS,
-        # Not an independent harness: it is spawned as ``kiro-cli acp
-        # --agent-engine v3 --auth-method cli`` unless Crew's own vault holds an
-        # identity, in which case the relay draws its access token from Crew
-        # (``ACP_BACKENDS_HOST_AUTH_CALLBACK``) instead of kiro-cli's store. It
-        # stores nothing of its own either way and IS retired by a host logout:
-        # excluding it would let a KAS session keep serving turns on the previous
-        # account's credentials. In the Crew-owned spawn a recycle on kiro-cli
-        # logout is harmless -- the replacement re-probes the vault and comes back
-        # Crew-owned -- so the answer stays conservative rather than becoming
-        # spawn-dependent. Its messages name the Kiro sign-in alone: where kiro-cli
-        # cannot run a session, the spawn moves onto Crew's own engine
-        # (``acp/kas_route.py``), so Crew's sign-in is the remedy on every route.
+        # Crew's own engine (``acp/kas_route.py``) draws its access token from
+        # Crew (``ACP_BACKENDS_HOST_AUTH_CALLBACK``). It stores nothing of its own
+        # and IS retired by a host logout: a recycle is harmless, since the
+        # replacement re-reads the vault, so the answer stays conservative. Its
+        # messages name the Kiro sign-in alone.
         credential_leaves=(),
         home_override_env_vars=(),
         adapter_own_leaves=(),
@@ -564,6 +581,7 @@ AGENT_AUTH_DECLARATIONS: Tuple[AgentAuthDeclaration, ...] = (
         # is still authenticated.
         host_logout_retires_children=False,
         entitlement_source=ENTITLEMENT_OWN_CREDENTIAL_FILE,
+        terminal_sign_in=("codex", "login"),
     ),
     AgentAuthDeclaration(
         backend=ACP_BACKEND_CLAUDE,
@@ -586,7 +604,16 @@ AGENT_AUTH_DECLARATIONS: Tuple[AgentAuthDeclaration, ...] = (
         ),
         host_logout_retires_children=False,
         entitlement_source=ENTITLEMENT_OWN_CREDENTIAL_FILE,
-        server_credential_env=(ANTHROPIC_API_KEY_ENV,),
+        server_credential_env=(ANTHROPIC_API_KEY_ENV, CLAUDE_CODE_OAUTH_TOKEN_ENV),
+        # Claude Code's own account sign-in for a machine without a browser: it
+        # prints a one-year token that Claude Code reads from
+        # ``CLAUDE_CODE_OAUTH_TOKEN``. Captured from 2.1.x, which prints it as
+        # ``sk-ant-oat01-`` followed by the token's own characters.
+        # Claude Code's own account sign-in on this machine (``claude auth login``).
+        terminal_sign_in=("claude", "auth", "login"),
+        remote_login_argv=("claude", "setup-token"),
+        remote_login_env=CLAUDE_CODE_OAUTH_TOKEN_ENV,
+        remote_login_pattern=r"sk-ant-oat\d{2}-[A-Za-z0-9_-]{20,}",
     ),
     AgentAuthDeclaration(
         backend=ACP_BACKEND_OPENCODE,
@@ -638,6 +665,7 @@ AGENT_AUTH_DECLARATIONS: Tuple[AgentAuthDeclaration, ...] = (
         # own hosted model instead, which the start-time model check refuses
         # (``acp/no_model_provider.py``).
         signed_out_signature="Incorrect API key provided",
+        terminal_sign_in=("opencode", "auth", "login"),
     ),
     AgentAuthDeclaration(
         backend=ACP_BACKEND_GOOSE,
@@ -709,7 +737,7 @@ AGENT_AUTH_DECLARATIONS: Tuple[AgentAuthDeclaration, ...] = (
         # still reach its model.
         host_logout_retires_children=False,
         entitlement_source=ENTITLEMENT_OWN_CREDENTIAL_FILE,
-        # goose 1.62.0, driven live with no provider configured, answers
+        # goose 1.63.0, driven live with no provider configured, answers
         # ``session/new`` with -32603 and ``Failed to resolve provider and model:
         # Configuration value not found: GOOSE_PROVIDER`` (1.50.1 and 1.52.0 say
         # ``Failed to resolve provider:``). No session opens, so no retry can help
@@ -851,6 +879,9 @@ AGENT_AUTH_DECLARATIONS: Tuple[AgentAuthDeclaration, ...] = (
         # logout does not touch either.
         host_logout_retires_children=False,
         entitlement_source=ENTITLEMENT_HOST_VAULT,
+        # The default provider route's key, which dsh reads from its inherited
+        # environment first (``agent.deepseek_env`` maps it here).
+        server_credential_env=("DEEPSEEK_API_KEY",),
         # dsh 0.1.5-rc.3, driven live with no key in its environment and an empty
         # ``DSH_HOME``, opens the session and then answers the first
         # ``session/prompt`` with -32603 ``... no API key for provider route
@@ -1012,6 +1043,36 @@ def declaration_for(backend: str) -> AgentAuthDeclaration:
     return _BY_BACKEND.get(backend, UNKNOWN_AGENT_AUTH)
 
 
+def server_sign_in_env() -> Dict[str, Tuple[str, ...]]:
+    """Each harness's :attr:`~AgentAuthDeclaration.server_credential_env`, by stored id.
+
+    Only harnesses that declare one. What a Private Shared Crews server suggests a
+    member keeps, and what this computer looks for to send one.
+    """
+    return {
+        backend_to_stored(d.backend): d.server_credential_env
+        for d in AGENT_AUTH_DECLARATIONS
+        if d.server_credential_env
+    }
+
+
+def terminal_sign_in_command(stored: str) -> str:
+    """The terminal command that signs ``stored`` (a stored harness id) in here, or ``""``."""
+    for d in AGENT_AUTH_DECLARATIONS:
+        if backend_to_stored(d.backend) == stored and d.terminal_sign_in:
+            return " ".join(d.terminal_sign_in)
+    return ""
+
+
+def remote_logins() -> Dict[str, AgentAuthDeclaration]:
+    """The harnesses with an account sign-in for another machine, by stored id."""
+    return {
+        backend_to_stored(d.backend): d
+        for d in AGENT_AUTH_DECLARATIONS
+        if d.remote_login_argv and d.remote_login_env and d.remote_login_pattern
+    }
+
+
 def credential_leaves() -> Tuple[str, ...]:
     """Every declared credential leaf, home-relative, in table order.
 
@@ -1144,16 +1205,6 @@ def _with_kas_route(backend: str, text: str, *, quoted: bool, route: Any = _LAST
     else:
         # Only a KAS message names a KAS route.
         route = None
-    if route is not None and route.reason == "kiro_cli_launcher":  # REASON_KIRO_CLI_LAUNCHER
-        # A relay pinned to kiro-cli's launcher: only kiro-cli's own sign-in
-        # starts it, so that is the remedy. *quoted* is the message form; the
-        # panel renders the remedy as plain text.
-        command = f"`{KIRO_CLI_LOGIN_COMMAND}`" if quoted else KIRO_CLI_LOGIN_COMMAND
-        if route.crew_auth:
-            # Crew's vault answers the engine too: either sign-in can be the
-            # one that failed, so both remedies are named.
-            return f"{route.describe()}. Run {command} in your terminal, or: {text}"
-        return f"{route.describe()}. Run {command} in your terminal, then send your message again."
     if route is None:
         return text
     note = kas_key_waits_note(quoted=quoted) if getattr(route, "key_waits", False) else ""
@@ -1344,26 +1395,11 @@ def kas_sentence_route(text: str) -> Any:
     kas_route = sys.modules.get("kiro_crew.acp.kas_route")
     if kas_route is None:
         return NOT_A_KAS_SENTENCE
-    # Every route a spawn records (``KasHarness.resolve_spawn``). A reason added
-    # later and not listed reads as no KAS sentence, which keeps the English.
-    candidates = [
-        kas_route.RELAY,
-        kas_route.KasRoute(bundle=False, reason=kas_route.REASON_KIRO_CLI_LAUNCHER),
-        kas_route.KasRoute(bundle=False, reason=kas_route.REASON_KIRO_CLI_LAUNCHER, crew_auth=True),
-    ] + [
-        kas_route.KasRoute(bundle=True, reason=reason)
-        for reason in (
-            "",
-            kas_route.REASON_CONFIGURED,
-            kas_route.REASON_NO_KIRO_CLI,
-            kas_route.REASON_KIRO_CLI_SIGNED_OUT,
-            kas_route.REASON_SHARING_PREVIEW,
-            kas_route.REASON_BUILD_DEFAULT,
-        )
-    ]
-    for route in candidates:
-        if _leads_with(text, signed_out_message(ACP_BACKEND_KAS, route=route)):
-            return route
+    # The one route a spawn records (``KasHarness.resolve_spawn``). Any other
+    # lead reads as no KAS sentence, which keeps the English.
+    route = kas_route.OWN_ENGINE
+    if _leads_with(text, signed_out_message(ACP_BACKEND_KAS, route=route)):
+        return route
     return NOT_A_KAS_SENTENCE
 
 
@@ -1372,8 +1408,7 @@ def kas_signed_out_route(text: str) -> Optional[str]:
 
     ``""`` for the bare sentence (no spawn had chosen a route), the route's name
     (``"relay"`` or ``"bundle"``) for the sentence led by a route, and ``None`` for
-    anything else: the launcher form that names ``kiro-cli login``, or any other
-    wording. ``None`` keeps the English, so a translation never says something the
+    anything else. ``None`` keeps the English, so a translation never says something the
     sentence did not. The route is the sentence's own (:func:`kas_sentence_route`).
     The translated copy drops any tail after the sentence; the row's own text
     keeps it.
@@ -1381,7 +1416,7 @@ def kas_signed_out_route(text: str) -> Optional[str]:
     route = kas_sentence_route(text)
     if route is None:
         return ""
-    if route is NOT_A_KAS_SENTENCE or route.reason == "kiro_cli_launcher":
+    if route is NOT_A_KAS_SENTENCE:
         return None
     return route.name
 
@@ -1478,7 +1513,10 @@ __all__ = [
     "home_override_env_vars",
     "missing_declarations",
     "override_anchored_leaves",
+    "remote_logins",
+    "terminal_sign_in_command",
     "reports_signed_out",
+    "server_sign_in_env",
     "sign_in_remedy",
     "signed_out_message",
     "signs_in_separately",

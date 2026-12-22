@@ -16,6 +16,7 @@ from private_crews_helpers import Browser, Clock, make_ctx, running
 from kiro_crew.private_crews.context import ServerContext
 from kiro_crew.private_crews.pools.api import LEASES_KEY
 from kiro_crew.private_crews.pools.leases import LeaseService
+from kiro_crew.private_servers.lease_secret_contract import LEASE_SECRET_HEADER
 
 ADMIN = "boss@corp.example"
 LINUX = {"os": "linux", "arch": "x86_64", "cpu": 8, "memory_gb": 32}
@@ -36,6 +37,15 @@ class World:
         assert isinstance(service, LeaseService)
         return service
 
+    def pass_time(self, seconds: float) -> None:
+        """Let ``seconds`` go by with the server up: its loops kept their leads throughout.
+
+        Moving ``clock.now`` alone is a computer that slept, and once a loop turns
+        the server gives that time back (``pools.leadership``).
+        """
+        self.clock.now += seconds
+        self.ctx.store._run("UPDATE leader_leases SET expires_at = ?", (self.clock.now,))
+
     async def runner_call(self, path: str, token: str, body: Any = None) -> tuple[int, Any]:
         async with self.client.post(
             path, json=body or {}, headers={"Authorization": f"Bearer {token}"}
@@ -55,6 +65,11 @@ class World:
         status, body = await self.runner_call("/runner/v1/poll", token, {"wait": 0})
         assert status == 200, body
         return dict(body)
+
+
+def lease_secret(asked: dict[str, Any]) -> dict[str, str]:
+    """The header that opens the lease a ``POST /leases`` answer (``asked``) handed out."""
+    return {LEASE_SECRET_HEADER: str(asked["exec_secret"])}
 
 
 @asynccontextmanager
@@ -82,3 +97,19 @@ async def enroll_token(w: World, pool_id: str, **extra: Any) -> dict[str, Any]:
     )
     assert status == 201, body
     return dict(body)
+
+
+async def default_group(w: World) -> dict[str, Any]:
+    """The Default compute group the first start shares every pool with everyone in."""
+    status, body, _ = await w.admin.get("/api/v1/admin/compute-groups")
+    assert status == 200, body
+    return dict(next(g for g in body["groups"] if g["name"] == "Default"))
+
+
+async def share_with(w: World, group_id: str, **change: Any) -> dict[str, Any]:
+    """Change a compute group (``everyone=False`` narrows it to its ``members``)."""
+    status, body, _ = await w.admin.request(
+        "PATCH", f"/api/v1/admin/compute-groups/{group_id}", json_body=change
+    )
+    assert status == 200, body
+    return dict(body["group"])

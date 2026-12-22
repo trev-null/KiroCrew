@@ -18,7 +18,7 @@ from kiro_crew.private_crews.api_common import (
     API_PREFIX,
     Route,
 )
-from kiro_crew.private_crews.config import ServerConfig
+from kiro_crew.private_crews.config import DEFAULT_PRODUCT_NAME, ServerConfig
 from kiro_crew.private_crews.store import MEMBER_STATUSES, ROLES
 from kiro_crew.private_crews.web_auth import session_cookie_name
 
@@ -49,7 +49,16 @@ MEMBER = _obj(
         "role": {"type": "string", "enum": list(ROLES)},
         "status": {"type": "string", "enum": list(MEMBER_STATUSES)},
         "provider": _STR,
-        "groups": {"type": "array", "items": _STR},
+        "groups": {
+            "type": "array",
+            "items": _STR,
+            "description": "The identity provider's groups, refreshed at each sign-in.",
+        },
+        "local_groups": {
+            "type": "array",
+            "items": _STR,
+            "description": "The groups an admin put the member in on this server, by name.",
+        },
         "created_at": _NUM,
         "last_seen_at": _NUM,
     },
@@ -62,6 +71,8 @@ TOKEN = _obj(
         "created_at": _NUM,
         "expires_at": _NULL_NUM,
         "last_used_at": _NULL_NUM,
+        "source": {"type": "string", "enum": ["key", "connect"]},
+        "platform": {"type": ["string", "null"], "enum": ["windows", "macos", "linux", None]},
     },
     ("id", "name", "created_at"),
 )
@@ -69,7 +80,21 @@ RUNNER = _obj(
     {
         "id": _STR,
         "name": _STR,
-        "labels": {"type": "array", "items": _STR},
+        "labels": {
+            "type": "array",
+            "items": _STR,
+            "description": "The labels an admin set on this runner.",
+        },
+        "pool_labels": {
+            "type": "array",
+            "items": _STR,
+            "description": "The labels its pool gives every runner in it.",
+        },
+        "tags": {
+            "type": "array",
+            "items": _STR,
+            "description": "The tags its facts give it: os=, arch= and gpu.",
+        },
         "capacity": _INT,
         "status": _STR,
         "info": {"type": "object"},
@@ -133,7 +158,7 @@ LOCAL_ACCOUNT = _obj(
 )
 SETTINGS_SECTION = _obj(
     {
-        "section": _obj(
+        "definition": _obj(
             {
                 "id": _STR,
                 "kind": {"type": "string", "enum": ["config", "records"]},
@@ -152,7 +177,7 @@ SETTINGS_SECTION = _obj(
             "description": "Stored secrets the section names: vault name to {name, hint}.",
         },
     },
-    ("section", "settings", "source", "file_sets", "secrets"),
+    ("definition", "settings", "source", "file_sets", "secrets"),
 )
 ERROR = _obj(
     {"error": _obj({"code": _STR, "message": _STR}, ("code", "message"))},
@@ -178,12 +203,86 @@ POOL = _obj(
         "hold": {"type": "object"},
         "requires": {"type": "object"},
         "aux": {"type": "object"},
+        "idle_minutes": {
+            "type": "integer",
+            "description": "Minutes a lease stays once work on it stops; 0 is never released for it.",
+        },
+        "group": {
+            "type": ["object", "null"],
+            "description": "The compute group this choice shares ({id, name}); a member's list only.",
+        },
+        "variant": {
+            "type": ["object", "null"],
+            "description": "The one kind of runner ({os, arch}) a split group's choice is.",
+        },
         "settings": {"type": "object", "description": "Administrators only."},
         "members": {"type": "array", "items": {"type": "object"}},
         "runners": {"type": "array", "items": {"type": "object"}},
         "demand": {"type": ["object", "null"]},
     },
     ("id", "name", "free", "waiting"),
+)
+COMPUTE_GROUP = _obj(
+    {
+        "id": _STR,
+        "name": _STR,
+        "all_pools": {"type": "boolean", "description": "Every pool, made now or later."},
+        "pools": {"type": "array", "items": {"type": "object"}, "description": "{id, name}"},
+        "split": {"type": "boolean", "description": "One choice per OS and architecture."},
+        "everyone": _BOOL,
+        "max_idle_minutes": {
+            "type": "integer",
+            "description": "Release a lease this long after work stops, at most; 0 is each pool's.",
+        },
+        "members": {"type": "array", "items": {"type": "object"}},
+        "choices": {
+            "type": "array",
+            "items": {"type": "object"},
+            "description": "What a member is offered now: {id, name, runners_online, free}.",
+        },
+        "created_at": _NUM,
+    },
+    ("id", "name", "all_pools", "pools", "split", "everyone"),
+)
+MEMBER_GROUP = _obj(
+    {
+        "id": _STR,
+        "name": _STR,
+        "key": {
+            "type": "string",
+            "description": "How a share or compute group names it: local:<name>.",
+        },
+        "members": {"type": "array", "items": ref("Person")},
+        "created_at": _NUM,
+        "updated_at": _NUM,
+    },
+    ("id", "name", "key", "members"),
+)
+MEMBER_SECRET = _obj(
+    {
+        "id": _STR,
+        "name": _STR,
+        "kind": {"type": "string", "enum": ["github", "aws", "env", "file"]},
+        "mount": {"type": "boolean", "description": "Whether your chats on runners get it."},
+        "fields": {
+            "type": "object",
+            "description": "The fields that are not secret, by name.",
+            "additionalProperties": _STR,
+        },
+        "hints": {
+            "type": "object",
+            "description": "Each secret field it holds: its last characters, or null.",
+            "additionalProperties": {"type": ["string", "null"]},
+        },
+        "available_as": {
+            "type": "array",
+            "items": _STR,
+            "description": "Where a chat finds it: a variable, a profile or a path.",
+        },
+        "created_at": _NUM,
+        "updated_at": _NUM,
+    },
+    ("id", "name", "kind", "mount", "fields", "hints", "available_as"),
 )
 POOL_TOKEN = _obj(
     {
@@ -204,7 +303,12 @@ POOL_TOKEN = _obj(
 LEASE = _obj(
     {
         "id": _STR,
-        "kind": {"type": "string", "enum": ["crew", "workspace", "aux"]},
+        "kind": {"type": "string", "enum": ["workspace", "aux"]},
+        "needs_secret": {
+            "type": "boolean",
+            "description": "Working in it takes the exec_secret its request answered.",
+        },
+        "label": _STR,
         "owner_id": _STR,
         "pool_id": _NULL_STR,
         "pool_name": _NULL_STR,
@@ -213,6 +317,27 @@ LEASE = _obj(
         "runner_id": _NULL_STR,
         "runner_name": _NULL_STR,
         "runner_facts": {"type": ["object", "null"]},
+        "forked_from": {
+            "type": ["string", "null"],
+            "description": "The lease whose sandbox this one's was copied from.",
+        },
+        "availability": {
+            "type": ["object", "null"],
+            "description": "While the lease waits: the first pool it asked for, how many "
+            "of its runners are online, free and in use, whether it adds runners by "
+            "itself, the lease's place in that pool's line (1 is next) and the pool's "
+            "typical wait in seconds.",
+            "properties": {
+                "pool": _STR,
+                "runners_online": _INT,
+                "capacity": _INT,
+                "in_use": _INT,
+                "free": _INT,
+                "autoscales": _BOOL,
+                "position": _INT,
+                "typical_wait_seconds": _NULL_NUM,
+            },
+        },
         "state": {
             "type": "string",
             "enum": [
@@ -273,12 +398,158 @@ METRICS_TOKEN = _obj(
     ("id", "name"),
 )
 
+PERSON_REF = {"$ref": "#/components/schemas/Person"}
+INFO = _obj(
+    {
+        "api_version": _INT,
+        "product_name": _STR,
+        "public_url": _STR,
+        "providers": {
+            "type": "array",
+            "items": _obj({"id": _STR, "name": _STR}, ("id", "name")),
+        },
+        "dev_login": _BOOL,
+        "local_login": _BOOL,
+        "hosted_ui": _BOOL,
+        "setup_required": {"type": "boolean", "description": "Absent from a connect answer."},
+    },
+    ("api_version", "product_name", "public_url", "providers"),
+)
+SETUP_STATE = _obj(
+    {"required": _BOOL, "code_required": _BOOL, "password_min_length": _INT},
+    ("required", "code_required", "password_min_length"),
+)
+FOLDER = _obj(
+    {
+        "id": _STR,
+        "kind": {
+            "type": "string",
+            "enum": ["folder", "session"],
+            "description": "A folder of chats, or one chat shared on its own.",
+        },
+        "name": _STR,
+        "owner": PERSON_REF,
+        "mine": _BOOL,
+        "can_manage": _BOOL,
+        "can_open": _BOOL,
+        "pool_id": _STR,
+        "pool_name": _NULL_STR,
+        "lease_id": _NULL_STR,
+        "lease_state": _NULL_STR,
+        "runner_name": _NULL_STR,
+        "session": {
+            "oneOf": [ref("FolderSession"), {"type": "null"}],
+            "description": "A shared session's one session; null on a folder.",
+        },
+        "shares": {
+            "type": "array",
+            "items": _obj(
+                {
+                    "type": {"type": "string", "enum": ["member", "group", "email"]},
+                    "id": _STR,
+                    "name": {"type": "string", "description": "A member's, by id."},
+                    "email": {"type": "string", "description": "A member's verified email."},
+                },
+                ("type", "id"),
+            ),
+        },
+        "created_at": _NUM,
+        "updated_at": _NUM,
+    },
+    ("id", "kind", "name", "owner", "pool_id"),
+)
+FOLDER_SESSION = _obj(
+    {
+        "id": _STR,
+        "folder_id": _STR,
+        "title": _STR,
+        "created_by": PERSON_REF,
+        "created_at": _NUM,
+        "last_sender": {"oneOf": [PERSON_REF, {"type": "null"}]},
+        "last_active_at": _NUM,
+        "turns": _INT,
+        "last_seq": _INT,
+    },
+    ("id", "folder_id", "title"),
+)
+FOLDER_ENTRY = _obj(
+    {
+        "seq": _INT,
+        "role": {"type": "string", "enum": ["user", "assistant"]},
+        "text": _STR,
+        "by": PERSON_REF,
+        "origin": _STR,
+        "ran": {"type": "string", "enum": ["local", "runner"]},
+        "at": _NUM,
+    },
+    ("seq", "role", "text", "by"),
+)
+DESKTOP = _obj(
+    {
+        "id": _STR,
+        "name": _STR,
+        "capacity": _INT,
+        "online": _BOOL,
+        "facts": {"type": "object"},
+        "created_at": _NUM,
+        "last_seen_at": _NULL_NUM,
+    },
+    ("id", "name"),
+)
+COMPUTE_CHOICE = _obj(
+    {
+        "id": {
+            "type": "string",
+            "description": "What a lease names in pools: g-<group> or g-<group>-<kind>, or the"
+            " desktops' pool id.",
+        },
+        "name": _STR,
+        "static": _BOOL,
+        "desktop": _BOOL,
+        "group": {"type": ["object", "null"], "description": "{id, name} of its compute group."},
+        "variant": {"type": ["object", "null"], "description": "{os, arch} of a split choice."},
+        "runners_online": _INT,
+        "capacity": _INT,
+        "in_use": _INT,
+        "free": _INT,
+        "waiting": _INT,
+        "held": _INT,
+        "typical_wait_seconds": _NULL_NUM,
+        "targets": {"type": "array", "items": {"type": "object"}},
+        "hold": {"type": "object"},
+        "requires": {"type": "object"},
+        "aux": {"type": "object"},
+        "idle_minutes": _INT,
+    },
+    ("id", "name", "free", "waiting"),
+)
+METRICS = _obj(
+    {
+        "pools": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "description": "id, name, leases by state, waiting, oldest_wait_seconds,"
+                " runners by state, capacity_slots, used_slots, desired_runners and the"
+                " last hour's waits.",
+            },
+        },
+        "snapshot_stored_bytes": _INT,
+        "counters": {"type": "array", "items": {"type": "object"}},
+        "at": _NUM,
+    },
+    ("pools", "snapshot_stored_bytes", "counters", "at"),
+)
+
 COMPONENTS: dict[str, Any] = {
     "Person": PERSON,
     "Member": MEMBER,
     "Token": TOKEN,
     "Runner": RUNNER,
     "Pool": POOL,
+    "ComputeGroup": COMPUTE_GROUP,
+    "MemberGroup": MEMBER_GROUP,
+    "MemberSecret": MEMBER_SECRET,
     "PoolToken": POOL_TOKEN,
     "Lease": LEASE,
     "LeaseExec": LEASE_EXEC,
@@ -286,6 +557,14 @@ COMPONENTS: dict[str, Any] = {
     "AuditEntry": AUDIT_ENTRY,
     "LocalAccount": LOCAL_ACCOUNT,
     "SettingsSection": SETTINGS_SECTION,
+    "Info": INFO,
+    "SetupState": SETUP_STATE,
+    "Folder": FOLDER,
+    "FolderSession": FOLDER_SESSION,
+    "FolderEntry": FOLDER_ENTRY,
+    "Desktop": DESKTOP,
+    "ComputeChoice": COMPUTE_CHOICE,
+    "Metrics": METRICS,
     "Error": ERROR,
 }
 
@@ -296,7 +575,23 @@ def wrap(key: str, schema: dict[str, Any]) -> dict[str, Any]:
 
 
 def list_of(key: str, item: str) -> dict[str, Any]:
+    """A whole list: one that is bounded (a member's four desktops, a pool's tokens)."""
     return wrap(key, {"type": "array", "items": ref(item)})
+
+
+def paged_list_of(key: str, item: str, **extra: Any) -> dict[str, Any]:
+    """One page of a list that can grow, and the cursor of the next (``api_common.paged``)."""
+    return _obj(
+        {
+            key: {"type": "array", "items": ref(item)},
+            "next_cursor": {
+                "type": ["string", "null"],
+                "description": "Send as cursor for the next page; null on the last.",
+            },
+            **extra,
+        },
+        (key, "next_cursor"),
+    )
 
 
 def _public_schema(schema: Any) -> Any:
@@ -334,6 +629,7 @@ def _operation(route: Route) -> dict[str, Any]:
         }
         for name, kind, text in route.query
     ]
+    params += [dict(p) for p in route.parameters]
     if params:
         op["parameters"] = params
     if route.body is not None:
@@ -370,13 +666,18 @@ def document(config: ServerConfig, routes: Iterable[Route]) -> dict[str, Any]:
     return {
         "openapi": OPENAPI_VERSION,
         "info": {
-            "title": f"{config.branding.product_name} Private Shared Crews API",
+            "title": f"{DEFAULT_PRODUCT_NAME} Private Shared Crews API",
             "version": "1",
             "description": (
                 "Browser calls authenticate with the session cookie and send the X-PCS-CSRF "
                 "header (the csrf value GET /api/v1/me returns) and a same-origin Origin on "
                 "every write. Programs send Authorization: Bearer pcs_pat_... instead. "
-                'Errors are {"error": {"code", "message"}}.'
+                'Errors are {"error": {"code", "message"}}, the error object adding facts of '
+                "its own where the caller can act on them. A success that names one record "
+                'answers it under its kind ({"lease": ...}); a list that can grow answers one '
+                "page, taking limit and cursor and answering next_cursor (null on the last "
+                "page); a DELETE answers 204 with no body unless the body says something the "
+                "caller needs. Times are seconds since the Unix epoch (UTC), as numbers."
             ),
         },
         "servers": [{"url": config.public_url + API_PREFIX}],

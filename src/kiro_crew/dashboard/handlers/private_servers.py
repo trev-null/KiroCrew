@@ -29,8 +29,9 @@ token, a code or the verifier.
 * ``GET /api/private-servers/connect/status`` ``?state``: how a connect ended
   (``pending``, ``connected``, ``failed``, ``expired``), which the dialog that
   started it polls while the person signs in elsewhere.
-* ``DELETE /api/private-servers/{server_id}``: revoke the token on the server
-  (best effort) and forget the server here.
+* ``DELETE /api/private-servers/{server_id}``: stop running the server's work
+  on this computer (:mod:`.private_server_desktop_runner`), revoke the token on
+  the server (best effort) and forget the server here.
 
 A server lends this gateway its runner pools (:mod:`.private_server_runners`) and
 signs the person in; it hosts no Kiro, so nothing here lists or opens one.
@@ -166,6 +167,17 @@ def _client_name() -> str:
     return name[:CLIENT_NAME_MAX_CHARS]
 
 
+def _client_platform() -> str:
+    """This computer's operating system as a connect names it, or "" for another."""
+    import sys
+
+    if sys.platform == "win32":
+        return "windows"
+    if sys.platform == "darwin":
+        return "macos"
+    return "linux" if sys.platform.startswith("linux") else ""
+
+
 def _loopback_redirect(raw: Any) -> str:
     """This gateway's callback at *raw* when *raw* is a loopback dashboard origin,
     else the paste-a-code value. Only the origin is taken: the path is always the
@@ -253,15 +265,18 @@ async def api_private_servers_connect(request: web.Request) -> web.Response:
         return _refused(exc)
     redirect_uri = _loopback_redirect(body.get("origin"))
     flow = flows(request).start(url, info.product_name, redirect_uri)
-    query = urlencode(
-        {
-            "client": _client_name(),
-            "redirect_uri": redirect_uri,
-            "state": flow.state,
-            "code_challenge": flow.challenge,
-            "code_challenge_method": "S256",
-        }
-    )
+    fields = {
+        "client": _client_name(),
+        "redirect_uri": redirect_uri,
+        "state": flow.state,
+        "code_challenge": flow.challenge,
+        "code_challenge_method": "S256",
+    }
+    # The server shows it beside the token; a server older than it ignores it.
+    platform = _client_platform()
+    if platform:
+        fields["platform"] = platform
+    query = urlencode(fields)
     logger.info(
         "private servers: connect started (%s)",
         "paste" if redirect_uri == OOB_REDIRECT_URI else "redirect",
@@ -415,7 +430,19 @@ async def api_private_server_delete(request: web.Request) -> web.Response:
     if row is None:
         return _error("No such server.", "NOT_FOUND")
     conn = await _off_loop(store.connection, server_id)
+    # This computer stops running the server's work first, while the token still works.
+    from kiro_crew.dashboard.handlers import private_server_desktop_runner
+
+    await private_server_desktop_runner.leave(
+        request.app, server_id, row["url"], conn.token if conn else ""
+    )
     revoked = conn is not None and await _revoke_quietly(row["url"], conn.token, conn.token_id)
+    from kiro_crew.private_servers import idle
+
+    await _off_loop(idle.forget, server_id)
     await _off_loop(store.remove, server_id)
+    from kiro_crew.private_servers import shares
+
+    await _off_loop(shares.unlink_server, server_id)
     logger.info("private servers: disconnected %s (revoked: %s)", server_id, revoked)
     return _ok({"ok": True, "revoked": revoked})

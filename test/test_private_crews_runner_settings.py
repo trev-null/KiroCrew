@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from private_crews_pool_helpers import LINUX, enroll_token, pool_of, world
+from private_crews_pool_helpers import LINUX, MAC, enroll_token, pool_of, world
 
 from kiro_crew.private_crews.pools import runner_settings as rs
 from kiro_crew.private_crews.sandboxes import lease_isolation as li
@@ -193,8 +193,8 @@ async def test_a_hand_registered_runner_serves_the_static_pool(tmp_path: Path) -
         static_id = w.ctx.store.static_pool_id()
         assert static_id
         # Hidden from members until a runner serves it.
-        _s, listed, _ = await w.ada.get("/api/v1/pools")
-        assert static_id not in [p["id"] for p in listed["pools"]]
+        _s, listed, _ = await w.ada.get("/api/v1/compute")
+        assert static_id not in [p["id"] for p in listed["choices"]]
 
         status, body, _ = await w.admin.post("/api/v1/admin/runners/registration-tokens", {})
         assert status == 201, body
@@ -215,3 +215,69 @@ async def test_a_hand_registered_runner_serves_the_static_pool(tmp_path: Path) -
         assert status >= 400
         with pytest.raises(StoreError):
             w.ctx.store.delete_pool(static_id)
+
+
+# -- labels and tags ---------------------------------------------------------------------------
+
+
+def test_a_runner_is_tagged_by_its_os_arch_and_gpu() -> None:
+    from kiro_crew.private_crews.pools import model
+
+    assert model.system_tags(MAC) == ("os=macos", "arch=arm64")
+    assert model.system_tags({**LINUX, "gpu": 1}) == ("os=linux", "arch=x86_64", "gpu")
+    assert model.system_tags({}) == ()
+
+
+@pytest.mark.asyncio
+async def test_labels_are_set_after_registration_on_the_runner_and_its_pool(
+    tmp_path: Path,
+) -> None:
+    async with world(tmp_path) as w:
+        pool = await pool_of(w, everyone=True)
+        token = await enroll_token(w, pool["id"])
+        mac = await w.enroll(token["secret"], "mac-1", MAC, info=AGENT["agent"])
+        await w.poll(mac["runner_token"])
+        path = f"/api/v1/admin/runners/{mac['runner_id']}"
+
+        def ask(*labels: str) -> dict[str, Any]:
+            return {
+                "kind": "workspace",
+                "pools": [pool["id"]],
+                "requires": {"labels": list(labels)},
+            }
+
+        # A runner's facts tag it: a lease asks for os=macos with no admin step.
+        status, body, _ = await w.ada.post("/api/v1/leases", ask("os=macos", "arch=arm64"))
+        assert status == 201, body
+        status, body, _ = await w.ada.post("/api/v1/leases", ask("os=linux"))
+        assert status == 409 and body["error"]["code"] == "unsatisfiable"
+
+        # An admin labels the runner after it registered.
+        status, body, _ = await w.admin.request(
+            "PATCH", path, json_body={"labels": ["Xcode-16", "team=ios"]}
+        )
+        assert status == 200, body
+        view = body["runner"]
+        assert view["labels"] == ["team=ios", "xcode-16"]
+        assert view["tags"] == ["os=macos", "arch=arm64"]
+        for bad in (["no spaces"], ["os=linux"], ["gpu"]):
+            status, body, _ = await w.admin.request("PATCH", path, json_body={"labels": bad})
+            assert status == 400 and body["error"]["code"] == "invalid_labels", bad
+
+        # And the pool: every runner in it carries the pool's labels.
+        status, body, _ = await w.ada.post("/api/v1/leases", ask("signing"))
+        assert status == 409
+        status, body, _ = await w.admin.request(
+            "PATCH",
+            f"/api/v1/admin/pools/{pool['id']}",
+            json_body={"settings": {"everyone": True, "labels": ["signing"]}},
+        )
+        assert status == 200, body
+        _s, body, _ = await w.admin.get(path)
+        assert body["runner"]["pool_labels"] == ["signing"]
+        status, body, _ = await w.ada.post("/api/v1/leases", ask("signing", "team=ios"))
+        assert status == 201, body
+    assert any(
+        e.action == "runner.update" and "labels" in (e.detail or {})
+        for e in w.ctx.store.audit_entries()
+    )

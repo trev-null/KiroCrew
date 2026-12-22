@@ -76,6 +76,7 @@ import { clearDictated, isDictated, markDictated, noteComposerEdit, takeDictated
 import { announcementTail, pendingApprovalsOf, useTranscriptAnnouncement, type AnnouncementTail } from '../../../hooks/useTranscriptAnnouncement'
 import { useUserRowSpeaker } from '../shared-crew/MessageByline'
 import { TranscriptLiveRegion } from '../TranscriptLiveRegion'
+import { isRunnerChat } from '../../../utils/remoteCrew'
 
 interface PeerApproval { origin?: string; request_id?: string; request_mid?: string; request_instance?: string; tool?: string; tool_purpose?: string }
 interface PeerSlot extends PeerModelFields, PeerAgentModeFields {
@@ -154,6 +155,11 @@ function withoutHubRecords(m: ChatMessage): ChatMessage {
   return { ...rest, meta: kept }
 }
 
+/** The peer's rewind call. `mid` is the row's own id, the only way a chat with archived rows can place it; a refusal hands it back with the edit. */
+function rewindRequest(slotPath: string, ts: string, content: string, mid: string | undefined) {
+  return { path: slotPath + '/rewind', body: { ts, content, ...(mid ? { at_message_id: mid } : {}) }, rewindMid: mid }
+}
+
 export default function CrewChatWindow({ target, onClose = closeCrewWindow }: { target: CrewWindowTarget; onClose?: () => void }) {
   const { instanceId, key } = target
   const queryClient = useQueryClient()
@@ -164,8 +170,14 @@ export default function CrewChatWindow({ target, onClose = closeCrewWindow }: { 
   const slotKeyQ = useMemo(() => ['crew-window', instanceId, key, 'slot'] as const, [instanceId, key])
   const detailKeyQ = useMemo(() => ['crew-window', instanceId, key, 'detail'] as const, [instanceId, key])
   const instancesQ = useQuery({ queryKey: ['instances'], queryFn: () => api.listInstances() })
-  const name = instancesQ.data?.instances.find(i => i.id === instanceId)?.name || instanceId
+  const crew = instancesQ.data?.instances.find(i => i.id === instanceId)
+    ?? instancesQ.data?.runner_chats?.find(i => i.id === instanceId)
+  const name = crew?.name || instanceId
   const { selectInstance } = useSelectInstance(instancesQ.data?.instances ?? NO_INSTANCES)
+  // A runner chat's own Kiro Crew has no pane to switch to.
+  const openCrewDashboard = crew && isRunnerChat(crew)
+    ? undefined
+    : <Btn onClick={() => selectInstance(instanceId)}>{i18nT('pages.chat.crewWindow.open_crew_dashboard', { name })}</Btn>
   // A tunnel that is down answers `version: ""`, which reads as a mismatch;
   // re-ask until the versions match so a reconnect unlocks the window.
   const capsQ = useQuery({
@@ -177,7 +189,7 @@ export default function CrewChatWindow({ target, onClose = closeCrewWindow }: { 
   // dashboard pane is kept loaded, and the viewport evicts past its cap while
   // the tunnel stays up.
   const warm = useAppSelector(s => !!s.instances?.warm?.[instanceId])
-  const tunnelUp = instancesQ.data?.instances.find(i => i.id === instanceId)?.status?.state === 'connected'
+  const tunnelUp = crew?.status?.state === 'connected'
   const connected = (warm || tunnelUp) && versionOk
 
   // The peer's slot row carries `running` and the pending approval; the
@@ -288,6 +300,8 @@ export default function CrewChatWindow({ target, onClose = closeCrewWindow }: { 
     setDraftState(value)
   }, [target])
   const [rewindTs, setRewindTs] = useState<string | null>(null)
+  // The id (`meta.mid`) of the row `rewindTs` names, when it has one. Set with it.
+  const rewindMid = useRef<string | undefined>(undefined)
   // Quote, as in the local chat: a staged whole message rides the next send
   // as its block plus `meta.quote`. Text only, so it works on the peer.
   const rootRef = useRef<HTMLDivElement>(null)
@@ -347,7 +361,7 @@ export default function CrewChatWindow({ target, onClose = closeCrewWindow }: { 
     // `bare` is `message` before the dictation note went on, and `dictated` the
     // composer provenance the send took; a refusal restores the one and puts
     // the other back.
-    mutationFn: ({ path, body }: { path: string; body?: object; message?: string; rewindTs?: string | null; typed?: string; quote?: MessageQuote | null; bare?: string; dictated?: boolean }) =>
+    mutationFn: ({ path, body }: { path: string; body?: object; message?: string; rewindTs?: string | null; rewindMid?: string; typed?: string; quote?: MessageQuote | null; bare?: string; dictated?: boolean }) =>
       api.crewPeerPost(instanceId, path, body),
     onSettled: settle,
     // Mutation-level, not per-call: it still runs when the window closed or
@@ -364,6 +378,7 @@ export default function CrewChatWindow({ target, onClose = closeCrewWindow }: { 
       if (vars.rewindTs && mounted.current && !heldRewind.current.ts) {
         heldRewind.current = { ts: vars.rewindTs, text: handBack }
         if (vars.dictated) markDictated(rewindVoiceKey)
+        rewindMid.current = vars.rewindMid
         setRewindTs(vars.rewindTs)
         setRewindText(handBack)
         return
@@ -395,7 +410,7 @@ export default function CrewChatWindow({ target, onClose = closeCrewWindow }: { 
     const dictated = takeDictated(rewindTs ? rewindVoiceKey : draftVoiceKey)
     const message = wantsDictationNote(dictated, bare) ? withDictationNote(bare) : bare
     const req = rewindTs
-      ? { path: slotPath + '/rewind', body: { ts: rewindTs, content: message } }
+      ? rewindRequest(slotPath, rewindTs, message, rewindMid.current)
       : { path: 'api/chat?ws=1', body: { message, slot: key, ...(steer ? { steer: true } : {}), ...(quote ? { meta: { quote } } : {}) } }
     // Cleared at dispatch so text typed while the send is in flight is never
     // wiped by its success; a failure restores it only into an empty box.
@@ -690,7 +705,7 @@ export default function CrewChatWindow({ target, onClose = closeCrewWindow }: { 
     // refused rewind is cleared first, as `send()` does, so a second refusal
     // never pairs that row's ts with this row's text. Gated like `send()`: an
     // editor opened while idle can be submitted after a turn started.
-    onRewind: (ts, content) => {
+    onRewind: (ts, content, mid) => {
       const message = content.trim()
       if (!message) return true
       const gate = rewindGate.current
@@ -708,7 +723,7 @@ export default function CrewChatWindow({ target, onClose = closeCrewWindow }: { 
       clearDictated(crewWindowSlot(instanceId, key) + ':rewind')
       setRewindTs(null)
       setRewindText('')
-      mutate({ path: slotPath + '/rewind', body: { ts, content: message }, message, rewindTs: ts })
+      mutate({ ...rewindRequest(slotPath, ts, message, mid), message, rewindTs: ts })
       speakSent(message)
       return true
     },
@@ -860,7 +875,7 @@ export default function CrewChatWindow({ target, onClose = closeCrewWindow }: { 
               testId="crew-window-unreachable"
               message={i18nT('pages.chat.crewWindow.unreachable', { name })}
               onDismiss={() => action.reset()}
-              footer={<Btn onClick={() => selectInstance(instanceId)}>{i18nT('pages.chat.crewWindow.open_crew_dashboard', { name })}</Btn>}
+              footer={openCrewDashboard}
             />
           )}
           {action.error && !isUnreachable(action.error) && (
@@ -868,7 +883,7 @@ export default function CrewChatWindow({ target, onClose = closeCrewWindow }: { 
               title={i18nT('pages.chat.crewWindow.action_failed', { name })}
               message={errMessage(action.error)}
               onDismiss={() => action.reset()}
-              footer={<Btn onClick={() => selectInstance(instanceId)}>{i18nT('pages.chat.crewWindow.open_crew_dashboard', { name })}</Btn>}
+              footer={openCrewDashboard}
             />
           )}
           {/* No hand-off: the composer below may hold an unsent draft. A
@@ -888,7 +903,7 @@ export default function CrewChatWindow({ target, onClose = closeCrewWindow }: { 
               title={i18nT('pages.chat.crewWindow.action_failed', { name })}
               message={errMessage(picker.error)}
               onDismiss={picker.clearError}
-              footer={<Btn onClick={() => selectInstance(instanceId)}>{i18nT('pages.chat.crewWindow.open_crew_dashboard', { name })}</Btn>}
+              footer={openCrewDashboard}
             />
           )}
           {/* Opaque under the warn tint: the column floats over the transcript. */}

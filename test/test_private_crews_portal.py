@@ -20,18 +20,17 @@ from aiohttp import web
 from aiohttp.test_utils import TestClient, TestServer
 
 from kiro_crew.private_crews import portal
-from kiro_crew.private_crews.config import Branding, EmbeddingSettings, ServerConfig
+from kiro_crew.private_crews.config import EmbeddingSettings, ServerConfig
 from kiro_crew.private_crews.context import ServerContext
 
 STATIC = portal.STATIC_DIR
 
 
-def make_ctx(tmp_path: Path, *, hosted_ui: bool = True, **branding: Any) -> ServerContext:
+def make_ctx(tmp_path: Path, *, hosted_ui: bool = True) -> ServerContext:
     config = ServerConfig(
         home=tmp_path,
         public_url="https://crews.example.com",
         hosted_ui=hosted_ui,
-        branding=Branding(**branding),
         embedding=EmbeddingSettings(allowed_origins=("https://console.example.com",)),
     )
     return ServerContext(config=config, store=cast(Any, None))
@@ -47,9 +46,6 @@ PAGE_TEMPLATE = """<!DOCTYPE html>
 <html lang="en" data-theme="dark">
 <head>
   <meta name="kirocrew-product-name" content="" />
-  <meta name="kirocrew-brand-accent" content="" />
-  <meta name="kirocrew-mascot" content="" />
-  <meta name="kirocrew-logo" content="" />
   <title>Kiro Crew</title>
   <script type="module" crossorigin src="/assets/private-crews-abc123.js"></script>
 </head>
@@ -71,12 +67,12 @@ def make_build(root: Path) -> Path:
     return root
 
 
-def page_app(tmp_path: Path, *, built: bool = True, **branding: Any) -> web.Application:
+def page_app(tmp_path: Path, *, built: bool = True) -> web.Application:
     dist = tmp_path / "dist"
     if built:
         make_build(dist)
     app = web.Application()
-    portal.install_page(app, make_ctx(tmp_path, **branding), dist)
+    portal.install_page(app, make_ctx(tmp_path), dist)
     return app
 
 
@@ -105,7 +101,7 @@ def test_the_retired_crew_pages_are_no_portal_address() -> None:
         "/",
         "/machines",
         "/keys",
-        "/admin/settings/branding",
+        "/admin/settings/sign_in",
         "/sign-in",
         "/setup",
         "/set-password",
@@ -125,27 +121,22 @@ def test_every_portal_address_answers_the_built_page(tmp_path: Path, path: str) 
     run(page_app(tmp_path), check)
 
 
-def test_the_page_carries_the_product_name_escaped(tmp_path: Path) -> None:
+def test_the_page_carries_the_product_name(tmp_path: Path) -> None:
     async def check(client: TestClient) -> None:
         body = await (await client.get("/")).text()
-        assert (
-            '<meta name="kirocrew-product-name" content="Acme &quot;Crews&quot; &lt;b&gt;" />'
-            in body
-        )
-        assert "<title>Acme &quot;Crews&quot; &lt;b&gt;</title>" in body
-        assert "<b>" not in body
+        assert '<meta name="kirocrew-product-name" content="Kiro Crew" />' in body
+        assert "<title>Kiro Crew</title>" in body
 
-    run(page_app(tmp_path, product_name='Acme "Crews" <b>'), check)
+    run(page_app(tmp_path), check)
 
 
-def test_the_page_carries_the_branding_the_boot_screen_draws() -> None:
-    page = portal.render_page(
-        PAGE_TEMPLATE, "Acme", accent="#0f766e", mascot=False, logo='https://x.example/a"b.png'
+def test_the_product_name_is_escaped_into_the_page() -> None:
+    page = portal.render_page(PAGE_TEMPLATE, 'Acme "Crews" <b>')
+    assert (
+        '<meta name="kirocrew-product-name" content="Acme &quot;Crews&quot; &lt;b&gt;" />' in page
     )
-    assert '<meta name="kirocrew-brand-accent" content="#0f766e" />' in page
-    assert '<meta name="kirocrew-mascot" content="off" />' in page
-    assert '<meta name="kirocrew-logo" content="https://x.example/a&quot;b.png" />' in page
-    assert '<meta name="kirocrew-mascot" content="on" />' in portal.render_page(PAGE_TEMPLATE, "A")
+    assert "<title>Acme &quot;Crews&quot; &lt;b&gt;</title>" in page
+    assert "<b>" not in page
 
 
 def test_the_page_policy_allows_only_its_own_scripts(tmp_path: Path) -> None:
@@ -155,10 +146,10 @@ def test_the_page_policy_allows_only_its_own_scripts(tmp_path: Path) -> None:
         assert directives["script-src"] == "'self'"
         assert directives["connect-src"] == "'self'"
         assert directives["object-src"] == "'none'"
-        assert directives["img-src"] == "'self' data: blob: https://cdn.example.com"
+        assert directives["img-src"] == "'self' data: blob:"
         assert directives["frame-ancestors"] == "'self' https://console.example.com"
 
-    run(page_app(tmp_path, logo_url="https://cdn.example.com/logo.png"), check)
+    run(page_app(tmp_path), check)
 
 
 def test_without_a_build_the_page_says_to_build_the_frontend(tmp_path: Path) -> None:
@@ -250,8 +241,6 @@ def test_an_anchored_tail_is_refused_before_the_filesystem(tmp_path: Path, tail:
         ("/portal/components/ghost-art.js", "text/javascript; charset=utf-8"),
         ("/portal/components/ghost-elements.js", "text/javascript; charset=utf-8"),
         ("/portal/components/crew-avatar.js", "text/javascript; charset=utf-8"),
-        ("/portal/brand.js", "text/javascript; charset=utf-8"),
-        ("/portal/brand-accent.js", "text/javascript; charset=utf-8"),
         ("/portal/assets/avatar-poses/pose-11.svg", "image/svg+xml"),
         ("/portal/assets/ghost-poses/pose-8.svg", "image/svg+xml"),
         ("/portal/assets/onboarding/looking-ghost-eyes.svg", "image/svg+xml"),
@@ -501,8 +490,7 @@ def _aliases(block: str) -> dict[str, tuple[str, str]]:
     found: dict[str, tuple[str, str]] = {}
     pattern = r"var\((--kc-[a-z0-9-]+), var\((--[a-z][a-z0-9-]*), ([^;]*?)\)\);"
     for kc, token, default in re.findall(pattern, block):
-        inner = re.match(r"var\(--_brand-[a-z-]+, (.*)\)$", default)
-        found[token] = (kc, inner.group(1) if inner else default)
+        found[token] = (kc, default)
     return found
 
 
@@ -558,15 +546,3 @@ def test_the_theme_defaults_are_the_dashboards_kiro_palette(half: int, palette: 
             assert _same_colour(default, stock[token]), (palette, token, default, stock[token])
             checked += 1
     assert checked >= 15
-
-
-def test_the_brand_accent_is_the_dashboards_code_byte_for_byte() -> None:
-    # One accent formula: the elements run the dashboard's derivation, and
-    # website/src/whiteLabel/brandAccentParity.test.ts pins the outputs equal.
-    source = REPO / "website/src/whiteLabel/brandAccentCore.js"
-    assert (STATIC / "brand-accent.js").read_bytes() == source.read_bytes()
-    brand = (STATIC / "brand.js").read_text(encoding="utf-8")
-    assert "from './brand-accent.js'" in brand
-    theme = (STATIC / "theme.css").read_text(encoding="utf-8")
-    for name in ("accent", "accent-fg", "accent-hover", "accent-subtle", "ring"):
-        assert f"var(--_brand-{name}," in theme, name

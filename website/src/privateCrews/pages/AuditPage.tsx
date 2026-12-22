@@ -7,7 +7,7 @@
 import { useState } from 'react'
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { motion } from 'framer-motion'
-import { Download, ScrollText } from 'lucide-react'
+import { Download } from 'lucide-react'
 import ErrorNotice from '../../components/ErrorNotice'
 import SimpleSelect from '../../components/SimpleSelect'
 import { Btn } from '../../components/ui'
@@ -60,32 +60,58 @@ export const ACTION_KEYS: Readonly<Record<string, string>> = {
   'crew.stopped': 'privateCrews.auditAction.crew_stopped',
   'crew.stopping': 'privateCrews.auditAction.crew_stopping',
   'crew.viewer.open': 'privateCrews.auditAction.crew_viewer_open',
+  'folder.create': 'privateCrews.auditAction.folder_create',
+  'folder.rename': 'privateCrews.auditAction.folder_rename',
+  'folder.delete': 'privateCrews.auditAction.folder_delete',
+  'folder.share': 'privateCrews.auditAction.folder_share',
+  'folder.unshare': 'privateCrews.auditAction.folder_unshare',
+  'folder.lease': 'privateCrews.auditAction.folder_lease',
+  'folder.session_start': 'privateCrews.auditAction.folder_session_start',
+  'folder.turn': 'privateCrews.auditAction.folder_turn',
   'harness_profile.remove': 'privateCrews.auditAction.harness_profile_remove',
   'harness_profile.set': 'privateCrews.auditAction.harness_profile_set',
   'lease.end': 'privateCrews.auditAction.lease_end',
   'lease.exec': 'privateCrews.auditAction.lease_exec',
   'lease.failed': 'privateCrews.auditAction.lease_failed',
+  'lease.fork': 'privateCrews.auditAction.lease_fork',
   'lease.hold': 'privateCrews.auditAction.lease_hold',
   'lease.hold_set': 'privateCrews.auditAction.lease_hold_set',
   'lease.placed': 'privateCrews.auditAction.lease_placed',
   'lease.request': 'privateCrews.auditAction.lease_request',
   'lease.resume': 'privateCrews.auditAction.lease_resume',
+  'lease.suspend': 'privateCrews.auditAction.lease_suspend',
   'lease.session_attach': 'privateCrews.auditAction.lease_session_attach',
   'lease.stream': 'privateCrews.auditAction.lease_stream',
   'lease.upload': 'privateCrews.auditAction.lease_upload',
   'member.kiro_key_removed': 'privateCrews.auditAction.member_kiro_key_removed',
   'member.kiro_key_set': 'privateCrews.auditAction.member_kiro_key_set',
+  'member_group.create': 'privateCrews.auditAction.member_group_create',
+  'member_group.delete': 'privateCrews.auditAction.member_group_delete',
+  'member_group.update': 'privateCrews.auditAction.member_group_update',
   'member.role': 'privateCrews.auditAction.member_role',
   'member.status': 'privateCrews.auditAction.member_status',
   'metrics_token.create': 'privateCrews.auditAction.metrics_token_create',
   'metrics_token.revoke': 'privateCrews.auditAction.metrics_token_revoke',
+  'compute_group.create': 'privateCrews.auditAction.compute_group_create',
+  'compute_group.delete': 'privateCrews.auditAction.compute_group_delete',
+  'compute_group.update': 'privateCrews.auditAction.compute_group_update',
+  'pool.cloud_remove': 'privateCrews.auditAction.pool_cloud_remove',
+  'pool.cloud_sandbox_fork': 'privateCrews.auditAction.pool_cloud_sandbox_fork',
+  'pool.cloud_sandbox_start': 'privateCrews.auditAction.pool_cloud_sandbox_start',
+  'pool.cloud_sandbox_stop': 'privateCrews.auditAction.pool_cloud_sandbox_stop',
+  'pool.cloud_set': 'privateCrews.auditAction.pool_cloud_set',
   'pool.create': 'privateCrews.auditAction.pool_create',
   'pool.delete': 'privateCrews.auditAction.pool_delete',
   'pool.token_create': 'privateCrews.auditAction.pool_token_create',
   'pool.token_revoke': 'privateCrews.auditAction.pool_token_revoke',
   'pool.update': 'privateCrews.auditAction.pool_update',
+  'runner.cloud_revoke': 'privateCrews.auditAction.runner_cloud_revoke',
   'runner.delete': 'privateCrews.auditAction.runner_delete',
+  'runner.desktop_register': 'privateCrews.auditAction.runner_desktop_register',
+  'runner.desktop_remove': 'privateCrews.auditAction.runner_desktop_remove',
   'runner.drain': 'privateCrews.auditAction.runner_drain',
+  'runner.retire': 'privateCrews.auditAction.runner_retire',
+  'runner.retired': 'privateCrews.auditAction.runner_retired',
   'runner.enroll': 'privateCrews.auditAction.runner_enroll',
   'runner.register': 'privateCrews.auditAction.runner_register',
   'runner.register_refused': 'privateCrews.auditAction.runner_register_refused',
@@ -95,6 +121,17 @@ export const ACTION_KEYS: Readonly<Record<string, string>> = {
   'runner.update': 'privateCrews.auditAction.runner_update',
   'runner.work_failed': 'privateCrews.auditAction.runner_work_failed',
   'runner.work_lost': 'privateCrews.auditAction.runner_work_lost',
+  'secret.create': 'privateCrews.auditAction.secret_create',
+  'secret.delete': 'privateCrews.auditAction.secret_delete',
+  'secret.mount': 'privateCrews.auditAction.secret_mount',
+  'secret.update': 'privateCrews.auditAction.secret_update',
+  'shared_session.create': 'privateCrews.auditAction.shared_session_create',
+  'shared_session.rename': 'privateCrews.auditAction.shared_session_rename',
+  'shared_session.delete': 'privateCrews.auditAction.shared_session_delete',
+  'shared_session.share': 'privateCrews.auditAction.shared_session_share',
+  'shared_session.unshare': 'privateCrews.auditAction.shared_session_unshare',
+  'shared_session.lease': 'privateCrews.auditAction.shared_session_lease',
+  'shared_session.turn': 'privateCrews.auditAction.shared_session_turn',
   'settings.revert': 'privateCrews.auditAction.settings_revert',
   'settings.save': 'privateCrews.auditAction.settings_save',
   'settings.test': 'privateCrews.auditAction.settings_test',
@@ -196,8 +233,8 @@ export function AuditPage() {
   const audit = useInfiniteQuery({
     queryKey: QK.audit(actor, category, since),
     queryFn: ({ pageParam }) => portalApi.audit(pageParam, PAGE, { actor, action: category, since }),
-    initialPageParam: null as number | null,
-    getNextPageParam: last => last.nextBefore ?? undefined,
+    initialPageParam: null as string | null,
+    getNextPageParam: last => last.nextCursor ?? undefined,
   })
   const entries = audit.data?.pages.flatMap(p => p.entries) ?? []
   const labels = Object.assign({}, ...(audit.data?.pages.map(p => p.labels) ?? [])) as Record<string, string>
@@ -216,13 +253,13 @@ export function AuditPage() {
     try {
       const rows: AuditEntry[] = []
       const names: Record<string, string> = {}
-      let before: number | null = null
+      let cursor: string | null = null
       do {
-        const page = await portalApi.audit(before, 500, { actor, action: category, since })
+        const page = await portalApi.audit(cursor, 500, { actor, action: category, since })
         rows.push(...page.entries)
         Object.assign(names, page.labels)
-        before = page.nextBefore
-      } while (before !== null && rows.length < EXPORT_MAX)
+        cursor = page.nextCursor
+      } while (cursor !== null && rows.length < EXPORT_MAX)
       const stamp = new Date().toISOString().slice(0, 10)
       downloadBlob(new Blob([auditCsv(rows, names, actionLabel, providers)], { type: 'text/csv;charset=utf-8' }), `audit-log-${stamp}.csv`)
     } catch (err) {
@@ -234,7 +271,7 @@ export function AuditPage() {
 
   return (
     <div className="min-h-0 flex-1 overflow-y-auto pb-8" data-testid="audit-page">
-      <PortalPageHeader art={ART.audit} icon={<ScrollText />} title={i18nT('privateCrews.audit.title')} subtitle={i18nT('privateCrews.audit.subtitle')} />
+      <PortalPageHeader art={ART.audit} title={i18nT('privateCrews.audit.title')} subtitle={i18nT('privateCrews.audit.subtitle')} />
       <div className="px-4 md:px-6">
         <div className="mb-4 flex flex-wrap items-center gap-2" data-testid="audit-filters">
           <div className="min-w-0 flex-1 sm:max-w-[240px]">
@@ -275,7 +312,6 @@ export function AuditPage() {
         ) : entries.length === 0 ? (
           <PortalEmpty
             art={ART.audit}
-            icon={<ScrollText size={28} />}
             title={filtered ? i18nT('privateCrews.audit.empty_filtered') : i18nT('privateCrews.audit.empty')}
             action={filtered ? <Btn onClick={() => { setActor(''); setCategory(''); pickWindow('0') }}>{i18nT('privateCrews.audit.clear_filters')}</Btn> : undefined}
           />

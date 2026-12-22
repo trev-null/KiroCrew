@@ -15,9 +15,11 @@ import os
 import re
 import shutil
 import time
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import Any, Callable, Iterable, Optional
+from typing import Any, Callable, Iterable, NamedTuple, Optional
 
 from kiro_crew.atomic_write import atomic_write
 from kiro_crew.coder.client import CoderClient, CoderClientError
@@ -55,17 +57,43 @@ RUNNER_PROFILE_PROVIDER_ID = "runner_profile"
 #: ``private_servers.pool_choices.PROVIDER_ID``: a chat whose agent runs on a
 #: connected Private Shared Crews server's runner pool, in a workspace lease.
 PRIVATE_SERVER_POOL_PROVIDER_ID = "private_server_pool"
+#: ``private_servers.folder_choices.PROVIDER_ID``: a chat in a connected server's
+#: shared folder, whose agent runs in the folder's lease, in one of its sessions.
+PRIVATE_SERVER_FOLDER_PROVIDER_ID = "private_server_folder"
+#: The providers whose harness runs on a server runner, not here: the chat's
+#: runtime only pipes to it, so any harness may run there (no KAS fence needed).
+SERVER_RUNNER_PROVIDERS = frozenset(
+    {PRIVATE_SERVER_POOL_PROVIDER_ID, PRIVATE_SERVER_FOLDER_PROVIDER_ID}
+)
 CHOICE_PROVIDERS = frozenset(PROVIDER_IDS) | {
     CONNECTED_COMPUTER_PROVIDER_ID,
     RUNNER_PROFILE_PROVIDER_ID,
     PRIVATE_SERVER_POOL_PROVIDER_ID,
+    PRIVATE_SERVER_FOLDER_PROVIDER_ID,
 }
 #: Placement keys a row may carry beside its provider and configuration
 #: (``runner_pools.orchestrator.PLACEMENT_KEYS``; ``server`` and ``lease`` name a
-#: server pool chat's workspace lease, ``private_servers.runner_session``), each a
-#: short string.
-_PLACEMENT_KEYS = ("pool", "runner_profile", "person", "server", "lease")
+#: server pool chat's workspace lease, ``private_servers.runner_session``;
+#: ``folder`` and ``session`` a shared folder chat's folder and folder session,
+#: ``private_servers.folder_choices``; ``label`` the name the person picked it by,
+#: shown when a live list omits the choice; ``fork_from`` the lease whose sandbox the
+#: chat's own starts as a copy of, until it has), each a short string.
+_PLACEMENT_KEYS = (
+    "pool",
+    "runner_profile",
+    "person",
+    "server",
+    "lease",
+    "folder",
+    "session",
+    "label",
+    "fork_from",
+    "tools",
+)
 _PLACEMENT_VALUE_MAX = 256
+#: The row key holding a pick that waits for the chat's next message
+#: (:meth:`SessionEnvironmentChoices.set_next`): a row of its own, or ``{}`` for this machine.
+_NEXT_KEY = "next"
 #: The provider tag of a row a chat bound to Kiro Cloud Sessions wrote. That
 #: provider was removed; such a row still reads, so the chat is refused with
 #: :data:`KIRO_CLOUD_REMOVED` instead of being moved or reported as corrupt.
@@ -102,6 +130,13 @@ class SessionEnvironmentChoices:
     def _marker(self, session_key: str) -> Path:
         digest = hashlib.sha256(session_key.encode("utf-8")).hexdigest()[:32]
         return self.bound_dir / digest
+
+    @contextmanager
+    def _locked(self) -> Iterator[None]:
+        """Hold the choices file lock for one read-modify-write."""
+        with open(self.lock_path, "a+b", opener=owner_only_opener_for(self.lock_path)) as lock_fd:
+            with file_lock(lock_fd.fileno(), exclusive=True, required=True):
+                yield
 
     def _mark_bound(self, session_key: str) -> None:
         mkdirs_owner_only(self.bound_dir)
@@ -140,7 +175,7 @@ class SessionEnvironmentChoices:
             return True
         return True
 
-    def _read(self) -> dict[str, dict[str, str]]:
+    def _read(self) -> dict[str, dict[str, Any]]:
         try:
             text = self.path.read_text(encoding="utf-8")
         except FileNotFoundError:
@@ -239,46 +274,47 @@ class SessionEnvironmentChoices:
         if self.resolve(parent_key) is None and not self._may_be_bound(child_key):
             return None
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        with open(self.lock_path, "a+b", opener=owner_only_opener_for(self.lock_path)) as lock_fd:
-            with file_lock(lock_fd.fileno(), exclusive=True, required=True):
-                sessions = self._read()
-                before = set(sessions)
-                if self._may_be_computer_bound(child_key):
-                    # A continuing child's lost row must not be replaced by its parent's.
-                    self.resolve_choice(child_key)
-                parent = self.resolve_choice(parent_key)
-                prior = sessions.get(child_key)
-                if parent is None and "parent" in (prior or {}):
-                    # A continuation whose finished parent's row has aged out keeps
-                    # its own placement -- profile and provider -- since an
-                    # environment is fixed for a session's life.
-                    parent = self.resolve_choice(child_key)
-                if parent is None:
-                    if sessions.pop(child_key, None) is not None:
-                        self._write(_pruned(sessions), before)
-                    elif self._may_be_bound(child_key):
-                        raise SessionEnvironmentUnavailable(
-                            "this session's environment choice is missing"
-                        )
-                    return None
-                profile, owner, provider = parent
-                if provider == CONNECTED_COMPUTER_PROVIDER_ID and self._computer_preview_off():
-                    return None
-                sessions[child_key] = {
-                    "provider": provider,
-                    "configuration": profile,
-                    "parent": owner,
-                }
-                self._write(_pruned(sessions), before)
-                if provider != CONNECTED_COMPUTER_PROVIDER_ID:
-                    self._computer_marker(child_key).unlink(missing_ok=True)
-                return profile
+        with self._locked():
+            sessions = self._read()
+            before = set(sessions)
+            if self._may_be_computer_bound(child_key):
+                # A continuing child's lost row must not be replaced by its parent's.
+                self.resolve_choice(child_key)
+            parent = self.resolve_choice(parent_key)
+            prior = sessions.get(child_key)
+            if parent is None and "parent" in (prior or {}):
+                # A continuation whose finished parent's row has aged out keeps
+                # its own placement -- profile and provider -- since an
+                # environment is fixed for a session's life.
+                parent = self.resolve_choice(child_key)
+            if parent is None:
+                if sessions.pop(child_key, None) is not None:
+                    self._write(_pruned(sessions), before)
+                elif self._may_be_bound(child_key):
+                    raise SessionEnvironmentUnavailable(
+                        "this session's environment choice is missing"
+                    )
+                return None
+            profile, owner, provider = parent
+            if provider == CONNECTED_COMPUTER_PROVIDER_ID and self._computer_preview_off():
+                return None
+            sessions[child_key] = {
+                "provider": provider,
+                "configuration": profile,
+                "parent": owner,
+            }
+            self._write(_pruned(sessions), before)
+            if provider != CONNECTED_COMPUTER_PROVIDER_ID:
+                self._computer_marker(child_key).unlink(missing_ok=True)
+            return profile
 
     def forget_inherited(self, child_key: str) -> bool:
         """Mark ``child_key``'s :meth:`inherit` row ended; True if marked. Kept for
         :data:`ENDED_ROW_TTL_SECS` so its continuations still resolve remote."""
         if not child_key or len(child_key) > _MAX_SESSION_KEY:
             raise ValueError("session key is invalid")
+        # Not `_locked()`: only a missing directory, found by this open, means
+        # nothing was ever bound; the critical section's own errors propagate.
         try:
             lock_fd = open(self.lock_path, "a+b", opener=owner_only_opener_for(self.lock_path))
         except FileNotFoundError:
@@ -294,7 +330,7 @@ class SessionEnvironmentChoices:
                 self._write(_pruned(sessions), before)
                 return True
 
-    def _write(self, sessions: dict[str, dict[str, str]], before: Iterable[str] = ()) -> None:
+    def _write(self, sessions: dict[str, dict[str, Any]], before: Iterable[str] = ()) -> None:
         """Write ``sessions``; ``before`` are the keys read under the same lock, and
         the marker of each one the write drops goes after it (a row and its marker
         leave together, so a marker without a row means the row was lost)."""
@@ -341,40 +377,143 @@ class SessionEnvironmentChoices:
         """
         if not session_key or len(session_key) > _MAX_SESSION_KEY:
             raise ValueError("session key is invalid")
-        extra: dict[str, str] = {}
-        for key, value in (placement or {}).items():
-            if key not in _PLACEMENT_KEYS or not isinstance(value, str):
-                raise ValueError("placement is invalid")
-            if len(value) > _PLACEMENT_VALUE_MAX:
-                raise ValueError("placement is invalid")
-            if value:
-                extra[key] = value
-        if profile_id is not None and not _PROFILE_ID_RE.match(profile_id):
-            raise ValueError("profile id is invalid")
-        if provider not in CHOICE_PROVIDERS:
-            raise ValueError("provider is invalid")
+        row = None if profile_id is None else _choice_row(profile_id, provider, placement)
+        with self._locked_rows() as sessions:
+            held = sessions.get(session_key)
+            if row is not None and isinstance(held, dict) and _same_choice(held, row):
+                # A start recording its lease must not drop the pick that waits.
+                if _NEXT_KEY in held:
+                    row[_NEXT_KEY] = held[_NEXT_KEY]
+            self._put(sessions, set(sessions), session_key, row)
+
+    def note(self, session_key: str, key: str, value: str) -> None:
+        """Keep one more placement value on the row ``session_key`` has; no row, no-op."""
+        if key not in _PLACEMENT_KEYS or not value or len(value) > _PLACEMENT_VALUE_MAX:
+            raise ValueError("placement is invalid")
+        with self._locked_rows() as sessions:
+            row = sessions.get(session_key)
+            if isinstance(row, dict) and row.get(key) != value:
+                self._put(sessions, set(sessions), session_key, {**row, key: value})
+
+    def _put(
+        self,
+        sessions: dict[str, dict[str, Any]],
+        before: Iterable[str],
+        session_key: str,
+        row: Optional[dict[str, Any]],
+    ) -> None:
+        """Write ``row`` as ``session_key``'s own (None: it runs locally), under the lock."""
+        if row is None:
+            sessions.pop(session_key, None)
+        else:
+            sessions[session_key] = row
+        self._write(sessions, before)
+        if row is None:
+            # After the row is gone: a crash in between errs toward refusing.
+            self._marker(session_key).unlink(missing_ok=True)
+        if row is None or row.get("provider") != CONNECTED_COMPUTER_PROVIDER_ID:
+            self._computer_marker(session_key).unlink(missing_ok=True)
+
+    # -- a pick that waits for the chat's next message -----------------------------------
+
+    def set_next(
+        self,
+        session_key: str,
+        profile_id: Optional[str],
+        provider: str = PROVIDER_ID,
+        *,
+        placement: Optional[dict[str, str]] = None,
+    ) -> bool:
+        """Keep a pick (None: this machine) beside the choice ``session_key`` runs on.
+
+        Nothing the session runs reads it until :meth:`take_next` makes it the
+        choice. Picking the current choice again drops a waiting pick. False when
+        the session has no choice row to keep it on, so nothing was written.
+        """
+        pick: dict[str, Any] = (
+            {} if profile_id is None else _choice_row(profile_id, provider, placement)
+        )
+        with self._locked_rows() as sessions:
+            row = sessions.get(session_key)
+            if not isinstance(row, dict):
+                return False
+            row = {k: v for k, v in row.items() if k != _NEXT_KEY}
+            if not _same_choice(row, pick):
+                row[_NEXT_KEY] = pick
+            self._put(sessions, set(sessions), session_key, row)
+            return True
+
+    def next_choice(self, session_key: str) -> Optional[NextChoice]:
+        """The pick waiting for ``session_key``'s next message, or None. Read without
+        the lock; never raises on an unreadable store."""
+        try:
+            row = self._read().get(session_key)
+        except SessionEnvironmentUnavailable:
+            return None
+        pick = row.get(_NEXT_KEY) if isinstance(row, dict) else None
+        if not isinstance(pick, dict):
+            return None
+        return NextChoice(pick.get("configuration"), str(pick.get("label") or ""))
+
+    def take_next(self, session_key: str) -> Optional[dict[str, Any]]:
+        """Make the waiting pick the session's choice; the row it replaced, for
+        :meth:`put_back`, or None when no pick waited."""
+        with self._locked_rows() as sessions:
+            row = sessions.get(session_key)
+            pick = row.get(_NEXT_KEY) if isinstance(row, dict) else None
+            if not isinstance(pick, dict):
+                return None
+            self._put(sessions, set(sessions), session_key, dict(pick) or None)
+            return row
+
+    def put_back(self, session_key: str, row: dict[str, Any]) -> None:
+        """Undo :meth:`take_next`: the session runs on ``row`` and its pick waits again."""
+        with self._locked_rows() as sessions:
+            self._put(sessions, set(sessions), session_key, row)
+
+    @contextmanager
+    def _locked_rows(self) -> Iterator[dict[str, dict[str, Any]]]:
+        """The rows, read under the store's exclusive lock and held through the block."""
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        with open(self.lock_path, "a+b", opener=owner_only_opener_for(self.lock_path)) as lock_fd:
-            with file_lock(lock_fd.fileno(), exclusive=True, required=True):
-                sessions = self._read()
-                before = set(sessions)
-                if profile_id is None:
-                    sessions.pop(session_key, None)
-                else:
-                    sessions[session_key] = {
-                        "provider": provider,
-                        "configuration": profile_id,
-                        **extra,
-                    }
-                self._write(sessions, before)
-                if profile_id is None:
-                    # After the row is gone: a crash in between errs toward refusing.
-                    self._marker(session_key).unlink(missing_ok=True)
-                if profile_id is None or provider != CONNECTED_COMPUTER_PROVIDER_ID:
-                    self._computer_marker(session_key).unlink(missing_ok=True)
+        with self._locked():
+            yield self._read()
 
 
-def _pruned(sessions: dict[str, dict[str, str]]) -> dict[str, dict[str, str]]:
+class NextChoice(NamedTuple):
+    """A pick waiting for the chat's next message: its profile id (None: this machine)
+    and the name it was picked by, when one was saved."""
+
+    profile: Optional[str]
+    label: str
+
+
+def _choice_row(
+    profile_id: str, provider: str, placement: Optional[dict[str, str]]
+) -> dict[str, Any]:
+    """The row recording ``profile_id`` on ``provider``; ``ValueError`` when invalid."""
+    row: dict[str, Any] = {"provider": provider, "configuration": profile_id}
+    for key, value in (placement or {}).items():
+        if key not in _PLACEMENT_KEYS or not isinstance(value, str):
+            raise ValueError("placement is invalid")
+        if len(value) > _PLACEMENT_VALUE_MAX:
+            raise ValueError("placement is invalid")
+        if value:
+            row[key] = value
+    if not _PROFILE_ID_RE.match(profile_id):
+        raise ValueError("profile id is invalid")
+    if provider not in CHOICE_PROVIDERS:
+        raise ValueError("provider is invalid")
+    return row
+
+
+def _same_choice(row: object, other: dict[str, Any]) -> bool:
+    """Whether two rows name one profile of one provider."""
+    return isinstance(row, dict) and all(
+        row.get(k) == other.get(k) for k in ("provider", "configuration")
+    )
+
+
+def _pruned(sessions: dict[str, dict[str, Any]]) -> dict[str, dict[str, Any]]:
     """``sessions`` without ended rows older than :data:`ENDED_ROW_TTL_SECS`."""
     cutoff = time.time() - ENDED_ROW_TTL_SECS
     stale = [
@@ -619,6 +758,20 @@ async def prepare_for_session(
         raise SessionEnvironmentUnavailable(KIRO_CLOUD_REMOVED)
     # Cleared by the caller when the start ends (providers/acp.py).
     report_start_stage(session_key, "checking")
+    # A server runner's chat is prepared before ``before_compute``: that check is
+    # that this runtime can fence a workspace's tools, and the harness of such a
+    # chat runs on the runner, so any harness may (SERVER_RUNNER_PROVIDERS).
+    if recorded_provider == PRIVATE_SERVER_POOL_PROVIDER_ID:
+        # The agent itself runs on a server's runner; nothing is prepared here
+        # but the lease it runs in (private_servers.runner_session).
+        from kiro_crew.private_servers.runner_session import prepare_runner_session
+
+        return await prepare_runner_session(choices, session_key, owner_key, profile_id)  # type: ignore[return-value]
+    if recorded_provider == PRIVATE_SERVER_FOLDER_PROVIDER_ID:
+        # The same, in a shared folder's lease and one of the folder's sessions.
+        from kiro_crew.private_servers.folder_choices import prepare_folder_session
+
+        return await prepare_folder_session(choices, session_key, owner_key, profile_id)  # type: ignore[no-any-return]
     if before_compute is not None:
         # Refuse an unsupported runtime before any workspace starts.
         before_compute()
@@ -627,12 +780,6 @@ async def prepare_for_session(
         from kiro_crew.connected_computers.provider import prepare_connected_session
 
         return await prepare_connected_session(session_key, profile_id)
-    if recorded_provider == PRIVATE_SERVER_POOL_PROVIDER_ID:
-        # The agent itself runs on a server's runner; nothing is prepared here
-        # but the lease it runs in (private_servers.runner_session).
-        from kiro_crew.private_servers.runner_session import prepare_runner_session
-
-        return await prepare_runner_session(choices, session_key, owner_key, profile_id)  # type: ignore[return-value]
     config = live.snapshot()
     if config is None:
         config = await asyncio.to_thread(KiroCrewConfig.load)

@@ -11,7 +11,7 @@
  * The gateway holds the PKCE verifier and the token; nothing secret passes
  * through this page. Flow and routes: `handlers/private_servers.py`.
  */
-import { useEffect, useId, useState, type FormEvent } from 'react'
+import { useEffect, useId, useState, type KeyboardEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, ExternalLink, LogIn } from 'lucide-react'
@@ -21,10 +21,24 @@ import {
   openInNewTab, privateServerErrorCode, privateServerRefusalText,
 } from '../hooks/usePrivateServers'
 import Modal from './Modal'
+import { useImeGuard } from '../hooks/useImeGuard'
 import { Btn, Input } from './ui'
 import ErrorNotice from './ErrorNotice'
 import StatusNotice from './StatusNotice'
 import PrivateServerHarnessSignIns from './PrivateServerHarnessSignIns'
+
+/** A loopback host, the only one a server may be reached on over plain http. */
+const LOOPBACK = /^(localhost|127(?:\.\d{1,3}){3}|\[::1\]|::1)$/i
+
+/** The addresses ``raw`` may mean, most likely first. With a scheme it is taken as
+ *  typed. Without one it is https, except on this machine (localhost), where a
+ *  trial server runs on http: there http comes first and https after. */
+export function serverAddressCandidates(raw: string): string[] {
+  const text = raw.trim().replace(/\/+$/, '')
+  if (!text || /^[a-z][a-z0-9+.-]*:\/\//i.test(text)) return [text]
+  const host = text.startsWith('[') ? text.slice(0, text.indexOf(']') + 1) : text.split(/[:/]/)[0]
+  return LOOPBACK.test(host) ? [`http://${text}`, `https://${text}`] : [`https://${text}`]
+}
 
 /** A server's mark: its own logo when it has one, else its initial on its accent. */
 export function ServerMark({ name, logoUrl, size = 32 }: { name: string; logoUrl?: string | null; size?: number }) {
@@ -68,10 +82,9 @@ export default function ConnectPrivateServerDialog({ onClose, initialUrl = '', i
 }) {
   const { t } = useTranslation()
   const queryClient = useQueryClient()
+  const ime = useImeGuard()
   const urlId = useId()
   const codeId = useId()
-  const addressFormId = useId()
-  const codeFormId = useId()
   const [url, setUrl] = useState(initialUrl)
   const [server, setServer] = useState<PrivateServerInfo | null>(null)
   const [flow, setFlow] = useState<Flow | null>(null)
@@ -81,7 +94,19 @@ export default function ConnectPrivateServerDialog({ onClose, initialUrl = '', i
   const connectedName = connected?.name ?? null
 
   const probe = useMutation({
-    mutationFn: (address: string) => api.privateServerProbe(address),
+    // An address typed without a scheme is tried as each one it may mean, in turn;
+    // the first refusal is the one shown.
+    mutationFn: async (address: string) => {
+      const [first, ...rest] = serverAddressCandidates(address)
+      try {
+        return await api.privateServerProbe(first)
+      } catch (err) {
+        for (const other of rest) {
+          try { return await api.privateServerProbe(other) } catch { /* the first refusal stands */ }
+        }
+        throw err
+      }
+    },
     onMutate: () => setError(null),
     onSuccess: res => setServer(res.server),
     onError: err => setError(privateServerRefusalText(privateServerErrorCode(err))),
@@ -153,13 +178,18 @@ export default function ConnectPrivateServerDialog({ onClose, initialUrl = '', i
     if (step === 'waiting') setFlow(null)
     else { setServer(null); setFlow(null) }
   }
-  const submitAddress = (e: FormEvent) => {
-    e.preventDefault()
-    if (url.trim()) probe.mutate(url.trim())
+  // No <form>: in place, these steps render inside the settings page's own form,
+  // and a nested form's submit would navigate the whole app. Enter submits instead.
+  const submitAddress = () => {
+    if (url.trim() && !probe.isPending) probe.mutate(url.trim())
   }
-  const submitCode = (e: FormEvent) => {
-    e.preventDefault()
-    if (code.trim() && flow) finish.mutate()
+  const submitCode = () => {
+    if (code.trim() && flow && !finish.isPending) finish.mutate()
+  }
+  const onEnter = (submit: () => void) => (e: KeyboardEvent<HTMLInputElement>) => {
+    // claimEnter cancels the key it is given, so only Enter may reach it: any
+    // other key would never type.
+    if (e.key === 'Enter' && ime.claimEnter(e)) submit()
   }
   const busy = probe.isPending || finish.isPending || signingIn
 
@@ -178,7 +208,7 @@ export default function ConnectPrivateServerDialog({ onClose, initialUrl = '', i
             {step !== 'done' && !hideCancel && <Btn onClick={onClose}>{t('components.privateServers.cancel')}</Btn>}
             {/* The step's one primary action sits on the right, as in every dashboard dialog. */}
             {step === 'address' && (
-              <Btn primary type="submit" form={addressFormId} busy={probe.isPending} disabled={!url.trim() || probe.isPending} data-testid="private-server-continue">
+              <Btn primary onClick={submitAddress} busy={probe.isPending} disabled={!url.trim() || probe.isPending} data-testid="private-server-continue">
                 {t('components.privateServers.continue')}
               </Btn>
             )}
@@ -189,7 +219,7 @@ export default function ConnectPrivateServerDialog({ onClose, initialUrl = '', i
               </Btn>
             )}
             {step === 'waiting' && flow?.pasteCode && (
-              <Btn primary type="submit" form={codeFormId} busy={finish.isPending} disabled={!code.trim() || finish.isPending} data-testid="private-server-finish">
+              <Btn primary onClick={submitCode} busy={finish.isPending} disabled={!code.trim() || finish.isPending} data-testid="private-server-finish">
                 {t('components.privateServers.connect')}
               </Btn>
             )}
@@ -202,13 +232,13 @@ export default function ConnectPrivateServerDialog({ onClose, initialUrl = '', i
   const body = (
       <div className="space-y-3" data-testid="private-server-connect" data-step={step}>
         {step === 'address' && (
-          <form id={addressFormId} onSubmit={submitAddress} className="space-y-3">
+          <div className="space-y-3">
             <p className="text-[13px] text-muted">{t('components.privateServers.connect_desc')}</p>
             <div className="space-y-1">
               <label htmlFor={urlId} className="block text-[13px] font-medium text-text">{t('components.privateServers.address_label')}</label>
               <Input
                 id={urlId}
-                type="url"
+                type="text"
                 inputMode="url"
                 autoComplete="url"
                 autoCapitalize="none"
@@ -216,13 +246,15 @@ export default function ConnectPrivateServerDialog({ onClose, initialUrl = '', i
                 placeholder="https://crews.example.com"
                 value={url}
                 onChange={e => setUrl(e.target.value)}
+                onKeyDown={onEnter(submitAddress)}
+                {...ime.bindComposition()}
                 data-testid="private-server-url"
                 className="w-full"
                 // In place, the form can be on screen when the page opens; focus stays put there.
                 autoFocus={!inline}
               />
             </div>
-          </form>
+          </div>
         )}
 
         {server && step !== 'address' && (
@@ -238,6 +270,8 @@ export default function ConnectPrivateServerDialog({ onClose, initialUrl = '', i
         {step === 'server' && (
           <>
             <p className="text-[13px] text-muted">{t('components.privateServers.sign_in_desc', { name: server!.productName })}</p>
+            {/* Data that may leave the machine: said before the person signs in. */}
+            <p className="text-[13px] text-muted" data-testid="private-server-share-notice">{t('components.privateServers.share_notice', { name: server!.productName })}</p>
             {expectsPastedCode() && (
               <p className="text-[12px] text-muted" data-testid="private-server-paste-hint">{t('components.privateServers.paste_hint')}</p>
             )}
@@ -249,7 +283,7 @@ export default function ConnectPrivateServerDialog({ onClose, initialUrl = '', i
         )}
 
         {step === 'waiting' && flow?.pasteCode && (
-          <form id={codeFormId} onSubmit={submitCode} className="space-y-3">
+          <div className="space-y-3">
             <p className="text-[13px] text-muted">{t('components.privateServers.paste_desc')}</p>
             <div className="space-y-1">
               <label htmlFor={codeId} className="block text-[13px] font-medium text-text">{t('components.privateServers.code_label')}</label>
@@ -260,18 +294,20 @@ export default function ConnectPrivateServerDialog({ onClose, initialUrl = '', i
                 spellCheck={false}
                 value={code}
                 onChange={e => setCode(e.target.value)}
+                onKeyDown={onEnter(submitCode)}
+                {...ime.bindComposition()}
                 data-testid="private-server-code"
                 className="w-full font-mono tracking-wider"
                 autoFocus
               />
             </div>
-          </form>
+          </div>
         )}
 
         {step === 'done' && (
           <StatusNotice tone="ok" testId="private-server-connected" message={t('components.privateServers.connected', { name: connectedName })} />
         )}
-        {/* Last step: the sign-ins its runners use for your chats, set from this computer. */}
+        {/* Last step: whether your agent sign-ins are shared with it, one switch. */}
         {step === 'done' && connected && <PrivateServerHarnessSignIns serverId={connected.id} serverName={connected.name} />}
 
         {/* No hand-off: the typed address or code is an unsaved draft the hand-off would leave. */}

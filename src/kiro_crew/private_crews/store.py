@@ -37,7 +37,8 @@ two steps. The tables a step adds have their own module when they are a
 responsibility of their own (:mod:`.store_settings` for saved
 settings, sealed secrets and the setup code; :mod:`.store_accounts` for local
 password accounts; :mod:`.store_runners`
-for registered runners and the work queued for them),
+for registered runners and the work queued for them; :mod:`.store_folders` for
+shared folders),
 mixed into :class:`Store`.
 """
 
@@ -54,17 +55,47 @@ from typing import Any, Callable, Optional, TypeVar
 from kiro_crew.owner_only_files import mkdirs_owner_only, restrict_file_to_owner_soft
 from kiro_crew.private_crews import ids
 from kiro_crew.private_crews.config import group_key
+from kiro_crew.private_crews.pools.store_cloud import POOL_CLOUD_SCHEMA, CloudRecords
+from kiro_crew.private_crews.pools.store_compute_groups import (
+    COMPUTE_GROUPS_SCHEMA,
+    GROUP_IDLE_SCHEMA,
+    LEASE_BALANCE_SCHEMA,
+    ComputeGroupRecords,
+)
 from kiro_crew.private_crews.pools.store_execs import ExecRecords
+from kiro_crew.private_crews.pools.store_forks import LEASE_FORKS_SCHEMA, ForkRecords
 from kiro_crew.private_crews.pools.store_metrics import METRICS_SCHEMA, MetricRecords
-from kiro_crew.private_crews.pools.store_pools import POOLS_SCHEMA, PoolRecords
+from kiro_crew.private_crews.pools.store_pools import (
+    LEASE_SECRETS_SCHEMA,
+    POOLS_SCHEMA,
+    PoolRecords,
+)
 from kiro_crew.private_crews.pools.store_snapshots import SnapshotRecords
+from kiro_crew.private_crews.pools.store_suspend import SUSPENSIONS_SCHEMA, SuspensionRecords
 from kiro_crew.private_crews.store_accounts import ACCOUNTS_SCHEMA, AccountRecords
 from kiro_crew.private_crews.store_checkpoint import Checkpointer
+from kiro_crew.private_crews.store_folder_entries import FOLDER_ENTRIES_SCHEMA, FolderEntryRecords
+from kiro_crew.private_crews.store_folders import (
+    FOLDER_KIND_SCHEMA,
+    FOLDERS_SCHEMA,
+    FolderRecords,
+)
 from kiro_crew.private_crews.store_harness_profiles import (
     HARNESS_PROFILES_SCHEMA,
     HarnessProfileRecords,
 )
+from kiro_crew.private_crews.store_member_groups import (
+    MEMBER_GROUPS_SCHEMA,
+    MemberGroupRecords,
+    local_group_key,
+)
+from kiro_crew.private_crews.store_member_secrets import (
+    MEMBER_SECRETS_SCHEMA,
+    MemberSecretRecords,
+)
 from kiro_crew.private_crews.store_runners import (  # noqa: F401 (callers import them from here)
+    DESKTOP_RUNNERS_SCHEMA,
+    RUNNER_RETIRING_SCHEMA,
     RUNNER_SETTINGS_SCHEMA,
     Runner,
     RunnerRecords,
@@ -270,6 +301,21 @@ CREATE TABLE IF NOT EXISTS member_credentials (
 );
 """
 
+#: How a token was made: by the person on the Keys page, or by a client connecting.
+TOKEN_SOURCE_KEY = "key"
+TOKEN_SOURCE_CONNECT = "connect"
+
+#: Step 6: what made each API token, and the operating system a connected client
+#: named. A token made by a connect before this step is found by its audit row.
+API_TOKEN_SOURCE_SCHEMA = """
+ALTER TABLE api_tokens ADD COLUMN source TEXT NOT NULL DEFAULT 'key';
+ALTER TABLE api_tokens ADD COLUMN platform TEXT NOT NULL DEFAULT '';
+UPDATE api_tokens SET source = 'connect' WHERE id IN (
+    SELECT target FROM audit
+    WHERE action = 'token.create' AND json_extract(detail_json, '$.via') = 'connect'
+);
+"""
+
 #: Every schema step, in order; a database at version N has taken the first N.
 #: The first step is the whole schema: the core records, then the tables each
 #: mixed-in records module owns.
@@ -284,6 +330,47 @@ MIGRATIONS: tuple[str, ...] = (
     # Each member's harness sign-ins for chats their clients run on this server's
     # runners (``store_harness_profiles``).
     HARNESS_PROFILES_SCHEMA,
+    # Shared folders: the folder on a pool, its shares and its sessions' index
+    # (``store_folders``).
+    FOLDERS_SCHEMA,
+    # What made each API token: the Keys page or a connecting client.
+    API_TOKEN_SOURCE_SCHEMA,
+    # The member a desktop runner belongs to: their own connected client
+    # serving their own leases (``store_runners``, ``pools.desktop_pool``).
+    DESKTOP_RUNNERS_SCHEMA,
+    # Compute groups: pools shared with people under one name
+    # (``pools.store_compute_groups``).
+    COMPUTE_GROUPS_SCHEMA,
+    # Whether a lease is placed where the most capacity is free: one asked
+    # through a compute group (``pools.placement.plan_balanced``).
+    LEASE_BALANCE_SCHEMA,
+    # How long a lease through a compute group stays once work on it stops
+    # (``pools.store_compute_groups``).
+    GROUP_IDLE_SCHEMA,
+    # A runner retired after a lease, so the next lease gets a fresh machine
+    # (``store_runners``, ``pools.leases``).
+    RUNNER_RETIRING_SCHEMA,
+    # Cloud sandbox pools: the provider that starts a pool's runners and its
+    # sealed API key (``pools.store_cloud``).
+    POOL_CLOUD_SCHEMA,
+    # The shared transcript of each folder session: the prompts and replies its
+    # participants' clients post, wherever they ran them (``store_folder_entries``).
+    FOLDER_ENTRIES_SCHEMA,
+    # Groups an admin keeps on the server, beside the identity provider's, and
+    # each member's place in them (``store_member_groups``).
+    MEMBER_GROUPS_SCHEMA,
+    # Whether a shared record is a folder or one chat (``store_folders``).
+    FOLDER_KIND_SCHEMA,
+    # Lease secrets are checked from here on (``pools.lease_access``).
+    LEASE_SECRETS_SCHEMA,
+    # Each member's secrets for the chats they run on runners
+    # (``store_member_secrets``).
+    MEMBER_SECRETS_SCHEMA,
+    # The cloud sandboxes suspended for a chat (``pools.store_suspend``).
+    SUSPENSIONS_SCHEMA,
+    # Leases that start as a copy of another lease's cloud sandbox
+    # (``pools.store_forks``).
+    LEASE_FORKS_SCHEMA,
 )
 SCHEMA_VERSION = len(MIGRATIONS)
 
@@ -324,6 +411,9 @@ class Member:
     #: a SAML assertion, or an admin-set local account. An unverified one is a label
     #: the person chose, so nothing matches, shares or attributes by it.
     email_verified: bool = False
+    #: The names of the groups an admin put the member in on this server
+    #: (``store_member_groups``), beside the provider's ``groups``.
+    local_groups: tuple[str, ...] = ()
 
     @property
     def verified_email(self) -> str:
@@ -344,8 +434,14 @@ class Member:
 
     @property
     def group_keys(self) -> tuple[str, ...]:
-        """The member's groups as :func:`group_key` names them, tied to their provider."""
-        return tuple(group_key(self.provider, g) for g in self.groups)
+        """The member's groups as :func:`group_key` names them.
+
+        The provider's groups are tied to that provider; the server's own groups
+        are ``local:<name>`` (:func:`.store_member_groups.local_group_key`).
+        """
+        return tuple(group_key(self.provider, g) for g in self.groups) + tuple(
+            local_group_key(g) for g in self.local_groups
+        )
 
     def to_public(self) -> dict[str, Any]:
         return {
@@ -357,6 +453,7 @@ class Member:
             "status": self.status,
             "provider": self.provider,
             "groups": list(self.groups),
+            "local_groups": list(self.local_groups),
             "created_at": self.created_at,
             "last_seen_at": self.last_seen_at,
         }
@@ -370,6 +467,10 @@ class ApiToken:
     created_at: float
     expires_at: float
     last_used_at: float
+    #: :data:`TOKEN_SOURCE_KEY` or :data:`TOKEN_SOURCE_CONNECT`.
+    source: str = TOKEN_SOURCE_KEY
+    #: A connected client's operating system, or "".
+    platform: str = ""
 
     def to_public(self) -> dict[str, Any]:
         return {
@@ -378,6 +479,8 @@ class ApiToken:
             "created_at": self.created_at,
             "expires_at": self.expires_at or None,
             "last_used_at": self.last_used_at or None,
+            "source": self.source,
+            "platform": self.platform or None,
         }
 
 
@@ -431,6 +534,7 @@ def _member(row: sqlite3.Row) -> Member:
         created_at=row["created_at"],
         last_seen_at=row["last_seen_at"],
         email_verified=bool(row["email_verified"]),
+        local_groups=tuple(str(g) for g in _loads(row["local_groups_json"], [])),
     )
 
 
@@ -438,9 +542,17 @@ class Store(
     SettingsRecords,
     AccountRecords,
     HarnessProfileRecords,
+    FolderRecords,
+    FolderEntryRecords,
     RunnerRecords,
     PoolRecords,
+    CloudRecords,
+    ForkRecords,
+    ComputeGroupRecords,
+    MemberGroupRecords,
+    MemberSecretRecords,
     SnapshotRecords,
+    SuspensionRecords,
     ExecRecords,
     MetricRecords,
 ):
@@ -695,8 +807,8 @@ class Store(
         return self.member(member_id)
 
     def groups(self, *, query: str = "", limit: int = 50) -> list[str]:
-        """Active members' groups as :func:`group_key` names them."""
-        seen: set[str] = set()
+        """Active members' provider groups and every group the server keeps, as keys."""
+        seen: set[str] = set(self.member_group_keys())
         rows = self._all("SELECT provider, groups_json FROM members WHERE status = 'active'")
         for row in rows:
             seen.update(group_key(row["provider"], str(g)) for g in _loads(row["groups_json"], []))
@@ -705,7 +817,13 @@ class Store(
 
     # -- API tokens -----------------------------------------------------------------
     def create_api_token(
-        self, member_id: str, name: str, *, ttl: float = 0
+        self,
+        member_id: str,
+        name: str,
+        *,
+        ttl: float = 0,
+        source: str = TOKEN_SOURCE_KEY,
+        platform: str = "",
     ) -> tuple[ApiToken, str]:
         """A new API token for ``member_id`` and its secret, shown this once.
 
@@ -727,11 +845,21 @@ class Store(
                     " Revoke one first.",
                 )
             db.execute(
-                "INSERT INTO api_tokens (id, member_id, name, digest, created_at, expires_at)"
-                " VALUES (?, ?, ?, ?, ?, ?)",
-                (token_id, member_id, name, ids.secret_digest(secret), now, expires),
+                "INSERT INTO api_tokens"
+                " (id, member_id, name, digest, created_at, expires_at, source, platform)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                (
+                    token_id,
+                    member_id,
+                    name,
+                    ids.secret_digest(secret),
+                    now,
+                    expires,
+                    source,
+                    platform,
+                ),
             )
-        return ApiToken(token_id, member_id, name, now, expires, 0.0), secret
+        return ApiToken(token_id, member_id, name, now, expires, 0.0, source, platform), secret
 
     def api_tokens(self, member_id: str) -> list[ApiToken]:
         rows = self._all(
@@ -745,6 +873,8 @@ class Store(
                 r["created_at"],
                 r["expires_at"],
                 r["last_used_at"],
+                r["source"],
+                r["platform"],
             )
             for r in rows
         ]
@@ -807,11 +937,20 @@ class Store(
         return str(row["member_id"])
 
     # -- leader leases ---------------------------------------------------------------
-    def hold_leader(self, name: str, holder: str, ttl: float) -> bool:
+    def hold_leader(
+        self,
+        name: str,
+        holder: str,
+        ttl: float,
+        *,
+        on_lapse: Optional[Callable[[sqlite3.Connection, float], None]] = None,
+    ) -> bool:
         """Take or keep the lease ``name`` for ``holder``; ``False`` while another holds it.
 
         Lets several server processes share one database while only one of them
-        runs a loop that must run once (the lease sweep).
+        runs a loop that must run once (the lease sweep). ``on_lapse`` is called
+        in the same transaction with the seconds nobody held a lease that was held
+        before (:mod:`.pools.leadership`).
         """
         now = self.clock()
         with self._tx() as db:
@@ -820,6 +959,8 @@ class Store(
             ).fetchone()
             if row is not None and row["holder"] != holder and row["expires_at"] > now:
                 return False
+            if on_lapse is not None and row is not None and row["expires_at"] < now:
+                on_lapse(db, now - row["expires_at"])
             db.execute(
                 "INSERT INTO leader_leases (name, holder, expires_at) VALUES (?, ?, ?)"
                 " ON CONFLICT (name) DO UPDATE SET holder = excluded.holder,"
@@ -829,7 +970,13 @@ class Store(
         return True
 
     def release_leader(self, name: str, holder: str) -> None:
-        self._run("DELETE FROM leader_leases WHERE name = ? AND holder = ?", (name, holder))
+        """Let another process take ``name`` now; the row stays, to say when it was let go."""
+        now = self.clock()
+        self._run(
+            "UPDATE leader_leases SET expires_at = ?"
+            " WHERE name = ? AND holder = ? AND expires_at > ?",
+            (now, name, holder, now),
+        )
 
     # -- audit ----------------------------------------------------------------------
     def audit(self, actor: str, action: str, target: str = "", **detail: Any) -> None:

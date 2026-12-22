@@ -6,7 +6,7 @@ Two things are served here:
   ``private-crews.html``, built into ``kiro_crew/static/dist`` beside the
   dashboard's own ``index.html`` and sharing its hashed ``/assets`` chunks. With
   ``hosted_ui`` on, ``install`` answers ``/`` and every portal address
-  (:data:`SPA_PATHS`) with that page, the organization's product name written
+  (:data:`SPA_PATHS`) with that page, the product name written
   into it, and serves the build's ``/assets``, ``/fonts`` and icons. With no
   build on disk the page is a short plain notice saying to build the frontend.
 * **The components.** Plain ES modules and custom elements under ``static/``,
@@ -29,6 +29,7 @@ from typing import Awaitable, Callable, Optional
 
 from aiohttp import web
 
+from kiro_crew.private_crews.config import DEFAULT_PRODUCT_NAME
 from kiro_crew.private_crews.context import ServerContext
 from kiro_crew.private_crews.server import frame_ancestors
 
@@ -49,6 +50,7 @@ SPA_PATHS = (
     "/setup",
     "/set-password",
     "/keys",
+    "/secrets",
     "/machines",
     "/admin",
     "/admin/{tail:.+}",
@@ -153,40 +155,20 @@ def page_policy(ctx: ServerContext) -> str:
 
     Scripts and connections stay same-origin with no inline script. Styles allow
     inline: the app's motion and overlay libraries set element styles and may
-    insert a ``<style>`` element. Images allow ``blob:`` for pasted pictures and
-    the organization's ``https`` logo host.
+    insert a ``<style>`` element. Images allow ``blob:`` for pasted pictures.
     """
-    images = "'self' data: blob:"
-    if ctx.config.branding.logo_origin:
-        images += f" {ctx.config.branding.logo_origin}"
     return (
         "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
-        f"img-src {images}; font-src 'self' data:; connect-src 'self'; "
+        "img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; "
         "object-src 'none'; base-uri 'self'; form-action 'self'; "
         f"frame-ancestors {frame_ancestors(ctx.config)}"
     )
 
 
-def _set_meta(page: str, name: str, value: str) -> str:
-    pattern = re.compile(r'(<meta\s+name="' + re.escape(name) + r'"\s+content=")[^"]*(")')
-    escaped = html.escape(value, quote=True)
-    return pattern.sub(lambda m: m.group(1) + escaped + m.group(2), page, count=1)
-
-
-def render_page(
-    template: str, product_name: str, *, accent: str = "", mascot: bool = True, logo: str = ""
-) -> str:
-    """``template`` with the organization's branding written into its metas and title.
-
-    The accent, the mascot switch and the logo ride in the page so the boot
-    screen draws them before ``GET /api/v1/info`` answers: an organization that
-    turned the ghosts off never sees one flash on load.
-    """
+def render_page(template: str, product_name: str) -> str:
+    """``template`` with the product name written into its meta and title."""
     escaped = html.escape(product_name, quote=True)
     page = _PRODUCT_META.sub(lambda m: m.group(1) + escaped + m.group(2), template, count=1)
-    page = _set_meta(page, "kirocrew-brand-accent", accent)
-    page = _set_meta(page, "kirocrew-mascot", "on" if mascot else "off")
-    page = _set_meta(page, "kirocrew-logo", logo)
     return _TITLE.sub(lambda _m: f"<title>{escaped}</title>", page, count=1)
 
 
@@ -208,14 +190,7 @@ def _page_handler(
                 headers=headers,
             )
         template = entry.read_text(encoding="utf-8")
-        branding = ctx.config.branding
-        body = render_page(
-            template,
-            branding.product_name,
-            accent=branding.accent_color,
-            mascot=branding.mascot,
-            logo=branding.logo_url,
-        )
+        body = render_page(template, DEFAULT_PRODUCT_NAME)
         return web.Response(text=body, content_type="text/html", charset="utf-8", headers=headers)
 
     return portal_page

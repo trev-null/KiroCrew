@@ -21,14 +21,17 @@ from kiro_crew.private_crews.api_common import (
     json_ok,
     member_of,
     not_found,
+    paged,
     query_text,
     read_body,
+    read_page,
 )
 from kiro_crew.private_crews.context import ServerContext
 from kiro_crew.private_crews.pools import api as pools_api
 from kiro_crew.private_crews.pools import deploy_templates
+from kiro_crew.private_crews.pools import model as pool_model
 from kiro_crew.private_crews.pools import runner_settings as rs
-from kiro_crew.private_crews.pools.leases import LeaseService
+from kiro_crew.private_crews.pools.leases import LeaseService, pool_settings
 from kiro_crew.private_crews.store import Runner, Store
 
 #: A runner that has not polled for this long is shown offline.
@@ -40,9 +43,17 @@ _NAME_PATTERN = r"^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$"
 UPDATE_RUNNER_BODY: dict[str, Any] = {
     "type": "object",
     "additionalProperties": False,
-    "description": "At least one of name, capacity or isolations.",
+    "description": "At least one of name, capacity, isolations or labels.",
     "properties": {
         "name": {"type": "string", "pattern": _NAME_PATTERN},
+        "labels": {
+            "type": "array",
+            "maxItems": pool_model.MAX_LABELS,
+            "items": {"type": "string", "maxLength": 63},
+            "description": "The runner's own labels, replacing the ones it has. Its"
+            " pool's labels and the tags its facts give it (os=, arch=, gpu) apply"
+            " beside them and are not set here.",
+        },
         "capacity": {"type": "integer", "minimum": 1, "maximum": rs.MAX_CAPACITY},
         "isolations": {
             "type": ["array", "null"],
@@ -57,10 +68,22 @@ UPDATE_RUNNER_BODY: dict[str, Any] = {
 
 
 def runner_view(
-    runner: Runner, *, now: float, load: int, pool_name: Optional[str]
+    runner: Runner,
+    *,
+    now: float,
+    load: int,
+    pool_name: Optional[str],
+    pool_labels: tuple[str, ...] = (),
 ) -> dict[str, Any]:
-    """The public view of one runner, with what the server derives from it."""
+    """The public view of one runner, with what the server derives from it.
+
+    ``labels`` are the ones an admin set on the runner; ``pool_labels`` its pool
+    gives it, and ``tags`` its facts give it (``os=``, ``arch=``, ``gpu``). A lease
+    asking for a label matches any of the three.
+    """
     out = runner.to_public()
+    out["pool_labels"] = list(pool_labels)
+    out["tags"] = list(pool_model.system_tags(runner.facts))
     offered = rs.offered_isolations(runner.info, runner.settings)
     supported = rs.supported_isolations(runner.info)
     out["load"] = load
@@ -82,14 +105,16 @@ def runner_view(
 def _views_sync(ctx: ServerContext, store: Store) -> list[dict[str, Any]]:
     # A runner's slots hold leases: they are its load.
     leases = store.runner_lease_load()
-    pools = {p.id: p.name for p in store.pools()}
+    pools = {p.id: p for p in store.pools()}
+    labels = {p.id: pool_settings(p).labels for p in pools.values()}
     now = ctx.clock()
     return [
         runner_view(
             r,
             now=now,
             load=leases.get(r.id, 0),
-            pool_name=pools.get(r.pool_id or ""),
+            pool_name=pools[r.pool_id].name if r.pool_id in pools else None,
+            pool_labels=labels.get(r.pool_id or "", ()),
         )
         for r in store.runners()
     ]
@@ -106,6 +131,7 @@ def _detail_sync(ctx: ServerContext, store: Store, runner_id: str) -> Optional[d
         now=ctx.clock(),
         load=store.runner_lease_load().get(runner.id, 0),
         pool_name=pool.name if pool else None,
+        pool_labels=pool_settings(pool).labels if pool else (),
     )
     owners: dict[str, Optional[str]] = {}
     out: list[dict[str, Any]] = []
@@ -120,7 +146,10 @@ def _detail_sync(ctx: ServerContext, store: Store, runner_id: str) -> Optional[d
 
 async def list_runners(request: web.Request) -> web.Response:
     ctx = ctx_of(request)
-    return json_ok({"runners": await call(ctx, _views_sync, ctx, ctx.store)})
+    page = read_page(request)
+    views = await call(ctx, _views_sync, ctx, ctx.store)
+    shown, cursor = paged(views, lambda r: (str(r["name"]).lower(), str(r["id"])), page)
+    return json_ok({"runners": shown, "next_cursor": cursor})
 
 
 def _runner_id(request: web.Request) -> str:
@@ -167,7 +196,16 @@ def _update_sync(
     name = body.get("name")
     if name is not None:
         changed["name"] = name
-    updated = store.update_runner(runner_id, name=name, capacity=capacity, settings=settings)
+    labels: Optional[tuple[str, ...]] = None
+    if "labels" in body:
+        try:
+            labels = pool_model.parse_labels(body["labels"], "labels", own=True)
+        except pool_model.PoolError as exc:
+            raise ApiError(400, "invalid_labels", str(exc)) from None
+        changed["labels"] = list(labels)
+    updated = store.update_runner(
+        runner_id, name=name, capacity=capacity, settings=settings, labels=labels
+    )
     if updated is None:
         return None
     return updated, changed
@@ -180,7 +218,7 @@ async def update_runner(request: web.Request) -> web.Response:
     body = await read_body(request, UPDATE_RUNNER_BODY)
     if not body:
         raise ApiError(
-            400, "invalid_request", "Change at least one of name, capacity or isolations."
+            400, "invalid_request", "Change at least one of name, capacity, isolations or labels."
         )
     answer = await call(ctx, _update_sync, ctx, ctx.store, runner_id, body)
     if answer is None:

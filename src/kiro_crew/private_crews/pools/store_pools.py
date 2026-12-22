@@ -26,7 +26,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Callable, Iterable, Optional
 
 from kiro_crew.private_crews import ids
-from kiro_crew.private_crews.pools import static_pool
+from kiro_crew.private_crews.pools import desktop_pool, static_pool
 from kiro_crew.private_crews.pools.store_metrics import bump_in, observe_wait_in
 
 if TYPE_CHECKING:
@@ -145,6 +145,11 @@ CREATE TABLE IF NOT EXISTS lease_execs (
     collected_bytes INTEGER NOT NULL DEFAULT -1
 );
 CREATE INDEX IF NOT EXISTS lease_execs_lease ON lease_execs (lease_id, created_at);
+"""
+#: Schema step 16: no gateway kept the secret of a lease made before secrets were
+#: checked, so those leases drop theirs and stay open to their owner alone.
+LEASE_SECRETS_SCHEMA = """
+UPDATE runner_leases SET exec_digest = '';
 """
 
 TOKEN_ENROLL = "enroll"
@@ -297,15 +302,23 @@ class RunnerLease:
     snapshot_id: str = ""
     #: While ``parked``, when its snapshot is deleted and the lease ends.
     parked_until: float = 0
+    #: Asked through a compute group: placed where the most capacity is free.
+    balance: bool = False
 
     @property
     def live(self) -> bool:
         return self.state in LEASE_LIVE
 
+    @property
+    def needs_secret(self) -> bool:
+        """Handed out with a secret, which working in it takes (``lease_access``)."""
+        return bool(self.exec_digest)
+
     def to_public(self) -> dict[str, Any]:
         return {
             "id": self.id,
             "kind": self.kind,
+            "needs_secret": self.needs_secret,
             "owner_id": self.owner_id,
             "pool_id": self.pool_id or None,
             "pools": list(self.pools),
@@ -383,6 +396,7 @@ def _lease(row: sqlite3.Row) -> RunnerLease:
         end_reason=row["end_reason"],
         snapshot_id=row["snapshot_id"],
         parked_until=row["parked_until"],
+        balance=bool(row["balance"]),
     )
 
 
@@ -461,6 +475,11 @@ class PoolRecords:
         with self._tx() as db:
             return static_pool.ensure_static_pool(db, self.clock())
 
+    def desktop_pool_id(self) -> Optional[str]:
+        """The desktops' pool (:mod:`.desktop_pool`), or None before it is made."""
+        with self._tx() as db:
+            return desktop_pool.desktop_pool_id(db)
+
     def delete_pool(self, pool_id: str) -> bool:
         """Remove an empty pool; :class:`StoreError` while it has runners or live leases."""
         from kiro_crew.private_crews.store import StoreError
@@ -471,6 +490,12 @@ class PoolRecords:
                 raise StoreError(
                     "static_pool",
                     "This is the pool every hand-registered runner serves; it cannot be removed.",
+                )
+            if desktop_pool.desktop_pool_id(db) == pool_id:
+                raise StoreError(
+                    "desktop_pool",
+                    "This is the pool members' own desktops serve; it cannot be removed."
+                    " Narrow who may use it instead.",
                 )
             runners = db.execute(
                 "SELECT COUNT(*) AS n FROM runners WHERE pool_id = ?", (pool_id,)
@@ -719,13 +744,15 @@ class PoolRecords:
         hold_minutes: int = 0,
         idle_minutes: int = 0,
         exec_secret: str = "",
+        balance: bool = False,
     ) -> RunnerLease:
         lease_id = ids.new_lease_id()
         now = self.clock()
         self._run(
             "INSERT INTO runner_leases (id, kind, owner_id, pools_json, requires_json, class_key,"
             " crew_id, parent_id, label, state, hold_minutes, idle_minutes, exec_digest,"
-            " requested_at, last_active_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            " requested_at, last_active_at, balance)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 lease_id,
                 kind,
@@ -742,6 +769,7 @@ class PoolRecords:
                 ids.secret_digest(exec_secret) if exec_secret else "",
                 now,
                 now,
+                int(balance),
             ),
         )
         created = self.runner_lease(lease_id)
@@ -751,13 +779,6 @@ class PoolRecords:
     def runner_lease(self, lease_id: str) -> Optional[RunnerLease]:
         row = self._one("SELECT * FROM runner_leases WHERE id = ?", (lease_id,))
         return _lease(row) if row else None
-
-    def lease_for_exec(self, lease_id: str, secret: str) -> Optional[RunnerLease]:
-        """The live lease ``secret`` opens, compared in constant time."""
-        lease = self.runner_lease(lease_id)
-        if lease is None or not lease.live or not lease.exec_digest:
-            return None
-        return lease if ids.same_digest(lease.exec_digest, ids.secret_digest(secret)) else None
 
     def runner_leases(
         self,
@@ -809,6 +830,18 @@ class PoolRecords:
         )
         return self.runner_lease(lease_id) if changed else None
 
+    def give_back_lease_time(self, db: sqlite3.Connection, seconds: float) -> None:
+        """Move every live lease's clocks on by ``seconds`` no server ran, in ``db``'s
+        transaction: the end of a hold, of a parked lease, and the idle limit's start."""
+        db.execute(
+            "UPDATE runner_leases SET"
+            " hold_until = CASE WHEN hold_until > 0 THEN hold_until + ? ELSE 0 END,"
+            " parked_until = CASE WHEN parked_until > 0 THEN parked_until + ? ELSE 0 END,"
+            " last_active_at = MIN(last_active_at + ?, MAX(last_active_at, ?))"
+            f" WHERE state IN ({', '.join('?' * len(LEASE_LIVE))})",
+            (seconds, seconds, seconds, self.clock(), *LEASE_LIVE),
+        )
+
     def lease_counts(self) -> dict[str, dict[str, int]]:
         """Live leases by pool and state; a waiting lease counts under each pool it asked."""
         out: dict[str, dict[str, int]] = {}
@@ -826,6 +859,19 @@ class PoolRecords:
         ):
             out.setdefault(str(row["pool_id"]), {})[LEASE_WAITING] = int(row["n"])
         return out
+
+    def waiting_on(self, pool_ids: Iterable[str]) -> int:
+        """Leases waiting for a runner of any of ``pool_ids``, each counted once."""
+        wanted = sorted(set(pool_ids))
+        if not wanted:
+            return 0
+        marks = ",".join("?" * len(wanted))
+        row = self._one(
+            "SELECT COUNT(DISTINCT l.id) AS n FROM runner_leases l, json_each(l.pools_json) j"
+            f" WHERE l.state = ? AND j.value IN ({marks})",
+            (LEASE_WAITING, *wanted),
+        )
+        return int(row["n"]) if row else 0
 
     def runner_lease_load(self) -> dict[str, int]:
         """Leases each runner holds now (placed and not ended)."""

@@ -5,6 +5,7 @@
  */
 
 import { withDeadline } from '../../lib/withDeadline'
+import { asFrontRead } from '../readGate'
 import { isLookPreviewFrame } from '../../utils/lookPreview'
 import { lookPreviewSlotEnvironment } from '../../utils/lookPreviewFixtures'
 import type { ClientTransport } from './transport'
@@ -212,9 +213,10 @@ export function createChatSlotSettingsEndpoints({ get, post, put, del, j, jfetch
     // weakest initiator would otherwise decide whether the promise is bounded.
     /** `slot` adds what that chat's own session advertised (claude's project
      *  and user commands and skills). */
+    // Ahead of the background re-reads at the read gate: the `/` menu holds Enter until it lands.
     slashCommands: (signal?: AbortSignal, slot?: string) =>
-      withDeadline(SLASH_COMMANDS_TIMEOUT_MS, signal, s =>
-        fetch('/api/slash-commands' + (slot ? '?slot=' + encodeURIComponent(slot) : ''), { signal: s }).then(j)),
+      asFrontRead(() => withDeadline(SLASH_COMMANDS_TIMEOUT_MS, signal, s =>
+        fetch('/api/slash-commands' + (slot ? '?slot=' + encodeURIComponent(slot) : ''), { signal: s }).then(j))),
     /** `kind` names the namespace the user picked from. Omitted, the backend
      *  keeps its legacy name-first resolution; stated, a same-name template and
      *  member are told apart and an unresolvable choice is refused (409) rather
@@ -314,8 +316,8 @@ export function createChatSlotSettingsEndpoints({ get, post, put, del, j, jfetch
       put('/api/chat/slots/' + encodeURIComponent(slot) + '/environment/file', { path, content, ...(expected !== undefined ? { expected } : {}), ...(workdir !== undefined ? { workdir } : {}) }).then(j) as Promise<{ ok: boolean; path: string }>,
     /** Bind (or, with `null`, unbind) the slot's session to a profile. Applies at
      *  the session's next start; an idle runtime is reset so it cannot linger. */
-    setChatSlotEnvironment: (slot: string, profile: string | null) =>
-      put('/api/chat/slots/' + encodeURIComponent(slot) + '/environment', { profile }).then(j) as Promise<{ profile: string | null; applies: string }>,
+    setChatSlotEnvironment: (slot: string, profile: string | null, folderSession?: string) =>
+      put('/api/chat/slots/' + encodeURIComponent(slot) + '/environment', { profile, ...(folderSession ? { folderSession } : {}) }).then(j) as Promise<{ profile: string | null; applies: string }>,
     /** Runner pools, the runner profiles the caller may use, live load and leases. */
     runners: () => get('/api/runners').then(j) as Promise<RunnersOverview>,
     /** Replace every runner pool (and, when given, the default runner profile). */

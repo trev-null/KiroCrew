@@ -15,7 +15,7 @@ describe('portal routes', () => {
     ['#/admin/runners', ROUTES.runners],
     ['#/admin/audit', ROUTES.audit],
     ['#/admin/settings', ROUTES.settings],
-    ['#/admin/settings/branding', '/admin/settings/branding'],
+    ['#/admin/settings/sign_in', '/admin/settings/sign_in'],
     ['#/set-password?token=abc', '/set-password?token=abc'],
     ['#/open/c1?path=%2Fchat', HOME],
   ])('moves the legacy address %s onto %s', (hash, path) => {

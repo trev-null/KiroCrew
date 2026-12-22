@@ -43,7 +43,7 @@ export class KcAuditLog extends KcElement {
     try {
       const page = await this.api.audit({ limit: this.limit });
       this._entries = page.entries;
-      this._next = page.next_before;
+      this._next = page.next_cursor;
       this._error = null;
     } catch (err) {
       this._error = err;
@@ -57,9 +57,9 @@ export class KcAuditLog extends KcElement {
     this._loadingMore = true;
     trigger.disabled = true;
     try {
-      const page = await this.api.audit({ before: this._next, limit: this.limit });
+      const page = await this.api.audit({ cursor: this._next, limit: this.limit });
       this._entries = [...this._entries, ...page.entries];
-      this._next = page.next_before;
+      this._next = page.next_cursor;
     } catch (err) {
       this.fail(err, 'load');
     } finally {
@@ -94,7 +94,7 @@ export class KcAuditLog extends KcElement {
       return;
     }
     if (!this._entries.length) {
-      this.paint(header, h('div', { class: 'panel empty', part: 'empty' }, emptyArt(icon('scroll', { size: 24 }), 'pose-3'), h('p', { text: t('audit.empty') })));
+      this.paint(header, h('div', { class: 'panel empty', part: 'empty' }, emptyArt('pose-3'), h('p', { text: t('audit.empty') })));
       return;
     }
     const hasMore = this._next !== null && this._next !== undefined;

@@ -19,6 +19,8 @@ import { notify } from '../notify'
 import { QK, errorText } from '../queries'
 import { runnerPath } from '../routes'
 import { ago, when } from '../time'
+import { CloudSandboxes } from './CloudSandboxes'
+import { PoolCleanup } from './PoolCleanup'
 import { factsLabel, seconds } from './poolModel'
 import type { Pool, PoolRunner, PoolToken } from '../types'
 
@@ -45,6 +47,7 @@ function RunnerLine({ runner, busy, onDrain }: { runner: PoolRunner; busy: boole
           <Link to={runnerPath(runner.id)} className="truncate text-[13px] font-medium text-text-strong hover:underline" data-testid="pool-runner-link">{runner.name}</Link>
           {runner.draining && <Badge variant="warn">{i18nT('privateCrews.pools.draining')}</Badge>}
           {runner.ephemeral && <Badge variant="muted">{i18nT('privateCrews.pools.ephemeral')}</Badge>}
+          {runner.retiring && <Badge variant="muted">{i18nT('privateCrews.pools.retiring')}</Badge>}
         </div>
         <div className="truncate text-[12px] text-muted" title={when(runner.last_seen_at)}>
           {[kind, i18nT('privateCrews.runners.load', { used: fmtNumber(runner.load), capacity: fmtNumber(runner.capacity) }),
@@ -101,10 +104,10 @@ export function PoolPanel({ pool, index, onEdit, onAddRunners, onDelete }: {
   const { confirm, confirmDialog } = useConfirm()
   const drain = useMutation({
     mutationFn: (runner: PoolRunner) => portalApi.drainRunner(runner.id, !runner.draining),
-    onSuccess: (answer, runner) => {
+    onSuccess: (_v, runner) => {
       void client.invalidateQueries({ queryKey: QK.pools })
       void client.invalidateQueries({ queryKey: QK.runners })
-      notify(answer.draining ? i18nT('privateCrews.pools.drained', { name: runner.name }) : i18nT('privateCrews.pools.undrained', { name: runner.name }))
+      notify(!runner.draining ? i18nT('privateCrews.pools.drained', { name: runner.name }) : i18nT('privateCrews.pools.undrained', { name: runner.name }))
     },
   })
   const revoke = useMutation({
@@ -143,7 +146,8 @@ export function PoolPanel({ pool, index, onEdit, onAddRunners, onDelete }: {
           <div className="flex min-w-0 flex-wrap items-center gap-2">
             <h3 className="truncate text-[14px] font-semibold text-text-strong">{pool.name}</h3>
             <Badge variant="aim">{scaleLabel(pool)}</Badge>
-            {pool.settings && !pool.settings.everyone && <Badge variant="muted">{i18nT('privateCrews.pools.restricted')}</Badge>}
+            {pool.desktop && pool.settings && !pool.settings.everyone && <Badge variant="muted">{i18nT('privateCrews.pools.restricted')}</Badge>}
+            {(pool.settings?.labels ?? []).map(l => <Badge key={l} variant="muted" data-testid="pool-label">{l}</Badge>)}
           </div>
           <div className="text-[12px] text-muted">
             {i18nT('privateCrews.pools.summary', {
@@ -154,9 +158,10 @@ export function PoolPanel({ pool, index, onEdit, onAddRunners, onDelete }: {
           </div>
         </div>
         <div className="ml-auto flex shrink-0 items-center gap-1.5 [&_button]:whitespace-nowrap">
-          <Btn onClick={onAddRunners} className={TAP} data-testid="pool-add-runners"><Plus className="lucide-inline" aria-hidden="true" />{i18nT('privateCrews.pools.add_runners')}</Btn>
+          {/* Members' desktops join the desktops' pool by connecting; the server refuses it a token and its removal. */}
+          {!pool.desktop && <Btn onClick={onAddRunners} className={TAP} data-testid="pool-add-runners"><Plus className="lucide-inline" aria-hidden="true" />{i18nT('privateCrews.pools.add_runners')}</Btn>}
           <IconButton aria-label={i18nT('privateCrews.pools.edit_named', { name: pool.name })} onClick={onEdit} className={TAP} data-testid="pool-edit"><Pencil size={14} /></IconButton>
-          <IconButton aria-label={i18nT('privateCrews.pools.delete_named', { name: pool.name })} onClick={onDelete} className={TAP} data-testid="pool-delete"><Trash2 size={14} /></IconButton>
+          {!pool.desktop && <IconButton aria-label={i18nT('privateCrews.pools.delete_named', { name: pool.name })} onClick={onDelete} className={TAP} data-testid="pool-delete"><Trash2 size={14} /></IconButton>}
         </div>
       </div>
       <div className="grid grid-cols-2 gap-3 border-t border-border pt-3 sm:grid-cols-4">
@@ -181,6 +186,7 @@ export function PoolPanel({ pool, index, onEdit, onAddRunners, onDelete }: {
           {runners.map(r => <RunnerLine key={r.id} runner={r} busy={drain.isPending && drain.variables?.id === r.id} onDrain={() => drain.mutate(r)} />)}
         </div>
       )}
+      {!pool.desktop && pool.settings && <PoolCleanup pool={pool} />}
       <PanelSectionHeader label={i18nT('privateCrews.pools.tokens')} count={tokens.data ? fmtNumber(tokens.data.length) : undefined} />
       {tokens.isPending ? <CardSkeletons count={1} /> : tokens.isError ? (
         <ErrorNotice message={errorText(tokens.error, i18nT('privateCrews.pools.tokens_failed'))} noHandoffReason="the portal runs no agent" />
@@ -191,6 +197,7 @@ export function PoolPanel({ pool, index, onEdit, onAddRunners, onDelete }: {
           {tokens.data.map(t => <TokenLine key={t.id} token={t} onRevoke={() => { void askRevoke(t) }} />)}
         </div>
       )}
+      {!pool.static && !pool.desktop && <CloudSandboxes pool={pool} />}
       {confirmDialog}
     </motion.section>
   )

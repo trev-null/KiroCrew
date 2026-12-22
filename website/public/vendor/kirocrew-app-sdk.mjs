@@ -40,7 +40,7 @@ export const {
   useDraftReport,
   // A startup app's own box beside the docked composer's send button (level 99).
   useComposerSpots,
-  // The project a `contributes.projectWidgets` widget is drawn on (level 101).
+  // The project a `contributes.projectWidgets` widget is drawn on (level 105).
   useProjectSpace,
   // The live view of the app's own slot, take over and hand back, coordinates (level 11).
   BrowserView, useBrowserView, useBrowserCoords,

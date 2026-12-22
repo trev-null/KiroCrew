@@ -1,6 +1,6 @@
 // Every user-facing string the portal shows, in one catalog so a host can
 // relabel or translate it. `{name}` placeholders are filled by t(); `{product}`
-// is always the product name from GET /api/v1/info (or a host's override).
+// is always the product name (or a host's override).
 //
 //   import { setStrings } from '/portal/strings.js';
 //   setStrings({ 'tokens.title': 'Access keys', 'signin.title': 'Sign in to the hub' });
@@ -25,7 +25,6 @@ const catalog = {
   'common.more_actions': 'More actions',
   'common.load_more': 'Load more',
   'common.refresh': 'Refresh',
-  'brand.powered_by': 'Powered by Kiro Crew',
 
   'signin.title': 'Sign in to {product}',
   'signin.subtitle': 'Use your organization account to reach your team\'s runners.',
@@ -71,7 +70,6 @@ const catalog = {
   'password.submit': 'Set password and sign in',
   'password.working': 'Saving…',
   'password.to_sign_in': 'Go to sign-in',
-  'signin.support': 'Get help signing in',
 
   'tokens.title': 'API tokens',
   'tokens.subtitle': 'Tokens let a program act as you: the CLI, scripts and machine viewers. Send one as Authorization: Bearer <token>.',
@@ -262,7 +260,7 @@ const catalog = {
   'settings.sign_in.local_login': 'Username and password sign-in',
   'settings.sign_in.local_login_hint': 'For the accounts created under Users. It stays on until an administrator can sign in through a provider.',
   'settings.sign_in.session_hours': 'Session length (hours)',
-  'settings.sign_in.session_hours_hint': 'How long a sign-in lasts, from 1 to 168 hours.',
+  'settings.sign_in.session_hours_hint': 'How long a sign-in lasts, up to 168 hours. 0 keeps people signed in until they sign out.',
   'settings.sign_in.admins_title': 'Administrators',
   'settings.sign_in.admin_emails': 'Make these emails administrators',
   'settings.sign_in.admin_emails_hint': 'A verified email in this list becomes an administrator when it signs in.',
@@ -302,16 +300,6 @@ const catalog = {
   'settings.users.members_title': 'Members',
   'settings.users.members_body': 'Everyone who has signed in, from any provider.',
 
-  'settings.branding.title': 'Branding',
-  'settings.branding.body': 'The name, color and logo people see.',
-  'settings.branding.product_name': 'Product name',
-  'settings.branding.product_name_hint': 'Shown in the sidebar, the sign-in page and the browser tab.',
-  'settings.branding.accent_color': 'Accent color',
-  'settings.branding.accent_hint': 'A #rrggbb color for buttons and highlights.',
-  'settings.branding.pick_color': 'Pick the accent color',
-  'settings.branding.logo_url': 'Logo URL',
-  'settings.branding.logo_hint': 'An https:// image, or a path on this server.',
-  'settings.branding.preview': 'Preview',
 
   'settings.json.body': 'This section has no page of its own yet; edit it as JSON. The server checks it like server.json.',
   'settings.json.label': 'Settings (JSON)',
@@ -336,8 +324,6 @@ const catalog = {
   'ghosts.signin_body': 'One sign-in for your team, and runners to share.',
   'ghosts.setup_headline': 'Every crew starts with one.',
   'ghosts.setup_body': 'Create the first administrator, then bring everyone else aboard.',
-  'ghosts.setting_label': 'Show the ghost mascot',
-  'ghosts.setting_hint': 'The Kiro ghosts on the loading screen, sign-in and empty pages. Off, the portal shows plain icons and initials.',
 
   'error.generic': 'Something went wrong. Try again.',
   'error.network': 'The server could not be reached.',
@@ -359,7 +345,7 @@ export function setStrings(overrides) {
 
 let productName = '';
 
-/** The product name `{product}` resolves to; set from GET /api/v1/info. */
+/** The product name `{product}` resolves to; a host may set its own. */
 export function setProductName(name) {
   productName = typeof name === 'string' ? name.trim() : '';
 }

@@ -43,6 +43,8 @@ class _StartProgress(NamedTuple):
     began_at: float
     stages: tuple[str, ...]
     reconnect: bool
+    #: What a ``waiting_for_runner`` stage waits on (:func:`report_runner_availability`).
+    availability: dict[str, object] | None = None
 
 
 _start_progress: dict[str, _StartProgress] = {}
@@ -64,8 +66,32 @@ def report_start_stage(session_key: str | None, stage: str) -> None:
         # Bounded against leaks; the oldest goes first.
         _start_progress.pop(next(iter(_start_progress)))
     _start_progress[session_key] = _StartProgress(
-        stage=stage, entered_at=now, began_at=began, stages=entered, reconnect=reconnect
+        stage=stage,
+        # A stage reported again (each poll of a wait for a runner) keeps its clock.
+        entered_at=previous.entered_at if previous is not None and previous.stage == stage else now,
+        began_at=began,
+        stages=entered,
+        reconnect=reconnect,
+        # Only the waiting stage keeps it: a placed start waits on nothing.
+        availability=(
+            previous.availability
+            if previous is not None and stage == previous.stage == "waiting_for_runner"
+            else None
+        ),
     )
+
+
+def report_runner_availability(session_key: str | None, availability: dict[str, object]) -> None:
+    """Record what ``session_key``'s start, waiting for a runner, waits on.
+
+    ``availability`` is the runner pool's reading the chat shows under the waiting
+    stage (no runner online, all busy and the place in line, a runner coming up).
+    Ignored unless that start is in ``waiting_for_runner``.
+    """
+    entry = _start_progress.get(session_key or "")
+    if entry is None or entry.stage != "waiting_for_runner":
+        return
+    _start_progress[session_key or ""] = entry._replace(availability=dict(availability))
 
 
 def clear_start_stage(session_key: str | None) -> None:
@@ -435,6 +461,24 @@ def session_runs_remotely(session_key: str | None) -> bool:
         return True
 
 
+def session_runs_on_server_runner(session_key: str | None) -> bool:
+    """Whether ``session_key``'s harness runs on a server runner, not here.
+
+    Such a chat's runtime pipes to the runner (``private_servers.runner_engine``),
+    so it starts on the runtime arm with any harness. Unreadable is False: the
+    caller then takes its usual remote refusal.
+    """
+    if not session_key:
+        return False
+    from kiro_crew.coder.session_launch import SERVER_RUNNER_PROVIDERS
+
+    try:
+        resolved = _choices().resolve_choice(session_key)
+    except SessionEnvironmentUnavailable:
+        return False
+    return resolved is not None and resolved[2] in SERVER_RUNNER_PROVIDERS
+
+
 def session_attached_remotely(session_key: str | None) -> bool:
     """True only on a confirmed remote binding (attached here, or recorded); unreadable
     is False, never widening a local server named like the workspace."""
@@ -465,16 +509,20 @@ def refuse_local_only_tool(session_key: str | None, server: str, tool: str) -> s
 def start_progress(session_key: str | None) -> dict[str, object] | None:
     """``{"stage", "stage_elapsed_s", "elapsed_s", "entered"}`` while a start is in
     flight; ``entered`` lists every stage so far, since one can finish between polls.
+    A start waiting for a runner adds ``availability`` once it has a reading.
     """
     entry = _start_progress.get(session_key or "")
     if entry is None:
         return None
-    stage, stage_since, began, entered, reconnect = entry
+    stage, stage_since, began, entered, reconnect, availability = entry
     now = time.monotonic()
-    return {
+    out: dict[str, object] = {
         "stage": stage,
         "stage_elapsed_s": round(now - stage_since, 1),
         "elapsed_s": round(now - began, 1),
         "entered": list(entered),
         "reconnect": reconnect,
     }
+    if availability is not None:
+        out["availability"] = availability
+    return out

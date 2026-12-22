@@ -25,7 +25,13 @@ from kiro_crew.dashboard import (
 )
 from kiro_crew.dashboard.handlers import (
     external_terminal,
+    harness_remote_login,
+    private_server_desktop_runner,
+    private_server_folders,
     private_server_harness_profile,
+    private_server_idle,
+    private_server_secrets,
+    private_server_share,
     private_servers,
 )
 from kiro_crew.dashboard.handlers.auth_mobile import (
@@ -327,6 +333,19 @@ def register(app: web.Application) -> None:
     )
     # The harness sign-ins a server keeps for this member, set from this computer.
     private_server_harness_profile.install(app)
+    # The secrets a server keeps for this member's chats on its runners.
+    private_server_secrets.install(app)
+    # Settings > Agent Harness: a harness's account sign-in for remote profiles.
+    harness_remote_login.install(app)
+    # The shared folders on a server: list, make, share, delete, their sessions.
+    private_server_folders.install(app)
+    # Share a sidebar folder or a chat on a server, and post its turns there.
+    private_server_share.install(app)
+    # A server may run its person's own work on this computer; on per server
+    # until turned off on its card. Starts the runner service with the app.
+    private_server_desktop_runner.install(app)
+    # How soon a server hands back this person's idle runner, per server.
+    private_server_idle.install(app)
     # A pod's own gateway borrows this host's Crew sign-in (off by default): token
     # auth lets these through only while the preview is on, and the handler admits
     # only the named pod's gateway process on this gateway's unix socket.

@@ -584,6 +584,25 @@ a person's sign-in and refuses it; the Tunnel tile and the Remote Control card i
 Kiro Crew picks up either setting only after a restart: `kirocrew config set` says
 so, and the card offers the restart.
 
+#### Crew key or personal key
+
+Two Kiro API keys look alike, and only one of them can host a Shared Crew:
+
+| Key | Starts with | Comes from | Use it for |
+|---|---|---|---|
+| Crew API key | `kck_` | The admin who set up the Shared Crew | `tunnel.relay_lease_credential` |
+| Personal API key | `ksk_` | Your own Kiro account | **Use a Kiro API key** on the **Kiro account** tab |
+
+A personal `ksk_` key in `tunnel.relay_lease_credential` is refused by the lease
+service, and the Crew does not connect:
+
+```text
+This operation can only be called by a Crew host.
+```
+
+Put the crew `kck_` key in its place and restart. The personal key signs in a
+person; it never holds a Crew's lease.
+
 The key names no Region, so the Crew leases from us-east-1. A Crew registered
 outside us-east-1 needs one more line, naming its Region (`eu-central-1` or
 `eu-west-1`):
@@ -613,19 +632,23 @@ the tunnel status names `tunnel.relay_lease_credential`. A host with a workload
 identity never falls back to the sign-in.
 
 The lease key does not run the Crew's chats. For the Crew's model turns to use
-the same key, put it in the data home's `.env` as `KIRO_API_KEY`, turn on
-`agent.kas_api_key_sign_in`, and restart:
+the same key, put it in the data home's `.env` as `KIRO_API_KEY` and restart.
+`agent.kas_api_key_sign_in` is on by default; if it is `false`, turn it on first:
 
 ```bash
 kirocrew config set agent.kas_api_key_sign_in true
 kirocrew restart
 ```
 
-Without the setting, Kiro Crew's own engine ignores the key and a chat asks for a
-Kiro sign-in; only kiro-cli's route reads the key unasked. A stored Kiro Crew
+With the setting `false`, Kiro Crew's own engine ignores the key and a chat asks for a
+Kiro sign-in. A stored Kiro Crew
 sign-in, even an expired one, still wins over the key (`kirocrew kas logout`
-removes it). On this route the agent's own commands can read the key, so anyone
-who can chat on the Crew can read it.
+removes it). On this route the agent's commands do not inherit the key, but they
+run as the same user as the engine and can read its process environment, so anyone
+who can chat on the Crew can still read it.
+
+To write the key into `.env`, follow
+[Troubleshooting](troubleshooting.md#dashboard-asks-for-sign-in-on-a-host-that-signs-in-with-an-api-key).
 
 A Shared Crew pod under the Restricted Pod Security Standard has no inner sandbox;
 set `agent.sandbox_allow_unsandboxed_exec=true` and the container is the only
@@ -705,9 +728,9 @@ lends their Kiro Crew its runner pools: machines the organization runs, where
 your chats can keep working while this computer is offline. The server hosts no
 Crew of its own; your Crew is this one.
 
-**Connect.** Settings → Remote Crew → Private servers → *Connect to a private
+**Connect.** Settings → Session Environments → Kiro Crew Server → *Connect to a private
 server*. Type the server's address (`https://crews.example.com`); Kiro Crew
-reads the server's name and logo from it. *Sign in* opens the server's own
+reads the server's name from it. *Sign in* opens the server's own
 sign-in page in a new tab (your organization's single sign-on, a password, or
 whatever the server offers), which then asks *Allow Kiro Crew on <this
 computer> to use your account?*. Allow, and:
@@ -726,9 +749,16 @@ tokens there; Kiro Crew keeps it in its secrets vault, never in `config.json`
 
 **What a connected server gives you.** The server's runner pools show in the
 place you pick where a chat runs, and a chat's agent can borrow a runner for a
-step. The sign-ins your chats on its runners use (an API key for each agent
-harness) are kept on the server, set from Settings → Remote Crew → Private
-servers on this computer.
+step. The sign-ins your chats on its runners use are the ones this computer
+already has: the server's card has a *Share my agent sign-ins* switch that
+sends what Settings → Agent Harness holds (Claude Code can be shared with your
+Claude account through its remote sign-in instead of an API key). When a shared
+sign-in expires, the chat asks you to sign in again and shares the new one. The
+card also has *Run my work on this computer* (on by default: work you or your
+agent send to your desktop on that server runs here, as you) and *Release a
+runner after work stops*. To share a folder or a chat with colleagues, use
+*Share* on its right-click menu. What others shared with you is in the sessions
+list with your own chats and folders, and everything shared has a share icon.
 
 **Connect again, disconnect.** When the server no longer accepts the token
 (you revoked it there, an admin disabled your account) the server's row says

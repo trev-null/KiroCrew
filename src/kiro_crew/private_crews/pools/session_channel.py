@@ -9,15 +9,29 @@ frame to the host stamped with the client's socket id and member id. A frame
 that starts harness work (``session/new``, ``session/load``, ``session/prompt``)
 also gets the sender's harness sign-in, ``env``, from their profile
 (:mod:`kiro_crew.private_crews.harness_profiles`); nothing else does, and a
-client's own ``env`` is dropped.
+client's own ``env`` is dropped. The same frames carry the sender's ``secrets``
+(:mod:`kiro_crew.private_crews.member_secrets`), empty where someone else may
+run agents on the lease too. ``mcp`` frames (the agent's tool servers,
+which run on the client's computer) pass under the same admission as ``acp``
+ones, and the host is told when a client leg closes (``left``). ``crew`` frames
+(streams to a chat's own Kiro Crew on the runner) name no session and never keep a
+lease placed; every ``state`` frame passed on says this server knows them.
 
 Who may attach and which frames go through is :attr:`SessionChannel.admit`: by
 default only the lease's owner, every frame. A caller that lets more people in
-passes its own rule.
+passes its own rule. A refused frame is answered with an error frame, never
+dropped in silence, and a member who lost the right to attach is **shut out**: their
+leg stays open, so each message they send is answered at once, but it gets no host
+frame (:meth:`SessionChannel.recheck`, called when a folder's shares change). A
+lease handed out with a secret also takes it here (:mod:`.lease_access`).
 
-The host leg counts as activity: while the host reports a session running, the
-lease's last activity is refreshed, so a turn that runs while every client is
-offline is not held or saved under it. Pairing is in memory, so one server
+The host leg counts as activity: while the host reports a session running, or work
+going in the chat's own Kiro Crew there (a thread, a check-in loop), the lease's last activity is refreshed, so a turn that runs while every client is
+offline is not held or saved under it. A client's harness work counts too: it
+refreshes an active lease and takes a held one back (:meth:`SessionChannel._keep_placed`).
+On a lease whose cloud sandbox is suspended (:mod:`.suspend`) a client may stay
+attached, and harness work it sends brings the sandbox back: the frame waits, with
+the ones after it, until the host's leg is there again (:mod:`.session_wake`). Pairing is in memory, so one server
 process holds every pair (private-crews.md, "One node per database").
 """
 
@@ -35,8 +49,16 @@ from typing import Any, Awaitable, Callable, Optional
 from aiohttp import WSMsgType, web
 
 from kiro_crew.private_crews import ids
-from kiro_crew.private_crews.api_common import ApiError, ctx_of, member_of, not_found
+from kiro_crew.private_crews.api_common import (
+    ApiError,
+    ctx_of,
+    error_response,
+    member_of,
+    not_found,
+)
 from kiro_crew.private_crews.context import ServerContext
+from kiro_crew.private_crews.pools.lease_access import opens
+from kiro_crew.private_crews.pools.session_wake import Wakes
 from kiro_crew.private_crews.pools.store_pools import (
     LEASE_ACTIVE,
     LEASE_HELD,
@@ -46,6 +68,10 @@ from kiro_crew.private_crews.pools.store_pools import (
 )
 from kiro_crew.private_crews.store import Member, Runner
 from kiro_crew.private_servers import session_host_contract as contract
+from kiro_crew.private_servers.lease_secret_contract import (
+    CODE_SECRET_REQUIRED,
+    SECRET_REQUIRED_MESSAGE,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -54,10 +80,25 @@ CLOSE_REPLACED = 4409
 #: The lease's last activity is refreshed at most this often while the host runs a turn.
 TOUCH_SECONDS = 60.0
 _WS_LIMIT = contract.MAX_FRAME_BYTES + 4096
+#: Frames kept for a lease whose sandbox is coming back.
+_MAX_WAITING = 64
+#: The frames a client may send.
+_CLIENT_TYPES = (
+    contract.TYPE_HELLO,
+    contract.TYPE_ACP,
+    contract.TYPE_MCP,
+    contract.TYPE_CREW,
+)
 _SESSION_KEY_RE = re.compile(r"[A-Za-z0-9._-]{1,%d}" % contract.MAX_SESSION_KEY_CHARS)
-_STAMPED = ("client", "member", "to", contract.FIELD_ENV)
+_ENDED_MESSAGE = "This chat's runner has ended."
+_BACKLOG_MESSAGE = "This chat's sandbox is still coming back. Try again in a moment."
+_CUT_MESSAGE = (
+    "This chat's sandbox reached its time limit and was suspended, which stopped the agent."
+    " Send a message to go on."
+)
+_STAMPED = ("client", "member", "to", contract.FIELD_ENV, contract.FIELD_SECRETS)
 
-#: ``admit(lease, member, frame)``: forward the frame (True) or drop it. ``frame`` is
+#: ``admit(lease, member, frame)``: forward the frame (True) or refuse it. ``frame`` is
 #: None when the member asks to attach at all.
 Admit = Callable[[RunnerLease, Member, Optional[dict[str, Any]]], Awaitable[bool]]
 #: ``env_for(member_id, harness)``: the member's sign-in for a harness, or None.
@@ -74,6 +115,11 @@ async def owner_only(lease: RunnerLease, member: Member, frame: Optional[dict[st
 class _Client:
     ws: web.WebSocketResponse
     member: Member
+    #: The member lost the right to attach: no host frame reaches this leg.
+    shut_out: bool = False
+    #: It opened only to reach the chat's own Kiro Crew: no conversation is copied to it.
+    crew_only: bool = False
+    spoke: bool = False
 
 
 @dataclass
@@ -82,6 +128,11 @@ class _Lease:
     runner_id: str = ""
     clients: dict[str, _Client] = field(default_factory=dict)
     touched: float = 0.0
+    #: The secrets last handed to the host, by id, so each change is audited once.
+    secret_ids: tuple[str, ...] = ()
+    #: Client frames kept while the lease's sandbox comes back, with their client;
+    #: ``None`` when it is not on its way.
+    waiting: Optional[list[tuple[str, str]]] = None
 
 
 class SessionChannel:
@@ -100,6 +151,7 @@ class SessionChannel:
         self.admit = admit
         self.env_for = env_for or self._profile_env
         self._leases: dict[str, _Lease] = {}
+        self.wakes = Wakes(ctx, leases)
 
     def _slot(self, lease_id: str) -> _Lease:
         slot = self._leases.get(lease_id)
@@ -117,6 +169,23 @@ class SessionChannel:
 
         store = self.ctx.store
         return await store.call(harness_profiles.env_for, self.ctx, member_id, harness)
+
+    async def _secrets(
+        self, lease: RunnerLease, slot: _Lease, member: Member
+    ) -> list[dict[str, Any]]:
+        """What ``member``'s agents on ``lease`` start with; audited when it changes."""
+        from kiro_crew.private_crews import member_secrets
+
+        store = self.ctx.store
+        found = await store.call(member_secrets.for_lease, self.ctx, lease, member.id)
+        given = tuple(str(s["id"]) for s in found)
+        if given != slot.secret_ids:
+            slot.secret_ids = given
+            if given:
+                await store.call(
+                    self.ctx.audit, member, "secret.mount", lease.id, secrets=list(given)
+                )
+        return found
 
     # -- the runner's host leg ------------------------------------------------------------
     async def host(self, request: web.Request) -> web.StreamResponse:
@@ -160,6 +229,12 @@ class SessionChannel:
         finally:
             if slot.host is ws:
                 slot.host = None
+                if self.wakes.asleep(lease.id):
+                    # A turn cut short would otherwise wait on an answer for good.
+                    waiting = {client_id for client_id, _raw in slot.waiting or ()}
+                    for client_id, client in list(slot.clients.items()):
+                        if client_id not in waiting and not client.shut_out:
+                            await _send(client.ws, _error(contract.CODE_NOT_RUNNING, _CUT_MESSAGE))
                 await self._broadcast(
                     slot, _error(contract.CODE_HOST_ABSENT, "The runner's session host left.")
                 )
@@ -175,17 +250,18 @@ class SessionChannel:
             running = isinstance(sessions, dict) and any(
                 isinstance(s, dict) and s.get("running") for s in sessions.values()
             )
-            if running:
+            if running or frame.get(contract.FIELD_CREW_BUSY) is True:
                 await self._touch(lease, slot)
             frame["clients"] = len(slot.clients)
+            frame[contract.TYPE_CREW] = True
         target = frame.pop("to", None)
         text = json.dumps(frame)
         if isinstance(target, str):
             client = slot.clients.get(target)
-            if client is not None:
+            if client is not None and not client.shut_out:
                 await _send(client.ws, text)
             return
-        await self._broadcast(slot, text)
+        await self._broadcast(slot, text, talk=frame.get("type") == contract.TYPE_ACP)
 
     async def _touch(self, lease: RunnerLease, slot: _Lease) -> None:
         now = time.monotonic()
@@ -195,9 +271,84 @@ class SessionChannel:
         with contextlib.suppress(Exception):
             await self.leases.touch(lease)
 
-    async def _broadcast(self, slot: _Lease, text: str) -> None:
+    async def _keep_placed(self, lease: RunnerLease, slot: _Lease, member: Member) -> bool:
+        """Harness work a client sends is activity on the lease; False when it has ended.
+
+        A client leg outlives an idle hold, so a chat used again on the same leg
+        takes its held lease back here (as attaching does); otherwise it would
+        run held until the hold ran out and ended the lease and its folder.
+        """
+        store = self.ctx.store
+        try:
+            current = await store.call(store.runner_lease, lease.id)
+            if current is None or not current.live:
+                return False
+            if current.state == LEASE_HELD:
+                await self.leases.resume(current, member)
+                slot.touched = time.monotonic()
+                return True
+        except Exception:  # noqa: BLE001 -- the frame still goes; the sweep decides
+            logger.info("lease %s: resume for a prompt failed", lease.id, exc_info=True)
+            return True
+        await self._touch(lease, slot)
+        return True
+
+    async def _broadcast(self, slot: _Lease, text: str, *, talk: bool = False) -> None:
         for client in list(slot.clients.values()):
-            await _send(client.ws, text)
+            if not client.shut_out and not (talk and client.crew_only):
+                await _send(client.ws, text)
+
+    # -- who may still be attached ----------------------------------------------------------
+    async def _admits(
+        self, lease: RunnerLease, client: _Client, frame: Optional[dict[str, Any]] = None
+    ) -> bool:
+        """:attr:`admit` for the member as they are now, not as they were when they attached."""
+        store = self.ctx.store
+        current = await store.call(store.member, client.member.id)
+        if current is None:
+            return False
+        client.member = current
+        return await self.admit(lease, current, frame)
+
+    async def recheck(self, lease: RunnerLease) -> None:
+        """Shut out the attached clients that may not open ``lease``, telling each.
+
+        One that may again is disconnected: it dials back in and is replayed what it
+        missed.
+        """
+        slot = self._leases.get(lease.id)
+        if slot is None:
+            return
+        for client_id, client in list(slot.clients.items()):
+            if not await self._admits(lease, client):
+                await self._shut_out(slot, client_id, client)
+            elif client.shut_out:
+                with contextlib.suppress(Exception):
+                    await client.ws.close()
+
+    async def _refuse(
+        self, lease: RunnerLease, slot: _Lease, client_id: str, client: _Client
+    ) -> None:
+        """Answer a client that may not open ``lease``: it ended, or is not shared with them."""
+        store = self.ctx.store
+        current = await store.call(store.runner_lease, lease.id)
+        if not client.shut_out and (current is None or not current.live):
+            # A folder whose lease ended is opened on a new one, so this says nothing
+            # about who it is shared with.
+            await _send(client.ws, _error(contract.CODE_NOT_RUNNING, _ENDED_MESSAGE))
+            return
+        await self._shut_out(slot, client_id, client)
+
+    async def _shut_out(self, slot: _Lease, client_id: str, client: _Client) -> None:
+        if not client.shut_out:
+            client.shut_out = True
+            await self._host_left(slot, client_id)
+        await _send(client.ws, _error(contract.CODE_NOT_SHARED, contract.NOT_SHARED_MESSAGE))
+
+    async def _host_left(self, slot: _Lease, client_id: str) -> None:
+        """The host stops routing tool calls to the client and fails the ones it held."""
+        if slot.host is not None:
+            await _send(slot.host, json.dumps({"type": contract.TYPE_LEFT, "client": client_id}))
 
     # -- a client leg ---------------------------------------------------------------------
     async def client(self, request: web.Request) -> web.StreamResponse:
@@ -215,7 +366,8 @@ class SessionChannel:
         lease: RunnerLease = found
         if not await self.admit(lease, member, None):
             raise not_found("lease")
-        if lease.state == LEASE_HELD:
+        allowed = opens(lease, request)
+        if allowed and lease.state == LEASE_HELD:
             try:
                 lease = await self.leases.resume(lease, member)
             except Exception:  # noqa: BLE001 -- answered below as not running
@@ -224,7 +376,11 @@ class SessionChannel:
         if not ws.can_prepare(request).ok:
             raise ApiError(426, "upgrade_required", "Open this path as a WebSocket.")
         await ws.prepare(request)
-        if lease.state != LEASE_ACTIVE:
+        if not allowed:
+            # A frame, not a 403: a chat shows a frame's message, and only redials on a 403.
+            await _close_with(ws, CODE_SECRET_REQUIRED, SECRET_REQUIRED_MESSAGE)
+            return ws
+        if lease.state != LEASE_ACTIVE and not self.wakes.asleep(lease.id):
             await _close_with(
                 ws,
                 contract.CODE_NOT_RUNNING,
@@ -255,36 +411,75 @@ class SessionChannel:
                 await self._from_client(lease, slot, client_id, member, msg.data)
         finally:
             slot.clients.pop(client_id, None)
+            await self._host_left(slot, client_id)
             self._drop_if_idle(lease.id)
         return ws
 
     async def _from_client(
-        self, lease: RunnerLease, slot: _Lease, client_id: str, member: Member, raw: str
+        self,
+        lease: RunnerLease,
+        slot: _Lease,
+        client_id: str,
+        member: Member,
+        raw: str,
+        *,
+        kept: bool = False,
     ) -> None:
+        """Pass one client frame on; ``kept`` is one that waited for the sandbox."""
         client = slot.clients.get(client_id)
         frame = _parse(raw)
         if client is None:
             return
-        if frame is None or frame.get("type") not in (contract.TYPE_HELLO, contract.TYPE_ACP):
-            await _send(client.ws, _error(contract.CODE_BAD_FRAME, "Send hello or acp frames."))
+        if frame is None or frame.get("type") not in _CLIENT_TYPES:
+            await _send(
+                client.ws, _error(contract.CODE_BAD_FRAME, "Send hello, acp, mcp or crew frames.")
+            )
             return
+        client.crew_only = frame["type"] == contract.TYPE_CREW and (
+            client.crew_only or not client.spoke
+        )
+        client.spoke = True
         for key in _STAMPED:
             frame.pop(key, None)
-        if frame["type"] == contract.TYPE_ACP:
+        if frame["type"] in (contract.TYPE_ACP, contract.TYPE_MCP):
             session = frame.get("session")
             if not isinstance(session, str) or not _SESSION_KEY_RE.fullmatch(session):
                 await _send(
-                    client.ws, _error(contract.CODE_BAD_FRAME, "An acp frame names its session.")
+                    client.ws,
+                    _error(contract.CODE_BAD_FRAME, f"An {frame['type']} frame names its session."),
                 )
                 return
-            if not await self.admit(lease, member, frame):
-                return
+        if frame["type"] == contract.TYPE_ACP and slot.waiting is not None and not kept:
+            if len(slot.waiting) < _MAX_WAITING:
+                slot.waiting.append((client_id, raw))
+            else:
+                await _send(client.ws, _error(contract.CODE_TOO_MANY, _BACKLOG_MESSAGE))
+            return
+        asked = None if frame["type"] == contract.TYPE_HELLO else frame
+        if not await self._admits(lease, client, asked):
+            if asked is not None and await self._admits(lease, client):
+                text = _error(contract.CODE_BAD_FRAME, "This shared folder does not take that.")
+                await _send(client.ws, text)
+            else:
+                await self._refuse(lease, slot, client_id, client)
+            return
+        member = client.member
+        if frame["type"] in (contract.TYPE_ACP, contract.TYPE_MCP):
             msg = frame.get("msg")
             method = msg.get("method") if isinstance(msg, dict) else None
             if method in contract.ENV_METHODS:
+                if self.wakes.asleep(lease.id) and not kept:
+                    slot.waiting = [(client_id, raw)]
+                    self.wakes.start(self._bring_back(lease, slot, member))
+                    return
+                if not await self._keep_placed(lease, slot, member):
+                    await _send(client.ws, _error(contract.CODE_NOT_RUNNING, _ENDED_MESSAGE))
+                    return
                 harness = frame.get("harness")
                 env = await self.env_for(member.id, harness) if isinstance(harness, str) else None
                 frame[contract.FIELD_ENV] = env or {}
+                frame[contract.FIELD_SECRETS] = await self._secrets(lease, slot, member)
+        client.shut_out = False
         frame["client"], frame["member"] = client_id, member.id
         if slot.host is None:
             await _send(
@@ -293,6 +488,24 @@ class SessionChannel:
             )
             return
         await _send(slot.host, json.dumps(frame))
+
+    async def _bring_back(self, lease: RunnerLease, slot: _Lease, member: Member) -> None:
+        """Resume the lease's sandbox, then pass on what its clients sent meanwhile."""
+        problem = await self.wakes.bring_back(
+            lease, member, lambda: slot.host is not None, lambda: bool(slot.clients)
+        )
+        try:
+            while slot.waiting:
+                client_id, raw = slot.waiting.pop(0)
+                client = slot.clients.get(client_id)
+                if client is None:
+                    continue
+                if problem:
+                    await _send(client.ws, _error(contract.CODE_NOT_RUNNING, problem))
+                else:
+                    await self._from_client(lease, slot, client_id, client.member, raw, kept=True)
+        finally:
+            slot.waiting = None
 
     def install(self, app: web.Application) -> None:
         app.router.add_get(contract.HOST_PATH, self.host)
@@ -326,11 +539,7 @@ async def _close_with(ws: web.WebSocketResponse, code: str, message: str) -> Non
 
 
 def _plain(status: int, code: str, message: str) -> web.Response:
-    return web.json_response(
-        {"error": {"code": code, "message": message}, "code": code},
-        status=status,
-        headers={"Cache-Control": "no-store"},
-    )
+    return error_response(status, code, message)
 
 
 async def client_session(request: web.Request) -> web.StreamResponse:

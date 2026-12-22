@@ -1,6 +1,5 @@
 // The Kiro ghost, shared by every portal surface that draws it: the mascot's
-// art, whether the server's branding keeps it on, and the dashboard's motion
-// numbers. The art is the dashboard's own: the path data below is
+// art and the dashboard's motion numbers. The art is the dashboard's own: the path data below is
 // website/src/components/KiroGhost.tsx (the Electron boot splash's ghost), and
 // the files under ../assets are copies of website/src/assets, byte for byte.
 // The timings and easings are the dashboard's too (tailwind-theme.css,
@@ -43,12 +42,6 @@ export function asset(path) {
 export function reducedMotion() {
   return Boolean(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
 }
-
-// -- branding ----------------------------------------------------------------
-
-// The mascot switch and the accent live in brand.js, beside the accent sheet,
-// so base.js can load them without importing the art.
-export { applyBranding, brandAccent, mascotOn } from '../brand.js';
 
 // -- art ------------------------------------------------------------------------
 
@@ -113,12 +106,10 @@ export function riseIn(el, index = 0) {
 export const GHOST_POSES = ['pose-1', 'pose-2', 'pose-3', 'pose-4', 'pose-5', 'pose-6', 'pose-7', 'pose-8'];
 
 /**
- * The art at the top of an empty state: a floating ghost pose while the mascot
- * is on (WelcomeView's treatment: `animate-float` and a large drop shadow),
- * else the plain icon tile the portal always drew.
+ * The art at the top of an empty state: a floating ghost pose
+ * (WelcomeView's treatment: `animate-float` and a large drop shadow).
  */
-export function emptyArt(iconNode, pose = 'pose-2') {
-  if (!mascot) return h('div', { class: 'empty-icon' }, iconNode);
+export function emptyArt(pose = 'pose-2') {
   return h(
     'div',
     { class: 'empty-ghost', part: 'empty-ghost', attrs: { 'aria-hidden': 'true', 'data-pose': pose } },

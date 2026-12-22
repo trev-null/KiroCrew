@@ -6,7 +6,7 @@
   (:func:`kiro_crew.private_crews.pools.model.runner_facts`); a fact only narrows
   where a lease may go.
 * :class:`LeaseWorkspaces` keeps one owner-only folder per lease under
-  ``<state dir>/leases/<lease id>/work``: made at ``lease_start``, kept while the
+  ``<state dir>/leases/<lease id>/work``, its temporary files beside it in ``tmp``: made at ``lease_start``, kept while the
   lease is held, removed at ``lease_end``. That folder is the disk a hold keeps.
 * :func:`run_lease_command` runs a lease's command (``lease_exec``) in its
   folder: inside a fresh container of ``--lease-image`` when the runner has one
@@ -56,6 +56,7 @@ from kiro_crew.private_crews.sandboxes.lease_isolation import (
     TUN_DEVICE,
     nested_run_args,
 )
+from kiro_crew.private_crews.sandboxes.lease_mounts import mount_source
 
 LEASES_DIR = "leases"
 #: The tail of a lease command's output the runner keeps and reports.
@@ -65,8 +66,26 @@ CONTAINER_WORKDIR = "/workspace"
 #: Environment a lease command keeps from the runner's; nothing else passes.
 _PASSED_ENV = ("PATH", "LANG", "LC_ALL", "TZ", "SYSTEMROOT", "COMSPEC", "PATHEXT")
 WORK_DIR = "work"
+#: Beside a lease's folder: its commands' temporary files (``TMPDIR``, ``TEMP``, ``TMP``).
+TMP_DIR = "tmp"
 #: Beside a lease's folder (never in it, so a snapshot leaves it out): its isolation.
 ISOLATION_FILE = "isolation"
+#: A lease command's container is ``kcl-<lease>-<random>``; every container a
+#: lease runs carries :data:`LEASE_LABEL` naming it, which a purge finds it by.
+EXEC_CONTAINER_PREFIX = "kcl-"
+LEASE_LABEL = "kirocrew.lease"
+
+
+def lease_label(lease_id: str) -> str:
+    return f"{LEASE_LABEL}={lease_id}"
+
+
+class FolderPurge(Protocol):
+    """Clears a lease's folder the runner's own user could not remove."""
+
+    async def folder(self, home: Path) -> None: ...
+
+
 #: ECS caps one protection at 48 hours; the runner renews it while busy.
 ECS_PROTECTION_MINUTES = 2880
 #: The pod-deletion-cost a busy runner sets; an idle one sets 0.
@@ -122,7 +141,12 @@ class LeaseWorkspaces:
 
     def live(self) -> set[str]:
         try:
-            return {p.name for p in self.root.iterdir() if ids.LEASE_ID_RE.fullmatch(p.name)}
+            # A link is a copied sandbox's old name for its folder (``fork_prepare``).
+            return {
+                p.name
+                for p in self.root.iterdir()
+                if ids.LEASE_ID_RE.fullmatch(p.name) and not p.is_symlink()
+            }
         except OSError:
             return set()
 
@@ -131,6 +155,7 @@ class LeaseWorkspaces:
         if work.is_dir():
             return "workspace kept"
         await asyncio.to_thread(mkdirs_owner_only, work)
+        await asyncio.to_thread(mkdirs_owner_only, work.parent / TMP_DIR)
         return "workspace ready"
 
     def set_isolation(self, lease_id: str, isolation: str) -> None:
@@ -149,15 +174,24 @@ class LeaseWorkspaces:
             return ""
         return text.strip() if text.strip() in ISOLATIONS else ""
 
-    async def end(self, lease_id: str) -> str:
+    async def end(self, lease_id: str, purge: Optional[FolderPurge] = None) -> str:
+        """Remove the lease's folder; with ``purge``, also what its user cannot remove.
+
+        A nested engine writes files as its own root (or a mapped uid), which the
+        runner's user may not delete; ``purge`` clears them from inside a container.
+        """
         from kiro_crew import platform_compat
 
         home = self.path(lease_id).parent
         if not home.exists():
             return "workspace already gone"
         if not await asyncio.to_thread(platform_compat.rmtree_force, home):
-            raise SandboxError("the workspace could not be removed")
-        return "workspace removed"
+            if purge is None:
+                raise SandboxError("the workspace could not be removed")
+            await purge.folder(home)
+            if not await asyncio.to_thread(platform_compat.rmtree_force, home):
+                raise SandboxError("the workspace could not be removed")
+        return "workspace purged" if purge is not None else "workspace removed"
 
 
 #: ``--engine none``: a runner with no container engine (a pod or a task), whose
@@ -169,8 +203,19 @@ def lease_command_env(folder: Path, lease_id: str) -> dict[str, str]:
     """The environment a lease's command runs with: no token, no credential of the runner."""
     env = {k: os.environ[k] for k in _PASSED_ENV if k in os.environ}
     env.setdefault("PATH", os.defpath)
-    env.update(HOME=str(folder), TMPDIR=str(folder), KIROCREW_LEASE_ID=lease_id)
+    # Temporary files stay beside the folder, so they go when the lease does and
+    # a snapshot leaves them out; Windows reads TEMP and TMP, not TMPDIR.
+    tmp = lease_tmp(folder)
+    env.update(HOME=str(folder), KIROCREW_LEASE_ID=lease_id)
+    env.update(TMPDIR=str(tmp), TEMP=str(tmp), TMP=str(tmp))
     return env
+
+
+def lease_tmp(folder: Path) -> Path:
+    """The temporary-files folder beside the lease's ``folder``, made if missing."""
+    tmp = folder.parent / TMP_DIR
+    mkdirs_owner_only(tmp)
+    return tmp
 
 
 def lease_command_argv(
@@ -182,15 +227,18 @@ def lease_command_argv(
     lease_id: str,
     isolation: str = ISOLATION_CONTAINER,
     nested: str = "",
+    source: str = "",
 ) -> list[str]:
     """The argv that runs ``command`` for a lease: in a container of ``image`` when given.
 
     ``container_nested`` swaps the dropped capabilities for the options its
     nested engine needs (:func:`.lease_isolation.nested_run_args`) and runs the
     command through the image's :data:`.lease_isolation.NESTED_ENTRYPOINT`.
+    ``source`` is the engine's path for ``folder`` where it differs
+    (:func:`.lease_mounts.mount_source`).
     """
     if image and engine and isolation != ISOLATION_PROCESS:
-        name = f"kcl-{lease_id[2:]}-{os.urandom(3).hex()}"
+        name = f"{EXEC_CONTAINER_PREFIX}{lease_id[2:]}-{os.urandom(3).hex()}"
         if isolation == ISOLATION_NESTED:
             engine_name = Path(engine).name
             confine = nested_run_args(
@@ -208,13 +256,15 @@ def lease_command_argv(
             "--rm",
             "--name",
             name,
+            "--label",
+            lease_label(lease_id),
             *confine,
             "-e",
             f"HOME={CONTAINER_WORKDIR}",
             "-e",
             f"KIROCREW_LEASE_ID={lease_id}",
             "-v",
-            f"{folder}:{CONTAINER_WORKDIR}",
+            f"{source or folder}:{CONTAINER_WORKDIR}",
             "-w",
             CONTAINER_WORKDIR,
             image,
@@ -243,6 +293,10 @@ async def run_lease_command(
 
     if not folder.is_dir():
         raise SandboxError("the lease has no workspace on this runner")
+    in_container = bool(image and engine) and isolation != ISOLATION_PROCESS
+    source = ""
+    if in_container:
+        source = await mount_source(str(engine), image, folder, folder.parent.parent)
     argv = lease_command_argv(
         command,
         folder,
@@ -251,8 +305,8 @@ async def run_lease_command(
         lease_id=lease_id,
         isolation=isolation,
         nested=nested,
+        source=source,
     )
-    in_container = bool(image and engine) and isolation != ISOLATION_PROCESS
     proc = await asyncio.create_subprocess_exec(
         *argv,
         cwd=str(folder),

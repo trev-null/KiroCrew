@@ -10,8 +10,8 @@ file's value for that section's keys, and the portal says the file also sets
 them. Reverting a section (``DELETE``) drops the saved document and the file
 applies again. One rule, no field-by-field mixing: a section comes wholly from
 one place. A retired section (the hosted Crews' ``sandboxes``, ``limits`` and
-``run_as``) is never merged, so a document saved for one is kept
-in the database and ignored.
+``run_as``, and the removed ``branding``) is never merged, so a document saved
+for one is kept in the database and ignored.
 
 Validation. The effective config is the file's document with each saved
 section put in its place, read by the very
@@ -111,7 +111,6 @@ SECTIONS: tuple[SettingsSection, ...] = (
         component="kc-settings-sign-in",
     ),
     SettingsSection("users", component="kc-settings-users"),
-    SettingsSection("branding", root="branding", component="kc-settings-branding"),
 )
 SECTIONS_BY_ID = {s.id: s for s in SECTIONS}
 
@@ -371,7 +370,7 @@ class Settings:
             if name in entries
         }
         return {
-            "section": section.to_public(),
+            "definition": section.to_public(),
             "settings": doc,
             "source": source,
             "file_sets": from_file is not None,

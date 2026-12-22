@@ -198,11 +198,11 @@ describe('spliceAcpBackendRow', () => {
 
   it('keeps the answer\'s other fields when it replaces a row', () => {
     const qc = new QueryClient()
-    qc.setQueryData(['acpBackends'], { backends: [row('kas', 'missing'), row('goose', 'missing')], kiro_cli_runs_on_kas: true })
+    qc.setQueryData(['acpBackends'], { backends: [row('kas', 'missing'), row('goose', 'missing')], kiro_selection_runs_on_kas: true })
     spliceAcpBackendRow(qc, row('kas', 'installed'))
     expect(qc.getQueryData(['acpBackends'])).toEqual({
       backends: [row('kas', 'installed'), row('goose', 'missing')],
-      kiro_cli_runs_on_kas: true,
+      kiro_selection_runs_on_kas: true,
     })
   })
 

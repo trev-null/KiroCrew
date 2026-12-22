@@ -1,12 +1,12 @@
 /**
  * A colour swatch that opens the system colour picker: shown beside a colour's
- * text field, so a person can pick a colour or type one. The portal's Branding
- * and the dashboard's Branding share it, so both pick a colour the same way.
+ * text field, so a person can pick a colour or type one (the dashboard's
+ * Branding).
  */
 const HEX = /^#[0-9a-fA-F]{6}$/
 
 /** The theme's own accent as `#rrggbb`, the picker's start before a colour is chosen. */
-export function themeAccentHex(): string {
+function themeAccentHex(): string {
   const value = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim()
   return HEX.test(value) ? value : '#000000'
 }

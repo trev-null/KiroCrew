@@ -3,12 +3,9 @@
 // `--accent-glow`, `--ring`) for one mode. The rules are documented on
 // `brandAccent.ts`, which paints the result on the dashboard.
 //
-// This is a plain, dependency-free ES module on purpose: the Private Shared
-// Crews portal's framework-free web components run it unbuilt, from a
-// byte-for-byte copy at src/kiro_crew/private_crews/portal/static/brand-accent.js,
-// so a brand colour derives the same family on both. Change it here, then copy
-// it there; test_private_crews_portal.py fails while the copy differs, and
-// brandAccentParity.test.ts pins the two outputs equal.
+// This is a plain, dependency-free ES module on purpose: the embed SDK
+// (packages/kirocrew-embed/src/brand.ts) imports it unbuilt, so a host that
+// passes a brand colour derives the same family the dashboard paints.
 
 /** WCAG's minimum for meaningful non-text content (a button fill, a focus ring). */
 export const BRAND_ACCENT_MIN_CONTRAST = 3

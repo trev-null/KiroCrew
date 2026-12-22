@@ -45,8 +45,10 @@ from kiro_crew.instances.constants import (
     PROXY_REDACT_BUFFER_MAX_BYTES,
     PROXY_REQUEST_BODY_MAX_BYTES,
 )
-from kiro_crew.instances.registry import is_headless_provisioner
+from kiro_crew.instances.registry import RUNNER_METHOD, is_headless_provisioner
 from kiro_crew.instances.ssh_tunnel_manager import ProxyRequestError, TunnelState
+from kiro_crew.model_registry import ADVERTISED_MODEL_ID_MAX_CHARS
+from kiro_crew.private_servers.hosted_sessions import SLOT_PREFIX
 from kiro_crew.validation import sanitize_string
 
 if TYPE_CHECKING:
@@ -253,13 +255,14 @@ def _can_run_remote_commands(inst: object) -> bool:
 
     The display side of ``SshTunnelManager._remote_command_target``'s refusals,
     so the dashboard offers Update only where the gateway would accept it: a
-    chained crew (no shell from here) and a fargate or headless crew (no
-    gateway) are refused there, and offered nothing here. The manager remains
-    the authority; this only decides what is shown.
+    chained crew (no shell from here), a runner chat's crew (its runner owns the
+    version) and a fargate or headless crew (no gateway) are refused there, and
+    offered nothing here. The manager remains the authority; this only decides
+    what is shown.
     """
     if getattr(inst, "via_instance_id", ""):
         return False
-    if getattr(inst, "connection_method", "") == "fargate":
+    if getattr(inst, "connection_method", "") in ("fargate", RUNNER_METHOD):
         return False
     return not is_headless_provisioner(str(getattr(inst, "provisioner_id", "") or ""))
 
@@ -392,6 +395,18 @@ async def read_peer_capabilities(mgr: Any, instance_id: str) -> dict[str, Any]:
         # A read that answered without a usable version still names why it is unknown.
         unavailable.setdefault("version", "capability_malformed_reply")
     agents_payload = raw.get("agents")
+    settings = agents_payload if isinstance(agents_payload, dict) else {}
+    # The crew's model settings, whole or not at all: a cut id would read as a real one.
+    model_settings: dict[str, str | None] = {}
+    for key in ("default_model", "fallback_model"):
+        value = settings.get(key)
+        text = _cap_str(value, ADVERTISED_MODEL_ID_MAX_CHARS + 1)
+        if len(text) > ADVERTISED_MODEL_ID_MAX_CHARS:
+            unavailable[key] = "capability_value_too_long"
+            value = None
+        elif key in settings and not isinstance(value, str):
+            unavailable[key] = "capability_malformed_reply"
+        model_settings[key] = text if isinstance(value, str) else None
     workspaces_payload = raw.get("workspaces")
     workspaces = _cap_rows(
         _cap_list(workspaces_payload, "workspaces"), {"name": 128, "path": _CAP_MAX_STR}
@@ -419,7 +434,12 @@ async def read_peer_capabilities(mgr: Any, instance_id: str) -> dict[str, Any]:
         "ahead": _remote_is_behind(peer_version, kiro_crew.__version__),
         "agents": _cap_rows(
             _cap_list(agents_payload, "agents"),
-            {"name": 128, "description": _CAP_MAX_STR, "scope": 32, "model": 128},
+            {
+                "name": 128,
+                "description": _CAP_MAX_STR,
+                "scope": 32,
+                "model": ADVERTISED_MODEL_ID_MAX_CHARS,
+            },
         ),
         # What answers when the bound session has picked nothing. A local
         # session falls back to THIS machine's default agent, which for a
@@ -431,10 +451,12 @@ async def read_peer_capabilities(mgr: Any, instance_id: str) -> dict[str, Any]:
             if isinstance(agents_payload, dict)
             else ""
         ),
+        # ``None`` from a crew too old to send them, or for one too long to show.
+        **model_settings,
         "models": _cap_rows(
             _cap_list(raw.get("models"), "models"),
             {
-                "model_name": 128,
+                "model_name": ADVERTISED_MODEL_ID_MAX_CHARS,
                 "display_name": 128,
                 "description": _CAP_MAX_STR,
                 "context_window": 0,
@@ -992,7 +1014,8 @@ async def api_instances_chat_slots(request: web.Request) -> web.Response:
     # the tunnel lookup gives for a crew it has no forward to.
     # No manager keeps its own 503 from read_peer_slots below.
     has_manager = getattr(state, "instances_manager", None) is not None
-    if has_manager and await asyncio.to_thread(_registry(state).get, instance_id) is None:
+    inst = await asyncio.to_thread(_registry(state).get, instance_id) if has_manager else None
+    if has_manager and inst is None:
         _audit("chat_slots", "denied", request_id=instance_id, error="not found")
         return web.json_response({"error": "not found", "code": "instance_not_found"}, status=404)
     try:
@@ -1011,6 +1034,9 @@ async def api_instances_chat_slots(request: web.Request) -> web.Response:
     shaped = [
         cleaned for cleaned in (_clean_peer_slot(row) for row in peer.rows) if cleaned is not None
     ]
+    if inst is not None and inst.connection_method == RUNNER_METHOD:
+        # The runner's stand-in for the chat already open here: one conversation, one row.
+        shaped = [row for row in shaped if not str(row.get("key")).startswith(SLOT_PREFIX)]
     # Stamp the row identity HERE, so the server is the only author of it.
     # After the allowlist, so a peer's own `row_identity` cannot reach the browser:
     # the value is composed from the instance id this route was called with plus

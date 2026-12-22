@@ -6,6 +6,7 @@
 
 import type { SessionEnvironmentProfile } from '../client'
 import type { InstanceBots, InstanceVersions, RemoteCrewApprovalState, RemoteCrewCapabilities, RemoteUpdateJob } from '../../types'
+import type { NewSecret, SecretChange, ServerSecret } from '../../components/serverSecrets/model'
 import { toApiError } from '../apiError'
 import type { ClientTransport } from './transport'
 
@@ -67,8 +68,9 @@ export interface InstanceView {
   remote_bin: string
   /** Transport used to reach the instance. Older records default to 'ssh'.
    *  'fargate' forwards SSM to an ECS task that serves a turn API and no
-   *  dashboard, so its status carries `turn_url` and never a token. */
-  connection_method: 'ssh' | 'ssm' | 'fargate'
+   *  dashboard, so its status carries `turn_url` and never a token.
+   *  'runner' is a runner chat's own Kiro Crew; it comes only in `runner_chats`. */
+  connection_method: 'ssh' | 'ssm' | 'fargate' | 'runner'
   /** SSM: EC2 instance id (i-...) or SSM managed-instance id (mi-...).
    *  Fargate: ECS task target (ecs:<cluster>_<task-id>_<runtime-id>). */
   ssm_target: string
@@ -209,11 +211,91 @@ export interface PrivateServerHarnessSignIn {
   updated_at: number
 }
 
+/** A person on a private server, as a folder names them. */
+export interface PrivateServerPerson { id: string; name: string; email: string }
+
+/** A shared folder on a private server (`GET /api/private-servers/{id}/folders`). */
+export interface PrivateServerFolder {
+  id: string
+  /** `session`: one chat shared on its own, which is `session`. A server from before shared sessions sends neither. */
+  kind?: 'folder' | 'session'
+  session?: PrivateServerFolderSession | null
+  name: string
+  owner: PrivateServerPerson
+  mine: boolean
+  can_manage: boolean
+  can_open: boolean
+  pool_id: string
+  pool_name: string | null
+  lease_id: string | null
+  lease_state: string | null
+  runner_name: string | null
+  /** Only for its owner or an admin. */
+  shares?: { type: 'member' | 'group'; id: string; name?: string; email?: string }[]
+}
+
+/** One of a shared folder's sessions: who started it and who last sent, never its messages. */
+export interface PrivateServerFolderSession {
+  id: string
+  folder_id: string
+  title: string
+  created_by: PrivateServerPerson
+  last_sender: PrivateServerPerson | null
+  last_active_at: number
+  turns: number
+}
+
+/** The chats other people started in one sidebar folder shared from here (`GET /api/private-servers/shares/chats`). */
+export interface TeammateChats { serverId: string; folderId: string; sessions: PrivateServerFolderSession[] }
+
+/** The session on a server that a chat here talks in. */
+export interface JoinedSession { server: string; folder: string; session: string }
+
+/** Who a folder is shared with, as it is sent: a member id, a provider:group key, or a verified email. */
+export interface PrivateServerFolderShare { type: 'member' | 'group' | 'email'; id: string }
+
+/** A sidebar folder or a chat shared on a server (`GET /api/private-servers/shares/one`). */
+export type ShareKind = 'folder' | 'session'
+/** Someone on a server to share with, as `GET /api/private-servers/shares/people` suggests. */
+export interface ShareSuggestion { type: 'member' | 'group'; id: string; name: string; email: string }
+export interface SharedOnServer {
+  serverId: string
+  serverName: string
+  folderId: string
+  people: { type: 'member' | 'group' | 'email'; id: string; name: string; email: string }[]
+}
+
 /** `GET /api/private-servers/{id}/harness-profile`. `suggested` and `onThisComputer` map a harness id to variable names. */
+/** A harness's account sign-in for remote profiles, run on this computer. */
+export interface HarnessRemoteLogin {
+  id: string
+  harness: string
+  state: 'starting' | 'waiting' | 'done' | 'failed' | 'cancelled'
+  url?: string
+  error?: string
+}
+
 export interface PrivateServerHarnessProfile {
   harnesses: PrivateServerHarnessSignIn[]
   suggested: Record<string, string[]>
   onThisComputer: Record<string, string[]>
+}
+
+/** `GET/PUT /api/private-servers/{id}/desktop-runner`: whether the server may run the person's own work on this computer. */
+export interface PrivateServerDesktopRunner {
+  on: boolean
+  state: 'off' | 'starting' | 'ready' | 'failed' | 'feature_off' | 'signed_out'
+  detail: string
+  /** What the server and the person's other clients call this computer. */
+  name: string
+}
+
+/** `GET/PUT /api/private-servers/{id}/idle`: how soon the server hands back an idle runner of the person's. */
+export interface PrivateServerIdle {
+  /** What the person asked for, in minutes; 0 is the server's own. */
+  minutes: number
+  /** The server's own limit on the choices it offers; 0 is never, null when it could not be asked. */
+  server_minutes: number | null
 }
 
 export function createInstancesEndpoints({ get, post, put, del, patch, j, jfetch: fetch, jInstancesDisabled, jRelayViewer, jCrewPeerFolders, jInstanceChatSlots, sessionKeyHeader: _sk }: ClientTransport) {
@@ -231,7 +313,7 @@ export function createInstancesEndpoints({ get, post, put, del, patch, j, jfetch
     // gateway's own `instances_disabled` code, not to the status, so this
     // endpoint's other 403s (a non-owner caller, a Slack-origin request) still
     // journal — they are real authorization failures and a reader needs them.
-    listInstances: () => get('/api/instances').then(jInstancesDisabled) as Promise<{ active: boolean; instances: InstanceView[]; warm_set_cap: number; default_destination?: string; pane_relay?: boolean; sso: SsoStatus }>,
+    listInstances: () => get('/api/instances').then(jInstancesDisabled) as Promise<{ active: boolean; instances: InstanceView[]; runner_chats?: InstanceView[]; warm_set_cap: number; default_destination?: string; pane_relay?: boolean; sso: SsoStatus }>,
     // Remote Crews reachable through the Kiro relay. Its routine refusals (signed out,
     // remote access off, a build that keeps it off) throw but are not journaled.
     // `offDomain`: how many listed Crews the dev relay domain setting alone left out.
@@ -262,8 +344,60 @@ export function createInstancesEndpoints({ get, post, put, del, patch, j, jfetch
     // `env` sends typed values; `fromThisComputer` sends this computer's values for the harness's variables.
     privateServerSetHarnessSignIn: (id: string, harness: string, body: { env: Record<string, string> } | { fromThisComputer: true }) =>
       put('/api/private-servers/' + encodeURIComponent(id) + '/harness-profile/' + encodeURIComponent(harness), body).then(j) as Promise<{ harness: PrivateServerHarnessSignIn }>,
+    // The secrets a server keeps for the person's chats on its runners: never a value back.
+    privateServerSecrets: (id: string) =>
+      get('/api/private-servers/' + encodeURIComponent(id) + '/secrets').then(j) as Promise<{ secrets: ServerSecret[] }>,
+    privateServerSecretCreate: (id: string, secret: NewSecret) =>
+      post('/api/private-servers/' + encodeURIComponent(id) + '/secrets', secret).then(j) as Promise<{ secret: ServerSecret }>,
+    privateServerSecretUpdate: (id: string, secretId: string, change: SecretChange) =>
+      patch('/api/private-servers/' + encodeURIComponent(id) + '/secrets/' + encodeURIComponent(secretId), change).then(j) as Promise<{ secret: ServerSecret }>,
+    privateServerSecretRemove: (id: string, secretId: string) =>
+      del('/api/private-servers/' + encodeURIComponent(id) + '/secrets/' + encodeURIComponent(secretId)).then(j) as Promise<{ removed: boolean }>,
+    // The shared folders on a server you may open (with the pools a folder may live on), and their sessions.
+    privateServerFolders: (id: string) =>
+      get('/api/private-servers/' + encodeURIComponent(id) + '/folders').then(j) as Promise<{ folders: PrivateServerFolder[]; pools: { id: string; name: string }[] }>,
+    privateServerFolderSessions: (id: string, folderId: string) =>
+      get('/api/private-servers/' + encodeURIComponent(id) + '/folders/' + encodeURIComponent(folderId) + '/sessions').then(j) as Promise<{ sessions: PrivateServerFolderSession[] }>,
+    // Copy what others posted to a folder session into the chat that just opened it.
+    privateServerCatchUp: (id: string, folderId: string, sessionId: string, slot: string) =>
+      post('/api/private-servers/' + encodeURIComponent(id) + '/folders/' + encodeURIComponent(folderId) + '/sessions/' + encodeURIComponent(sessionId) + '/catch-up', { slot }).then(j) as Promise<{ added: number }>,
+    // Share a sidebar folder or a chat on a server: which are shared, who with, change, stop.
+    privateServerShares: () =>
+      get('/api/private-servers/shares').then(j) as Promise<{ enabled: boolean; folders: string[]; sessions: string[]; joined?: Record<string, JoinedSession> }>,
+    privateServerTeammateChats: () =>
+      get('/api/private-servers/shares/chats').then(j) as Promise<{ folders: Record<string, TeammateChats> }>,
+    privateServerShare: (kind: ShareKind, id: string) =>
+      get('/api/private-servers/shares/one?kind=' + kind + '&id=' + encodeURIComponent(id)).then(j) as Promise<{ share: SharedOnServer | null }>,
+    privateServerSharePeople: (serverId: string, q: string, signal?: AbortSignal) =>
+      get('/api/private-servers/shares/people?serverId=' + encodeURIComponent(serverId) + '&q=' + encodeURIComponent(q), undefined, signal).then(j) as Promise<{ people: ShareSuggestion[] }>,
+    privateServerSetShare: (body: { kind: ShareKind; id: string; serverId: string; people: PrivateServerFolderShare[] }) =>
+      put('/api/private-servers/shares/one', body).then(j) as Promise<{ share: SharedOnServer }>,
+    privateServerStopShare: (kind: ShareKind, id: string) =>
+      del('/api/private-servers/shares/one?kind=' + kind + '&id=' + encodeURIComponent(id)).then(j) as Promise<{ stopped: boolean }>,
     privateServerRemoveHarnessSignIn: (id: string, harness: string) =>
       del('/api/private-servers/' + encodeURIComponent(id) + '/harness-profile/' + encodeURIComponent(harness)).then(j) as Promise<{ removed: boolean }>,
+    // Whether the server may run this person's own work on this computer (on by default).
+    privateServerDesktopRunner: (id: string) =>
+      get('/api/private-servers/' + encodeURIComponent(id) + '/desktop-runner').then(j) as Promise<PrivateServerDesktopRunner>,
+    privateServerSetDesktopRunner: (id: string, on: boolean) =>
+      put('/api/private-servers/' + encodeURIComponent(id) + '/desktop-runner', { on }).then(j) as Promise<PrivateServerDesktopRunner>,
+    privateServerIdle: (id: string) =>
+      get('/api/private-servers/' + encodeURIComponent(id) + '/idle').then(j) as Promise<PrivateServerIdle>,
+    privateServerSetIdle: (id: string, minutes: number) =>
+      put('/api/private-servers/' + encodeURIComponent(id) + '/idle', { minutes }).then(j) as Promise<PrivateServerIdle>,
+    // Settings > Agent Harness: a harness's account sign-in for remote profiles, kept in this computer's vault.
+    harnessRemoteLogins: () =>
+      get('/api/harness-remote-login').then(j) as Promise<{ harnesses: Record<string, { env: string; signedIn: boolean }> }>,
+    harnessRemoteLoginStart: (harness: string) =>
+      post('/api/harness-remote-login/' + encodeURIComponent(harness), {}).then(j) as Promise<{ login: HarnessRemoteLogin }>,
+    harnessRemoteLoginRead: (harness: string, loginId: string) =>
+      get('/api/harness-remote-login/' + encodeURIComponent(harness) + '/' + encodeURIComponent(loginId)).then(j) as Promise<{ login: HarnessRemoteLogin }>,
+    harnessRemoteLoginCode: (harness: string, loginId: string, code: string) =>
+      post('/api/harness-remote-login/' + encodeURIComponent(harness) + '/' + encodeURIComponent(loginId) + '/code', { code }).then(j) as Promise<{ login: HarnessRemoteLogin }>,
+    harnessRemoteLoginCancel: (harness: string, loginId: string) =>
+      del('/api/harness-remote-login/' + encodeURIComponent(harness) + '/' + encodeURIComponent(loginId)).then(j) as Promise<{ stopped: boolean }>,
+    harnessRemoteLoginForget: (harness: string) =>
+      del('/api/harness-remote-login/' + encodeURIComponent(harness)).then(j) as Promise<{ removed: boolean }>,
     // The server's runner pools this person may use; `off` while runner pools (Session Environments) are off.
     privateServerPools: (id: string) =>
       get('/api/private-servers/' + encodeURIComponent(id) + '/pools').then(j) as Promise<{ pools: SessionEnvironmentProfile[]; off: boolean }>,
@@ -486,4 +620,18 @@ export function createInstancesEndpoints({ get, post, put, del, patch, j, jfetch
   }
 
   return { registryAndTransfer, peerReads }
+}
+
+/** A server runner pool's reading for a chat waiting on it (`private_servers.runner_session`). */
+export interface RunnerAvailability {
+  pool: string
+  runners_online: number
+  capacity: number
+  in_use: number
+  free: number
+  /** The pool starts runners by itself, so none online is not the end of the wait. */
+  autoscales: boolean
+  /** The chat's place in the pool's line; 1 is next. */
+  position: number
+  typical_wait_seconds: number | null
 }

@@ -1,15 +1,18 @@
 /**
- * Runners (administrators only): the machines that serve threads' leases. Static
- * runners, registered by hand, come first, with the examples that register one
- * (`RegisterRunner`); the runner pools that enroll and autoscale their own
- * follow, with the templates that deploy one on ECS, EC2 or Kubernetes
- * (`DeployPool`). A runner opens its own page (`RunnerPage`) for its settings.
+ * Runners (administrators only): the machines that serve threads' leases, in two
+ * views. *Runners* leads with the shared compute (`ComputeGroups`: the named
+ * groups of pools people pick from), then lists the static runners, registered by hand, then the runner
+ * pools that enroll and autoscale their own; a runner opens its own page
+ * (`RunnerPage`) for its settings and labels. *Add runners* (`?view=deploy`)
+ * holds the examples that register a static runner (`RegisterRunner`) and the
+ * templates that deploy a pool on ECS, EC2 or Kubernetes (`DeployPool`).
  */
 import { useEffect, useState, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { motion } from 'framer-motion'
-import { ChevronRight, Cpu, Plus, Server } from 'lucide-react'
-import { Link, useLocation } from 'react-router-dom'
+import { ChevronRight, Plus, Server } from 'lucide-react'
+import { Link, useLocation, useSearchParams } from 'react-router-dom'
+import SegmentedControl from '../../components/SegmentedControl'
 import ErrorNotice from '../../components/ErrorNotice'
 import { useConfirm } from '../../components/ConfirmDialog'
 import { Btn } from '../../components/ui'
@@ -20,11 +23,13 @@ import { i18nT } from '../../i18n/t'
 import { portalApi } from '../api'
 import { notify } from '../notify'
 import { QK, errorText } from '../queries'
-import { POOLS_SECTION, runnerPath } from '../routes'
+import { COMPUTE_SECTION, POOLS_SECTION, runnerPath } from '../routes'
 import { ago, when } from '../time'
+import { ComputeGroups } from '../pools/ComputeGroups'
 import { DeployPool, RegisterRunner } from '../pools/DeployTemplates'
 import { PoolDialog, TokenDialog } from '../pools/PoolDialogs'
 import { PoolPanel } from '../pools/PoolPanel'
+import { labelsInUse } from '../pools/LabelEditor'
 import { factsLabel } from '../pools/poolModel'
 import { isolationLabel } from '../pools/runnerIsolation'
 import type { Pool, Runner } from '../types'
@@ -65,7 +70,8 @@ function RunnerRow({ runner }: { runner: Runner }) {
           {offered.map(i => <Badge key={i} variant="aim" data-testid="runner-isolation">{isolationLabel(i)}</Badge>)}
         </div>
         <div className="mt-1 flex flex-wrap items-center gap-1">
-          {runner.labels.map(l => <Badge key={l} variant="muted">{l}</Badge>)}
+          {(runner.tags ?? []).map(t => <Badge key={t} variant="aim">{t}</Badge>)}
+          {[...new Set([...(runner.pool_labels ?? []), ...runner.labels])].map(l => <Badge key={l} variant="muted">{l}</Badge>)}
           <span className="truncate text-[12px] text-muted" title={when(runner.last_seen_at)}>
             {[kind, runner.last_seen_at ? i18nT('privateCrews.runners.seen', { when: ago(runner.last_seen_at) }) : i18nT('privateCrews.runners.never_seen')]
               .filter(Boolean).join(' · ')}
@@ -83,19 +89,27 @@ function RunnerRow({ runner }: { runner: Runner }) {
   )
 }
 
+type View = 'runners' | 'deploy'
+
 export function RunnersPage() {
   const client = useQueryClient()
   const location = useLocation()
   const runners = useQuery({ queryKey: QK.runners, queryFn: portalApi.listRunners, refetchInterval: 15_000 })
   const pools = useQuery({ queryKey: QK.pools, queryFn: portalApi.listPoolsAdmin, refetchInterval: 15_000 })
   const { confirm, confirmDialog } = useConfirm()
+  // Seeing and editing runners, or adding them: `?view=deploy` opens the second.
+  const [params, setParams] = useSearchParams()
+  const view: View = params.get('view') === 'deploy' ? 'deploy' : 'runners'
+  const setView = (next: View) => setParams(next === 'deploy' ? { view: next } : {}, { replace: true })
   const [editing, setEditing] = useState<Pool | null>(null)
   const [creating, setCreating] = useState(false)
   const [enrolling, setEnrolling] = useState<Pool | null>(null)
+  const [addingGroup, setAddingGroup] = useState(false)
   const removePool = useMutation({
     mutationFn: (pool: Pool) => portalApi.deletePool(pool.id),
     onSuccess: (_v, pool) => {
       void client.invalidateQueries({ queryKey: QK.pools })
+      void client.invalidateQueries({ queryKey: QK.computeGroups })
       notify(i18nT('privateCrews.pools.deleted', { name: pool.name }))
     },
   })
@@ -112,13 +126,14 @@ export function RunnersPage() {
     setCreating(false)
     setEditing(null)
     void client.invalidateQueries({ queryKey: QK.pools })
+    void client.invalidateQueries({ queryKey: QK.computeGroups })
     notify(created ? i18nT('privateCrews.pools.created', { name: pool.name }) : i18nT('privateCrews.pools.saved', { name: pool.name }))
     if (created) setEnrolling(pool)
   }
   const refreshRunners = () => { void client.invalidateQueries({ queryKey: QK.runners }) }
 
   // `/admin/pools` and `#pools` land on the pools section once it has rendered.
-  const toPools = location.hash === `#${POOLS_SECTION}`
+  const toPools = location.hash === `#${POOLS_SECTION}` && view === 'runners'
   const poolsReady = pools.isSuccess
   useEffect(() => {
     if (toPools && poolsReady) document.getElementById(POOLS_SECTION)?.scrollIntoView({ block: 'start' })
@@ -138,11 +153,30 @@ export function RunnersPage() {
     <div className="min-h-0 flex-1 overflow-y-auto pb-8" data-testid="runners-page">
       <PortalPageHeader
         art={ART.runners}
-        icon={<Server />}
         title={i18nT('privateCrews.runners.title')}
         subtitle={i18nT('privateCrews.runners.subtitle_leases')}
       />
       <div className="flex flex-col gap-3 px-4 md:px-6">
+        <div className="flex">
+          <SegmentedControl<View>
+            layoutId="pcs-runners-view"
+            collapse={false}
+            value={view}
+            onChange={setView}
+            ariaLabel={i18nT('privateCrews.runners.title')}
+            segments={[
+              { key: 'runners', label: i18nT('privateCrews.runners.title') },
+              { key: 'deploy', label: i18nT('privateCrews.deploy.tab') },
+            ]}
+          />
+        </div>
+        {view === 'deploy' ? (
+          <div className="flex flex-col gap-3" data-testid="runners-deploy">
+            <RegisterRunner onRegistered={refreshRunners} />
+            {pools.isSuccess && <DeployPool pools={pooled.filter(p => !p.desktop)} />}
+          </div>
+        ) : (
+        <>
         {all.length > 0 && (
           <StatRow
             stats={[
@@ -155,32 +189,45 @@ export function RunnersPage() {
           />
         )}
 
+        <SectionHeading
+          id={COMPUTE_SECTION}
+          title={i18nT('privateCrews.groups.title')}
+          actions={<Btn onClick={() => setAddingGroup(true)} disabled={addingGroup} data-testid="add-group"><Plus className="lucide-inline" aria-hidden="true" />{i18nT('privateCrews.groups.add')}</Btn>}
+        />
+        <ComputeGroups pools={pools.data ?? []} adding={addingGroup} onAdded={() => setAddingGroup(false)} />
+
         <SectionHeading title={i18nT('privateCrews.runners.static_title')} count={runners.isSuccess ? statics.length : undefined} />
         {runners.isPending ? <CardSkeletons count={2} /> : runners.isError ? (
           <ErrorNotice message={errorText(runners.error, i18nT('privateCrews.runners.load_failed'))} noHandoffReason="the portal runs no agent" />
         ) : statics.length === 0 ? (
-          <PortalEmpty art={ART.runners} icon={<Server size={28} />} title={i18nT('privateCrews.runners.empty_title')} body={i18nT('privateCrews.runners.empty_body_static')} testId="static-runners-empty" />
+          <PortalEmpty art={ART.runners} title={i18nT('privateCrews.runners.empty_title')} body={i18nT('privateCrews.runners.empty_body_static')} testId="static-runners-empty" />
         ) : (
           <div data-settings-box="" data-testid="static-runners" className="overflow-hidden rounded-xl border border-border bg-card [&>*]:px-4 [&>*]:py-3 [&>*:not(:first-child)]:border-t [&>*:not(:first-child)]:border-border">
             {statics.map(r => <RunnerRow key={r.id} runner={r} />)}
           </div>
         )}
-        <RegisterRunner onRegistered={refreshRunners} />
 
         <SectionHeading id={POOLS_SECTION} title={i18nT('privateCrews.pools.section_title')} count={pools.isSuccess ? pooled.length : undefined} actions={addPool} />
         <ErrorNotice message={removePool.isError ? errorText(removePool.error, i18nT('privateCrews.pools.delete_failed')) : null} noHandoffReason="the portal runs no agent" />
         {pools.isPending ? <CardSkeletons count={1} /> : pools.isError ? (
           <ErrorNotice message={errorText(pools.error, i18nT('privateCrews.pools.load_failed'))} noHandoffReason="the portal runs no agent" />
         ) : pooled.length === 0 ? (
-          <PortalEmpty art={ART.pools} icon={<Cpu size={28} />} title={i18nT('privateCrews.pools.empty_title')} body={i18nT('privateCrews.pools.empty_body')} testId="pools-empty" />
+          <PortalEmpty art={ART.pools} title={i18nT('privateCrews.pools.empty_title')} body={i18nT('privateCrews.pools.empty_body')} testId="pools-empty" />
         ) : (
           pooled.map((p, i) => (
             <PoolPanel key={p.id} pool={p} index={i} onEdit={() => setEditing(p)} onAddRunners={() => setEnrolling(p)} onDelete={() => { void askDelete(p) }} />
           ))
         )}
-        {pools.isSuccess && <DeployPool pools={pooled} />}
+        </>
+        )}
       </div>
-      <PoolDialog open={creating || editing !== null} pool={editing} onClose={() => { setCreating(false); setEditing(null) }} onSaved={saved} />
+      <PoolDialog
+        open={creating || editing !== null}
+        pool={editing}
+        onClose={() => { setCreating(false); setEditing(null) }}
+        onSaved={saved}
+        suggestions={labelsInUse(runners.data, pools.data)}
+      />
       <TokenDialog pool={enrolling} onClose={() => setEnrolling(null)} onCreated={() => { if (enrolling) void client.invalidateQueries({ queryKey: QK.poolTokens(enrolling.id) }) }} />
       {confirmDialog}
     </div>

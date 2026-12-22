@@ -11,8 +11,7 @@ import { i18nT } from '../i18n/t'
 import { BrandingValueProvider } from '../hooks/useBranding'
 import ErrorNotice from '../components/ErrorNotice'
 import { Btn } from '../components/ui'
-import { brandingFromInfo } from './branding'
-import { applyBrandAccent } from '../whiteLabel/brandAccent'
+import { portalBranding } from './branding'
 import { BootScreen } from './GhostLoader'
 import { errorText, useMe, useServerInfo, useSignOutOnUnauthorized } from './queries'
 import { HOME, POOLS_SECTION, ROUTES } from './routes'
@@ -21,8 +20,9 @@ import { SignInPage } from './pages/SignInPage'
 import { SetupPage } from './pages/SetupPage'
 import { SetPasswordPage } from './pages/SetPasswordPage'
 import { KeysPage } from './pages/KeysPage'
+import { SecretsPage } from './pages/SecretsPage'
 import { MembersPage } from './pages/MembersPage'
-import { MachinesPage } from './pages/MachinesPage'
+import { HomePage } from './pages/HomePage'
 import { RunnersPage } from './pages/RunnersPage'
 import { RunnerPage } from './pages/RunnerPage'
 import { MonitoringPage } from './pages/MonitoringPage'
@@ -39,11 +39,12 @@ function MemberRoutes({ member }: { member: Member }) {
   return (
     <PortalShell member={member}>
       <Routes>
-        <Route path="/" element={<Navigate replace to={HOME} />} />
+        <Route path={ROUTES.home} element={<HomePage member={member} />} />
+        <Route path={ROUTES.machines} element={<Navigate replace to={HOME} />} />
         {/* The Crews pages are gone with hosted Crews: an old link lands home. */}
         <Route path="/crews/*" element={<Navigate replace to={HOME} />} />
-        <Route path={ROUTES.machines} element={<MachinesPage member={member} />} />
         <Route path={ROUTES.keys} element={<KeysPage />} />
+        <Route path={ROUTES.secrets} element={<SecretsPage />} />
         <Route path={ROUTES.members} element={<AdminOnly member={member}><MembersPage self={member} /></AdminOnly>} />
         <Route path={ROUTES.runners} element={<AdminOnly member={member}><RunnersPage /></AdminOnly>} />
         <Route path={`${ROUTES.runners}/:id`} element={<AdminOnly member={member}><RunnerPage /></AdminOnly>} />
@@ -84,9 +85,6 @@ export function PortalApp() {
   const { pathname } = useLocation()
   const productName = info.data?.product_name || getProductName()
 
-  // Until the info answers, the accent the page's meta painted stays.
-  const infoLoaded = info.isSuccess
-  useEffect(() => { if (infoLoaded) applyBrandAccent(info.data?.accent_color) }, [infoLoaded, info.data?.accent_color])
   useEffect(() => { document.title = productName }, [productName])
 
   let screen: ReactNode
@@ -99,5 +97,5 @@ export function PortalApp() {
   else if (!me.data) screen = <SignInPage info={info.data} />
   else screen = <MemberRoutes member={me.data.member} />
 
-  return <BrandingValueProvider value={brandingFromInfo(info.data, productName)}>{screen}</BrandingValueProvider>
+  return <BrandingValueProvider value={portalBranding(productName)}>{screen}</BrandingValueProvider>
 }

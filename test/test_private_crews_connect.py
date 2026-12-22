@@ -100,9 +100,11 @@ async def test_a_client_connects_and_its_token_lists_under_the_person(env: Env) 
     program.token = answer["secret"]
     status, me, _ = await program.get(API_PREFIX + "/me")
     assert status == 200 and me["auth"] == "api_token"
-    status, tokens, _ = await program.get(API_PREFIX + "/tokens")
+    status, tokens, _ = await program.get(API_PREFIX + "/me/tokens")
     assert [t["name"] for t in tokens["tokens"]] == ["Kiro Crew on laptop"]
-    status, _, _ = await program.request("DELETE", API_PREFIX + f"/tokens/{answer['token']['id']}")
+    status, _, _ = await program.request(
+        "DELETE", API_PREFIX + f"/me/tokens/{answer['token']['id']}"
+    )
     assert status == 204
     status, _, _ = await program.get(API_PREFIX + "/me")
     assert status == 401
@@ -113,14 +115,14 @@ async def test_a_code_works_once(env: Env) -> None:
     code = await env.code()
     assert (await env.exchange(code))[0] == 200
     status, answer = await env.exchange(code)
-    assert status == 400 and answer["code"] == "invalid_grant"
+    assert status == 400 and answer["error"]["code"] == "invalid_grant"
 
 
 @pytest.mark.asyncio
 async def test_a_wrong_verifier_spends_the_code(env: Env) -> None:
     code = await env.code()
     status, answer = await env.exchange(code, verifier="w" * 43)
-    assert status == 400 and answer["code"] == "invalid_grant"
+    assert status == 400 and answer["error"]["code"] == "invalid_grant"
     assert (await env.exchange(code))[0] == 400
 
 
@@ -129,7 +131,7 @@ async def test_a_code_expires(env: Env) -> None:
     code = await env.code()
     env.clock.now += CODE_TTL_SECONDS + 1
     status, answer = await env.exchange(code)
-    assert status == 400 and answer["code"] == "invalid_grant"
+    assert status == 400 and answer["error"]["code"] == "invalid_grant"
 
 
 @pytest.mark.asyncio
@@ -228,7 +230,7 @@ async def test_a_disabled_member_gets_no_token(env: Env) -> None:
     member = env.ctx.store.members_by_email("ada@corp.example")[0]
     env.ctx.store.set_member_status(member.id, "disabled")
     status, answer = await env.exchange(code)
-    assert status == 403 and answer["code"] == "member_disabled"
+    assert status == 403 and answer["error"]["code"] == "member_disabled"
 
 
 def test_codes_are_bounded() -> None:
@@ -256,3 +258,37 @@ def test_the_code_shrinks_to_one_line_on_a_phone_instead_of_breaking_anywhere() 
     assert "clamp(18px,6.4vw,26px)" in rule
     assert "break-all" not in rule
     assert "overflow-wrap:anywhere" in rule
+
+
+@pytest.mark.asyncio
+async def test_a_connected_token_is_marked_with_its_platform(env: Env) -> None:
+    code = await env.code(platform="windows")
+    status, answer = await env.exchange(code)
+    assert status == 200, answer
+    assert answer["token"]["source"] == "connect"
+    assert answer["token"]["platform"] == "windows"
+    program = Browser(env.client, origin="")
+    program.token = answer["secret"]
+    _, tokens, _ = await program.get(API_PREFIX + "/me/tokens")
+    assert [(t["source"], t["platform"]) for t in tokens["tokens"]] == [("connect", "windows")]
+
+
+@pytest.mark.asyncio
+async def test_a_platform_the_server_does_not_know_is_dropped(env: Env) -> None:
+    browser = await env.person()
+    status, page, _ = await browser.get("/connect", params=env.params(platform="beos"))
+    assert status == 200 and "beos" not in page
+    code = await env.code(platform="beos")
+    status, answer = await env.exchange(code)
+    assert status == 200, answer
+    assert answer["token"]["source"] == "connect"
+    assert answer["token"]["platform"] is None
+
+
+@pytest.mark.asyncio
+async def test_a_token_made_on_the_keys_page_is_a_key(env: Env) -> None:
+    browser = await env.person()
+    status, answer, _ = await browser.post(API_PREFIX + "/me/tokens", {"name": "ci"})
+    assert status in (200, 201), answer
+    assert answer["token"]["source"] == "key"
+    assert answer["token"]["platform"] is None

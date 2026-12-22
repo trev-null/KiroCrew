@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect } from 'react'
 import { Navigate, useLocation, useNavigate } from 'react-router-dom'
-import { AppWindow, BarChart3, Bell, Brain, Building2, Code, Cpu, Fingerprint, Globe, Info, Keyboard, KeyRound, Link2, MessageSquare, Mic, Paintbrush, Palette, Plug, Server, Settings2, ShieldCheck, Sparkles, SquareMousePointer, Users, Webhook } from 'lucide-react'
+import { AppWindow, BarChart3, Bell, Brain, Code, Cpu, Fingerprint, Globe, Info, Keyboard, KeyRound, Link2, MessageSquare, Mic, Paintbrush, Palette, Plug, Server, Settings2, ShieldCheck, Sparkles, SquareMousePointer, Users, Webhook } from 'lucide-react'
 import { KiroGhostMark } from '../components/KiroGhostMark'
 import { useAppSelector } from '../store'
 import SidePanelLayout from '../components/SidePanelLayout'
@@ -9,8 +9,6 @@ import { useSettingHighlight } from '../hooks/useSettingHighlight'
 import { useRenderedLocationIsCurrent } from '../hooks/useRenderedLocationIsCurrent'
 import { RemoteControlCard } from './settings/RemoteControlCard'
 import { RemoteCrewPanel } from './settings/RemoteCrewPanel'
-import PrivateServersSection from '../components/PrivateServersSection'
-import { usePrivateServers } from '../hooks/usePrivateServers'
 import { useSharedCrewCapabilities, useViewerIsNotOwner } from '../hooks/sharedCrew/useSharedCrew'
 import { sharedCrewPreviewOn } from '../api/sharedCrewUi'
 import { isEmbeddedPane } from '../lib/embedded'
@@ -74,8 +72,6 @@ const BrowserPanel = lazy(() =>
 const SessionEnvironmentsCard = lazy(() =>
   import('./settings/SessionEnvironmentsCard').then(m => ({ default: m.SessionEnvironmentsCard })),
 )
-/** Lazy, beside it: Remote profiles, shown wherever Session Environments is. */
-const RemoteServerEnvironments = lazy(() => import('./settings/RemoteServerEnvironments'))
 /** Lazy: the People tab (connection sources, invites, the people list) is only needed when that tab opens. */
 const PeoplePanel = lazy(() =>
   import('./settings/PeoplePanel').then(m => ({ default: m.PeoplePanel })),
@@ -150,9 +146,6 @@ function buildTabs() {
     { key: 'computer-use', tile: 'var(--tile-indigo)', label: i18nT('settings.tabs.computerUse.label'), icon: <SquareMousePointer className="lucide-inline" />, group: GROUP_SYSTEM },
     { key: 'webhooks', tile: 'var(--tile-orange)', label: i18nT('settings.tabs.webhooks.label'), icon: <Webhook size={16} />, group: GROUP_SYSTEM },
     { key: 'instances', tile: 'var(--tile-gray)', label: i18nT('settings.tabs.instances.label'), icon: <Server size={16} />, group: GROUP_SYSTEM },
-    // The Private Shared Crews servers this gateway connected to: their own entry,
-    // since it is the feature people look for by name.
-    { key: 'private-servers', tile: 'var(--tile-purple)', label: i18nT('components.privateServers.section_title'), icon: <Building2 size={16} />, group: GROUP_SYSTEM },
     { key: 'people', tile: 'var(--tile-teal)', label: i18nT('sharedCrew.settings_tab_label'), icon: <Users size={16} />, group: GROUP_SYSTEM },
     // Owner only: which dashboard components another console may frame.
     { key: 'embedding', tile: 'var(--tile-indigo)', label: i18nT('settings.tabs.embedding.label'), icon: <AppWindow size={16} />, group: GROUP_SYSTEM },
@@ -320,17 +313,13 @@ export default function SettingsPage() {
   // schema hides nothing, so a deep link never lands on a missing tab.
   const kiroSignInOffered = useKiroSignInOffered() !== false
   const { kiroUsageState, kiroAccountEntry } = useKiroAccountReading()
-  // Private servers shows wherever the gateway answers its list (an embedded pane
-  // shows none, as the Remote Crew page's other lists).
-  const privateServers = usePrivateServers(!embedded)
   const allTabs = buildTabs().filter(t =>
     (t.key !== 'webhooks' || webhooksPreview)
     && (t.key !== 'kiro-account' || kiroSignInOffered || kiroAccountEntry)
     && (t.key !== 'session-environments' || sessionEnvironmentsPreview)
     && (t.key !== 'people' || sharedCrewPreview)
     && (t.key !== 'branding' || !notOwner)
-    && (t.key !== 'embedding' || !notOwner)
-    && (t.key !== 'private-servers' || !privateServers.hidden),
+    && (t.key !== 'embedding' || !notOwner),
   )
   // Review nudge: dot on the Security entry while a settings file edited outside
   // the dashboard waits for Apply or Discard there.
@@ -473,7 +462,6 @@ export default function SettingsPage() {
             <PhoneAccessSection />
           </>
         )}
-        {tab === 'private-servers' && <PrivateServersSection />}
         {tab === 'people' && sharedCrewPreview && (
           <Suspense fallback={<ContentSkeleton rows={6} />}>
             <PeoplePanel />
@@ -510,15 +498,6 @@ export default function SettingsPage() {
           <SettingsCard>
             <Suspense fallback={<ContentSkeleton rows={6} />}>
               <SessionEnvironmentsCard />
-            </Suspense>
-          </SettingsCard>
-        )}
-        {/* Remote profiles are an option of Session Environments, not a preview
-            of their own: a connected server, its harness sign-ins and runners. */}
-        {tab === 'session-environments' && sessionEnvironmentsPreview && (
-          <SettingsCard>
-            <Suspense fallback={<ContentSkeleton rows={4} />}>
-              <RemoteServerEnvironments />
             </Suspense>
           </SettingsCard>
         )}

@@ -17,6 +17,7 @@
 import { installSessionExpiryHandler } from './sessionExpirySignal'
 import { ApiError, friendlyErrText, statusErrText, toApiError, AcceptedBodyUnreadable, isPermissionRefusal, withOutageRead } from './apiError'
 import { refreshOnce, __resetRefreshOnceForTests } from './refreshOnce'
+import { isNotSignedIn, noteNotSignedIn } from './signInState'
 import { retryEdgeThrottle } from './edgeThrottleRetry'
 import { holdRead, noteTransportRejection, noteTransportResponse, transportEpoch } from './transportHealth'
 import {
@@ -27,10 +28,10 @@ import {
 import { edgeChallengeMessage, noteEdgeAuthChallenge } from './edgeAuthChallenge'
 import { flattenCrewApiError } from './crewApiError'
 import { AUTH_BANNER_BUTTON_CSS, AUTH_BANNER_CSS } from './authBannerStyles'
-import { announceCallerChange, openCallerChannel } from './callerChannel'
+import { CALLER_CHANGED_EVENT, announceCallerChange, openCallerChannel } from './callerChannel'
 import { isCameraPermissionDenied, qrScanSupported, scanQrCode } from './qrScan'
 import { beginArtifactWrite, endArtifactWrite } from '../lib/artifactWrites'
-import { withDeadline } from '../lib/withDeadline'
+import { withDeadline, type DeadlineOptions } from '../lib/withDeadline'
 import { installApiTransport } from './apiTransport'
 import { isDeadlineError, queryClient, refetchQueriesThatNeverLoaded } from './queryClient'
 import { installDesktopSignInRecovery, rearmDesktopSignIn, signInOrElse, __resetDesktopSignInForTests } from './desktopSignIn'
@@ -75,6 +76,7 @@ import { createChatOrganizationEndpoints } from './client/chatOrganization'
 import { createNotificationsEndpoints } from './client/notifications'
 import { createSubagentsEndpoints } from './client/subagents'
 import { createBackgroundTasksEndpoints } from './client/backgroundTasks'
+import { createRunBackgroundJobsEndpoints } from './client/runBackgroundJobs'
 import { createApprovalsEndpoints } from './client/approvals'
 import { createTaskRunnerEndpoints } from './client/taskRunner'
 import { createWorkflowsEndpoints } from './client/workflows'
@@ -202,6 +204,17 @@ export type {
   PrivateServer,
   PrivateServerInfo,
   PrivateServerHarnessProfile,
+  PrivateServerDesktopRunner,
+  PrivateServerIdle,
+  HarnessRemoteLogin,
+  RunnerAvailability,
+  PrivateServerFolder,
+  PrivateServerFolderSession,
+  PrivateServerFolderShare,
+  SharedOnServer,
+  ShareSuggestion,
+  ShareKind,
+  PrivateServerPerson,
   PrivateServerHarnessSignIn,
   PrivateServerConnectStatus,
 } from './client/instances'
@@ -376,6 +389,10 @@ export function isAuthBannerShown(): boolean {
  * exchange. A consumer that acts on recovery (dropping a stale auth failure)
  * must read the second; a consumer that only mirrors banner presence reads
  * the first.
+ *
+ * A refresh that rotated the session, silent or scheduled, is
+ * `mc-auth-renewed`, emitted by `refreshOnce` itself: with no banner up,
+ * `removeAuthBanner` returns before `mc-auth-recovered`.
  */
 function _emitAuthEvent(
   kind: 'mc-auth-required' | 'mc-auth-cleared' | 'mc-auth-recovered',
@@ -407,6 +424,7 @@ export function removeAuthBanner(): void {
   // hand-off. Deliberately after the stale-owner return above: that denial is not
   // disproved by an unrelated success, and re-asking the hub for it loops forever.
   _embeddedHandoffPosted = false
+  noteNotSignedIn(false)
   if (!_sessionExpiredShown) return
   _sessionExpiredShown = false
   const el = document.getElementById('mc-session-expired')
@@ -598,7 +616,9 @@ function showSessionExpiredBanner(lead?: string): void {
   el.id = 'mc-session-expired'
   el.style.cssText = AUTH_BANNER_CSS
   const b = document.createElement('b')
-  b.textContent = lead ?? i18nT('api.client.session_expired')
+  // Raised once the refresh answered: with no refresh cookie at all nothing expired.
+  b.textContent = lead
+    ?? (isNotSignedIn() ? i18nT('api.client.browser_not_signed_in') : i18nT('api.client.session_expired'))
   const input = document.createElement('input')
   input.type = 'text'
   input.placeholder = i18nT('api.client.paste_token_url_or_raw_token')
@@ -1073,118 +1093,18 @@ function sendResponseAuthRecovery(r: Response): Response {
   return r
 }
 
-export interface SessionEnvironmentProfile {
-  id: string
-  name: string
-  provider: string
-  workdir: string
-  /** Template name, what tells two profiles apart; older gateways omit it. */
-  template?: string
-  /** A runner profile (provider `runner_profile`): its open pools' live load. */
-  capacity?: number
-  load?: number
-  /** Where this person's next chat with it would start, right now. */
-  next?: { placed: boolean; pool: string; runner: string }
-  /** A connected server's runner pool (provider `private_server_pool`): the
-   *  server's name, its runners free now, and the kinds of machine in it. */
-  server?: string
-  free?: number | null
-  machines?: string
-}
-
-export interface RemoteDirListing {
-  root: string
-  path: string
-  entries: { name: string; dir: boolean }[]
-  truncated: boolean
-}
-
-export interface RemoteFileContent {
-  root: string
-  path: string
-  content: string
-  binary: boolean
-  truncated: boolean
-}
-
-export interface RemoteEnvironmentHealth {
-  state: 'running' | 'stopped' | 'unavailable' | 'not_created'
-  workspace?: string
-  workdir?: string
-  error?: string
-  stats?: {
-    arch: string
-    cpus: number
-    load?: number[]
-    memory?: { total_bytes: number; available_bytes: number }
-    disk?: { total_bytes: number; free_bytes: number }
-    uptime_s?: number
-  }
-}
-
-export interface RemoteGitResult {
-  root: string
-  /** False for a non-repository, or a failure accompanied by error_text. */
-  git: boolean
-  output?: string
-  code?: 'git_failed'
-  /** Subprocess failure only; a non-repository or unborn branch is not an error. */
-  error_text?: string
-  truncated?: boolean
-}
-
-/** `withheld`: the 'strict' agent sandbox lends no gateway login to remote sessions.
- *  `unsupported`: a Windows gateway lends no git login to remote sessions yet. */
-export type GitLoginStatus = 'signed_in' | 'not_signed_in' | 'unchecked' | 'withheld' | 'unsupported'
-
-export interface SessionEnvironmentsCheck {
-  coder: { ok: boolean; owner?: string; error?: string }
-  profiles: { id: string; ok: boolean; error?: string }[]
-  /** Per saved Sprites profile: API token saved and accepted. Older gateways omit it. */
-  sprites?: { id: string; ok: boolean; error?: string }[]
-  /** Per saved boxd profile: CLI installed and signed in. Older gateways omit it. */
-  boxd?: { id: string; ok: boolean; error?: string }[]
-  /** Absent from a gateway that predates the git rows. */
-  git?: Record<string, GitLoginStatus>
-}
-
-export interface SessionEnvironmentWorkspace {
-  workspace: string
-  /** Older gateways omit it; those rows are Coder workspaces. */
-  provider?: 'coder' | 'sprites' | 'boxd'
-  slot: string
-  /** The profile the chat is bound to; empty when unknown. */
-  profile?: string
-  state: string
-  template: string
-  created_at: string
-  /** Set once the owning session is archived: when the workspace is deleted. */
-  deletion_due_at: string
-}
-
-/** Provider-neutral stages of a remote session's start, in order. */
-export type SessionEnvironmentStartStage = 'checking' | 'waiting_for_runner' | 'provisioning' | 'connecting' | 'starting_agent'
-
-export interface SlotEnvironment {
-  /** Recorded placement survives a profile being removed or reused. */
-  provider?: string | null
-  profile: string | null
-  profiles: SessionEnvironmentProfile[]
-  /** True once the session has a message: its environment can no longer change. */
-  locked?: boolean
-  /** A runtime in this gateway is attached to the remote workspace. */
-  attached?: boolean
-  /** Set while this session's environment is starting in THIS gateway. */
-  starting?: {
-    stage: SessionEnvironmentStartStage
-    stage_elapsed_s: number
-    elapsed_s: number
-    /** Every stage this start has entered, in order. Older gateways omit it. */
-    entered?: SessionEnvironmentStartStage[]
-    /** The gateway already had this session attached: an engine restart. */
-    reconnect?: boolean
-  } | null
-}
+export type {
+  SessionEnvironmentProfile,
+  RemoteDirListing,
+  RemoteFileContent,
+  RemoteEnvironmentHealth,
+  RemoteGitResult,
+  GitLoginStatus,
+  SessionEnvironmentsCheck,
+  SessionEnvironmentWorkspace,
+  SessionEnvironmentStartStage,
+  SlotEnvironment,
+} from './client/sessionEnvironmentTypes'
 
 /**
  * A non-2xx this endpoint's caller handles itself, identified by the denial it
@@ -1322,6 +1242,14 @@ const SLOT_ENVIRONMENT_NOT_OWNER: BenignDenial = { status: 403, code: 'owner_onl
 const jSlotEnvironment = (r: Response) => parseJson(r, SLOT_ENVIRONMENT_NOT_OWNER)
 
 /**
+ * `GET /api/spawn/{id}/background-jobs` (and the cron list's twin) answering `owner_only`
+ * to a teammate who can see a running run but may not stop it. The list reads it on mount and then
+ * hides itself, so journaling it would file one error report per card. Any other failure
+ * of the list, and every refusal of its Stop, journals normally.
+ */
+const jRunBackgroundJobs = (r: Response) => parseJson(r, SLOT_ENVIRONMENT_NOT_OWNER)
+
+/**
  * The fifth: `GET /api/shared-crew/preview` answering `owner_only` to a caller that is not
  * the dashboard owner. Settings > Developer > Feature Previews reads it on every visit and
  * hides the card on that refusal, so journaling it would file one error report per visit
@@ -1438,8 +1366,9 @@ function withJournaledDeadline<T>(
   outer: AbortSignal | undefined,
   endpoint: string,
   attempt: (signal: AbortSignal) => Promise<T>,
+  options?: DeadlineOptions,
 ): Promise<T> {
-  return withDeadline(ms, outer, attempt).catch((error: unknown) => {
+  return withDeadline(ms, outer, attempt, options).catch((error: unknown) => {
     if (isDeadlineError(error)) {
       // `jfetch` already journals and pins a report when the inner fetch rejects
       // with a TimeoutError, so an attempt that uses `jfetch` arrives here with
@@ -1529,6 +1458,7 @@ function callerMayHaveChanged(): void {
   callerGeneration += 1
   refusedReads.clear()
   resetCrewChatIdCache()
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event(CALLER_CHANGED_EVENT))
 }
 
 /**
@@ -1704,8 +1634,12 @@ installApiTransport({
 // `./kiroUsageTypes`; `KiroAccountModal`, `api/kiroUsage.ts` and
 // `./client/telemetry` read them from this module.
 export type {
+  KiroAddOnCredits,
+  KiroAddOnCreditsPayload,
   KiroBonusCreditGrant,
   KiroBonusCreditGrantPayload,
+  KiroCreditPool,
+  KiroCreditPoolPayload,
   KiroCreditUsage,
   KiroUsageBar,
   KiroUsagePackPayload,
@@ -1731,6 +1665,7 @@ const transport: ClientTransport = {
   jfetch,
   jCrewBoard,
   jSlotEnvironment,
+  jRunBackgroundJobs,
   jSharedCrewPreview,
   jMembers,
   jApps,
@@ -1777,6 +1712,7 @@ const chatOrganization = createChatOrganizationEndpoints(transport)
 const notifications = createNotificationsEndpoints(transport)
 const subagents = createSubagentsEndpoints(transport)
 const backgroundTasks = createBackgroundTasksEndpoints(transport)
+const runBackgroundJobs = createRunBackgroundJobsEndpoints(transport)
 const approvals = createApprovalsEndpoints(transport)
 const taskRunner = createTaskRunnerEndpoints(transport)
 const workflows = createWorkflowsEndpoints(transport)
@@ -1897,6 +1833,7 @@ export const api = {
   ...chat.composerAutocomplete,
   ...subagents.spawned,
   ...backgroundTasks.backgroundTasks,
+  ...runBackgroundJobs.runBackgroundJobs,
   ...approvals.requests,
   ...system.logs,
   ...taskRunner.runs,

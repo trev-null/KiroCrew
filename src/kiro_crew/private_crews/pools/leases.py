@@ -5,6 +5,14 @@ is placed at once when a runner is free (:mod:`.placement`), else it waits and
 every pass of :class:`LeaseService` tries again; a lease no runner of any pool
 could ever meet is refused as ``unsatisfiable`` instead of waiting forever.
 
+Waiting leases are served first come, first served: oldest ``requested_at``
+first. A new request (or a resumed parked lease) that finds a runner free first
+lets every older lease waiting on any of its pools try, oldest first, and takes
+what is left, so a slot freed between two sweeps goes to the lease that has
+waited longest, not to whoever asks next. A waiting lease no free runner can
+meet (another OS, labels, a per-person cap) holds nothing back: younger leases
+that do fit are placed past it.
+
 Placed, the server queues ``lease_start`` for the runner (the runner work
 queue) and the lease is ``starting`` until the runner reports it
 up, then ``active``. Released, a lease is ``held`` for its hold (the pool's
@@ -17,6 +25,11 @@ into its hold; a lease on a runner gone longer than :data:`RUNNER_LOST_SECONDS`
 fails (``runner_lost``). Ending queues ``lease_end``. An ``aux`` lease ends with
 the lease it hangs off.
 
+Ending for good (not a release into a hold) applies the pool's ``cleanup``: by
+default the runner purges every container and volume the lease ran, and in an
+autoscaled pool the runner is retired: it takes no other lease, exits once
+idle, and its token stops working, so the next lease gets a fresh machine.
+
 In a pool with ``snapshots.enabled`` an expired hold saves instead of ending:
 the lease is ``saving`` while its runner packs the folder into an encrypted
 snapshot (:mod:`.snapshots`), then ``parked`` on no runner for the pool's
@@ -24,7 +37,13 @@ snapshot (:mod:`.snapshots`), then ``parked`` on no runner for the pool's
 snapshot restored; a lease that had been restored and loses its runner parks
 from that snapshot instead of failing.
 
-The loop runs as the database's leader (one server process of several).
+A chat's lease on a cloud sandbox whose pool suspends (:mod:`.suspend`) goes the
+same way without a snapshot: at the end of its hold the sandbox is paused at its
+provider and the lease ``parked`` on it, and resuming brings that sandbox back.
+
+The loop runs as the database's leader (one server process of several). Time no
+server led it (stopped, crashed, asleep) counts against no lease or runner
+(:mod:`.leadership`).
 Contract: ``docs/system-specs/modules/private-crews.md``
 section 4, Runner pools.
 """
@@ -36,12 +55,21 @@ import contextlib
 import logging
 import secrets
 from dataclasses import dataclass
-from typing import Any, Optional, Sequence
+from typing import Any, Iterable, Optional, Sequence
 
 from kiro_crew.private_crews import ids
 from kiro_crew.private_crews.context import ServerContext
-from kiro_crew.private_crews.pools import model, runner_settings, snapshots, transfers
-from kiro_crew.private_crews.pools.placement import Candidate, Plan, PoolView, plan
+from kiro_crew.private_crews.pools import (
+    compute_groups,
+    fork_leases,
+    model,
+    runner_settings,
+    snapshots,
+    suspend,
+    transfers,
+)
+from kiro_crew.private_crews.pools.leadership import Leadership
+from kiro_crew.private_crews.pools.placement import Candidate, Plan, PoolView, plan, plan_balanced
 from kiro_crew.private_crews.pools.store_execs import LeaseExec
 from kiro_crew.private_crews.pools.store_pools import (
     LEASE_ACTIVE,
@@ -61,6 +89,7 @@ from kiro_crew.private_crews.pools.store_pools import (
     RunnerLease,
 )
 from kiro_crew.private_crews.store import GRANTEE_GROUP, GRANTEE_MEMBER, Member, Runner
+from kiro_crew.private_crews.store_runners import STATUS_RETIRED
 from kiro_crew.private_servers import lease_stream_contract
 
 logger = logging.getLogger(__name__)
@@ -71,6 +100,8 @@ SWEEP_SECONDS = 5.0
 ONLINE_SECONDS = 90.0
 #: A placed lease whose runner has been gone this long fails as ``runner_lost``.
 RUNNER_LOST_SECONDS = 600.0
+#: How long a retired runner's row stays, so the scaler sees it and ends its machine.
+RETIRED_KEEP_SECONDS = 900.0
 LEADER_NAME = "lease-sweeper"
 LEADER_TTL_SECONDS = 30.0
 
@@ -84,6 +115,7 @@ LEASE_ACTIONS = (
     ACTION_LEASE_START,
     ACTION_LEASE_END,
     ACTION_LEASE_SAVE,
+    suspend.ACTION_LEASE_SUSPEND,
     ACTION_LEASE_EXEC,
     ACTION_LEASE_STREAM,
 )
@@ -118,7 +150,8 @@ class LeaseError(Exception):
 
 @dataclass(frozen=True)
 class Requested:
-    """A new lease, its plan, and the exec secret a gateway attaches with (shown once)."""
+    """A new lease, its plan, and the secret working in it takes (``lease_access``), shown
+    once; ``""`` for a lease asked for without one."""
 
     lease: RunnerLease
     plan: Plan
@@ -134,11 +167,30 @@ def pool_settings(pool: Pool) -> model.PoolSettings:
         return model.PoolSettings()
 
 
-def admits(store: Any, pool: Pool, settings: model.PoolSettings, member: Member) -> bool:
-    """Whether ``member`` may place leases on ``pool``: named, in a named group, or everyone."""
+def admits(
+    store: Any,
+    pool: Pool,
+    settings: model.PoolSettings,
+    member: Member,
+    *,
+    shared: Optional[set[str]] = None,
+) -> bool:
+    """Whether ``member`` may place leases on ``pool``.
+
+    An admin may use every pool. A pool is shared through the compute groups
+    that hold it (:mod:`.compute_groups`; ``shared`` is
+    :func:`~.compute_groups.shared_pool_ids` when the caller has it). The
+    desktops' pool is no group's: it keeps its own rule (named, in a named
+    group, or everyone), since each desktop takes only its own member's work.
+    """
     if not member.is_active:
         return False
-    if settings.everyone or member.is_admin:
+    if member.is_admin:
+        return True
+    if pool.id != store.desktop_pool_id():
+        found = compute_groups.shared_pool_ids(store, member) if shared is None else shared
+        return pool.id in found
+    if settings.everyone:
         return True
     named = {(m.grantee_type, m.grantee) for m in store.pool_members(pool.id)}
     if (GRANTEE_MEMBER, member.id) in named:
@@ -156,7 +208,14 @@ class LeaseService:
         self.streams: Any = None
         self.sessions: Any = None
         self.queue = queue
-        self.holder = "leases-" + secrets.token_hex(6)
+        self.suspender = suspend.Suspender(self)
+        self.lead = Leadership(
+            ctx,
+            LEADER_NAME,
+            "leases-" + secrets.token_hex(6),
+            LEADER_TTL_SECONDS,
+            on_lapse=ctx.store.give_back_lease_time,
+        )
         self._wake = asyncio.Event()
         self._task: Optional[asyncio.Task[None]] = None
         self._closing = False
@@ -164,7 +223,7 @@ class LeaseService:
         self._exec_waiters: dict[str, asyncio.Event] = {}
 
     # -- reading ---------------------------------------------------------------------------
-    def _online(self, runner: Runner) -> bool:
+    def online(self, runner: Runner) -> bool:
         return runner.status == "active" and self.ctx.clock() - runner.last_seen_at <= (
             ONLINE_SECONDS
         )
@@ -172,9 +231,17 @@ class LeaseService:
     def views(self, member: Member, pool_ids: Sequence[str]) -> list[PoolView]:
         """Placement's view of ``pool_ids`` for ``member``, in order (runs under the store)."""
         store = self.ctx.store
-        runners = [r for r in store.runners() if r.pool_id]
+        # A desktop runner is its member's own computer: no one else's lease goes there.
+        # A copied sandbox's runner is its own lease's (``fork_leases.plan_on_copy``).
+        reserved = set(store.fork_runners().values())
+        runners = [
+            r
+            for r in store.runners()
+            if r.pool_id and (not r.owner_id or r.owner_id == member.id) and r.id not in reserved
+        ]
         lease_load = store.runner_lease_load()
         person = store.person_lease_load(member.id)
+        shared = compute_groups.shared_pool_ids(store, member)
         out: list[PoolView] = []
         for pool_id in pool_ids:
             pool = store.pool(pool_id)
@@ -185,7 +252,8 @@ class LeaseService:
                 _candidate(
                     r,
                     used=lease_load.get(r.id, 0),
-                    online=self._online(r),
+                    online=self.online(r),
+                    pool_labels=settings.labels,
                 )
                 for r in runners
                 if r.pool_id == pool.id and r.status == "active"
@@ -195,7 +263,7 @@ class LeaseService:
                     id=pool.id,
                     name=pool.name,
                     settings=settings,
-                    admits=admits(store, pool, settings, member),
+                    admits=admits(store, pool, settings, member, shared=shared),
                     runners=members,
                     person_load=person.get(pool.id, {}).get("all", 0),
                     cursor=pool.cursor,
@@ -204,6 +272,25 @@ class LeaseService:
         return out
 
     # -- requests --------------------------------------------------------------------------
+    def expand(
+        self, member: Member, asked: Sequence[str], need: model.Requires
+    ) -> tuple[tuple[str, ...], model.Requires, frozenset[str], int]:
+        """``asked`` with each compute group opened into its pools (runs under the store).
+
+        Returns the pools, ``need`` tightened with the kind a split group's
+        choice asks for, the pools only a group brought, and the tightest idle
+        release the groups named allow (0 when none sets one).
+        """
+        try:
+            opened = compute_groups.expand(self.ctx.store, member, asked)
+        except compute_groups.TargetError as exc:
+            raise LeaseError(exc.status, exc.code, str(exc)) from None
+        try:
+            need = need.tighten(opened.requires)
+        except model.PoolError as exc:
+            raise LeaseError(400, "invalid_requires", str(exc)) from None
+        return opened.pools, need, opened.from_groups, opened.max_idle_minutes
+
     async def request(
         self,
         member: Member,
@@ -212,8 +299,10 @@ class LeaseService:
         pools: Sequence[str],
         requires: object = None,
         hold_minutes: Optional[int] = None,
+        idle_minutes: Optional[int] = None,
         label: str = "",
         parent_id: str = "",
+        with_secret: bool = True,
     ) -> Requested:
         if kind not in LEASE_KINDS or kind == "crew":
             raise LeaseError(400, "invalid_kind", "kind is workspace or aux")
@@ -231,9 +320,40 @@ class LeaseService:
             tuple(pools),
             need,
             hold_minutes,
+            idle_minutes,
             label[:MAX_LABEL],
             parent_id,
+            with_secret,
         )
+
+    async def fork(
+        self,
+        member: Member,
+        source_id: str,
+        *,
+        hold_minutes: Optional[int] = None,
+        idle_minutes: Optional[int] = None,
+        label: str = "",
+    ) -> Requested:
+        """A new workspace lease on a copy of ``source_id``'s sandbox (:mod:`.fork_leases`).
+
+        The caller has checked that the request holds the source's secret.
+        """
+
+        def begin() -> Requested:
+            exec_secret = ids.new_secret(ids.LEASE_EXEC_PREFIX)
+            lease = fork_leases.begin(
+                self,
+                member,
+                source_id,
+                hold_minutes=hold_minutes,
+                idle_minutes=idle_minutes,
+                label=label[:MAX_LABEL],
+                exec_secret=exec_secret,
+            )
+            return Requested(lease, self._try_place(lease, member), exec_secret)
+
+        return await self.ctx.store.call(begin)
 
     def _request(
         self,
@@ -242,14 +362,31 @@ class LeaseService:
         pools: tuple[str, ...],
         need: model.Requires,
         hold_minutes: Optional[int],
+        idle_minutes: Optional[int],
         label: str,
         parent_id: str,
+        with_secret: bool,
     ) -> Requested:
         store = self.ctx.store
+        balance = any(compute_groups.is_target(p) for p in pools)
+        pools, need, from_groups, idle_cap = self.expand(member, pools, need)
         found = [store.pool(p) for p in pools]
         missing = [p for p, pool in zip(pools, found) if pool is None]
         if missing:
             raise LeaseError(404, "pool_not_found", f"No pool {missing[0]}.")
+        if kind == LEASE_AUX and from_groups:
+            # A group's pools that lend no runner to threads are left out of a
+            # borrow, not refused; a pool named outright is checked below.
+            kept = [
+                (p, pool)
+                for p, pool in zip(pools, found)
+                if p not in from_groups or (pool is not None and pool_settings(pool).aux_enabled)
+            ]
+            if not kept:
+                raise LeaseError(
+                    403, "aux_disabled", "No pool in this group lends runners to threads."
+                )
+            pools, found = tuple(p for p, _ in kept), [pool for _, pool in kept]
         first = found[0]
         assert first is not None
         settings = pool_settings(first)
@@ -281,9 +418,13 @@ class LeaseService:
                         " Release one first.",
                     )
         views = self.views(member, pools)
-        result = plan(views, need)
+        result = plan_balanced(views, need) if balance else plan(views, need)
         if result.unsatisfiable:
-            first_step = result.steps[0]
+            # A group may lead with a pool that has no runner to name what is missing.
+            first_step = next(
+                (s for s in result.steps if s.missing and s.missing != "a runner"),
+                result.steps[0],
+            )
             if all(s.outcome == "not_member" for s in result.steps):
                 raise LeaseError(403, "not_member", "You are not a member of any of these pools.")
             raise LeaseError(
@@ -294,7 +435,11 @@ class LeaseService:
                 + ".",
                 plan=result.to_public(),
             )
-        exec_secret = ids.new_secret(ids.LEASE_EXEC_PREFIX)
+        if result.placed:
+            # A group holds pools with rules of their own: the one it lands on sets them.
+            landed = store.pool(result.pool)
+            settings = pool_settings(landed) if landed is not None else settings
+        exec_secret = ids.new_secret(ids.LEASE_EXEC_PREFIX) if with_secret else ""
         lease = store.create_lease(
             kind=kind,
             owner_id=member.id,
@@ -304,17 +449,24 @@ class LeaseService:
             parent_id=parent_id if kind == LEASE_AUX else "",
             label=label,
             hold_minutes=model.hold_minutes(settings, hold_minutes),
-            idle_minutes=settings.idle_minutes,
+            # The pool's, a group's and the person's own: the shortest one set.
+            idle_minutes=model.tightest_idle(settings.idle_minutes, idle_cap, idle_minutes or 0),
             exec_secret=exec_secret,
+            balance=balance,
         )
         self.ctx.audit(member, "lease.request", lease.id, kind=kind, pools=list(pools))
-        placed = self._place(lease, member, result) if result.placed else None
-        return Requested(placed or lease, result, exec_secret)
+        if result.placed:
+            result = self._place_in_turn(lease, member, result)
+        return Requested(store.runner_lease(lease.id) or lease, result, exec_secret)
 
     def _place(self, lease: RunnerLease, member: Member, result: Plan) -> Optional[RunnerLease]:
         """Put ``lease`` on the runner ``result`` chose; ``None`` if another writer moved it."""
         store = self.ctx.store
         now = self.ctx.clock()
+        runner = store.runner(result.runner)
+        if runner is not None and runner.owner_id and runner.owner_id != lease.owner_id:
+            # Placement never offers another member's desktop; this is the backstop.
+            return None
         placed = store.update_lease(
             lease.id,
             expect=(LEASE_WAITING,),
@@ -330,7 +482,6 @@ class LeaseService:
             store.set_pool_cursor(result.pool, result.cursor)
         store.record_wait(result.pool, lease.class_key, lease.kind, now - lease.requested_at)
         payload: dict[str, Any] = {"lease_id": lease.id, "kind": lease.kind, "owner": member.id}
-        runner = store.runner(result.runner)
         if runner is not None:
             # Which of the isolations the admin offers this runner for the lease runs in.
             try:
@@ -358,7 +509,10 @@ class LeaseService:
         return await self.ctx.store.call(self._release, lease.id, actor, hold)
 
     def _release(self, lease_id: str, actor: Member | str, hold: bool) -> RunnerLease:
-        """Release into the lease's hold, or end it when it has none or the cap is reached."""
+        """Release into the lease's hold, or end it when it has none or the cap is reached.
+
+        A chat in a cloud sandbox that suspends is suspended instead of ended.
+        """
         store = self.ctx.store
         lease = store.runner_lease(lease_id)
         if lease is None:
@@ -367,14 +521,17 @@ class LeaseService:
             return lease
         if lease.state == LEASE_HELD:
             return lease
-        if lease.state != LEASE_ACTIVE or not hold or lease.hold_minutes <= 0:
+        if lease.state != LEASE_ACTIVE or not hold:
             return self._end(lease, END_RELEASED, actor)
+        # A sandbox being copied is held until it is, then suspended or ended by the sweep.
+        copying = self.suspender.being_copied(lease)
+        if lease.hold_minutes <= 0 and not copying:
+            return self.suspender.begin(lease, actor) or self._end(lease, END_RELEASED, actor)
         pool = store.pool(lease.pool_id)
         settings = pool_settings(pool) if pool else model.PoolSettings()
         held = store.person_lease_load(lease.owner_id).get(lease.pool_id, {}).get("held", 0)
-        if settings.hold.per_person and held >= settings.hold.per_person:
-            ended = self._end(lease, END_RELEASED, actor)
-            return ended
+        if settings.hold.per_person and held >= settings.hold.per_person and not copying:
+            return self.suspender.begin(lease, actor) or self._end(lease, END_RELEASED, actor)
         until = self.ctx.clock() + lease.hold_minutes * 60
         moved = store.update_lease(
             lease.id, expect=(LEASE_ACTIVE,), state=LEASE_HELD, hold_until=until
@@ -383,41 +540,69 @@ class LeaseService:
         self.wake()
         return moved or lease
 
-    async def set_hold(self, lease: RunnerLease, minutes: int, actor: Member | str) -> RunnerLease:
-        return await self.ctx.store.call(self._set_hold, lease.id, minutes, actor)
+    async def update(
+        self,
+        lease: RunnerLease,
+        actor: Member | str,
+        *,
+        hold_minutes: Optional[int] = None,
+        label: Optional[str] = None,
+    ) -> RunnerLease:
+        return await self.ctx.store.call(self._update, lease.id, actor, hold_minutes, label)
 
-    def _set_hold(self, lease_id: str, minutes: int, actor: Member | str) -> RunnerLease:
-        """Change how long the lease is held once released (or, if held, from now)."""
+    def _update(
+        self,
+        lease_id: str,
+        actor: Member | str,
+        hold_minutes: Optional[int],
+        label: Optional[str],
+    ) -> RunnerLease:
+        """Change what a live lease's owner may change: how long it is held once
+        released (or, if held, from now) and its label."""
         store = self.ctx.store
         lease = store.runner_lease(lease_id)
         if lease is None or not lease.live:
             raise LeaseError(404, "not_found", "No such live lease.")
-        pool = store.pool(lease.pool_id or lease.pools[0])
-        settings = pool_settings(pool) if pool else model.PoolSettings()
-        if not 0 <= minutes <= settings.hold.max_minutes:
-            raise LeaseError(
-                400,
-                "invalid_hold",
-                f"A hold here is 0 to {settings.hold.max_minutes} minutes.",
-            )
-        fields: dict[str, Any] = {"hold_minutes": minutes}
-        if lease.state == LEASE_HELD:
-            fields["hold_until"] = self.ctx.clock() + minutes * 60
+        fields: dict[str, Any] = {}
+        if hold_minutes is not None:
+            pool = store.pool(lease.pool_id or lease.pools[0])
+            settings = pool_settings(pool) if pool else model.PoolSettings()
+            if not 0 <= hold_minutes <= settings.hold.max_minutes:
+                raise LeaseError(
+                    400,
+                    "invalid_hold",
+                    f"A hold here is 0 to {settings.hold.max_minutes} minutes.",
+                )
+            fields["hold_minutes"] = hold_minutes
+            if lease.state == LEASE_HELD:
+                fields["hold_until"] = self.ctx.clock() + hold_minutes * 60
+        if label is not None:
+            fields["label"] = label[:MAX_LABEL]
+        if not fields:
+            return lease
         updated = store.update_lease(lease.id, expect=LEASE_LIVE, **fields)
-        self.ctx.audit(actor, "lease.hold_set", lease.id, minutes=minutes)
+        if hold_minutes is not None:
+            self.ctx.audit(actor, "lease.hold_set", lease.id, minutes=hold_minutes)
         return updated or lease
 
     async def resume(self, lease: RunnerLease, actor: Member | str) -> RunnerLease:
         return await self.ctx.store.call(self._resume, lease.id, actor)
 
     def _resume(self, lease_id: str, actor: Member | str) -> RunnerLease:
-        """Take a held lease back on its own runner, so its disk is where it left it."""
+        """Take a held lease back on its own runner, so its disk is where it left it.
+
+        A parked one comes back from its snapshot, or in the sandbox it was
+        suspended in; one still being suspended comes back once that is done.
+        """
         store = self.ctx.store
         lease = store.runner_lease(lease_id)
         if lease is None or not lease.live:
             raise LeaseError(404, "not_found", "No such live lease.")
         if lease.state == LEASE_PARKED:
-            return self._unpark(lease, actor)
+            return self.suspender.resume(lease, actor) or self._unpark(lease, actor)
+        if lease.state == LEASE_SAVING:
+            self.suspender.want(lease)
+            return lease
         if lease.state != LEASE_HELD:
             return lease
         resumed = store.update_lease(
@@ -448,18 +633,89 @@ class LeaseService:
             return store.runner_lease(lease.id) or lease
         member = store.member(lease.owner_id)
         if member is not None:
-            self._try_place(waiting, member)
+            self._place_in_turn(waiting, member)
         self.wake()
         return store.runner_lease(lease.id) or waiting
 
     def _try_place(self, lease: RunnerLease, member: Member) -> Plan:
+        fork = fork_leases.waiting_fork(self, lease)
+        if fork is not None:
+            on_copy = fork_leases.plan_on_copy(self, lease, fork)
+            if on_copy.placed:
+                self._place(lease, member, on_copy)
+            return on_copy
         try:
             need = model.parse_requires(lease.requires)
         except model.PoolError:
             need = model.Requires()
-        result = plan(self.views(member, lease.pools), need)
+        views = self.views(member, lease.pools)
+        result = plan_balanced(views, need) if lease.balance else plan(views, need)
         if result.placed:
             self._place(lease, member, result)
+        return result
+
+    def _place_in_turn(
+        self, lease: RunnerLease, member: Member, result: Optional[Plan] = None
+    ) -> Plan:
+        """Place the waiting ``lease`` after every older lease that could take its runner.
+
+        ``result`` is a plan already made for it; it is taken as is when no older
+        lease waits on any pool the lease could reach. Otherwise those leases
+        try first, oldest first, and ``lease`` is planned again on what is left.
+        """
+        ahead = self._waiting_ahead(lease)
+        if result is not None and result.placed and not ahead:
+            self._place(lease, member, result)
+            return result
+        for other in ahead:
+            self._place_waiting(other)
+        return self._try_place(lease, member)
+
+    def _waiting_ahead(self, lease: RunnerLease) -> list[RunnerLease]:
+        """The waiting leases older than ``lease`` that compete for its runners, oldest first.
+
+        A runner serves one pool, so two leases compete when they share a pool,
+        and through a chain of shared pools: an older lease that shares a pool
+        with one that shares a pool with ``lease`` keeps its turn on both.
+        """
+        mine = (lease.requested_at, lease.id)
+        older = [
+            other
+            for other in self.ctx.store.runner_leases(states=(LEASE_WAITING,), limit=1000)
+            if other.id != lease.id and (other.requested_at, other.id) < mine
+        ]
+        reach = set(lease.pools)
+        kept: set[str] = set()
+        grew = True
+        while grew:
+            grew = False
+            for other in older:
+                if other.id not in kept and reach.intersection(other.pools):
+                    kept.add(other.id)
+                    reach.update(other.pools)
+                    grew = True
+        return [other for other in older if other.id in kept]
+
+    def _place_waiting(self, lease: RunnerLease) -> Optional[Plan]:
+        """One waiting lease's turn: placed, refused, ended, or told what it waits on.
+
+        ``None`` when the lease was ended without a plan (its owner or a pool is gone).
+        """
+        store = self.ctx.store
+        member = store.member(lease.owner_id)
+        if member is None or not member.is_active:
+            self._end(lease, END_CANCELLED, "leases")
+            return None
+        if any(store.pool(p) is None for p in lease.pools):
+            self._end(lease, END_POOL_REMOVED, "leases")
+            return None
+        result = self._try_place(lease, member)
+        if result.unsatisfiable:
+            self._end(lease, "unsatisfiable", "leases", failed=True)
+        elif not result.placed:
+            waiting_on = ", ".join(f"{s.pool}: {s.outcome}" for s in result.steps)
+            if waiting_on != lease.detail:
+                store.update_lease(lease.id, expect=(LEASE_WAITING,), detail=waiting_on)
         return result
 
     # -- commands ----------------------------------------------------------------------------
@@ -594,6 +850,13 @@ class LeaseService:
         settings = pool_settings(pool) if pool else None
         return settings if settings is not None and settings.snapshots else None
 
+    def save_if_on(self, held: RunnerLease) -> bool:
+        """Snapshot a held lease whose hold is over; False when its pool keeps none."""
+        if self._snapshots_on(held) is None:
+            return False
+        self._save(held)
+        return True
+
     def _save(self, lease: RunnerLease) -> None:
         """Ask the lease's runner to snapshot its folder before the runner lets it go."""
         store = self.ctx.store
@@ -642,6 +905,17 @@ class LeaseService:
             raise LeaseError(404, "not_found", "No such lease.")
         return self._end(lease, reason, actor)
 
+    def end_failed(self, lease: RunnerLease, reason: str, detail: str) -> RunnerLease:
+        """End ``lease`` as failed, saying why (runs under the store)."""
+        lease = self.ctx.store.update_lease(lease.id, detail=detail) or lease
+        return self._end(lease, reason, "leases", failed=True)
+
+    def finish(
+        self, lease: RunnerLease, reason: str, actor: Member | str, *, failed: bool = False
+    ) -> RunnerLease:
+        """End ``lease`` for good (runs under the store)."""
+        return self._end(lease, reason, actor, failed=failed)
+
     def _end(
         self, lease: RunnerLease, reason: str, actor: Member | str, *, failed: bool = False
     ) -> RunnerLease:
@@ -658,9 +932,10 @@ class LeaseService:
         )
         if ended is None:
             return store.runner_lease(lease.id) or lease
+        # Its sandbox, if one was ever suspended for it, is killed on the next pass.
+        store.delete_suspension(lease.id)
         if lease.runner_id and lease.state in LEASE_PLACED and reason != END_RUNNER_LOST:
-            store.enqueue_work(lease.runner_id, lease.id, ACTION_LEASE_END, {"lease_id": lease.id})
-            self.queue.notify(lease.runner_id)
+            self._queue_end(lease, lease.runner_id)
         if failed:
             store.bump_counter("pcs_lease_failures_total", lease.pool_id, reason)
             if reason == END_SNAPSHOT_FAILED:
@@ -676,6 +951,46 @@ class LeaseService:
             self._end(child, END_PARENT_ENDED, actor)
         self.wake()
         return ended
+
+    def _queue_end(self, lease: RunnerLease, runner_id: str) -> None:
+        """Tell ``runner_id`` the lease is done there for good, with the pool's cleanup.
+
+        Only an end for good comes here: a release into a hold keeps the runner
+        and its folder. ``purge`` asks the runner to remove every container and
+        volume the lease ran, not only its folder; a pool that retires runners
+        also retires this one (:meth:`_retire`).
+        """
+        store = self.ctx.store
+        pool = store.pool(lease.pool_id) if lease.pool_id else None
+        settings = pool_settings(pool) if pool else model.PoolSettings()
+        payload: dict[str, Any] = {"lease_id": lease.id}
+        if settings.cleanup.purge:
+            payload["purge"] = True
+        store.enqueue_work(runner_id, lease.id, ACTION_LEASE_END, payload)
+        self.queue.notify(runner_id)
+        if pool is not None and settings.retires_runners:
+            self._retire(runner_id, pool, lease.id)
+
+    def _retire(self, runner_id: str, pool: Pool, lease_id: str) -> None:
+        """Serve no other lease on the runner; it exits once idle and the sweep retires it.
+
+        Only a runner an autoscaler started: one enrolled into ``pool`` that is no
+        member's desktop and not one of the static pool's hand-registered runners,
+        which nothing would replace.
+        """
+        store = self.ctx.store
+        runner = store.runner(runner_id)
+        if (
+            runner is None
+            or runner.retiring
+            or runner.desktop
+            or runner.ephemeral
+            or runner.pool_id != pool.id
+            or pool.id == store.static_pool_id()
+        ):
+            return
+        if store.set_runner_retiring(runner_id):
+            self.ctx.audit("leases", "runner.retire", runner_id, pool=pool.id, lease=lease_id)
 
     # -- the runner's side -------------------------------------------------------------------
     def on_report(
@@ -702,8 +1017,7 @@ class LeaseService:
             newest = saved[-1].id if saved else ""
             if ok and lease.state == LEASE_SAVING and snapshots.ready(self.ctx, newest):
                 # The folder goes with the runner's slot; the snapshot is what stays.
-                store.enqueue_work(runner_id, lease.id, ACTION_LEASE_END, {"lease_id": lease.id})
-                self.queue.notify(runner_id)
+                self._queue_end(lease, runner_id)
                 self._park(lease, newest, "")
             elif lease.state == LEASE_SAVING:
                 self._end(
@@ -713,8 +1027,12 @@ class LeaseService:
                     failed=True,
                 )
             return
+        if action == suspend.ACTION_LEASE_SUSPEND:
+            self.suspender.on_report(lease, ok, detail)
+            return
         if action == ACTION_LEASE_START:
             if ok:
+                self.suspender.on_started(lease.id)
                 store.update_lease(
                     lease.id,
                     expect=(LEASE_STARTING,),
@@ -735,7 +1053,9 @@ class LeaseService:
     def sweep(self) -> dict[str, int]:
         """End expired holds, hold idle leases, fail lost ones, place waiting ones.
 
-        Also removes spent ephemeral runners once they have gone quiet.
+        Also removes spent ephemeral runners once they have gone quiet. A lease
+        whose runner is not back since the server started is left as it is until
+        the runner returns or is lost.
 
         Runs under the store. What it did, by kind, for the caller's log and tests.
         """
@@ -748,7 +1068,11 @@ class LeaseService:
             runner = runners.get(lease.runner_id)
             gone = runner is None or runner.status != "active"
             if not gone and runner is not None:
-                gone = now - runner.last_seen_at > RUNNER_LOST_SECONDS
+                gone = self.lead.unseen(runner.last_seen_at) > RUNNER_LOST_SECONDS
+                if self.lead.awaits(runner.last_seen_at, RUNNER_LOST_SECONDS):
+                    continue
+            if gone and self.suspender.excuses(lease, now):
+                continue
             if gone:
                 restorable = (
                     lease.state in (LEASE_ACTIVE, LEASE_HELD)
@@ -761,10 +1085,10 @@ class LeaseService:
                 lost_runners[lease.runner_id] = lease.pool_id
                 did["lost"] += 1
             elif lease.state == LEASE_HELD and lease.hold_until and lease.hold_until <= now:
+                if self.suspender.being_copied(lease):
+                    continue
                 store.bump_counter("pcs_holds_expired_total", lease.pool_id)
-                if self._snapshots_on(lease) is not None:
-                    self._save(lease)
-                else:
+                if self.suspender.begin(lease, "leases") is None and not self.save_if_on(lease):
                     self._end(lease, END_HOLD_EXPIRED, "leases")
                 did["expired"] += 1
             elif (
@@ -778,37 +1102,55 @@ class LeaseService:
             store.bump_counter("pcs_runners_lost_total", pool_id)
         for lease in store.runner_leases(states=(LEASE_PARKED,), limit=10000):
             if lease.parked_until and lease.parked_until <= now:
-                self._end(lease, END_SNAPSHOT_EXPIRED, "leases")
+                suspended = store.suspension(lease.id) is not None
+                reason = suspend.END_SUSPEND_EXPIRED if suspended else END_SNAPSHOT_EXPIRED
+                self._end(lease, reason, "leases")
                 did["expired"] += 1
         busy = store.runner_lease_load()
+        asleep = self.suspender.runner_ids()
         for runner in runners.values():
             # A spent ephemeral runner exits after its lease; its row goes once it is quiet.
             if (
                 runner.ephemeral
                 and runner.draining
                 and not busy.get(runner.id)
-                and now - runner.last_seen_at > ONLINE_SECONDS
+                and runner.id not in asleep
+                and self.lead.unseen(runner.last_seen_at) > ONLINE_SECONDS
+                and not self.lead.awaits(runner.last_seen_at, RUNNER_LOST_SECONDS)
             ):
                 store.delete_runner(runner.id)
                 did["retired"] += 1
+        did["retired"] += self._sweep_retiring(runners.values(), busy)
+        # Oldest first: the line a waiting lease's ``availability.position`` reports.
         for lease in store.runner_leases(states=(LEASE_WAITING,), limit=1000):
-            member = store.member(lease.owner_id)
-            if member is None or not member.is_active:
-                self._end(lease, END_CANCELLED, "leases")
-                continue
-            if any(store.pool(p) is None for p in lease.pools):
-                self._end(lease, END_POOL_REMOVED, "leases")
-                continue
-            result = self._try_place(lease, member)
-            if result.placed:
+            result = self._place_waiting(lease)
+            if result is not None and result.placed:
                 did["placed"] += 1
-            elif result.unsatisfiable:
-                self._end(lease, "unsatisfiable", "leases", failed=True)
-            else:
-                waiting_on = ", ".join(f"{s.pool}: {s.outcome}" for s in result.steps)
-                if waiting_on != lease.detail:
-                    store.update_lease(lease.id, expect=(LEASE_WAITING,), detail=waiting_on)
         return did
+
+    def _sweep_retiring(self, runners: Iterable[Runner], busy: dict[str, int]) -> int:
+        """Retire each retiring runner gone idle; forget retired ones the scaler has had.
+
+        Idle is no placed lease and no work it has not reported (its ``lease_end``
+        above all), or unseen past :data:`RUNNER_LOST_SECONDS`.
+        """
+        store = self.ctx.store
+        open_work = store.runners_with_open_work()
+        retired = 0
+        for runner in runners:
+            if runner.status == STATUS_RETIRED:
+                if self.lead.unseen(runner.last_seen_at) > RETIRED_KEEP_SECONDS:
+                    store.delete_runner(runner.id)
+                continue
+            if not runner.retiring or busy.get(runner.id):
+                continue
+            lost = self.lead.unseen(runner.last_seen_at) > RUNNER_LOST_SECONDS
+            if runner.id in open_work and not lost:
+                continue
+            if store.retire_runner(runner.id):
+                self.ctx.audit("leases", "runner.retired", runner.id, pool=runner.pool_id)
+                retired += 1
+        return retired
 
     # -- the loop ----------------------------------------------------------------------------
     def wake(self) -> None:
@@ -829,17 +1171,19 @@ class LeaseService:
                 await task
         store = self.ctx.store
         with contextlib.suppress(Exception):
-            await store.call(store.release_leader, LEADER_NAME, self.holder)
+            await store.call(self.lead.release)
+
+    async def tick(self) -> None:
+        """One turn of the loop: sweep, if this process leads."""
+        store = self.ctx.store
+        if await store.call(self.lead.hold):
+            await store.call(self.sweep)
 
     async def run(self) -> None:
-        store = self.ctx.store
         while not self._closing:
             self._wake.clear()
             try:
-                if await store.call(
-                    store.hold_leader, LEADER_NAME, self.holder, LEADER_TTL_SECONDS
-                ):
-                    await store.call(self.sweep)
+                await self.tick()
             except asyncio.CancelledError:
                 raise
             except Exception:  # noqa: BLE001 - one bad sweep never ends the loop
@@ -848,11 +1192,15 @@ class LeaseService:
                 await asyncio.wait_for(self._wake.wait(), timeout=SWEEP_SECONDS)
 
 
-def _candidate(runner: Runner, *, used: int, online: bool) -> Candidate:
-    """Placement's view of ``runner``: its slots and the isolations it is offered for.
+def _candidate(
+    runner: Runner, *, used: int, online: bool, pool_labels: tuple[str, ...] = ()
+) -> Candidate:
+    """Placement's view of ``runner``: its slots, labels and the isolations it is offered for.
 
     The offered isolations ride in the facts placement matches (``isolations``),
     added here from the admin's settings, never from what the runner reports.
+    Its labels are its own, its pool's and the tags its facts give it
+    (``model.system_tags``).
     """
     offered = runner_settings.offered_isolations(runner.info, runner.settings)
     return Candidate(
@@ -861,11 +1209,16 @@ def _candidate(runner: Runner, *, used: int, online: bool) -> Candidate:
         capacity=runner_settings.effective_capacity(runner.capacity, offered),
         used=used,
         online=online,
-        labels=runner.labels,
+        labels=effective_labels(runner, pool_labels),
         facts={**runner.facts, "isolations": offered},
         weight=_weight(runner),
         draining=runner.draining,
     )
+
+
+def effective_labels(runner: Runner, pool_labels: tuple[str, ...] = ()) -> tuple[str, ...]:
+    """Every label a lease can ask ``runner`` for: its own, its pool's and its facts' tags."""
+    return tuple(sorted({*runner.labels, *pool_labels, *model.system_tags(runner.facts)}))
 
 
 def _weight(runner: Runner) -> int:

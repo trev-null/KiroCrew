@@ -89,6 +89,9 @@ _STRICT_INTERNAL_API_PATHS = frozenset(
         # caller's attested session, so a dashboard cookie must not reach them.
         "/api/private-servers/runner-targets",
         "/api/private-servers/runner-run",
+        # The ``server_secrets`` tool's gateway leg, for the same callers: it changes the
+        # secrets the person keeps on a connected server. The dashboard has its own routes.
+        "/api/private-servers/chat-secrets",
         # The ``permissions`` tool's gateway leg (``slack.permission_cards``). MCP-only:
         # it posts a role or permission card for the caller's attested session, so a
         # dashboard cookie must not reach it. No browser caller.
@@ -96,7 +99,15 @@ _STRICT_INTERNAL_API_PATHS = frozenset(
         # The ``pinned_memory`` tool's gateway leg. MCP-only: it changes the
         # pinned memory of the caller's attested session. No browser caller.
         "/api/pinned-memory",
-        # Computer use: the live-view (PiP) frame ingress. STRICT for the same
+        # The ``memory_rate`` tool's gateway leg. MCP-only: it writes a verdict on a
+        # memory of the caller's own store, and the dashboard never rates. No
+        # browser caller.
+        "/api/memory/rate",
+        # The ``submit_result`` tool's gateway leg: it keeps the result of the
+        # caller's own ``json_schema`` turn (``handlers/crew_api_turn_result.py``).
+        # MCP-only, for the attested session. No browser caller.
+        "/api/crew-api/turn-result",
+        # Computer use: the live-view frame ingress. STRICT for the same
         # reason as ``invoke`` — its body is a frame of the operator's own desktop
         # and its only caller is this gateway's own capture thread, so no browser
         # ever posts to it. The handler re-asserts loopback itself because a
@@ -248,6 +259,11 @@ _STRICT_INTERNAL_API_PATHS = frozenset(
         # dashboard ingests via its own cookie-authed knowledge routes. Same
         # wiring class as "/api/notifications/agent" above.
         "/api/knowledge/agent-document",
+        # The knowledge tools' reader scope and a bot's removal of its own
+        # source. MCP-only; each handler re-asserts ``internal_auth`` and reads
+        # the caller's bot from its session, never from the request.
+        "/api/knowledge/agent-scope",
+        "/api/knowledge/agent-remove-source",
         "/api/mcp/servers",
         # Session control -- the three routes behind the session_create /
         # session_stop / session_read_message MCP tools.
@@ -262,6 +278,11 @@ _STRICT_INTERNAL_API_PATHS = frozenset(
         # and the handler's own internal_auth re-assert then refuses it -- the
         # tool is unreachable in production while handler-level tests still pass.
         "/api/session-control/create",
+        # A runner's session host handing its chat to the chat's own gateway in the
+        # same lease (``handlers.runner_host``). No browser calls it.
+        "/api/runner-host/adopt",
+        # The same host asking whether that gateway still has work going.
+        "/api/runner-host/activity",
         "/api/session-control/fork",
         "/api/session-control/stop",
         "/api/session-control/end-wait",

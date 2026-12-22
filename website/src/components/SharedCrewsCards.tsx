@@ -71,7 +71,7 @@ interface RowRefusal { text: string; code?: string }
 
 /** One openable Crew row: the Crew's name, a status line, and an Open mark. The
  *  whole row is the Open button. Shared by the Kiro relay's rows below and a
- *  private server's rows (`PrivateServersSection`), so both read the same. */
+ *  private server's rows, so both read the same. */
 export function CrewOpenRow({ name, online, live = online, statusText, status, mark, typeLabel, ownWindowMark, onOpen, testId = 'shared-crew-row', detail, busy = false, children }: {
   name: string
   /** Openable now; a row that isn't stays focusable and its tooltip says why. */

@@ -13,8 +13,9 @@ from typing import Any
 
 import aiohttp
 import pytest
-from private_crews_pool_helpers import LINUX, World, enroll_token, pool_of, world
+from private_crews_pool_helpers import LINUX, World, enroll_token, lease_secret, pool_of, world
 
+from kiro_crew.private_crews.ids import new_lease_id
 from kiro_crew.private_crews.pools.leases import PARKED_LOST_DETAIL
 from kiro_crew.private_crews.pools.scaler import Scaler, ScalerError
 from kiro_crew.private_crews.pools.scaler import main as scaler_main
@@ -36,6 +37,7 @@ from kiro_crew.private_crews.sandboxes.runner_pool_agent import (
     protection_for,
     run_lease_command,
 )
+from kiro_crew.private_crews.sandboxes.session_host import HOST_DIR
 
 
 class RecordingProtection:
@@ -65,7 +67,7 @@ def _agent(w: World, state_dir: Path, token: str, **kw: Any) -> RunnerAgent:
 async def _lease(w: World, pool_id: str) -> dict[str, Any]:
     status, body, _ = await w.ada.post("/api/v1/leases", {"kind": "workspace", "pools": [pool_id]})
     assert status == 201, body
-    return dict(body["lease"])
+    return {**body["lease"], "secret": lease_secret(body)}
 
 
 @pytest.mark.asyncio
@@ -124,7 +126,7 @@ async def test_an_ephemeral_runner_serves_one_lease_and_writes_no_token(tmp_path
             assert agent._done()
 
         # Gone quiet, its row is removed; the waiting lease stays for the next runner.
-        w.clock.now += 300
+        w.pass_time(300)
         assert w.leases.sweep()["retired"] == 1
         assert w.ctx.store.runner(agent.runner_id) is None
         _s, body, _ = await w.ada.get(f"/api/v1/leases/{second['id']}")
@@ -140,7 +142,7 @@ async def test_a_poll_that_asks_rotates_the_token_and_saves_it(tmp_path: Path) -
         async with aiohttp.ClientSession() as http:
             await agent.register(http)
             before = agent._runner_token
-            w.clock.now += 25 * 3600
+            w.pass_time(25 * 3600)
             await agent.cycle(http, wait=0)
             stored = RunnerState(tmp_path / "state").load(agent.server)
             assert stored is not None and stored[1] == agent._runner_token != before
@@ -170,6 +172,70 @@ async def test_the_first_stop_drains_a_busy_runner_and_it_exits_once_idle(
             assert agent._done()
         agent.stop()
         assert agent._stopping.is_set()
+
+
+@pytest.mark.asyncio
+async def test_a_runner_started_again_after_draining_itself_takes_work(tmp_path: Path) -> None:
+    """A stop that drained it, then a kill and a start (a service restart): it serves again."""
+    async with world(tmp_path) as w:
+        pool = await pool_of(w, everyone=True)
+        token = await enroll_token(w, pool["id"])
+        first = _agent(w, tmp_path / "state", token["secret"])
+        async with aiohttp.ClientSession() as http:
+            await first.register(http)
+            await _lease(w, pool["id"])
+            await first.cycle(http, wait=0)
+            first.stop()
+            await first.cycle(http, wait=0)
+            runner_id = first.runner_id
+            assert w.ctx.store.runner(runner_id).draining
+            again = _agent(w, tmp_path / "state", token["secret"])
+            await again.register(http)
+            await again.cycle(http, wait=0)
+            assert not w.ctx.store.runner(runner_id).draining
+            await again.cycle(http, wait=0)
+            assert not w.ctx.store.runner(runner_id).draining
+
+
+@pytest.mark.asyncio
+async def test_a_drain_an_admin_set_outlives_a_restart(tmp_path: Path) -> None:
+    async with world(tmp_path) as w:
+        pool = await pool_of(w, everyone=True)
+        token = await enroll_token(w, pool["id"])
+        first = _agent(w, tmp_path / "state", token["secret"])
+        async with aiohttp.ClientSession() as http:
+            await first.register(http)
+            await first.cycle(http, wait=0)
+            status, _b, _h = await w.admin.post(
+                f"/api/v1/admin/runners/{first.runner_id}/drain", {}
+            )
+            assert status == 204
+            again = _agent(w, tmp_path / "state", token["secret"])
+            await again.register(http)
+            await again.cycle(http, wait=0)
+            assert w.ctx.store.runner(first.runner_id).draining
+
+
+@pytest.mark.asyncio
+async def test_a_restarted_runner_serves_its_held_chats_again(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A chat lease outlives its runner's restart; its session host comes back with it."""
+    async with world(tmp_path) as w:
+        pool = await pool_of(w, everyone=True)
+        token = await enroll_token(w, pool["id"])
+        agent = _agent(w, tmp_path / "state", token["secret"])
+        chat, step = new_lease_id(), new_lease_id()
+        # What the runner left: the chat's folder holds its host's records, a step's does not.
+        (agent.workspaces.path(chat) / HOST_DIR).mkdir(parents=True)
+        agent.workspaces.path(step).mkdir(parents=True)
+        started: list[str] = []
+        monkeypatch.setattr(RunnerAgent, "_start_host", lambda self, lid, http: started.append(lid))
+        async with aiohttp.ClientSession() as http:
+            await agent.register(http)
+            await agent.cycle(http, wait=0)
+            await agent.cycle(http, wait=0)
+        assert started == [chat]
 
 
 def test_a_lease_folder_is_named_by_a_lease_id_only(tmp_path: Path) -> None:
@@ -274,7 +340,7 @@ async def test_an_expired_hold_saves_parks_and_a_resume_restores_the_folder(
             (folder / "notes.txt").write_text("keep me", encoding="utf-8")
             await w.ada.post(path + "/release", {})
 
-            w.clock.now += 11 * 60
+            w.pass_time(11 * 60)
             await agent.cycle(http, wait=0)  # stays seen
             w.leases.sweep()
             _s, body, _ = await w.ada.get(path)
@@ -297,7 +363,7 @@ async def test_an_expired_hold_saves_parks_and_a_resume_restores_the_folder(
             assert (folder / "notes.txt").read_text(encoding="utf-8") == "keep me"
 
             # Its runner goes quiet: a restored lease parks from its snapshot again.
-            w.clock.now += 601
+            w.pass_time(601)
             w.leases.sweep()
             _s, body, _ = await w.ada.get(path)
             assert body["lease"]["state"] == "parked"
@@ -344,13 +410,14 @@ async def test_a_command_runs_in_the_lease_folder_and_reports_its_output(
                     "command": "echo hi > made.txt; pwd; echo ${KIROCREW_PRIVATE_CREWS_RUNNER_TOKEN:-none}; exit 3",
                     "wait_seconds": 0,
                 },
+                headers=lease["secret"],
             )
             assert status == 202 and body["exec"]["state"] == "queued"
             exec_id = body["exec"]["id"]
             await agent.cycle(http, wait=0)  # claims it; it runs in the background
             for _ in range(50):
                 await agent.cycle(http, wait=0)
-                _s, got, _ = await w.ada.get(f"{path}/{exec_id}")
+                _s, got, _ = await w.ada.get(f"{path}/{exec_id}", headers=lease["secret"])
                 if got["exec"]["state"] != "queued":
                     break
             done = got["exec"]
@@ -361,12 +428,14 @@ async def test_a_command_runs_in_the_lease_folder_and_reports_its_output(
 
             # A held lease wakes for a command; an ended one takes none.
             await w.ada.post(f"/api/v1/leases/{lease['id']}/release", {})
-            status, body, _ = await w.ada.post(path, {"command": "true", "wait_seconds": 0})
+            status, body, _ = await w.ada.post(
+                path, {"command": "true", "wait_seconds": 0}, headers=lease["secret"]
+            )
             assert status == 202
             await w.ada.request("DELETE", f"/api/v1/leases/{lease['id']}")
-            _s, got, _ = await w.ada.get(f"{path}/{body['exec']['id']}")
+            _s, got, _ = await w.ada.get(f"{path}/{body['exec']['id']}", headers=lease["secret"])
             assert got["exec"]["state"] == "failed"
-            status, body, _ = await w.ada.post(path, {"command": "true"})
+            status, body, _ = await w.ada.post(path, {"command": "true"}, headers=lease["secret"])
             assert status == 409 and body["error"]["code"] == "lease_not_running"
 
 
@@ -422,6 +491,7 @@ def test_a_contained_command_mounts_only_its_folder(tmp_path: Path) -> None:
     assert argv[:3] == ["/usr/bin/docker", "run", "--rm"]
     assert ["-v", f"{tmp_path}:/workspace"] == argv[argv.index("-v") : argv.index("-v") + 2]
     assert "--cap-drop" in argv and argv[-4:] == ["builder:1", "/bin/sh", "-c", "make"]
-    env = lease_command_env(tmp_path, "l-abc")
-    assert env["HOME"] == str(tmp_path) and env["KIROCREW_LEASE_ID"] == "l-abc"
+    folder = tmp_path / "l-abc" / "work"
+    env = lease_command_env(folder, "l-abc")
+    assert env["HOME"] == str(folder) and env["KIROCREW_LEASE_ID"] == "l-abc"
     assert not any("TOKEN" in k for k in env)

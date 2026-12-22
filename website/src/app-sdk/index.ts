@@ -90,7 +90,7 @@ const WS_SLOT_SCOPED_EVENTS = new Set([
   // Chat content
   'chat_chunk', 'chat_thinking', 'chat_status', 'chat_message', 'chat_done',
   'chat.turn.completed',
-  'chat_segment', 'chat_append', 'chat_message_update', 'chat_variant_switch',
+  'chat_segment', 'chat_append', 'chat_message_update', 'chat_variant_switch', 'chat_rows_added',
   'chat.side_result', 'chat.thread_reply', 'heartbeat', 'context_usage',
   // Tool / queue
   'tool_call', 'tool_result',
@@ -761,7 +761,7 @@ export type { AppWebOriginReason, AppWebOriginStatus } from './webOrigin'
 // The App Kit seam level; an app feature-detects the seams above by it.
 export { APP_SDK_LEVEL } from './sdkLevel'
 
-// The project a `contributes.projectWidgets` widget is drawn on (level 60).
+// The project a `contributes.projectWidgets` widget is drawn on (level 105).
 export { useProjectSpace } from './projectSpace'
 export type { AppProjectSpace, AppProjectSpaceRepo } from './projectSpace'
 // Keep the routed page running, hidden, while the app is busy (level 16).

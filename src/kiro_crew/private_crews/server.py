@@ -136,11 +136,8 @@ def frame_ancestors(config: ServerConfig) -> str:
 
 
 def content_security_policy(config: ServerConfig) -> str:
-    images = "'self' data:"
-    if config.branding.logo_origin:
-        images += f" {config.branding.logo_origin}"
     return (
-        f"default-src 'self'; img-src {images}; object-src 'none'; base-uri 'self'; "
+        f"default-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'self'; "
         f"frame-ancestors {frame_ancestors(config)}"
     )
 
@@ -194,6 +191,8 @@ def build_context(config: ServerConfig, *, clock: Callable[[], float] = time.tim
     try:
         # Every hand-registered runner serves the static runners' pool.
         store.ensure_static_pool()
+        # Compute is shared through groups; the first start shares it all as Default.
+        store.ensure_default_compute_group()
         ctx.config = settings.build(ctx, config)
     except BaseException:
         store.close()

@@ -1,17 +1,23 @@
 /**
- * Settings → Session Environments → Remote profiles: run chats on a Private
- * Shared Crews server.
+ * Settings → Session Environments → Kiro Crew Server: the Private Shared Crews
+ * servers this gateway connected to, and the one place they are managed.
+ * Rendered by the Provider choice of `SessionEnvironmentsCard`, so only while
+ * the Session Environments preview is on.
  *
- * A remote profile is one server you signed in to, shown by its address with who
- * you are signed in as under it, and the harness sign-ins its
- * runners use for your chats (`PrivateServerHarnessSignIns`), so a chat on that
- * server needs nothing else from you. There is always a Default profile: with no
- * server yet it opens on the sign-in steps, in place, so there is nothing to add
- * first. Sign-in, Connect again and New profile all open in the page
- * (`ConnectPrivateServerDialog` inline), never over it. Which people and shared
- * folders may use a server's runners is decided with the shared folder, not here.
+ * One card per server you signed in to, shown by its address with who you are
+ * signed in as under it, with whether that server may run your own work on
+ * this computer (`PrivateServerDesktopRunner`). There is no profile to build: the card shows whether
+ * your own setup (the agent sign-ins in Settings → Agent Harness) is shared with
+ * that server, one switch, and which harnesses that covers
+ * (`PrivateServerHarnessSignIns`), then the secrets its chats start with
+ * (`PrivateServerSecrets`). With no server yet the section opens on the
+ * sign-in steps, in place, so there is nothing to add first. Sign-in, Connect
+ * again and Connect a server all open in the page (`ConnectPrivateServerDialog`
+ * inline), never over it. Sharing is not here: a folder or a chat is shared from
+ * its own right-click Share (`ShareDialog`), and folders others shared show in
+ * the sidebar's sessions list (`chat-sidebar/sharedRows`).
  */
-import { useState, type ReactNode } from 'react'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Plus, RefreshCw, Server, Unplug } from 'lucide-react'
@@ -22,11 +28,14 @@ import {
 import { fmtNumber } from '../../i18n/format'
 import ConnectPrivateServerDialog, { ServerMark } from '../../components/ConnectPrivateServerDialog'
 import PrivateServerHarnessSignIns from '../../components/PrivateServerHarnessSignIns'
+import PrivateServerDesktopRunner from '../../components/PrivateServerDesktopRunner'
+import PrivateServerIdle from '../../components/PrivateServerIdle'
+import PrivateServerSecrets from '../../components/PrivateServerSecrets'
 import { useConfirm } from '../../components/ConfirmDialog'
 import ErrorNotice from '../../components/ErrorNotice'
-import { Badge, Btn, PanelSectionHeader } from '../../components/ui'
+import { Btn, PanelSectionHeader } from '../../components/ui'
 
-/** A profile is named by its server's address (`localhost:8443`), not by what
+/** A server is named by its address (`localhost:8443`), not by what
  *  the server calls itself: two servers may share a product name. */
 function serverHost(server: PrivateServer): string {
   try { return new URL(server.url).host } catch { return server.url }
@@ -66,17 +75,7 @@ function ServerRunners({ server }: { server: PrivateServer }) {
   )
 }
 
-function ProfileTitle({ isDefault, children }: { isDefault: boolean; children?: ReactNode }) {
-  const { t } = useTranslation()
-  return (
-    <div className="flex flex-wrap items-center gap-2">
-      {children}
-      {isDefault && <Badge variant="muted" className="!font-body" data-testid="remote-profile-default">{t('sessionEnvironments.remoteServer.default')}</Badge>}
-    </div>
-  )
-}
-
-function ServerProfile({ server, isDefault }: { server: PrivateServer; isDefault: boolean }) {
+function ServerCard({ server }: { server: PrivateServer }) {
   const { t } = useTranslation()
   const queryClient = useQueryClient()
   const { confirm, confirmDialog } = useConfirm()
@@ -103,9 +102,7 @@ function ServerProfile({ server, isDefault }: { server: PrivateServer; isDefault
       <div className="flex flex-wrap items-center gap-3">
         <ServerMark name={host} />
         <div className="min-w-0 flex-1 basis-[12rem]">
-          <ProfileTitle isDefault={isDefault}>
-            <span className="text-sm font-medium text-text-strong break-words" data-testid="remote-server-address">{host}</span>
-          </ProfileTitle>
+          <span className="text-sm font-medium text-text-strong break-words" data-testid="remote-server-address">{host}</span>
           {who && <div className="text-[12px] text-muted truncate">{t('components.privateServers.signed_in_as_who', { who })}</div>}
         </div>
         <div className="flex items-center gap-2 ml-auto">
@@ -124,7 +121,10 @@ function ServerProfile({ server, isDefault }: { server: PrivateServer; isDefault
       )}
       {server.signedIn && (
         <>
+          <PrivateServerDesktopRunner serverId={server.id} />
+          <PrivateServerIdle serverId={server.id} />
           <PrivateServerHarnessSignIns serverId={server.id} serverName={host} />
+          <PrivateServerSecrets serverId={server.id} serverName={host} />
           <ServerRunners server={server} />
         </>
       )}
@@ -147,20 +147,19 @@ export default function RemoteServerEnvironments() {
   const empty = servers.length === 0 && !error
   const newButton = !empty && !adding && (
     <Btn onClick={() => setAdding(true)} data-testid="remote-server-add">
-      <Plus className="lucide-inline" /> {t('sessionEnvironments.remoteServer.newProfile')}
+      <Plus className="lucide-inline" /> {t('components.privateServers.connect_button')}
     </Btn>
   )
   return (
     <section aria-label={t('sessionEnvironments.remoteServer.title')} className="space-y-3" data-testid="remote-server-environments">
-      <PanelSectionHeader label={t('sessionEnvironments.remoteServer.title')} count={Math.max(servers.length, 1)} trailing={newButton || undefined} />
+      <PanelSectionHeader label={t('sessionEnvironments.remoteServer.title')} count={servers.length} trailing={newButton || undefined} />
       {error ? <ErrorNotice variant="inline" message={t('components.privateServers.list_failed')} askAgent /> : null}
       {empty && (
         <div className="space-y-3 rounded-lg border border-border p-3" data-testid="remote-profile-empty">
-          <span className="text-sm font-medium text-text-strong">{t('sessionEnvironments.remoteServer.default')}</span>
           <ConnectPrivateServerDialog inline hideCancel onClose={() => {}} />
         </div>
       )}
-      {servers.map((s, i) => <ServerProfile key={s.id} server={s} isDefault={i === 0} />)}
+      {servers.map(s => <ServerCard key={s.id} server={s} />)}
       {adding && (
         <div className="space-y-3 rounded-lg border border-border p-3" data-testid="remote-profile-new">
           <ConnectPrivateServerDialog inline onClose={() => setAdding(false)} />

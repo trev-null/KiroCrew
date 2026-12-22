@@ -9,7 +9,16 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from private_crews_pool_helpers import ADMIN, LINUX, MAC, enroll_token, pool_of, world
+from private_crews_pool_helpers import (
+    ADMIN,
+    LINUX,
+    MAC,
+    default_group,
+    enroll_token,
+    pool_of,
+    share_with,
+    world,
+)
 
 from kiro_crew.private_crews.pools import model
 from kiro_crew.private_crews.pools.placement import (
@@ -132,26 +141,30 @@ async def test_a_lease_is_placed_started_held_resumed_and_ended(tmp_path: Path) 
         runner = await w.enroll(token["secret"], "linux-1", LINUX)
         assert runner["pool_id"] == pool["id"] and runner["runner_token"].startswith("pcr_")
 
-        # Ada is not a member yet.
+        # The new pool joins Default, which an admin narrows so Ada is not in it yet.
+        group = await default_group(w)
+        assert group["all_pools"] and pool["id"] in [p["id"] for p in group["pools"]]
+        await share_with(w, group["id"], everyone=False)
         status, body, _ = await w.ada.post(
             "/api/v1/leases", {"kind": "workspace", "pools": [pool["id"]]}
         )
         assert status == 403 and body["error"]["code"] == "not_member"
-        me = w.ctx.store.members_by_email("ada@corp.example")[0]
-        status, _b, _h = await w.admin.request(
-            "PATCH",
-            f"/api/v1/admin/pools/{pool['id']}",
-            json_body={"members": [{"type": "member", "id": me.id}]},
+        status, body, _ = await w.ada.post(
+            "/api/v1/leases", {"kind": "workspace", "pools": [group["id"]]}
         )
-        assert status == 200
+        assert status == 404 and body["error"]["code"] == "pool_not_found"
+        me = w.ctx.store.members_by_email("ada@corp.example")[0]
+        await share_with(w, group["id"], members=[{"type": "member", "id": me.id}])
 
-        _s, listed, _ = await w.ada.get("/api/v1/pools")
-        assert [p["id"] for p in listed["pools"]] == [pool["id"]]
-        assert listed["pools"][0]["targets"][0]["label"] == "x86_64 · Linux"
-        assert "settings" not in listed["pools"][0]
+        # Ada is offered the group, not the pool, and its one kind of runner unsplit.
+        _s, listed, _ = await w.ada.get("/api/v1/compute")
+        assert [(p["id"], p["name"]) for p in listed["choices"]] == [(group["id"], "Default")]
+        assert listed["choices"][0]["targets"][0]["label"] == "x86_64 · Linux"
+        assert listed["choices"][0]["group"] == {"id": group["id"], "name": "Default"}
+        assert "settings" not in listed["choices"][0]
 
         status, body, _ = await w.ada.post(
-            "/api/v1/leases", {"kind": "workspace", "pools": [pool["id"]], "label": "my thread"}
+            "/api/v1/leases", {"kind": "workspace", "pools": [group["id"]], "label": "my thread"}
         )
         assert status == 201, body
         lease = body["lease"]
@@ -180,7 +193,7 @@ async def test_a_lease_is_placed_started_held_resumed_and_ended(tmp_path: Path) 
         _s, body, _ = await w.ada.post(path + "/resume")
         assert body["lease"]["state"] == "active"
         _s, body, _ = await w.ada.post(path + "/release", {})
-        w.clock.now += 31 * 60
+        w.pass_time(31 * 60)
         assert (await w.poll(runner["runner_token"]))["work"] == []  # the runner stays seen
         # The background loop may sweep first; either way the hold has expired once.
         w.leases.sweep()
@@ -189,9 +202,14 @@ async def test_a_lease_is_placed_started_held_resumed_and_ended(tmp_path: Path) 
         work = (await w.poll(runner["runner_token"]))["work"]
         assert [i["action"] for i in work] == ["lease_end"]
     actions = [e.action for e in w.ctx.store.audit_entries()]
-    assert {"pool.create", "runner.enroll", "lease.request", "lease.hold", "lease.end"} <= set(
-        actions
-    )
+    assert {
+        "pool.create",
+        "compute_group.update",
+        "runner.enroll",
+        "lease.request",
+        "lease.hold",
+        "lease.end",
+    } <= set(actions)
 
 
 @pytest.mark.asyncio
@@ -222,6 +240,80 @@ async def test_a_lease_waits_for_a_runner_and_an_impossible_one_is_refused(tmp_p
         w.leases.sweep()
         _s, body, _ = await w.ada.get(f"/api/v1/leases/{second['id']}")
         assert body["lease"]["state"] == "starting"
+
+
+@pytest.mark.asyncio
+async def test_a_waiting_lease_says_what_it_waits_on_and_its_place_in_line(
+    tmp_path: Path,
+) -> None:
+    async with world(tmp_path) as w:
+        pool = await pool_of(w, everyone=True)
+        token = await enroll_token(w, pool["id"])
+        await w.enroll(token["secret"], "linux-1", LINUX)
+        leases = []
+        for _ in range(4):
+            status, body, _ = await w.ada.post(
+                "/api/v1/leases", {"kind": "workspace", "pools": [pool["id"]]}
+            )
+            assert status == 201
+            leases.append(body["lease"])
+        placed, _second, third, fourth = leases
+        assert placed["state"] == "starting" and placed["availability"] is None
+        assert third["state"] == fourth["state"] == "waiting"
+        _s, body, _ = await w.ada.get(f"/api/v1/leases/{third['id']}")
+        found = body["lease"]["availability"]
+        assert found["pool"] == pool["name"] and found["runners_online"] == 1
+        assert found["free"] == 0 and found["in_use"] == found["capacity"] == 2
+        assert found["autoscales"] is False
+        _s, body, _ = await w.ada.get(f"/api/v1/leases/{fourth['id']}")
+        # The line is the order the sweep places in (requested_at, then id), so two
+        # leases asked for in one tick of the test clock hold places 1 and 2.
+        assert sorted([found["position"], body["lease"]["availability"]["position"]]) == [1, 2]
+
+
+@pytest.mark.asyncio
+async def test_a_waiting_lease_counts_only_the_runners_that_could_take_it(
+    tmp_path: Path,
+) -> None:
+    """A draining runner, or one of another OS, is no part of what a lease waits on."""
+    async with world(tmp_path) as w:
+        pool = await pool_of(w, everyone=True)
+        token = await enroll_token(w, pool["id"])
+        await w.enroll(token["secret"], "linux-1", LINUX)
+        await w.enroll(token["secret"], "mac-1", MAC)
+        ask = {"kind": "workspace", "pools": [pool["id"]], "requires": {"os": "linux"}}
+        for _ in range(2):
+            _s, body, _ = await w.ada.post("/api/v1/leases", ask)
+            assert body["lease"]["state"] == "starting"
+        _s, body, _ = await w.ada.post("/api/v1/leases", ask)
+        waiting = body["lease"]
+        late = await w.enroll(token["secret"], "linux-2", LINUX)
+        w.leases.sweep()
+        _s, body, _ = await w.ada.get(f"/api/v1/leases/{waiting['id']}")
+        assert body["lease"]["state"] == "starting"
+        await w.runner_call("/runner/v1/drain", late["runner_token"])
+        _s, body, _ = await w.ada.post("/api/v1/leases", ask)
+        found = body["lease"]["availability"]
+        assert found["runners_online"] == 1
+        assert found["in_use"] == found["capacity"] == 2 and found["free"] == 0
+        assert found["position"] == 1
+
+
+@pytest.mark.asyncio
+async def test_a_pools_free_slots_leave_out_a_draining_runners_work(tmp_path: Path) -> None:
+    async with world(tmp_path) as w:
+        pool = await pool_of(w, everyone=True)
+        token = await enroll_token(w, pool["id"])
+        draining = await w.enroll(token["secret"], "linux-1", LINUX)
+        _s, body, _ = await w.ada.post(
+            "/api/v1/leases", {"kind": "workspace", "pools": [pool["id"]]}
+        )
+        assert body["lease"]["state"] == "starting"
+        await w.runner_call("/runner/v1/drain", draining["runner_token"])
+        await w.enroll(token["secret"], "linux-2", LINUX)
+        _s, body, _ = await w.admin.get("/api/v1/admin/pools")
+        [view] = [p for p in body["pools"] if p["id"] == pool["id"]]
+        assert view["free"] == 2 and view["in_use"] == 1 and view["capacity"] == 4
 
 
 @pytest.mark.asyncio
@@ -264,7 +356,7 @@ async def test_a_borrowed_runner_ends_with_its_thread(tmp_path: Path) -> None:
         parent = body["lease"]
 
         status, body, _ = await w.ada.post(
-            "/api/v1/pools/preview", {"pools": [macs["id"]], "requires": {"os": "macos"}}
+            "/api/v1/compute/preview", {"pools": [macs["id"]], "requires": {"os": "macos"}}
         )
         assert status == 200 and body["plan"]["placed"] and body["class"] == "os=macos"
 
@@ -312,14 +404,14 @@ async def test_rotation_overlap_revocation_and_the_scale_endpoint(tmp_path: Path
         assert f"--pool {pool['id']} --token {scale['secret']}" in scale["scaler_command"]
         member = w.ctx.store.members_by_email("ada@corp.example")[0]
 
-        w.clock.now += 25 * 3600
+        w.pass_time(25 * 3600)
         assert (await w.poll(old))["rotate"] is True
         status, body = await w.runner_call("/runner/v1/rotate", old)
         assert status == 200
         new = body["runner_token"]
         assert (await w.poll(new))["rotate"] is False
         assert (await w.runner_call("/runner/v1/poll", old, {"wait": 0}))[0] == 200
-        w.clock.now += 61
+        w.pass_time(61)
         assert (await w.runner_call("/runner/v1/poll", old, {"wait": 0}))[0] == 401
 
         # A day on, the browser sessions have lapsed: the lease comes straight from the store.
@@ -344,7 +436,7 @@ async def test_rotation_overlap_revocation_and_the_scale_endpoint(tmp_path: Path
             f"/api/v1/admin/pools/{pool['id']}/tokens/{token['token']['id']}",
             params={"runners": "true"},
         )
-        assert status == 200 and body["runners_revoked"] == 1
+        assert status == 204
         assert (await w.runner_call("/runner/v1/poll", new, {"wait": 0}))[0] == 401
         async with w.client.post(
             "/runner/v1/register",

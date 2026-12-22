@@ -3,8 +3,8 @@
 A person sets their profile up from their own desktop client when they connect
 it to the server (and later in its Settings): for each agent harness they will
 run here, the environment that signs it in (``KIRO_API_KEY`` for Kiro,
-``ANTHROPIC_API_KEY`` or ``CLAUDE_CODE_OAUTH_TOKEN`` for Claude Code, a provider
-key for another). The server keeps it sealed
+``ANTHROPIC_API_KEY`` or ``CLAUDE_CODE_OAUTH_TOKEN`` for Claude Code,
+``DEEPSEEK_API_KEY`` for DeepSeek, a provider key for another). The server keeps it sealed
 (:class:`~kiro_crew.private_crews.secret_box.SecretBox`, context
 ``harness-profile:<member id>:<harness>``) and adds it to the session-channel
 frames that start that member's harness work
@@ -41,6 +41,7 @@ from kiro_crew.private_crews.api_common import (
     ctx_of,
     json_ok,
     member_of,
+    no_content,
     read_body,
 )
 from kiro_crew.private_crews.context import ServerContext
@@ -56,6 +57,8 @@ REFUSED_NAMES = frozenset(
     {"PATH", "HOME", "SHELL", "USER", "LOGNAME", "PWD", "TMPDIR", "IFS", "ENV", "BASH_ENV"}
 )
 REFUSED_PREFIXES = ("LD_", "DYLD_", "PYTHON", "NODE_", "KIROCREW_", "GIT_", "SSH_")
+#: The stored ids of Kiro: every chat runs on ``kas``, and ``kiro`` is read as it.
+_KIRO_IDS = ("kas", "kiro")
 _BOX_KEY = "private_crews.harness_profiles.box"
 
 
@@ -78,14 +81,9 @@ def box_of(ctx: ServerContext) -> SecretBox:
 
 def suggested() -> dict[str, list[str]]:
     """The variables each harness declares it signs in with, by harness id."""
-    from kiro_crew.agent_sdk.backends import backend_to_stored
-    from kiro_crew.agent_sdk.host_auth import AGENT_AUTH_DECLARATIONS
+    from kiro_crew.agent_sdk.host_auth import server_sign_in_env
 
-    out: dict[str, list[str]] = {}
-    for declaration in AGENT_AUTH_DECLARATIONS:
-        if declaration.server_credential_env:
-            out[backend_to_stored(declaration.backend)] = list(declaration.server_credential_env)
-    return out
+    return {harness: list(names) for harness, names in server_sign_in_env().items()}
 
 
 def name_problem(name: str) -> Optional[str]:
@@ -127,14 +125,22 @@ def store_profile(
 
 
 def env_for(ctx: ServerContext, member_id: str, harness: str) -> Optional[dict[str, str]]:
-    """``member_id``'s sign-in for ``harness``, or None (runs under the store)."""
+    """``member_id``'s sign-in for ``harness``, or None (runs under the store).
+
+    Kiro is one harness under two ids (:data:`_KIRO_IDS`): a sign-in kept under
+    either serves both, the asked id first.
+    """
     if not HARNESS_RE.fullmatch(harness or ""):
         return None
-    stored = ctx.store.harness_profile(member_id, harness)
-    if stored is None:
+    ids = [harness, *(i for i in _KIRO_IDS if i != harness)] if harness in _KIRO_IDS else [harness]
+    for kept_as in ids:
+        stored = ctx.store.harness_profile(member_id, kept_as)
+        if stored is not None:
+            break
+    else:
         return None
     try:
-        env = json.loads(box_of(ctx).open(stored.sealed, context_for(member_id, harness)))
+        env = json.loads(box_of(ctx).open(stored.sealed, context_for(member_id, kept_as)))
     except (SecretBoxError, ValueError):
         return None
     if not isinstance(env, dict):
@@ -206,7 +212,7 @@ async def delete_profile(request: web.Request) -> web.Response:
     removed = await call(ctx, ctx.store.delete_harness_profile, member.id, harness)
     if removed:
         await call(ctx, ctx.audit, member, "harness_profile.remove", member.id, harness=harness)
-    return json_ok({"removed": bool(removed)})
+    return no_content()
 
 
 _PATH = "/me/harness-profile"
@@ -243,7 +249,7 @@ ROUTES: list[Route] = [
         "deleteHarnessProfile",
         "Forget one harness's sign-in",
         tag="account",
-        response={"type": "object", "properties": {"removed": {"type": "boolean"}}},
+        status=204,
     ),
 ]
 

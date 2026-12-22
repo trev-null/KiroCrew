@@ -10,18 +10,10 @@ export type MemberStatus = 'active' | 'disabled'
 
 export interface ProviderInfo { id: string; name: string }
 
-/** `GET /api/v1/info`: public branding and how to sign in. */
+/** `GET /api/v1/info`: the product's name and how to sign in. */
 export interface ServerInfo {
   api_version: number
   product_name: string
-  accent_color: string | null
-  logo_url: string | null
-  short_name: string | null
-  lock_theme: boolean
-  hidden_surfaces: string[]
-  support_url: string | null
-  show_powered_by: boolean
-  mascot: boolean
   public_url: string
   providers: ProviderInfo[]
   dev_login: boolean
@@ -37,9 +29,22 @@ export interface Member {
   role: MemberRole
   status: MemberStatus
   provider: string
+  /** The identity provider's groups, refreshed at each sign-in. */
   groups: string[]
+  /** The groups an admin put them in on this server, by name. */
+  local_groups?: string[]
   created_at?: number
   last_seen_at?: number | null
+}
+
+/** A group an admin keeps on the server; shares and compute groups name it by `key` (`local:<name>`). */
+export interface MemberGroup {
+  id: string
+  name: string
+  key: string
+  members: Person[]
+  created_at?: number
+  updated_at?: number
 }
 
 export interface Me { member: Member; csrf: string }
@@ -48,7 +53,30 @@ export interface Person { id: string; name: string; email: string }
 
 export interface Directory { members: Person[]; groups: string[] }
 
-export interface ApiToken { id: string; name: string; created_at: number; expires_at: number | null; last_used_at: number | null }
+/** `source`: made on the Keys page, or by a Kiro Crew client connecting (with its OS). */
+export interface ApiToken {
+  id: string
+  name: string
+  created_at: number
+  expires_at: number | null
+  last_used_at: number | null
+  source?: 'key' | 'connect'
+  platform?: 'windows' | 'macos' | 'linux' | null
+}
+
+/** A shared folder, or one chat shared on its own (`kind: 'session'`), as `GET /api/v1/folders` lists it. */
+export interface SharedFolder {
+  id: string
+  kind: 'folder' | 'session'
+  name: string
+  owner: { id?: string; name: string; email?: string }
+  mine: boolean
+  pool_name: string | null
+  lease_id: string | null
+  lease_state: LeaseState | null
+  runner_name: string | null
+  updated_at: number
+}
 
 export interface Runner {
   id: string
@@ -72,6 +100,10 @@ export interface Runner {
   isolations?: RunnerIsolations
   /** The slots its CPU and memory suggest for what it is offered for. */
   recommended_capacity?: number | null
+  /** Labels its pool gives every runner in it. */
+  pool_labels?: string[]
+  /** Tags its facts give it: os=, arch= and gpu. */
+  tags?: string[]
   /** One runner's page: the leases it holds. */
   leases?: (RunnerLease & { owner_label?: string | null })[]
 }
@@ -91,7 +123,7 @@ export interface RunnerIsolations {
 }
 
 /** A change to one runner; `isolations: null` goes back to its primary. */
-export interface RunnerChange { name?: string; capacity?: number; isolations?: RunnerIsolation[] | null }
+export interface RunnerChange { name?: string; capacity?: number; isolations?: RunnerIsolation[] | null; labels?: string[] }
 
 /** One way to add runners: its files and the command that deploys them (`GET /admin/deploy-templates`). */
 export type DeployTokenKind = 'registration' | 'enrollment' | 'scale'
@@ -136,7 +168,7 @@ export interface StoredSecret { name: string; hint: string | null; updated_at: n
 export type SettingsDoc = Record<string, unknown>
 
 export interface SettingsView {
-  section: SettingsSectionInfo
+  definition: SettingsSectionInfo
   settings: SettingsDoc
   source: 'saved' | 'file' | 'default'
   file_sets: boolean
@@ -175,7 +207,12 @@ export interface PoolRunner extends Runner {
   draining: boolean
   ephemeral: boolean
   rotated_at: number | null
+  /** Retired after a lease: it exits once idle and an autoscaler replaces it. */
+  retiring?: boolean
 }
+
+/** What a pool does on a runner once a lease there ends for good. */
+export interface PoolCleanupSettings { purge: boolean; retire_runners: boolean }
 
 export interface PoolSettings {
   isolation: string
@@ -189,6 +226,9 @@ export interface PoolSettings {
   snapshots: { enabled: boolean; retention_days: number }
   aux: { enabled: boolean; per_person: number }
   everyone: boolean
+  /** Labels every runner in the pool carries, beside its own. */
+  labels?: string[]
+  cleanup?: PoolCleanupSettings
 }
 
 export interface PoolDemand {
@@ -200,6 +240,7 @@ export interface PoolDemand {
   desired_runners: number
   protected_runners: string[]
   protected_names?: string[]
+  retired_names?: string[]
 }
 
 /** A runner pool: what a member sees, and (administrators) its settings, runners and demand. */
@@ -208,6 +249,8 @@ export interface Pool {
   name: string
   /** The pool every hand-registered runner serves. */
   static?: boolean
+  /** The pool members' own desktops serve: it keeps its own "everyone" rule. */
+  desktop?: boolean
   runners_online: number
   capacity: number
   in_use: number
@@ -226,7 +269,96 @@ export interface Pool {
   created_at?: number
 }
 
+/** Runner pools shared with people under one name (`/admin/compute-groups`). */
+export interface ComputeGroup {
+  id: string
+  name: string
+  /** Every pool, made now or later. */
+  all_pools: boolean
+  pools: { id: string; name: string }[]
+  /** One choice per OS and architecture when its runners are of several. */
+  split: boolean
+  everyone: boolean
+  members: { type: 'member' | 'group'; id: string; label: string }[]
+  /** The longest a lease through it stays once work stops, in minutes; 0 is each pool's. */
+  max_idle_minutes: number
+  /** What a member is offered now. */
+  choices: { id: string; name: string; runners: number }[]
+  created_at?: number
+}
+
+export interface ComputeGroupChange {
+  name?: string
+  all_pools?: boolean
+  pools?: string[]
+  split?: boolean
+  everyone?: boolean
+  members?: { type: 'member' | 'group'; id: string }[]
+  max_idle_minutes?: number
+}
+
 export type PoolTokenKind = 'enroll' | 'scale'
+
+/** Why the cloud sandbox loop stopped a sandbox. */
+export type CloudStopReason = 'lifetime' | 'never_enrolled' | 'runner_revoked' | 'runner_gone' | 'lease_ended' | 'scale_in' | 'pool_removed' | 'turned_off'
+
+/** What the cloud sandbox loop's last pass over a pool found and did. */
+export interface PoolCloudStatus {
+  checked_at: number | null
+  error: string | null
+  running: number
+  booting: number
+  wanted: number
+  /** Asleep at the provider, each waiting for its chat. */
+  suspended: number
+  started: number
+  stopped: number
+  recent_stops: { sandbox: string; reason: CloudStopReason; at: number }[]
+}
+
+/** A pool whose runners a cloud sandbox provider (E2B) starts, one lease each. */
+export interface PoolCloud {
+  provider: 'e2b'
+  template: string
+  api_url: string
+  sandbox_domain: string
+  /** A loopback address the provider's names connect to, skipping DNS. */
+  connect_to: string
+  cpu_count: number
+  memory_mb: number
+  max_lifetime_minutes: number
+  /** Days an idle chat's sandbox stays suspended; 0 ends it instead. */
+  suspend_days: number
+  suspend_per_person: number
+  enabled: boolean
+  key_set: boolean
+  key_hint: string | null
+  updated_at: number
+  /** Only the server process running the sandbox loop has one. */
+  status: PoolCloudStatus | null
+}
+
+export interface PoolCloudAnswer {
+  cloud: PoolCloud | null
+  template_file: string
+  template_command: string
+}
+
+export interface PoolCloudChange {
+  provider?: 'e2b'
+  template: string
+  api_url?: string
+  sandbox_domain?: string
+  connect_to?: string
+  cpu_count?: number
+  memory_mb?: number
+  max_lifetime_minutes?: number
+  suspend_days?: number
+  suspend_per_person?: number
+  enabled?: boolean
+  /** Write-only; left out keeps the saved key. */
+  api_key?: string
+}
 
 export interface PoolToken {
   id: string

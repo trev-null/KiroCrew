@@ -90,7 +90,7 @@ export class KcAdminRunners extends KcElement {
       content = h(
         'div',
         { class: 'panel empty', part: 'empty' },
-        emptyArt(icon('server', { size: 24 }), 'pose-6'),
+        emptyArt('pose-6'),
         h('h2', { text: t('runners.empty_title') }),
         h('p', { text: t('runners.empty_body') }),
         button(t('runners.register'), { kind: 'primary', iconName: 'plus', onClick: () => this.register(), attrs: { 'data-focus-key': 'register-empty' } }),

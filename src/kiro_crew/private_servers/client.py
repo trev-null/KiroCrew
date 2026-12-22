@@ -26,7 +26,7 @@ import base64
 import json
 import logging
 from dataclasses import dataclass
-from typing import Any, Optional
+from typing import Any, Callable, Optional
 from urllib.parse import quote, urlsplit
 
 import aiohttp
@@ -88,8 +88,9 @@ async def _request(
     token: str = "",
     body: Optional[dict[str, Any]] = None,
     timeout: float = CALL_TIMEOUT_SECONDS,
+    headers: Optional[dict[str, str]] = None,
 ) -> tuple[int, Any]:
-    headers = {"Accept": "application/json", "User-Agent": USER_AGENT}
+    headers = {**(headers or {}), "Accept": "application/json", "User-Agent": USER_AGENT}
     if token:
         headers["Authorization"] = f"Bearer {token}"
     data = None
@@ -102,6 +103,38 @@ async def _request(
     except (ValueError, RecursionError):
         payload = None
     return status, payload
+
+
+#: The most pages one list walks: a server answers up to 500 rows a page.
+MAX_PAGES = 20
+
+
+async def _all_pages(
+    url: str,
+    token: str,
+    key: str,
+    refuse: Callable[[int, Any], ServerRefused],
+) -> list[dict[str, Any]]:
+    """Every row of a paged ``/api/v1`` list: follows ``next_cursor`` until it is null.
+
+    ``url`` is the list's full address, with any filters already in its query.
+    """
+    rows: list[dict[str, Any]] = []
+    cursor: Optional[str] = None
+    for _ in range(MAX_PAGES):
+        joiner = "&" if "?" in url else "?"
+        page = url + (joiner + "cursor=" + quote(cursor, safe="") if cursor else "")
+        status, payload = await _request("GET", page, token=token)
+        if status != 200:
+            raise refuse(status, payload)
+        found = payload.get(key) if isinstance(payload, dict) else None
+        if not isinstance(found, list):
+            raise ServerRefused(SERVER_ERROR, f"the {key} answer is not a list", status=status)
+        rows.extend(r for r in found if isinstance(r, dict))
+        cursor = payload.get("next_cursor")
+        if not isinstance(cursor, str) or not cursor:
+            break
+    return rows
 
 
 async def _fetch(
@@ -144,7 +177,8 @@ async def _read_capped(stream: aiohttp.StreamReader, cap: int) -> bytes:
 
 
 def _refused(status: int, payload: Any, operation: str) -> ServerRefused:
-    code = payload.get("code") if isinstance(payload, dict) else None
+    error = payload.get("error") if isinstance(payload, dict) else None
+    code = error.get("code") if isinstance(error, dict) else None
     if status == 401:
         return ServerRefused(SIGNED_OUT, f"{operation}: the server refused the sign-in", status=401)
     if status == 403 and code == "member_disabled":
@@ -201,7 +235,8 @@ async def _logo(base: str, value: Any) -> Optional[str]:
 
 async def fetch_info(url: str) -> ServerInfo:
     """``GET <url>/api/v1/info``: is this a Private Shared Crews server, and what is it called."""
-    status, payload = await _request("GET", url + API_PREFIX + "/info")
+    status, answer = await _request("GET", url + API_PREFIX + "/info")
+    payload = answer.get("server") if isinstance(answer, dict) else None
     if status != 200 or not isinstance(payload, dict) or payload.get("api_version") != 1:
         raise ServerRefused(NOT_A_SERVER, "not a Private Shared Crews server", status=status)
     name = payload.get("product_name")
@@ -262,9 +297,9 @@ async def exchange_code(url: str, code: str, verifier: str, redirect_uri: str) -
 
 
 async def revoke_token(url: str, token: str, token_id: str) -> None:
-    """``DELETE /api/v1/tokens/{id}``: the token revokes itself. Raises on failure."""
+    """``DELETE /api/v1/me/tokens/{id}``: the token revokes itself. Raises on failure."""
     status, payload = await _request(
-        "DELETE", url + API_PREFIX + f"/tokens/{quote(token_id, safe='')}", token=token
+        "DELETE", url + API_PREFIX + f"/me/tokens/{quote(token_id, safe='')}", token=token
     )
     if status not in (204, 404):
         raise _refused(status, payload, "revoke")

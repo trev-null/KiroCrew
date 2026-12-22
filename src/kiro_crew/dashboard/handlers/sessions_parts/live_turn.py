@@ -34,6 +34,7 @@ from kiro_crew.dashboard.handlers.sessions_parts.app_scope import (
 )
 from kiro_crew.dashboard.interaction_coordinator import _slot_decision, is_override_record
 from kiro_crew.dashboard.state import DashboardState, _displaying_slot
+from kiro_crew.private_servers import hosted_sessions
 from kiro_crew.validation_parts.core_agent_schemas import SPAWN_BATCH_MEMBERS_MAX
 
 # The family logs under the facade's name, which log filters and caplog assertions key on.
@@ -478,6 +479,16 @@ async def api_session_directive(request: web.Request) -> web.Response:
             status=400,
         )
     kind, args = derived
+    from kiro_crew.dashboard.chat_utils import dashboard_slot_key
+
+    slot_name = dashboard_slot_key(session_key)
+    slot = request.app["state"].get_slot(slot_name) if slot_name else None
+    # A runner chat's own gateway: its loops run here, whoever shows the chat.
+    applied = await hosted_sessions.apply_runner_directive(
+        request.app["state"], slot, session_key, kind, args
+    )
+    if applied is not None:
+        return web.json_response({"ok": True, "applied": applied})
     input_digest = session_directive.call_input_digest(tool, raw_args)
     try:
         record_id = directive_queue.publish(session_key, kind, args, input_digest)
@@ -491,14 +502,13 @@ async def api_session_directive(request: web.Request) -> web.Response:
         )
         return web.json_response({"error": str(exc), "code": "invalid_directive"}, status=400)
     # Whether the caller's running turn has already streamed reply text, so the
-    # tool can tell the model that text was shown. Read from the session's own
-    # dashboard tab; a session with none (a channel or cron session) reports False.
+    # tool can tell the model that text was shown. Read from the dashboard tab
+    # showing the session (``_displaying_slot``, so a Task Runner result chat and
+    # a workflow result tab are found); a session with none (a channel or cron
+    # session) reports False.
     # shortcut: the text chunks normally reach the runner before the tool runs, but
     # nothing orders the two; a chunk still in the pipe reads as no text.
-    from kiro_crew.dashboard.chat_utils import dashboard_slot_key
-
-    slot_name = dashboard_slot_key(session_key)
-    slot = request.app["state"].get_slot(slot_name) if slot_name else None
+    slot = _displaying_slot(request.app["state"], session_key)
     wrote_text = getattr(slot, "_turn_wrote_text", False) is True
     return web.json_response({"ok": True, "id": record_id, "turn_wrote_text": wrote_text})
 

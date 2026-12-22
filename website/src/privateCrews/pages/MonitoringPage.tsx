@@ -6,7 +6,7 @@
  */
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Activity, KeyRound, Plus, Trash2 } from 'lucide-react'
+import { KeyRound, Plus, Trash2 } from 'lucide-react'
 import { CopyCommand } from '../../components/agentHarness/CopyCommand'
 import ErrorNotice from '../../components/ErrorNotice'
 import StatusNotice from '../../components/StatusNotice'
@@ -207,7 +207,7 @@ export function MonitoringPage() {
 
   return (
     <div className="min-h-0 flex-1 overflow-y-auto pb-8" data-testid="monitoring-page">
-      <PortalPageHeader art={ART.monitoring} icon={<Activity />} title={i18nT('privateCrews.monitoring.title')} subtitle={i18nT('privateCrews.monitoring.subtitle')} />
+      <PortalPageHeader art={ART.monitoring} title={i18nT('privateCrews.monitoring.title')} subtitle={i18nT('privateCrews.monitoring.subtitle')} />
       <div className="px-4 md:px-6">
         {metrics.isPending ? <CardSkeletons count={2} /> : metrics.isError ? (
           <ErrorNotice message={errorText(metrics.error, i18nT('privateCrews.monitoring.load_failed'))} noHandoffReason="the portal runs no agent" />
@@ -223,7 +223,7 @@ export function MonitoringPage() {
             />
             <PanelSectionHeader label={i18nT('privateCrews.monitoring.pools')} count={fmtNumber(data.pools.length)} className="mb-2" />
             {data.pools.length === 0 ? (
-              <PortalEmpty art={ART.monitoring} icon={<Activity size={28} />} title={i18nT('privateCrews.monitoring.empty_title')} body={i18nT('privateCrews.monitoring.empty_body')} />
+              <PortalEmpty art={ART.monitoring} title={i18nT('privateCrews.monitoring.empty_title')} body={i18nT('privateCrews.monitoring.empty_body')} />
             ) : <PoolTable data={data} />}
             <PanelSectionHeader label={i18nT('privateCrews.monitoring.counters')} className="mb-2 mt-6" />
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-3" data-testid="metrics-counters">

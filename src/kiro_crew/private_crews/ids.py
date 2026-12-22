@@ -26,13 +26,22 @@ LEASE_ID_RE = re.compile(r"l-[a-z2-7]{%d}" % SHORT_ID_CHARS)
 SNAPSHOT_ID_RE = re.compile(r"w-[a-z2-7]{%d}" % SHORT_ID_CHARS)
 EXEC_ID_RE = re.compile(r"x-[a-z2-7]{%d}" % SHORT_ID_CHARS)
 UPLOAD_ID_RE = re.compile(r"u-[a-z2-7]{%d}" % SHORT_ID_CHARS)
+FOLDER_ID_RE = re.compile(r"f-[a-z2-7]{%d}" % SHORT_ID_CHARS)
+#: A compute group: pools shared under one name (``pools.compute_groups``).
+COMPUTE_GROUP_ID_RE = re.compile(r"g-[a-z2-7]{%d}" % SHORT_ID_CHARS)
+#: A group of members an admin keeps on the server (``store_member_groups``).
+MEMBER_GROUP_ID_RE = re.compile(r"mg-[a-z2-7]{%d}" % SHORT_ID_CHARS)
+#: A member's secret (``store_member_secrets``).
+MEMBER_SECRET_ID_RE = re.compile(r"s-[a-z2-7]{%d}" % SHORT_ID_CHARS)
+#: A shared folder's session: the key its runner's session host runs it under.
+FOLDER_SESSION_RE = re.compile(r"fs-[a-z2-7]{%d}" % SHORT_ID_CHARS)
 
 #: Secret prefixes, so a leaked value names what it is (and secret scanners can).
 API_TOKEN_PREFIX = "pcs_pat_"
 RUNNER_TOKEN_PREFIX = "pcr_"
 REGISTRATION_TOKEN_PREFIX = "pcreg_"
 #: A pool's reusable enrollment token, its autoscaler's scale token, and the
-#: secret a gateway attaches to one workspace lease with.
+#: secret a gateway works in one lease with (``pools.lease_access``).
 POOL_ENROLL_TOKEN_PREFIX = "pcs_pool_"
 POOL_SCALE_TOKEN_PREFIX = "pcs_scale_"
 LEASE_EXEC_PREFIX = "pcs_lx_"
@@ -74,6 +83,26 @@ def new_exec_id() -> str:
 
 def new_upload_id() -> str:
     return "u-" + random_b32(SHORT_ID_CHARS)
+
+
+def new_folder_id() -> str:
+    return "f-" + random_b32(SHORT_ID_CHARS)
+
+
+def new_compute_group_id() -> str:
+    return "g-" + random_b32(SHORT_ID_CHARS)
+
+
+def new_member_group_id() -> str:
+    return "mg-" + random_b32(SHORT_ID_CHARS)
+
+
+def new_member_secret_id() -> str:
+    return "s-" + random_b32(SHORT_ID_CHARS)
+
+
+def new_folder_session_id() -> str:
+    return "fs-" + random_b32(SHORT_ID_CHARS)
 
 
 def member_id_for(provider: str, issuer: str, subject: str) -> str:

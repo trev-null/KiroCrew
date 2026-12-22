@@ -5,6 +5,10 @@
 * ``runners``: each registered runner, its labels, capacity and last report, and
   the settings an admin gave it (``settings_json``: the isolations it is offered
   for; :mod:`~kiro_crew.private_crews.pools.runner_settings` reads them).
+* A *desktop runner* (``owner_id`` set) is a member's own connected desktop
+  client offering to run that member's work: it serves the desktops' pool
+  (:mod:`~kiro_crew.private_crews.pools.desktop_pool`) and only its member's
+  leases.
 * ``runner_work``: a lease's work queued for a runner (``lease_start``,
   ``lease_exec``, ...), claimed by its poll and settled by its report. Its
   ``crew_id`` column holds the lease id: the column predates leases.
@@ -20,7 +24,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Callable, Iterable, Optional
 
 from kiro_crew.private_crews import ids
-from kiro_crew.private_crews.pools import static_pool
+from kiro_crew.private_crews.pools import desktop_pool, static_pool
 
 if TYPE_CHECKING:
     import sqlite3
@@ -31,6 +35,18 @@ if TYPE_CHECKING:
 RUNNER_SETTINGS_SCHEMA = """
 ALTER TABLE runners ADD COLUMN settings_json TEXT NOT NULL DEFAULT '{}';
 """
+#: Schema step 7: the member a desktop runner belongs to (``''`` for every other runner).
+DESKTOP_RUNNERS_SCHEMA = """
+ALTER TABLE runners ADD COLUMN owner_id TEXT NOT NULL DEFAULT '';
+"""
+#: Schema step 11: a runner retired after a lease (``cleanup.retire_runners``):
+#: it takes no new lease and is told to exit; once idle its token stops working.
+RUNNER_RETIRING_SCHEMA = """
+ALTER TABLE runners ADD COLUMN retiring INTEGER NOT NULL DEFAULT 0;
+"""
+#: The status of a runner retired once idle: its token refused, its row kept
+#: a while so the scaler can end the machine it ran on.
+STATUS_RETIRED = "retired"
 _LOST_DETAIL = "the runner took this work and never reported back"
 
 
@@ -62,6 +78,14 @@ class Runner:
     rotated_at: float = 0
     #: What an admin set on this runner (``runner_settings``); never what it reports.
     settings: dict[str, Any] = field(default_factory=dict, compare=False)
+    #: The member whose own desktop this is; it takes only their leases.
+    owner_id: str = ""
+    #: Told to exit once idle, after a lease ended in a pool that retires runners.
+    retiring: bool = False
+
+    @property
+    def desktop(self) -> bool:
+        return bool(self.owner_id)
 
     def to_public(self) -> dict[str, Any]:
         return {
@@ -79,6 +103,8 @@ class Runner:
             "ephemeral": self.ephemeral,
             "rotated_at": self.rotated_at or None,
             "settings": self.settings,
+            "owner_id": self.owner_id or None,
+            "retiring": self.retiring,
         }
 
 
@@ -114,6 +140,8 @@ def _runner(row: sqlite3.Row) -> Runner:
         ephemeral=bool(row["ephemeral"]),
         rotated_at=row["rotated_at"],
         settings=_loads(row["settings_json"], {}),
+        owner_id=row["owner_id"],
+        retiring=bool(row["retiring"]),
     )
 
 
@@ -215,6 +243,70 @@ class RunnerRecords:
             created = db.execute("SELECT * FROM runners WHERE id = ?", (runner_id,)).fetchone()
         return _runner(created), secret
 
+    def register_desktop_runner(
+        self,
+        owner_id: str,
+        *,
+        name: str,
+        capacity: int,
+        facts: dict[str, Any],
+        info: dict[str, Any],
+        limit: int,
+    ) -> tuple[Runner, str]:
+        """Register ``owner_id``'s own desktop in the desktops' pool; its token, shown once.
+
+        A desktop registering again under a name it already holds replaces that
+        runner (a reinstall, a lost token), so the member never collects stale
+        rows; :class:`StoreError` ``desktop_limit`` past ``limit`` desktops.
+        """
+        from kiro_crew.private_crews.store import StoreError
+
+        now = self.clock()
+        secret = ids.new_secret(ids.RUNNER_TOKEN_PREFIX)
+        runner_id = ids.new_runner_id()
+        with self._tx() as db:
+            pool_id = desktop_pool.ensure_desktop_pool(db, now)
+            db.execute("DELETE FROM runners WHERE owner_id = ? AND name = ?", (owner_id, name))
+            held = db.execute(
+                "SELECT COUNT(*) AS n FROM runners WHERE owner_id = ? AND status = 'active'",
+                (owner_id,),
+            ).fetchone()["n"]
+            if held >= limit:
+                raise StoreError(
+                    "desktop_limit",
+                    f"You already run work on {held} desktop(s), the most one person may."
+                    " Turn it off on one of them first.",
+                )
+            db.execute(
+                "INSERT INTO runners (id, name, labels_json, digest, capacity, info_json,"
+                " created_at, last_seen_at, pool_id, facts_json, rotated_at, owner_id)"
+                " VALUES (?, ?, '[]', ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (
+                    runner_id,
+                    name,
+                    ids.secret_digest(secret),
+                    capacity,
+                    json.dumps(info, sort_keys=True),
+                    now,
+                    now,
+                    pool_id,
+                    json.dumps(facts, sort_keys=True),
+                    now,
+                    owner_id,
+                ),
+            )
+            created = db.execute("SELECT * FROM runners WHERE id = ?", (runner_id,)).fetchone()
+        return _runner(created), secret
+
+    def desktop_runners(self, owner_id: str) -> list[Runner]:
+        """``owner_id``'s registered desktops."""
+        return [
+            _runner(r)
+            for r in self._all(
+                "SELECT * FROM runners WHERE owner_id = ? ORDER BY name", (owner_id,)
+            )
+        ]
+
     def runner_for_token(self, secret: str) -> Optional[Runner]:
         """The active runner ``secret`` names: its current token, or the one before it
         while a rotation's overlap lasts."""
@@ -250,6 +342,7 @@ class RunnerRecords:
         name: Optional[str] = None,
         capacity: Optional[int] = None,
         settings: Optional[dict[str, Any]] = None,
+        labels: Optional[tuple[str, ...]] = None,
     ) -> Optional[Runner]:
         """Apply an admin's change to a runner; the runner after it, or None when gone.
 
@@ -264,6 +357,11 @@ class RunnerRecords:
                 db.execute("UPDATE runners SET name = ? WHERE id = ?", (name, runner_id))
             if capacity is not None:
                 db.execute("UPDATE runners SET capacity = ? WHERE id = ?", (capacity, runner_id))
+            if labels is not None:
+                db.execute(
+                    "UPDATE runners SET labels_json = ? WHERE id = ?",
+                    (json.dumps(sorted(labels)), runner_id),
+                )
             if settings is not None:
                 merged = dict(_loads(row["settings_json"], {}))
                 for key, value in settings.items():
@@ -280,6 +378,36 @@ class RunnerRecords:
 
     def delete_runner(self, runner_id: str) -> bool:
         return self._run("DELETE FROM runners WHERE id = ?", (runner_id,)) > 0
+
+    def set_runner_retiring(self, runner_id: str) -> bool:
+        """Take no new lease on the runner and tell it to exit once its leases end."""
+        return (
+            self._run(
+                "UPDATE runners SET retiring = 1, draining = 1 WHERE id = ? AND status = 'active'",
+                (runner_id,),
+            )
+            > 0
+        )
+
+    def retire_runner(self, runner_id: str) -> bool:
+        """A retiring runner gone idle: its token (and a rotation's old one) stops working."""
+        return (
+            self._run(
+                "UPDATE runners SET status = ?, prev_digest = '', prev_until = 0"
+                " WHERE id = ? AND status = 'active' AND retiring = 1",
+                (STATUS_RETIRED, runner_id),
+            )
+            > 0
+        )
+
+    def runners_with_open_work(self) -> set[str]:
+        """Runners with work queued or claimed and not yet reported."""
+        return {
+            str(r["runner_id"])
+            for r in self._all(
+                "SELECT DISTINCT runner_id FROM runner_work WHERE state IN ('queued', 'claimed')"
+            )
+        }
 
     def enqueue_work(
         self,

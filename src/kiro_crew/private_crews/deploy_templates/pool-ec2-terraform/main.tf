@@ -195,7 +195,11 @@ resource "aws_iam_role_policy" "scale_runner_group" {
       },
       {
         Effect   = "Allow"
-        Action   = ["autoscaling:SetDesiredCapacity", "autoscaling:SetInstanceProtection"]
+        Action   = [
+          "autoscaling:SetDesiredCapacity",
+          "autoscaling:SetInstanceProtection",
+          "autoscaling:TerminateInstanceInAutoScalingGroup",
+        ]
         Resource = "arn:${local.partition}:autoscaling:${local.region}:${local.account}:autoScalingGroup:*:autoScalingGroupName/${local.runner_group}"
       },
     ]

@@ -28,6 +28,8 @@ from kiro_crew.config.sections_private_servers import (
 )
 from kiro_crew.dashboard.handlers import private_server_harness_profile as harness_profile_routes
 from kiro_crew.dashboard.handlers import private_servers as ps
+from kiro_crew.private_crews import api_account
+from kiro_crew.private_crews.config import DEFAULT_PRODUCT_NAME
 from kiro_crew.private_crews.context import ServerContext
 from kiro_crew.private_servers import store
 from kiro_crew.private_servers.flows import FLOW_TTL_SECONDS, Flows
@@ -134,15 +136,24 @@ async def env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[
 async def test_probe_names_the_server(env: Env) -> None:
     status, answer = await env.call("POST", "/api/private-servers/probe", {"url": env.url + "/"})
     assert status == 200, answer
-    assert answer["server"]["productName"] == env.ctx.config.branding.product_name
+    assert answer["server"]["productName"] == DEFAULT_PRODUCT_NAME
     assert answer["id"] == server_id_for(env.url)
 
 
+def serve_logo(monkeypatch: pytest.MonkeyPatch, logo: str) -> None:
+    """Answer ``/info`` as a server from before custom branding was removed does."""
+    plain = api_account.info_fields
+    monkeypatch.setattr(
+        api_account, "info_fields", lambda config: {**plain(config), "logo_url": logo or None}
+    )
+
+
 @pytest.mark.asyncio
-async def test_probe_hands_over_a_logo_on_the_server_inline(env: Env) -> None:
+async def test_probe_hands_over_a_logo_on_the_server_inline(
+    env: Env, monkeypatch: pytest.MonkeyPatch
+) -> None:
     # A loopback trial server is http, whose images the dashboard's CSP refuses.
-    branding = dataclasses.replace(env.ctx.config.branding, logo_url="/logo.png")
-    env.ctx.config = dataclasses.replace(env.ctx.config, branding=branding)
+    serve_logo(monkeypatch, "/logo.png")
     status, answer = await env.call("POST", "/api/private-servers/probe", {"url": env.url})
     assert status == 200, answer
     assert answer["server"]["logoUrl"].startswith("data:image/png;base64,iVBORw0KGgo")
@@ -159,10 +170,9 @@ async def test_probe_hands_over_a_logo_on_the_server_inline(env: Env) -> None:
     ],
 )
 async def test_probe_keeps_an_https_logo_and_drops_one_that_is_not_an_image(
-    env: Env, logo: str, expected: Any
+    env: Env, monkeypatch: pytest.MonkeyPatch, logo: str, expected: Any
 ) -> None:
-    branding = dataclasses.replace(env.ctx.config.branding, logo_url=logo)
-    env.ctx.config = dataclasses.replace(env.ctx.config, branding=branding)
+    serve_logo(monkeypatch, logo)
     status, answer = await env.call("POST", "/api/private-servers/probe", {"url": env.url})
     assert status == 200, answer
     assert answer["server"]["logoUrl"] == expected
@@ -204,7 +214,7 @@ async def test_connect_keeps_the_token_in_the_vault_and_the_server_in_config(env
     assert server == {
         "id": server_id_for(env.url),
         "url": env.url,
-        "name": env.ctx.config.branding.product_name,
+        "name": DEFAULT_PRODUCT_NAME,
         "signedIn": True,
         "member": {"name": "Ada", "email": "ada@corp.example"},
     }
@@ -507,9 +517,10 @@ async def test_a_harness_sign_in_is_sent_from_this_computer_and_read_back_by_nam
     server = await env.connect()
     base = f"/api/private-servers/{server['id']}/harness-profile"
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    monkeypatch.delenv("CLAUDE_CODE_OAUTH_TOKEN", raising=False)
     status, body = await env.call("GET", base)
     assert status == 200, body
-    assert body["suggested"]["claude"] == ["ANTHROPIC_API_KEY"]
+    assert body["suggested"]["claude"] == ["ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN"]
     assert body["onThisComputer"]["claude"] == [] and body["harnesses"] == []
     status, body = await env.call("PUT", base + "/claude", {"fromThisComputer": True})
     assert status == 409 and body["code"] == "NOTHING_LOCAL"
@@ -551,14 +562,18 @@ async def test_the_picker_lists_the_pools_a_connected_server_lends(
         "/api/v1/admin/pools", {"name": "Build", "settings": {"everyone": True}}
     )
     assert status == 201, body
-    pool_id = body["pool"]["id"]
+    # The server shares it in its Default compute group, which is what is offered.
+    status, body, _ = await admin.get("/api/v1/admin/compute-groups")
+    assert status == 200, body
+    pool_id = body["groups"][0]["id"]
+    assert pool_id.startswith("g-") and body["groups"][0]["name"] == "Default"
     monkeypatch.setattr(flag, "runner_pools_enabled", lambda: False)
     assert await pool_choices.picker_rows() == []
     monkeypatch.setattr(flag, "runner_pools_enabled", lambda: True)
     rows = await pool_choices.picker_rows()
     sid = server_id_for(env.url)
     assert [(r["id"], r["name"], r["provider"]) for r in rows] == [
-        (f"{sid}_{pool_id}", "Build", pool_choices.PROVIDER_ID)
+        (f"{sid}_{pool_id}", "Default", pool_choices.PROVIDER_ID)
     ]
     assert pool_choices.parse_choice_id(rows[0]["id"]) == (sid, pool_id)
     # The Session Environments tab reads the same rows for one server.
@@ -570,3 +585,32 @@ async def test_the_picker_lists_the_pools_a_connected_server_lends(
     assert status == 200 and body == {"pools": [], "off": True}
     assert pool_choices.parse_choice_id("default") is None
     assert pool_choices.parse_choice_id(f"{sid}_p-../x") is None
+    # A split group's one kind of runner, and a pool as older servers list it.
+    kind = f"{sid}_{pool_id}-abcdefgh"
+    assert pool_choices.parse_choice_id(kind) == (sid, f"{pool_id}-abcdefgh")
+    assert pool_choices.parse_choice_id(f"{sid}_p-abc") == (sid, "p-abc")
+    assert pool_choices.parse_choice_id(f"{sid}_{pool_id}-ABCDEFGH") is None
+
+
+@pytest.mark.parametrize(
+    ("platform", "named"),
+    [("win32", "windows"), ("darwin", "macos"), ("linux", "linux"), ("freebsd14", "")],
+)
+def test_a_connect_names_this_computers_platform(
+    monkeypatch: pytest.MonkeyPatch, platform: str, named: str
+) -> None:
+    from kiro_crew.dashboard.handlers.private_servers import _client_platform
+
+    monkeypatch.setattr("sys.platform", platform)
+    assert _client_platform() == named
+
+
+@pytest.mark.asyncio
+async def test_the_connect_carries_the_platform_to_the_server(env: Env) -> None:
+    from kiro_crew.dashboard.handlers.private_servers import _client_platform
+
+    _, started = await env.call(
+        "POST", "/api/private-servers/connect", {"url": env.url, "origin": ORIGIN}
+    )
+    params = parse_qs(urlsplit(started["authorizeUrl"]).query)
+    assert params.get("platform", [""]) == [_client_platform()]

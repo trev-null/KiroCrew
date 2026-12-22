@@ -10,12 +10,15 @@ machine itself" describes:
 1. A runner this chat borrowed before for the same requirement and is still
    held for it (its lease's ``label`` names the chat and the requirement) is
    taken back, so its warm folder and caches are reused. Otherwise an ``aux``
-   lease is asked for on the named pool, or on every pool that lends runners.
+   lease is asked for on the named pool, or on every pool that lends runners
+   but the person's own desktops (the server's desktops' pool, which a step
+   reaches only by naming it).
 2. Once the lease is on a runner, the archive the tool packed (the thread's
    files) is sent, the command runs, and the ``collect`` paths come back as an
    archive the tool unpacks into the thread's folder.
 3. The runner is released: held for the pool's hold, so the next call reuses
-   it, or ended when the call says ``keep: false``.
+   it, or ended when the call says ``keep: false``. When the thread finishes,
+   every runner it still borrows is ended (:func:`release_chat_borrows`).
 
 Nothing is kept here between calls. A call that runs out of its wait answers
 ``waiting`` or ``running`` with a ``continue`` value; the next call that passes
@@ -28,11 +31,14 @@ import asyncio
 import base64
 import hashlib
 import json
+import logging
 from dataclasses import dataclass, field
 from typing import Any, Awaitable, Callable, Optional
 
-from kiro_crew.private_servers import pool_client
+from kiro_crew.private_servers import lease_secrets, pool_client
 from kiro_crew.private_servers.client import ServerRefused
+
+logger = logging.getLogger(__name__)
 
 DEFAULT_TIMEOUT_SECONDS = 600
 MAX_TIMEOUT_SECONDS = 1800
@@ -62,12 +68,17 @@ class RunRequest:
     resume: str = ""
 
 
+def chat_label_prefix(session_key: str) -> str:
+    """What every label of a runner ``session_key`` borrowed starts with."""
+    chat = hashlib.sha256(session_key.encode("utf-8")).hexdigest()[:10]
+    return f"{LABEL_PREFIX} {chat}."
+
+
 def label_for(session_key: str, requires: dict[str, Any], pool: str) -> str:
     """The lease label that ties a borrowed runner to one chat and one requirement."""
-    chat = hashlib.sha256(session_key.encode("utf-8")).hexdigest()[:10]
     need = json.dumps({"requires": requires, "pool": pool}, sort_keys=True)
     kind = hashlib.sha256(need.encode("utf-8")).hexdigest()[:8]
-    return f"{LABEL_PREFIX} {chat}.{kind}"
+    return chat_label_prefix(session_key) + kind
 
 
 def facts_text(facts: Any) -> str:
@@ -100,6 +111,8 @@ def _pool_row(pool: dict[str, Any]) -> dict[str, Any]:
         "pool": pool.get("name"),
         "pool_id": pool.get("id"),
         "lends_runners": bool(aux.get("enabled", True)),
+        # The person's own connected desktops (the server's desktops' pool).
+        "desktop": pool.get("desktop") is True,
         "free": pool.get("free"),
         "waiting": pool.get("waiting"),
         "typical_wait_seconds": pool.get("typical_wait_seconds"),
@@ -120,7 +133,7 @@ def _pool_row(pool: dict[str, Any]) -> dict[str, Any]:
 
 async def targets(url: str, token: str) -> list[dict[str, Any]]:
     """Every pool the person may use, as the agent reads it."""
-    return [_pool_row(p) for p in await pool_client.list_pools(url, token)]
+    return [_pool_row(p) for p in await pool_client.list_compute(url, token)]
 
 
 Clock = Callable[[], float]
@@ -145,17 +158,20 @@ class _Run:
         return self.deadline - self.clock()
 
     async def _pools(self) -> list[str]:
-        pools = await pool_client.list_pools(self.url, self.token)
+        pools = await pool_client.list_compute(self.url, self.token)
         wanted = self.request.pool.strip()
         if wanted:
             match = [p for p in pools if wanted in (p.get("id"), p.get("name"))]
             if not match:
                 raise _Stop("pool_not_found", f"No pool named {wanted} that you may use.")
             return [str(match[0]["id"])]
+        # The person's own desktops only when named: a step sent there runs on
+        # their computer, which this gateway may well be.
         lending = [
             str(p["id"])
             for p in pools
             if isinstance(p.get("id"), str)
+            and p.get("desktop") is not True
             and (not isinstance(p.get("aux"), dict) or p["aux"].get("enabled", True))
         ]
         if not lending:
@@ -165,6 +181,10 @@ class _Run:
     async def _held(self) -> Optional[dict[str, Any]]:
         for lease in await pool_client.list_leases(self.url, self.token, "held"):
             if lease.get("label") == self.label and lease.get("kind") == "aux":
+                if lease.get("needs_secret") and not await asyncio.to_thread(
+                    lease_secrets.recall, self.url, str(lease["id"])
+                ):
+                    continue
                 try:
                     return await pool_client.change_lease(
                         self.url, self.token, str(lease["id"]), "resume"
@@ -287,12 +307,86 @@ async def run(
             after = await pool_client.change_lease(url, token, lease_id, "release", {"hold": True})
             out["held_until"] = after.get("hold_until")
         else:
-            await pool_client.change_lease(url, token, lease_id, "end")
+            await pool_client.end_lease(url, token, lease_id)
     except ServerRefused:
         # The command's outcome stands. The lease stays as it is: the next call
         # with the same requirement takes it back, or the person releases it.
         out["release_failed"] = True
     return out
+
+
+async def end_chat_borrows(url: str, token: str, session_key: str) -> int:
+    """End every runner ``session_key`` still borrows on one server; how many ended.
+
+    Waiting, active and held alike: the chat is done, so a hold kept for its next
+    step only keeps a runner from someone else.
+    """
+    prefix = chat_label_prefix(session_key)
+    ended = 0
+    for lease in await pool_client.list_leases(url, token):
+        label = str(lease.get("label") or "")
+        if lease.get("kind") != "aux" or not label.startswith(prefix):
+            continue
+        try:
+            await pool_client.end_lease(url, token, str(lease.get("id") or ""))
+        except ServerRefused:
+            continue
+        ended += 1
+    return ended
+
+
+def _signed_in_servers() -> list[tuple[str, str, str]]:
+    """``(name, url, token)`` of each connected server this computer is signed in to."""
+    from kiro_crew.private_servers import store
+
+    out = []
+    for row in store.servers():
+        conn = store.connection(row["id"])
+        if conn is not None:
+            out.append((row["name"], row["url"], conn.token))
+    return out
+
+
+async def release_chat_borrows(session_key: str) -> int:
+    """End what ``session_key`` borrowed on every connected server (best effort).
+
+    Called when a thread finishes (``subagent_manager.run_lifecycle``), so the
+    runners its steps kept held go back to the pool at once.
+    """
+    if not session_key:
+        return 0
+    try:
+        servers = await asyncio.to_thread(_signed_in_servers)
+    except Exception:  # noqa: BLE001 -- an unreadable config borrows nothing
+        logger.info("could not read the connected servers", exc_info=True)
+        return 0
+    ended = 0
+    for name, url, token in servers:
+        try:
+            ended += await end_chat_borrows(url, token, session_key)
+        except Exception:  # noqa: BLE001 -- one unreachable server never stops the rest
+            logger.info("could not release the runners borrowed on %s", name, exc_info=True)
+    return ended
+
+
+#: Releases in flight, kept so the loop does not drop one before it finishes.
+_RELEASING: set["asyncio.Future[int]"] = set()
+
+
+def release_chat_borrows_soon(session_key: str) -> None:
+    """:func:`release_chat_borrows` in the background: a finishing thread never waits on it.
+
+    Only while the live config names a connected server, so a gateway with none
+    (or a process with no config watcher) schedules nothing.
+    """
+    from kiro_crew.config import live
+
+    config = live.snapshot()
+    if not session_key or config is None or not config.private_servers.servers:
+        return
+    task = asyncio.ensure_future(release_chat_borrows(session_key))
+    _RELEASING.add(task)
+    task.add_done_callback(_RELEASING.discard)
 
 
 __all__ = [
@@ -302,8 +396,12 @@ __all__ = [
     "MAX_TIMEOUT_SECONDS",
     "MAX_WAIT_SECONDS",
     "RunRequest",
+    "chat_label_prefix",
+    "end_chat_borrows",
     "facts_text",
     "label_for",
+    "release_chat_borrows",
+    "release_chat_borrows_soon",
     "run",
     "targets",
 ]

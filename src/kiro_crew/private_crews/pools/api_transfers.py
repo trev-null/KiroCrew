@@ -1,6 +1,6 @@
 """The owner's half of lease file transfers: send an upload, read a command's collected files.
 
-Only the lease's owner, like a command (:meth:`LeaseService.exec`): an
+Only the lease's owner with its secret (:mod:`.lease_access`), like a command: an
 administrator sees a lease but neither sends files into it nor reads what it
 made. The runner's half and the storage are :mod:`.transfers`.
 """
@@ -21,30 +21,17 @@ from kiro_crew.private_crews.api_common import (
 )
 from kiro_crew.private_crews.api_openapi import wrap
 from kiro_crew.private_crews.pools import transfers
-from kiro_crew.private_crews.pools.store_pools import LEASE_ACTIVE, LEASE_HELD, RunnerLease
+from kiro_crew.private_crews.pools.lease_access import SECRET_PARAMETER, owned_lease
+from kiro_crew.private_crews.pools.store_pools import LEASE_ACTIVE, LEASE_HELD
 
 _LEASE_PATH = "/leases/{lease_id}"
 _BINARY = {"type": "string", "format": "binary"}
 
 
-async def _owned_lease(request: web.Request) -> RunnerLease:
-    ctx = ctx_of(request)
-    member = member_of(request)
-    lease_id = request.match_info["lease_id"]
-    lease = (
-        await call(ctx, ctx.store.runner_lease, lease_id)
-        if ids.LEASE_ID_RE.fullmatch(lease_id)
-        else None
-    )
-    if lease is None or lease.owner_id != member.id:
-        raise not_found("lease")
-    return lease
-
-
 async def upload_to_lease(request: web.Request) -> web.Response:
     ctx = ctx_of(request)
     member = member_of(request)
-    lease = await _owned_lease(request)
+    lease = await owned_lease(request)
     if lease.state not in (LEASE_ACTIVE, LEASE_HELD):
         raise ApiError(
             409, "lease_not_running", "The lease is not on a runner yet; wait until it is active."
@@ -66,7 +53,7 @@ async def upload_to_lease(request: web.Request) -> web.Response:
 
 async def get_collected(request: web.Request) -> web.StreamResponse:
     ctx = ctx_of(request)
-    lease = await _owned_lease(request)
+    lease = await owned_lease(request)
     exec_id = request.match_info["exec_id"]
     found = (
         await call(ctx, ctx.store.lease_exec, exec_id)
@@ -108,6 +95,7 @@ ROUTES: list[Route] = [
             },
         ),
         status=201,
+        parameters=(SECRET_PARAMETER,),
         extra={
             "requestBody": {
                 "required": True,
@@ -122,6 +110,7 @@ ROUTES: list[Route] = [
         "getLeaseExecCollected",
         "The gzip tar of the paths a command named in collect",
         tag="pools",
+        parameters=(SECRET_PARAMETER,),
         extra={
             "responses": {
                 "200": {

@@ -14,8 +14,7 @@ import type { Pool, Runner, ServerInfo } from './types'
 
 const NOW = 1_800_000_000
 const INFO: ServerInfo = {
-  api_version: 1, product_name: 'Acme Crews', accent_color: null, logo_url: null, short_name: null,
-  lock_theme: false, hidden_surfaces: [], support_url: null, show_powered_by: true, mascot: true,
+  api_version: 1, product_name: 'Acme Crews',
   public_url: 'https://crews.example.com', providers: [], dev_login: false, local_login: true,
   setup_required: false, hosted_ui: true,
 }
@@ -79,7 +78,7 @@ describe('runner settings in the portal', () => {
     vi.setSystemTime(NOW * 1000)
     portalApi.rememberCsrf('')
     server.use(
-      http.get('*/api/v1/info', () => HttpResponse.json(INFO)),
+      http.get('*/api/v1/info', () => HttpResponse.json({ server: INFO })),
       http.get('*/api/v1/me', () => HttpResponse.json({ member: ADA, csrf: 'c' })),
       http.get('*/api/v1/admin/deploy-templates', ({ request }) =>
         HttpResponse.json(templates(new URL(request.url).searchParams.get('pool') || undefined))),
@@ -101,8 +100,12 @@ describe('runner settings in the portal', () => {
     const panels = await screen.findAllByTestId('pool-panel')
     expect(panels).toHaveLength(1)
     expect(panels[0]).toHaveTextContent('Mac builders')
+    // Adding runners is its own view: the templates are not under the lists.
+    expect(screen.queryByTestId('deploy-pool')).toBeNull()
+    fireEvent.click(screen.getByRole('radio', { name: 'Add runners' }))
     // The pool templates name the chosen pool.
-    expect(await within(screen.getByTestId('deploy-pool')).findByTestId('deploy-file')).toHaveTextContent('PoolId: p-mac')
+    expect(await within(await screen.findByTestId('deploy-pool')).findByTestId('deploy-file')).toHaveTextContent('PoolId: p-mac')
+    expect(screen.queryByTestId('static-runners')).toBeNull()
     // Pools live on this page now: the rail has no Pools entry.
     expect(document.querySelector('[data-onboarding-nav="pools"]')).toBeNull()
     view.unmount()
@@ -121,13 +124,14 @@ describe('runner settings in the portal', () => {
         }, { status: 201 })
       }),
     )
-    const view = renderPortal('/admin/runners')
+    const view = renderPortal('/admin/runners?view=deploy')
     const panel = await screen.findByTestId('register-runner')
     expect(await within(panel).findByTestId('deploy-command')).toHaveTextContent("--token '<REGISTRATION_TOKEN>'")
-    fireEvent.change(within(panel).getByLabelText('Labels'), { target: { value: 'linux, gpu' } })
+    // Labels are set on the runner after it registers, never here.
+    expect(within(panel).queryByLabelText('Labels')).toBeNull()
     fireEvent.click(within(panel).getByTestId('create-registration'))
     await waitFor(() => expect(within(panel).getByTestId('deploy-command')).toHaveTextContent("--token 'pcreg_x'"))
-    expect(body).toEqual({ labels: ['linux', 'gpu'] })
+    expect(body).toEqual({})
     fireEvent.click(within(panel).getByRole('radio', { name: 'Docker Compose' }))
     expect(within(panel).getByTestId('deploy-command')).toHaveTextContent('RUNNER_TOKEN=pcreg_x docker compose up -d')
     expect(within(panel).getByTestId('deploy-file')).toHaveTextContent('services:')
@@ -149,7 +153,7 @@ describe('runner settings in the portal', () => {
         }, { status: 201 })
       }),
     )
-    const view = renderPortal('/admin/runners')
+    const view = renderPortal('/admin/runners?view=deploy')
     const panel = await screen.findByTestId('deploy-pool')
     fireEvent.click(within(panel).getByRole('radio', { name: 'Kubernetes' }))
     expect(await within(panel).findByTestId('deploy-command')).toHaveTextContent('helm install')
@@ -157,6 +161,34 @@ describe('runner settings in the portal', () => {
     fireEvent.click(within(panel).getByTestId('deploy-create-tokens'))
     await waitFor(() => expect(within(panel).getByTestId('deploy-command')).toHaveTextContent('enrollmentToken=pcs_pool_e --set scaleToken=pcs_scale_s'))
     expect(kinds).toEqual(['enroll', 'scale'])
+    view.unmount()
+  })
+
+  it('labels a runner after it registered, beside the tags its facts give it', async () => {
+    let change: unknown = null
+    server.use(
+      http.get('*/api/v1/admin/runners', () => HttpResponse.json({ runners: [runner({ id: 'r-2', name: 'mini-1', labels: ['team=ios'] })] })),
+      http.get('*/api/v1/admin/pools', () => HttpResponse.json({ pools: [] })),
+      http.get('*/api/v1/admin/runners/:id', () => HttpResponse.json({ runner: runner({ tags: ['os=linux', 'arch=x86_64'], pool_labels: ['signing'] }) })),
+      http.patch('*/api/v1/admin/runners/:id', async ({ request }) => {
+        change = await request.json()
+        return HttpResponse.json({ runner: runner({ labels: ['team=ios', 'xcode'] }) })
+      }),
+    )
+    const view = renderPortal('/admin/runners/r-1')
+    const settings = await screen.findByTestId('runner-settings')
+    const editor = within(settings).getByTestId('label-editor')
+    expect(within(editor).getAllByTestId('runner-tag').map(t => t.textContent)).toEqual(['os=linux', 'arch=x86_64'])
+    expect(within(editor).getByTestId('pool-label')).toHaveTextContent('signing')
+    // A label claiming what the facts decide is refused.
+    fireEvent.change(within(editor).getByLabelText('Labels'), { target: { value: 'os=macos' } })
+    expect(within(editor).getByTestId('label-add')).toBeDisabled()
+    fireEvent.change(within(editor).getByLabelText('Labels'), { target: { value: 'Xcode' } })
+    fireEvent.click(within(editor).getByTestId('label-add'))
+    // Labels used on other runners are one click away.
+    fireEvent.click(await within(editor).findByRole('button', { name: 'team=ios' }))
+    fireEvent.click(within(settings).getByTestId('runner-save'))
+    await waitFor(() => expect(change).toEqual({ labels: ['team=ios', 'xcode'] }))
     view.unmount()
   })
 

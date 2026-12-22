@@ -15,7 +15,10 @@ loopback pipe client every remote session uses
 carries what that pipe says over the session channel
 (:mod:`.session_host_contract`): each ACP line becomes an ``acp`` frame naming
 this chat's session, the harness and the chat's approval mode, and the host's
-frames for it come back as ACP lines. A dropped channel is redialled with
+frames for it come back as ACP lines. The chat's MCP servers run here, in the
+pipe client (:mod:`.runner_mcp_tunnel`), and their lines ride the same channel
+as ``mcp`` frames, carried on the pipe as ``contract.PIPE_MCP_METHOD`` notices.
+A dropped channel is redialled with
 ``hello`` naming the last numbered frame seen, so nothing the agent did meanwhile
 is lost; a turn the runner finished while the gateway was away arrives then.
 """
@@ -35,11 +38,17 @@ from typing import Any, Optional
 
 import aiohttp
 
-from kiro_crew.private_servers import pool_client
+from kiro_crew.acp.structured_error_data import SESSION_HOST_REFUSAL_DATA
+from kiro_crew.private_servers import lease_secrets, pool_client, runner_crew
 from kiro_crew.private_servers import session_host_contract as contract
 from kiro_crew.private_servers.client import USER_AGENT, ServerRefused
+from kiro_crew.private_servers.lease_secret_contract import SECRET_REQUIRED_MESSAGE, secret_headers
 from kiro_crew.private_servers.pool_choices import parse_choice_id
-from kiro_crew.session_environment import SessionEnvironmentUnavailable, report_start_stage
+from kiro_crew.session_environment import (
+    SessionEnvironmentUnavailable,
+    report_runner_availability,
+    report_start_stage,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -49,6 +58,20 @@ LEASE_POLL_SECONDS = 2.0
 REDIAL_MIN = 1.0
 REDIAL_MAX = 20.0
 _LINE_LIMIT = contract.MAX_FRAME_BYTES
+#: How long the runner may take to answer a request that starts the agent
+#: (:data:`_START_METHODS`) before the chat's start fails with a reason. Under the
+#: runtime's own ``initialize`` timeout (``constants.INITIALIZE_TIMEOUT_SECS``), so
+#: the person reads this reason, not a bare "timed out".
+START_ANSWER_SECONDS = 75.0
+#: How soon a start request the server dropped (its runner's session host was not
+#: connected yet) is sent again.
+HOST_ABSENT_RETRY_SECONDS = 2.0
+#: What the server answers the dial itself with when it will not take this chat: a
+#: sign-in it does not know, or a lease this person may not open.
+_DIAL_REFUSED = (401, 403, 404)
+_START_METHODS = ("initialize", "session/new", "session/load")
+#: What an ``mcp`` frame carries down to the pipe client.
+_MCP_FIELDS = ("channel", "op", "server", "name", "line")
 _PLACED = ("active", "held")
 _WAITING = ("waiting", "starting", "parked", "saving")
 
@@ -71,10 +94,22 @@ class PreparedRunnerSession:
     created: bool = False
     runner_name: str = ""
     relays: list["RunnerSessionRelay"] = field(default_factory=list)
+    #: The key the channel names this chat by, when it is not derived from the
+    #: chat's own: a shared folder's session (:mod:`.folder_choices`).
+    wire_key: str = ""
+    #: A ``session/new`` joins the conversation the host already holds for the key
+    #: (a shared folder's session someone else started), instead of starting one.
+    join: bool = False
+    #: Context the chat's first prompt starts with: turns of a shared folder's
+    #: session that people ran on their own computers, which the runner's session
+    #: has not seen (:func:`.mirror.seed_text`).
+    seed: str = ""
+    #: Shown when attaching to the lease (:mod:`.lease_secrets`); a shared folder's has none.
+    lease_secret: str = field(default="", repr=False)
 
     @property
     def session_key_wire(self) -> str:
-        return session_key_wire(self.session_key)
+        return self.wire_key or session_key_wire(self.session_key)
 
 
 def _label(owner_key: str) -> str:
@@ -119,6 +154,7 @@ async def prepare_runner_session(
             lease = await pool_client.get_lease(row["url"], token, lease_id)
             if lease.get("state") in ("ended", "failed"):
                 # Its folder is gone with it (no snapshot kept it): start anew.
+                await asyncio.to_thread(lease_secrets.forget, row["url"], lease_id)
                 lease, lease_id = None, ""
         if lease is None:
             if owner_key != session_key:
@@ -126,11 +162,14 @@ async def prepare_runner_session(
                     "This subagent's parent chat has not started on its runner yet. Start "
                     "the parent chat first."
                 )
-            lease = await pool_client.request_lease(
-                row["url"],
-                token,
-                {"kind": "workspace", "pools": [pool_id], "label": _label(owner_key)},
-            )
+            from kiro_crew.private_servers import idle
+
+            asked = await asyncio.to_thread(idle.lease_fields, server_id)
+            body = {"kind": "workspace", "pools": [pool_id], "label": _label(owner_key), **asked}
+            if placement.get("fork_from"):
+                # A thread asked to start in a copy of its starter's sandbox.
+                body["fork_from"] = placement["fork_from"]
+            lease = await pool_client.request_lease(row["url"], token, body)
             lease_id = str(lease.get("id") or "")
             created = True
             await asyncio.to_thread(
@@ -140,9 +179,27 @@ async def prepare_runner_session(
                 "private_server_pool",
                 placement={**placement, "server": server_id, "pool": pool_id, "lease": lease_id},
             )
-        if lease.get("state") == "held" or lease.get("state") == "parked":
+        secret = await asyncio.to_thread(lease_secrets.recall, row["url"], lease_id)
+        if lease.get("needs_secret") and not secret:
+            raise SessionEnvironmentUnavailable(SECRET_REQUIRED_MESSAGE)
+        if lease.get("state") in ("held", "parked", "saving"):
             lease = await pool_client.change_lease(row["url"], token, lease_id, "resume")
         lease = await _wait_placed(row["url"], token, lease_id, lease, session_key)
+        if placement.get("fork_from"):
+            # It has its copy. Until here a lease that failed asks for one again, so
+            # the chat never starts in an empty sandbox instead.
+            await asyncio.to_thread(
+                choices.set,
+                owner_key,
+                choice_id,
+                "private_server_pool",
+                placement={
+                    **{k: v for k, v in placement.items() if k != "fork_from"},
+                    "server": server_id,
+                    "pool": pool_id,
+                    "lease": lease_id,
+                },
+            )
     except ServerRefused as exc:
         raise SessionEnvironmentUnavailable(
             f"{row['name']} would not run this chat: {exc}"
@@ -161,6 +218,43 @@ async def prepare_runner_session(
         workspace=runner_name or pool_name,
         created=created,
         runner_name=runner_name,
+        lease_secret=secret,
+    )
+
+
+_AVAILABILITY_COUNTS = ("runners_online", "capacity", "in_use", "free", "position")
+_MAX_POOL_NAME = 128
+
+
+def availability_of(lease: dict[str, Any]) -> Optional[dict[str, Any]]:
+    """The server's reading of what a waiting lease waits on, in the shape the chat
+    shows, or ``None`` when the server sent none (an older server) or it is unreadable.
+    """
+    raw = lease.get("availability")
+    if not isinstance(raw, dict):
+        return None
+    out: dict[str, Any] = {"pool": str(raw.get("pool") or "")[:_MAX_POOL_NAME]}
+    for name in _AVAILABILITY_COUNTS:
+        value = raw.get(name)
+        if not isinstance(value, int) or isinstance(value, bool) or value < 0:
+            return None
+        out[name] = value
+    out["autoscales"] = raw.get("autoscales") is True
+    wait = raw.get("typical_wait_seconds")
+    out["typical_wait_seconds"] = (
+        float(wait)
+        if isinstance(wait, (int, float)) and not isinstance(wait, bool) and wait >= 0
+        else None
+    )
+    return out
+
+
+def _no_runner(availability: Optional[dict[str, Any]]) -> bool:
+    """No runner online, and the pool brings none up by itself."""
+    return (
+        availability is not None
+        and availability["runners_online"] == 0
+        and not availability["autoscales"]
     )
 
 
@@ -173,10 +267,20 @@ async def _wait_placed(
         if state not in _WAITING:
             detail = str(lease.get("detail") or lease.get("end_reason") or state)
             raise SessionEnvironmentUnavailable(f"the chat's runner lease {state}: {detail}")
-        report_start_stage(
-            session_key, "waiting_for_runner" if state == "waiting" else "provisioning"
-        )
+        # One waiting for a copy of a sandbox waits on no runner: its own is being made.
+        in_line = state == "waiting" and not lease.get("forked_from")
+        report_start_stage(session_key, "waiting_for_runner" if in_line else "provisioning")
+        availability = availability_of(lease) if state == "waiting" else None
+        if availability is not None:
+            # Read on every poll, so the chat says at once that the pool is empty
+            # and keeps the place in line current.
+            report_runner_availability(session_key, availability)
         if time.monotonic() > deadline:
+            if _no_runner(availability):
+                raise SessionEnvironmentUnavailable(
+                    "no runner came online in this pool; pick another pool, or start a "
+                    "runner for this one"
+                )
             raise SessionEnvironmentUnavailable(
                 "no runner in this pool took the chat in time; try again, or pick another pool"
             )
@@ -211,6 +315,22 @@ class RunnerSessionRelay:
         self.port = 0
         self.seq = 0
         self._tasks: set[asyncio.Future[Any]] = set()
+        #: Requests sent up and not answered yet: ``json.dumps(id)`` -> (frame, sent at).
+        self._pending: dict[str, tuple[dict[str, Any], float]] = {}
+        #: The chat's governance files, for its own Kiro Crew on the runner
+        #: (:func:`.runner_crew.policy_files`); ``None`` leaves its tools here.
+        self.policy: Optional[dict[str, Any]] = None
+        #: The chat keeps its Kiro Crew tools on this computer, and the runner is told
+        #: so: it may have given the agent its own (:func:`.runner_crew.tools_stay_here`).
+        self.tools_here = False
+        #: Sent once, ahead of the first prompt's own content.
+        self._seed = prepared.seed
+        #: The runner's session host went away: it knows this relay again only once
+        #: it says hello again.
+        self._host_left = False
+        #: The person was told their last message failed, so what the agent still says
+        #: to it is not shown: nothing here would read that turn to its end.
+        self._gave_up = False
 
     async def start(self) -> int:
         self._server = await asyncio.start_server(self._serve, "127.0.0.1", 0, limit=_LINE_LIMIT)
@@ -239,6 +359,7 @@ class RunnerSessionRelay:
             f"127.0.0.1:{self.port}",
             "--token-file",
             str(self.token_path),
+            "--mcp-tunnel",
             executable=python,
         )
 
@@ -275,36 +396,45 @@ class RunnerSessionRelay:
     async def _carry(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
         """Pipe lines up and frames down, redialling the channel until the pipe ends."""
         outbox: asyncio.Queue[Optional[dict[str, Any]]] = asyncio.Queue()
-        greeted = asyncio.Event()
+        #: Set by each pipe line, so a refused channel is dialed again at once for it.
+        said = asyncio.Event()
 
         async def read_pipe() -> None:
             while line := await reader.readline():
                 with contextlib.suppress(ValueError, RecursionError):
                     msg = json.loads(line)
                     if isinstance(msg, dict):
-                        outbox.put_nowait(self._frame(msg))
+                        frame = self._frame(msg)
+                        if msg.get("method") and msg.get("id") is not None:
+                            self._pending[json.dumps(msg["id"])] = (frame, time.monotonic())
+                        outbox.put_nowait(frame)
+                        said.set()
             outbox.put_nowait(None)
+            said.set()
 
         pipe = asyncio.ensure_future(read_pipe())
+        watchdog = asyncio.ensure_future(self._watch_start(writer))
         delay = REDIAL_MIN
         held: Optional[dict[str, Any]] = None
         try:
             while True:
+                refused = False
+                said.clear()
                 try:
                     token = await _token(self.prepared.server_id)
                     async with aiohttp.ClientSession(trust_env=False) as http:
-                        async with http.ws_connect(
-                            _ws_url(self.prepared.url, self.prepared.lease_id),
-                            headers={"Authorization": f"Bearer {token}", "User-Agent": USER_AGENT},
-                            max_msg_size=contract.MAX_FRAME_BYTES + 4096,
-                            heartbeat=25.0,
-                            proxy=_proxy(self.prepared.url),
+                        async with client_leg(
+                            http,
+                            self.prepared.url,
+                            token,
+                            self.prepared.lease_id,
+                            self.prepared.lease_secret,
                         ) as ws:
                             delay = REDIAL_MIN
-                            await ws.send_str(
-                                json.dumps({"type": contract.TYPE_HELLO, "since": self.seq})
-                            )
-                            greeted.set()
+                            await ws.send_str(json.dumps(self._hello()))
+                            # A new leg is a new client to the host: the servers the
+                            # last one ran answer nobody now.
+                            await _reset_tool_servers(writer)
                             held = await self._session(ws, outbox, writer, held)
                             if held is None and pipe.done():
                                 return
@@ -317,13 +447,24 @@ class RunnerSessionRelay:
                     logger.info(
                         "runner session %s: channel lost (%s)", self.name, type(exc).__name__
                     )
+                    reason = self._dial_refusal(exc)
+                    refused = bool(reason)
+                    if refused:
+                        held = None
+                        if await self._refuse_waiting(writer, outbox, reason):
+                            return
                 if pipe.done() and outbox.empty() and held is None:
                     return
-                await asyncio.sleep(delay)
+                if refused:
+                    with contextlib.suppress(asyncio.TimeoutError):
+                        await asyncio.wait_for(said.wait(), delay)
+                else:
+                    await asyncio.sleep(delay)
                 delay = min(delay * 2, REDIAL_MAX)
         finally:
             pipe.cancel()
-            await asyncio.gather(pipe, return_exceptions=True)
+            watchdog.cancel()
+            await asyncio.gather(pipe, watchdog, return_exceptions=True)
 
     async def _session(
         self,
@@ -356,7 +497,7 @@ class RunnerSessionRelay:
                 with contextlib.suppress(ValueError, RecursionError):
                     frame = json.loads(msg.data)
                     if isinstance(frame, dict):
-                        await self._deliver(frame, writer)
+                        await self._deliver(frame, writer, outbox)
 
         sender = asyncio.ensure_future(up())
         receiver = asyncio.ensure_future(down())
@@ -372,6 +513,13 @@ class RunnerSessionRelay:
         return None
 
     def _frame(self, msg: dict[str, Any]) -> dict[str, Any]:
+        if msg.get("method") == contract.PIPE_MCP_METHOD and isinstance(msg.get("params"), dict):
+            # A tool server's line from the pipe client (runner_mcp_tunnel).
+            return {
+                **msg["params"],
+                "type": contract.TYPE_MCP,
+                "session": self.prepared.session_key_wire,
+            }
         frame: dict[str, Any] = {
             "type": contract.TYPE_ACP,
             "session": self.prepared.session_key_wire,
@@ -380,29 +528,231 @@ class RunnerSessionRelay:
         }
         if msg.get("method") == "session/prompt":
             frame["mode"] = self.mode
-        return frame
+            self._gave_up = False
+            if self._seed:
+                frame["msg"] = _with_seed(msg, self._seed)
+                self._seed = ""
+        elif msg.get("method") == "session/new" and self.prepared.join:
+            frame[contract.FIELD_JOIN] = True
+        about = self._about(str(msg.get("method") or ""))
+        if about is not None:
+            frame[contract.FIELD_CREW] = about
+        elif self.tools_here and msg.get("method") in _START_METHODS:
+            frame[contract.FIELD_TOOLS] = contract.TOOLS_COMPUTER
+        return self._named(frame)
 
-    async def _deliver(self, frame: dict[str, Any], writer: asyncio.StreamWriter) -> None:
+    def _hello(self) -> dict[str, Any]:
+        return self._named({"type": contract.TYPE_HELLO, "since": self.seq})
+
+    def _named(self, frame: dict[str, Any]) -> dict[str, Any]:
+        """``frame`` with this relay's name, where other people talk in the session too."""
+        return {**frame, contract.FIELD_NAME: self.name} if self.prepared.wire_key else frame
+
+    def _about(self, method: str) -> Optional[dict[str, Any]]:
+        """What the chat says about itself, for its own Kiro Crew on the runner."""
+        if self.policy is None or method not in contract.ENV_METHODS:
+            return None
+        about = runner_crew.about(self.prepared.session_key)
+        if about is None:
+            return None
+        return {**about, "policy": self.policy} if method in _START_METHODS else about
+
+    async def _deliver(
+        self,
+        frame: dict[str, Any],
+        writer: asyncio.StreamWriter,
+        outbox: "Optional[asyncio.Queue[Optional[dict[str, Any]]]]" = None,
+    ) -> None:
         kind = frame.get("type")
-        if kind == contract.TYPE_ERROR:
-            logger.info("runner session %s: %s", self.name, frame.get("message"))
+        if kind == contract.TYPE_STATE:
+            if self._host_left and outbox is not None:
+                self._host_left = False
+                outbox.put_nowait(self._hello())
+            # A server that passes ``crew`` frames says so on every state.
+            if (
+                self.policy is not None
+                and frame.get(contract.TYPE_CREW) is True
+                and frame.get(contract.FIELD_CREW_RUNNING) is True
+            ):
+                runner_crew.serving(
+                    self.prepared.session_key, self.prepared.server_id, self.prepared.lease_id
+                )
             return
-        if kind != contract.TYPE_ACP or frame.get("session") != self.prepared.session_key_wire:
+        if kind == contract.TYPE_ERROR:
+            await self._on_error(frame, writer, outbox)
+            return
+        if frame.get("session") != self.prepared.session_key_wire:
+            return
+        if kind == contract.TYPE_MCP:
+            # For one of the chat's tool servers, which the pipe client runs.
+            params = {k: frame[k] for k in _MCP_FIELDS if k in frame}
+            note = {"jsonrpc": "2.0", "method": contract.PIPE_MCP_METHOD, "params": params}
+            writer.write(json.dumps(note).encode("utf-8") + b"\n")
+            await writer.drain()
+            return
+        if kind != contract.TYPE_ACP:
             return
         seq = frame.get("seq")
         if isinstance(seq, int) and not isinstance(seq, bool):
             if seq <= self.seq:
                 return
             self.seq = seq
+            if self._gave_up:
+                return
         msg = frame.get("msg")
         if isinstance(msg, dict):
+            if msg.get("method") is None and msg.get("id") is not None:
+                if self._pending.pop(json.dumps(msg["id"]), None) is None and "to" in frame:
+                    # An answer already given (a start request sent twice).
+                    return
             writer.write(json.dumps(msg).encode("utf-8") + b"\n")
             await writer.drain()
+
+    async def _on_error(
+        self,
+        frame: dict[str, Any],
+        writer: asyncio.StreamWriter,
+        outbox: "Optional[asyncio.Queue[Optional[dict[str, Any]]]]",
+    ) -> None:
+        """A refusal from the server or the runner: never left to hang the chat.
+
+        The runner's session host not being connected yet is the one refusal that
+        passes: the server dropped the frame, so a start request still unanswered is
+        sent again shortly, until :data:`START_ANSWER_SECONDS` runs out. Any other
+        refusal answers every request still waiting with its message.
+        """
+        code, message = frame.get("code"), str(frame.get("message") or "")
+        logger.info("runner session %s: %s (%s)", self.name, message, code)
+        if code == contract.CODE_HOST_ABSENT:
+            self._host_left = bool(self.prepared.wire_key)
+            starts = [
+                pending
+                for pending, _sent in self._pending.values()
+                if pending.get("msg", {}).get("method") in _START_METHODS
+            ]
+            if starts and outbox is not None:
+                await asyncio.sleep(HOST_ABSENT_RETRY_SECONDS)
+                for pending in starts:
+                    outbox.put_nowait(pending)
+            return
+        if code != contract.CODE_NOT_SHARED:
+            message = f"{self.prepared.server_name} refused it: {message}"
+        await self._fail_pending(writer, message)
+
+    def _dial_refusal(self, exc: BaseException) -> str:
+        """Why the server will not open the channel at all, or ``""`` when it may yet."""
+        if isinstance(exc, SessionEnvironmentUnavailable):
+            return str(exc)
+        if not isinstance(exc, aiohttp.WSServerHandshakeError) or exc.status not in _DIAL_REFUSED:
+            return ""
+        name = self.prepared.server_name
+        if exc.status == 401:
+            return (
+                f"{name} no longer accepts this computer's sign-in; "
+                "connect it again in Settings > Remote Crew"
+            )
+        if self.prepared.wire_key:
+            # The server answers both the same, so neither is claimed alone.
+            return "This chat is no longer shared with you, or its runner has ended."
+        return f"{name} no longer has the runner this chat runs on."
+
+    async def _refuse_waiting(
+        self,
+        writer: asyncio.StreamWriter,
+        outbox: "asyncio.Queue[Optional[dict[str, Any]]]",
+        reason: str,
+    ) -> bool:
+        """Answer what waits on a channel the server will not open; whether the pipe ended.
+
+        The unsent frames go too: a message the person was told failed must not run
+        once the channel opens again.
+        """
+        ended = False
+        while not outbox.empty():
+            ended = outbox.get_nowait() is None or ended
+        await self._fail_pending(writer, reason)
+        return ended
+
+    async def _fail_pending(
+        self, writer: asyncio.StreamWriter, reason: str, *, starts_only: bool = False
+    ) -> None:
+        """Answer each request still waiting (or only the start requests) with ``reason``."""
+        for key, (pending, _sent) in list(self._pending.items()):
+            msg = pending.get("msg", {})
+            if starts_only and msg.get("method") not in _START_METHODS:
+                continue
+            self._pending.pop(key, None)
+            if msg.get("method") == "session/prompt" and self.prepared.wire_key:
+                self._gave_up = True
+            answer = {
+                "jsonrpc": "2.0",
+                "id": msg.get("id"),
+                # A sentence for the person: the runtime shows it as it is.
+                "error": {"code": -32000, "message": reason, "data": SESSION_HOST_REFUSAL_DATA},
+            }
+            with contextlib.suppress(ConnectionError, RuntimeError):
+                writer.write(json.dumps(answer).encode("utf-8") + b"\n")
+                await writer.drain()
+
+    async def _watch_start(self, writer: asyncio.StreamWriter) -> None:
+        """Fail a start request the runner has not answered in :data:`START_ANSWER_SECONDS`."""
+        while True:
+            await asyncio.sleep(min(START_ANSWER_SECONDS / 6, 5.0))
+            now = time.monotonic()
+            overdue = any(
+                pending.get("msg", {}).get("method") in _START_METHODS
+                and now - sent > START_ANSWER_SECONDS
+                for pending, sent in self._pending.values()
+            )
+            if overdue:
+                where = self.prepared.runner_name or self.prepared.pool_name
+                await self._fail_pending(
+                    writer,
+                    f"{where} on {self.prepared.server_name} did not start the "
+                    f"{self.harness} agent within {START_ANSWER_SECONDS:g} seconds. Check "
+                    "that the runner is online and has this agent harness installed",
+                    starts_only=True,
+                )
+
+
+def _with_seed(msg: dict[str, Any], seed: str) -> dict[str, Any]:
+    """``msg`` (a ``session/prompt``) with ``seed`` as a text block ahead of its prompt."""
+    params = msg.get("params")
+    if not isinstance(params, dict) or not isinstance(params.get("prompt"), list):
+        return msg
+    prompt = params["prompt"]
+    return {**msg, "params": {**params, "prompt": [{"type": "text", "text": seed}, *prompt]}}
+
+
+async def _reset_tool_servers(writer: asyncio.StreamWriter) -> None:
+    from kiro_crew.private_servers.runner_mcp_tunnel import PIPE_RESET
+
+    note = {"jsonrpc": "2.0", "method": contract.PIPE_MCP_METHOD, "params": {"op": PIPE_RESET}}
+    with contextlib.suppress(ConnectionError, RuntimeError):
+        writer.write(json.dumps(note).encode("utf-8") + b"\n")
+        await writer.drain()
 
 
 def session_key_wire(session_key: str) -> str:
     """A chat's session key as the channel carries it: ``[A-Za-z0-9._-]``, bounded."""
     return "s-" + hashlib.sha256(session_key.encode("utf-8")).hexdigest()[:40]
+
+
+def client_leg(
+    http: aiohttp.ClientSession, url: str, token: str, lease_id: str, secret: str
+) -> Any:
+    """Dial the session channel of ``lease_id`` as its owner: a WebSocket to ``async with``."""
+    return http.ws_connect(
+        _ws_url(url, lease_id),
+        headers={
+            "Authorization": f"Bearer {token}",
+            "User-Agent": USER_AGENT,
+            **secret_headers(secret),
+        },
+        max_msg_size=contract.MAX_FRAME_BYTES + 4096,
+        heartbeat=25.0,
+        proxy=_proxy(url),
+    )
 
 
 def _ws_url(url: str, lease_id: str) -> str:
@@ -418,6 +768,7 @@ def _proxy(url: str) -> Optional[str]:
 __all__ = [
     "PreparedRunnerSession",
     "RunnerSessionRelay",
+    "client_leg",
     "prepare_runner_session",
     "session_key_wire",
 ]

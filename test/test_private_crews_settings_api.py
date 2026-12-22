@@ -38,7 +38,7 @@ async def put(browser: Browser, section: str, settings: Any) -> tuple[int, Any]:
     status, body, _ = await browser.request(
         "PUT", f"{SETTINGS}/{section}", json_body={"settings": settings}
     )
-    return status, body
+    return status, body["section"] if status == 200 else body
 
 
 async def admin(client: Any) -> Browser:
@@ -56,7 +56,7 @@ async def test_the_section_list_names_every_section_and_the_bootstrap_values(
         status, body, _ = await (await admin(client)).get(SETTINGS)
     assert status == 200
     ids = [s["id"] for s in body["sections"]]
-    assert ids == ["sign_in", "users", "branding"]
+    assert ids == ["sign_in", "users"]
     sign_in = body["sections"][0]
     assert sign_in["source"] == "file" and sign_in["component"] == "kc-settings-sign-in"
     assert body["bootstrap"]["public_url"] == ctx.config.public_url
@@ -70,7 +70,9 @@ async def test_adding_an_oidc_provider_shows_at_once_and_keeps_its_secret(tmp_pa
     async with idp_running(Clock()) as (_idp, fetcher):
         async with running(ctx, fetcher) as client:
             browser = await admin(client)
-            status, view, _ = await browser.get(f"{SETTINGS}/sign_in")
+            status, answer, _ = await browser.get(f"{SETTINGS}/sign_in")
+            view = answer["section"]
+            assert view["definition"]["id"] == "sign_in"
             assert view["urls"]["oidc_redirect_uri"] == ctx.config.public_url + "/auth/callback"
             # An unset number shows the value in force, not an empty field.
             assert view["defaults"]["session_hours"] == DEFAULT_SESSION_HOURS
@@ -85,7 +87,7 @@ async def test_adding_an_oidc_provider_shows_at_once_and_keeps_its_secret(tmp_pa
             assert saved["secrets"][secret_ref[6:]]["hint"] == "wxyz"
             assert "okta-client-secret" not in repr(saved)
             _status, info, _ = await Browser(client).get("/api/v1/info")
-            assert [p["id"] for p in info["providers"]] == ["corp", "okta"]
+            assert [p["id"] for p in info["server"]["providers"]] == ["corp", "okta"]
             okta = ctx.config.provider("okta")
             assert (
                 okta is not None and resolve_secret(okta.client_secret) == "okta-client-secret-wxyz"
@@ -127,9 +129,9 @@ async def test_a_bad_save_names_the_field_and_changes_nothing(tmp_path: Path) ->
     ctx = make_ctx(tmp_path, Clock())
     async with running(ctx) as client:
         browser = await admin(client)
-        status, body = await put(browser, "branding", {"accent_color": "red"})
+        status, body = await put(browser, "sign_in", {"session_hours": 1000})
         assert status == 400 and body["error"]["code"] == "invalid_settings"
-        assert "branding.accent_color" in body["error"]["message"]
+        assert "auth.session_hours" in body["error"]["message"]
         status, body = await put(browser, "sign_in", {"dev_login": False})
         assert status == 400 and "unknown keys" in body["error"]["message"]
         status, body = await put(browser, "nope", {})
@@ -140,28 +142,27 @@ async def test_a_bad_save_names_the_field_and_changes_nothing(tmp_path: Path) ->
 
 
 @pytest.mark.asyncio
-async def test_branding_applies_live_and_reverts(tmp_path: Path) -> None:
+async def test_a_save_applies_live_and_reverts(tmp_path: Path) -> None:
     ctx = make_ctx(tmp_path, Clock())
     async with running(ctx) as client:
         browser = await admin(client)
-        status, body = await put(
-            browser, "branding", {"product_name": "Acme Crews", "accent_color": "#336699"}
-        )
+        status, body = await put(browser, "sign_in", {"session_hours": 5})
         assert status == 200, body
-        _s, info, _ = await Browser(client).get("/api/v1/info")
-        assert info["product_name"] == "Acme Crews" and info["accent_color"] == "#336699"
-        status, view, _ = await browser.request("DELETE", f"{SETTINGS}/branding")
-        assert status == 200 and view["source"] == "default"
-        assert ctx.config.branding.product_name != "Acme Crews"
-        status, body, _ = await browser.request("DELETE", f"{SETTINGS}/branding")
+        assert ctx.config.auth.session_hours == 5
+        status, _b, _ = await browser.request("DELETE", f"{SETTINGS}/sign_in")
+        assert status == 204
+        _s, answer, _ = await browser.get(f"{SETTINGS}/sign_in")
+        assert answer["section"]["source"] == "file"
+        assert ctx.config.auth.session_hours != 5
+        status, body, _ = await browser.request("DELETE", f"{SETTINGS}/sign_in")
         assert status == 409 and body["error"]["code"] == "not_saved"
     actions = [e.action for e in ctx.store.audit_entries()]
     assert "settings.revert" in actions
 
 
-@pytest.mark.parametrize("section", ["sandboxes", "limits", "run_as"])
+@pytest.mark.parametrize("section", ["sandboxes", "limits", "run_as", "branding"])
 @pytest.mark.asyncio
-async def test_a_retired_hosting_section_is_not_found(tmp_path: Path, section: str) -> None:
+async def test_a_retired_section_is_not_found(tmp_path: Path, section: str) -> None:
     ctx = make_ctx(tmp_path, Clock())
     async with running(ctx) as client:
         browser = await admin(client)
@@ -181,7 +182,7 @@ async def test_settings_are_for_admins_with_a_csrf_checked_session(tmp_path: Pat
         assert status == 403 and body["error"]["code"] == "forbidden"
         browser = await admin(client)
         browser.csrf = ""
-        status, body = await put(browser, "branding", {"product_name": "X"})
+        status, body = await put(browser, "sign_in", {"session_hours": 5})
         assert status == 403 and body["error"]["code"] == "csrf_failed"
         assert (await Browser(client).get(SETTINGS))[0] == 401
 
@@ -287,7 +288,7 @@ async def test_an_admin_token_cannot_make_an_admin_account(tmp_path: Path) -> No
     ctx = make_ctx(tmp_path, Clock())
     async with running(ctx) as client:
         browser = await admin(client)
-        status, made, _ = await browser.post("/api/v1/tokens", {"name": "leaked"})
+        status, made, _ = await browser.post("/api/v1/me/tokens", {"name": "leaked"})
         assert status == 201
         robot = Browser(client)
         robot.token = made["secret"]

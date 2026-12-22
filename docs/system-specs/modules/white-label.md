@@ -178,9 +178,8 @@ allowlist and the sandbox leaf). Frontend: `website/src/whiteLabel/brandAccent.t
 (the contrast floor in both modes, the foreground choice, determinism, refused
 input, the style element, the High Contrast exclusion, the embed override) and
 `brandAccentLive.test.tsx` (`BrandingProvider` painting and removing it);
-`brandAccentParity.test.ts` pins the portal's copy of the core byte for byte and
-value for value, and `test_private_crews_portal.py` pins the same copy from the
-Python side.
+`brandAccentContrast.test.ts` checks the core's contrast measure against
+`lib/iconContrast`.
 
 ## Frontend
 
@@ -202,9 +201,9 @@ The dashboard reads the white label from two places and nowhere else:
   to hardcode the stock name. `UPSTREAM_PRODUCT_NAME` stays the stock name
   whatever is set: it is only for attribution.
 - **A host without a gateway**, the Private Shared Crews portal, has no branding
-  route to read: it maps its own server's branding onto the same `Branding`
-  value with `BrandingValueProvider` (`website/src/hooks/useBranding.tsx`), so
-  every reader below sees it unchanged.
+  route to read and no branding of its own: it hands `BrandingValueProvider`
+  (`website/src/hooks/useBranding.tsx`) the product name and the stock rail
+  mark, so every reader below sees the stock white label.
 - **After boot**, everything else, from `white_label` on
   `GET /api/dashboard/branding`, the `['branding']` query `BrandingProvider`
   already keeps. `useBranding().whiteLabel` exposes it (readers use
@@ -229,7 +228,7 @@ What each field does in the dashboard:
 | `show_powered_by` | With a product name set that is not the upstream one, the About hero shows `whiteLabel.powered_by` ("Powered by Kiro Crew"); off hides it. |
 | `theme_color` | The served `theme-color` meta and manifest, and, while `brand_accent` is on, the dashboard's accent (below). The Branding preview shows it. |
 | `brand_accent` | Whether `theme_color` becomes the accent. An absent field (an older gateway) reads as on. |
-| `mascot` | Not a gateway field: a gateway never sends it, so the dashboard always reads it on. A Private Shared Crews server's `branding.mascot` reaches it through the portal's `BrandingValueProvider` ([private-crews](private-crews.md), section 5). Off, `LookingGhost` draws the product's initial on its disc, and `FirstRunConfetti` and `OnboardingChapterShell`'s aside draw no ghosts. |
+| `mascot` | Not a gateway field: a gateway never sends it, so the dashboard always reads it on; only a caller of `readWhiteLabel` can turn it off. Off, `LookingGhost` draws the product's initial on its disc, and `FirstRunConfetti` and `OnboardingChapterShell`'s aside draw no ghosts. |
 
 ### Settings > Branding
 
@@ -242,8 +241,7 @@ teammate never sends `GET /api/white-label` and sees `owner_only` instead.
   when the field loses focus, sending the changed fields that have no problem
   (`brandingDraft.ts`), so the tab has one save model: the switches, page ticks and
   images also write as they change. The brand colour has a swatch that opens the
-  system colour picker (`components/ColorSwatchPicker.tsx`, shared with the portal's
-  Branding). The gateway's
+  system colour picker (`components/ColorSwatchPicker.tsx`). The gateway's
   limits are checked in the field first (40 and 16 characters, no control
   characters, `https:` only, `#rrggbb`), and a `400 {"error","field"}` refusal is
   shown under the field it names.
@@ -273,13 +271,9 @@ teammate never sends `GET /api/white-label` and sees `owner_only` instead.
 `website/src/whiteLabel/brandAccent.ts` derives the accent family from the one
 brand colour, per mode, as concrete values (no `color-mix`, which Tailwind's
 alpha utilities cannot nest). The derivation itself is the dependency-free ES
-module `brandAccentCore.js` beside it, which the Private Shared Crews portal
-uses too: its React page through `brandAccent.ts`, and its framework-free web
-components through a byte-for-byte copy at
-`src/kiro_crew/private_crews/portal/static/brand-accent.js`
-([private-crews](private-crews.md), "Theming the components"). There is no
-second formula; change the core and copy it, and the tests below fail while the
-two differ.
+module `brandAccentCore.js` beside it, which the embed SDK
+(`packages/kirocrew-embed/src/brand.ts`) imports too, so there is no second
+formula.
 
 - `--accent`: the colour moved in HSL lightness in small steps, lighter for
   dark mode and darker for light mode, until it reaches WCAG 3:1 against that

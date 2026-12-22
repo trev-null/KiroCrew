@@ -96,7 +96,7 @@ export function SetupChecklist({ steps, celebrate, onDismiss }: { steps: Step[];
     >
       {celebrate && <div className="mb-2 flex justify-center"><FirstRunConfetti /></div>}
       <div className="flex items-start gap-3">
-        {!celebrate && <ArtMark art={ART.settings} icon={<Check />} size={44} />}
+        {!celebrate && <ArtMark art={ART.settings} size={44} />}
         <div className="min-w-0 flex-1">
           <h2 id="pcs-setup-title" className="m-0 text-base font-semibold text-text-strong">
             {celebrate ? i18nT('privateCrews.setupSteps.welcome_title') : i18nT('privateCrews.setupSteps.title')}

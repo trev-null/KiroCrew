@@ -150,7 +150,12 @@ _RE_SESSION_EXPIRED = re.compile(
     r"|login\s+(?:has\s+)?expired|authentication\s+(?:has\s+)?expired"
     r"|not\s+logged\s+in|not\s+authenticated|not\s+signed\s+in"
     r"|re-?authenticate|login\s+required|auth(?:entication)?\s+required"
-    r"|access\s+denied\.\s+please\s+check\s+your\s+authentication)\b",
+    r"|access\s+denied\.\s+please\s+check\s+your\s+authentication"
+    # Claude Code's own words for a token it was given that does not sign in:
+    # an expired or revoked ``claude setup-token`` / login token, which it
+    # follows with "Please run /login".
+    r"|oauth\s+token\s+(?:has\s+)?(?:expired|been\s+revoked|was\s+revoked)"
+    r"|please\s+run\s+/login)\b",
     re.IGNORECASE,
 )
 # Credential REJECTED rather than expired. Switching the active Kiro account

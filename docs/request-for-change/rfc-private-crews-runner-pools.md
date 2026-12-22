@@ -1,10 +1,10 @@
 ---
-title: Private Shared Crews runs on registered runner pools, not provisioned instances
+title: Private Shared Crews lends its compute through runner pools, compute groups and leases
 status: draft
 author: kyonz
 created: 2026-12-19
-last-audited: 2026-12-19
-audited-at: 93fdf07d03
+last-audited: 2026-12-21
+audited-at: 26050b3a1f
 doc-pr: null
 implementation-prs: []
 tracking-issues: []
@@ -12,440 +12,362 @@ supersedes: [rfc-runner-pools]
 superseded-by: []
 ---
 
-# RFC: Private Shared Crews runs on registered runner pools
+# RFC: Private Shared Crews runner pools
 
-**Hosting withdrawn.** The server no longer hosts Crews
-([rfc-private-shared-crews](rfc-private-shared-crews.md), "Hosting
-withdrawn"), so it places no hosted Crew and no shared folder on a pool: a lease
-is a gateway chat's `workspace` or a borrowed `aux` runner, and shared folders
-live in the desktop client. The parts below about a hosted Crew or a `crew`
-lease are history. The server as built is
-[private-crews](../system-specs/modules/private-crews.md) section 4.
-
-- Status: `draft`. Acceptance requested from a maintainer. The direction (the
-  server stops creating compute, runners register with it, runner pools move
-  behind it, and shared folders give several people one workspace) was chosen by
-  the fork's owner, kyonz, on 2026-12-19; that is not an upstream maintainer's
-  sign-off. A reference implementation is on the fork (`trev-null/KiroCrew`).
+- Status: `draft`. Acceptance requested from a maintainer. The direction was
+  chosen by the fork's owner, kyonz, on 2026-12-19 and revised through
+  2026-12-21; that is not an upstream maintainer's sign-off. A reference
+  implementation is on the fork (`trev-null/KiroCrew`), read for this revision at
+  `26050b3a1f` and described by its spec,
+  [private-crews](../system-specs/modules/private-crews.md) section 4.
 - Depends on [rfc-private-shared-crews.md](rfc-private-shared-crews.md), which
-  proposes the server itself; this document is its Phase 8.
+  proposes the server itself; this document is its Phases 3 and 5.
 - Supersedes [rfc-runner-pools.md](rfc-runner-pools.md) before acceptance: a
   pool's catalog, members and leases live on the server rather than in one
-  gateway, so several gateways share one pool and its members are the
-  organization's people, not raw ids.
+  gateway, so several people's gateways share one pool.
+
+**Revision of 2026-12-21.** The first draft placed hosted Crews and
+Crew-backed shared folders on pools and held that the server creates no
+compute. Since then (fork PRs #16 to #44): the server hosts no Crew, so a
+lease is a gateway chat's `workspace` or a thread's borrowed `aux` runner;
+admins share **compute groups** rather than pools; a chat keeps its lease
+across messages and a finished thread hands its borrows back; groups cap idle
+release and people may ask for less; a lease that ends for good is **purged**
+and its autoscaled runner **retired**; a person's own **desktop** can run their
+own work; and a pool can start its runners as **E2B cloud sandboxes**, which
+reverses "the server holds no compute credential" for that one opt-in setting
+(section 4.9).
 
 ## 1. Summary
 
-A Private Shared Crews server today starts each Crew three ways: on a runner an
-organization registered, as a Kubernetes Pod it creates, or as an E2B sandbox it
-creates. The last two make the server an instance provisioner holding cloud
-credentials. This change removes them. Compute comes only from **runners** that
-register with the server, usually as **runner pools**: one Deployment (EKS) or
-service (ECS) of runner agents that join a pool with a shared enrollment token
-and scale on demand the server publishes.
+Compute comes from **runners**: machines, containers or sandboxes running
+`kirocrew private-crews runner` that register with the server. Runners serve
+**runner pools**: an admin's group with its own hold, idle, snapshot, cleanup and
+autoscaling settings, fed by a static deployment, an autoscaled service (ECS,
+EC2 Auto Scaling, Kubernetes) on the server's published demand, or cloud
+sandboxes the server starts. People are not given pools: an admin shares
+**compute groups**, named sets of pools, offered whole (*Any OS*) and split by
+OS and architecture.
 
-The server places work on pools:
+Every placement is a **lease** on one runner:
 
-- a **hosted Crew** (remote Kiro on the server, unchanged for its people;
-  superseded: hosting withdrawn);
-- a **workspace** for a chat on a person's own gateway (the gateway's runner
-  pools now point at the server);
-- a **shared folder**: one workspace several people work in together, with
-  Shared Crew's one-person-types-at-a-time model (superseded: shared folders
-  live in the desktop client).
+- a **workspace** for a chat on a person's own gateway, whose harness the runner
+  hosts so the chat keeps going while the person's computer is offline;
+- an **aux** runner a thread borrows for a step;
+- a **shared folder**'s workspace, which several people's chats continue.
 
-Every placement is a **lease** on one runner. A lease that goes quiet is
-**held** on its runner for a configurable time, so a thread that continues finds
-its disk. When the hold ends, or the runner is lost, the workspace is saved as a
-**snapshot** and restored on whichever runner the lease lands on next.
+A lease that goes quiet is released into a **hold** on its runner, so a chat that
+continues finds its folder; past the hold it ends, or with snapshots on it is
+saved and restored on whichever runner it lands on next. A lease that ends for
+good leaves nothing of itself on the runner.
 
 ## 2. Goals
 
-1. The server creates no compute and holds no cloud credential for compute.
-2. One agent (`kirocrew private-crews runner`) registers machines, pods and
-   tasks, alone or in pools that scale out and in on the server's demand.
-3. A thread that continues lands on the runner that holds its disk, within a
-   hold the pool configures; past it, it resumes elsewhere from a snapshot.
+1. One agent registers machines, pods, tasks and sandboxes, alone or in pools
+   that scale on the server's demand.
+2. Admins share compute by what people need (an OS, an architecture, anything
+   free), and decide who may use each group.
+3. A chat on a runner keeps its lease and folder across its messages, within a
+   hold the pool sets and an idle release the group and the person cap.
 4. A scaler never removes a runner that holds a lease.
-5. Pool tokens and runner tokens rotate and revoke; a runner's work never
-   reaches another person's disk or secrets.
-6. A gateway's chats use the server's pools, signed in with the person's own
-   server login, behind a developer flag.
-7. Shared folders: several people, one workspace, Shared Crew's model.
+5. Runners are shared: a lease never reaches another person's disk, containers,
+   secrets or a runner tampered with by an earlier lease.
+6. A gateway's chats and threads use the server's compute signed in with the
+   person's own server login and their own shared harness sign-ins.
+7. The server holds no compute credential except a cloud sandbox pool's key,
+   which an admin stores on purpose.
 
 ## 3. Not goals
 
-- Running the gateway's engine on a runner: a gateway chat's runner holds only
-  its workspace and tool server, as every Session Environment does.
+- Running the gateway itself on a runner: only the chat's harness runs there.
 - A second scheduler process or a queue outside the server's database.
-- Several server replicas (draft PR 3's multi-replica part waits for its own
-  change).
+- Several server replicas.
 - Moving a running lease between runners.
+- Provisioning compute from any cloud API but a cloud sandbox pool's.
 
 ## 4. Model
 
 ### 4.1 Pools
 
-A pool (`p-` + 16 base32) is an admin's record: name, description, isolation,
-image, resources, members, limits, hold and snapshot policy, and autoscale
-bounds. Members use the share shape (a person, a group, or everyone signed in),
-picked by name from the directory. Only members place work on a pool; admins
-always may.
+A pool (`p-` id) is an admin's record: name, members, labels and a settings
+document checked whole (`model.parse_settings` names the bad field).
 
 | Setting | Meaning | Default |
 |---|---|---|
-| `isolation` | `ephemeral` (one lease per runner process, the runner exits after it: pods and tasks), `container` (Docker or Podman, many leases per machine) | `container` |
-| `strategy` | How a runner is picked: `least_loaded`, `first_free`, `round_robin`, `weighted` (a `weight=N` label) | `least_loaded` |
-| `spill_at` | Percent of the pool's slots in use above which a placement tries the next pool it was given | 100 |
-| `requires` | What every lease here needs (`arch`, `os`, `cpu`, `memory_gb`, `gpu`, `labels`) | none |
-| `everyone` | Every active member may use it; otherwise only its members | off |
-| `hold.minutes` | How long a quiet lease keeps its runner | 60 |
-| `hold.max_minutes` | The longest a person may ask a hold for | 480 |
-| `hold.per_person` | Held leases one person may keep in the pool at once (0 = no cap) | 3 |
-| `idle_minutes` | How long an active lease may go untouched before it is held | 30 |
-| `per_person` | Active plus held leases one person may have (0 = no cap) | 0 |
-| `snapshots.enabled` / `retention_days` | Save a workspace when its hold ends or its runner goes; how long an ended lease's snapshot is kept | off / 14 |
-| `aux.enabled` / `per_person` | Whether a thread's agent may borrow a runner here for a step; how many at once | on / 2 |
-| `autoscale.min` / `max` | Runner count bounds the demand reports (`max` 0: not autoscaled) | 0 / 0 |
-| `autoscale.spare` | Idle slots kept warm beyond demand | 0 |
-| `autoscale.slots_per_runner` | Leases one runner holds, for turning demand into runners | 1 |
+| `isolation` | `ephemeral` (one lease per runner process, which exits after it) or `container` (many leases per machine) | `container` |
+| `strategy` | `least_loaded`, `first_free`, `round_robin`, `weighted` | `least_loaded` |
+| `spill_at` | Percent of slots in use above which a placement tries the next pool | 100 |
+| `requires` | What every lease here needs (`arch`, `os`, `cpu`, `memory_gb`, `gpu`, `labels`, `isolation`) | none |
+| `labels` | Labels every runner in the pool carries | none |
+| `hold.minutes` / `max_minutes` / `per_person` | How long a quiet lease keeps its runner; the longest a person may ask; held leases per person | 60 / 480 / 3 |
+| `idle_minutes` | How long an active lease may go untouched before it is released into its hold | 30 |
+| `per_person` | Active plus held leases per person (0 = no cap) | 0 |
+| `snapshots.enabled` / `retention_days` | Save a workspace when its hold ends or its runner goes; how long a parked one is kept | off / 14 |
+| `aux.enabled` / `per_person` | Whether threads may borrow runners here; how many at once | on / 2 |
+| `autoscale.min` / `max` / `spare` / `slots_per_runner` | Demand bounds (`max` 0: not autoscaled) | 0 / 0 / 0 / 1 |
+| `cleanup.purge` / `retire_runners` | What happens on the runner when a lease ends for good (4.6) | on / on |
 
-A sandbox profile places its Crews in a pool with `runner.pool` (a pool id); a
-profile with none places on the runners in no pool, as before.
+Two pools are the server's own: *Static runners*, which every hand-registered
+runner joins, and *Desktops* (4.8). Neither can be deleted.
 
-### 4.2 Runners and enrollment
+### 4.2 Runners, enrollment and labels
 
-A runner registers once, with either a one-time registration token (unchanged)
-or a pool's **enrollment token** (`pcs_pool_...`): reusable, named, expiring
-(default 90 days, at most 365), listed and revocable, at most 16 live per pool.
-Revoking one stops new registrations with it; the admin may also revoke every
-runner it enrolled. A runner enrolled through a pool joins that pool with the
-pool's labels; it cannot name labels the token does not grant.
+A runner registers once, with a one-time registration token (`pcreg_`) or a
+pool's reusable **enrollment token** (`pcs_pool_`, named, expiring, at most 16
+live per pool, revocable together with every runner it enrolled). A runner
+token rotates every 24 hours with a 60 s overlap; Revoke ends it at once.
+An `--ephemeral` runner keeps its token in memory only and exits after its one
+lease.
 
-A runner token rotates: the agent calls `POST /runner/v1/rotate` every 24 hours
-(and on demand), the server answers a new token and keeps the old one valid for
-one poll window (60 s) so a request in flight still lands. An admin's Revoke on a
-runner ends its token at once and fails its in-flight work as `lost`.
+Runners report facts (`os`, `arch`, `os_version`, `cpu`, `memory_gb`, `gpu`) at
+registration and on every poll, folded to canonical names. Placement turns them
+into tags (`os=<os>`, `arch=<arch>`, `gpu`), so `os=macos` needs no admin step,
+and an admin may not set a label that is one of those tags. Admins label a
+runner or a pool **after** it registers; the portal mints tokens with no
+labels, and adding runners has its own view with copyable deploy templates.
 
-An `ephemeral` runner keeps its token in memory only, never on disk, so the
-lease it runs cannot read it from a file. It runs one lease and exits when that
-lease is released (snapshot saved or hold ended), and its platform starts a
-fresh one that enrolls again. A token a lease's process did read reaches only
-that lease's own work, on a runner that ends with it.
+A runner's slots (`capacity`) and the isolations it is offered for are an
+admin's per-runner settings; `recommended_capacity` divides its CPUs and memory
+by the heaviest offered isolation's footprint. Isolation types: `container` (a
+fresh `--lease-image` container per command, only the folder mounted),
+`container_nested` (the same with its own container engine, through Sysbox or
+rootless Podman), and `process` (the runner's own user, only with
+`--ephemeral` or `--unisolated-leases`, or on a person's own desktop).
 
-A `container` runner runs each lease in its own container on its own network,
-with the lease's secrets through an owner-only env file (unchanged), and never
-mounts another lease's volume.
+### 4.3 Compute groups
 
-### 4.3 Leases
+A compute group (`g-` id) is what people are given: a unique name, either every
+pool but the desktops' (`all_pools`, so a pool made later joins it) or listed
+pools in order, whether it is `split`, and who may use it (everyone, or members
+and `<provider>:<group>` groups). A member may place a lease on a pool when a
+group admitting them holds it; an admin may use every pool.
+
+- **Default.** The first start makes one group, *Default*, from what each pool
+  shared before; it is never made again, so an admin may rename, narrow or
+  remove it.
+- **Split.** A split group whose active runners are of several kinds is offered
+  first whole, `<group> · Any OS`, then one choice per kind,
+  `<group> · <arch> · <OS>`. A chat started for one kind never lands on
+  another: a kind no runner still has is `409 variant_gone`.
+- **Balanced placement.** A lease that names a group target goes, of the kinds
+  of runner free to take it now, to the one with the most free slots, in the
+  pool with the most of them, so a scarce kind (a single Mac) stays free for work
+  that needs it.
+- **Idle release cap.** A group's `max_idle_minutes` caps how long a lease asked
+  through it stays active once work stops. A person may ask for less from their
+  client (*Release a runner after work stops*), and the lease gets the shortest
+  of the pool's, the group's and the person's.
+
+### 4.4 Leases
 
 | Field | Meaning |
 |---|---|
-| `id` | `l-` + 16 base32 |
+| `id` | `l-` id |
 | `pool_id`, `runner_id` | Where it is; `runner_id` empty while it waits |
-| `kind` | `crew` (a hosted Crew, shared folders included; superseded: the API takes only the other two), `workspace` (a gateway chat) or `aux` (a runner a thread borrows for a step, ended with its parent) |
-| `member_id` | Whose lease it is (the Crew's owner for a Crew) |
-| `state` | `waiting`, `starting`, `active`, `held`, `saving`, `parked` (only a snapshot), `ended`, `failed` |
-| `hold_until` | While `held`, when the hold ends |
-| `snapshot_id` | The newest snapshot, restored at the next start |
+| `kind` | `workspace` (a chat, or a shared folder) or `aux` (a borrowed runner, ended with its parent when it names one) |
+| `member_id` | Whose lease it is |
+| `state` | `waiting`, `starting`, `active`, `held`, `saving`, `parked`, `ended`, `failed` |
 
-Placement: an `active` or `held` lease's runner is sticky while that runner is
-online. A new or parked lease takes the least-loaded online runner of its pool
-with room (an `ephemeral` runner has room only with no lease), honouring the
-pool's per-person limit; with none, it waits (`waiting`) and counts toward
-demand.
+A plan no pool can ever meet is refused `unsatisfiable` with the missing fact; a
+person outside every group gets `not_member`; a plan with no free runner waits,
+and while it waits the lease says why (no runner online and no autoscaling, its
+place in line, a runner coming up) so the client can say it in words.
 
-A lease goes quiet when its Crew stops (idle stop or a person's Stop) or when
-its gateway chat is archived or its workspace link is idle for the pool's
-`idle_minutes` (default 30). Quiet, it is `held` until `hold_until`; a person
-may extend a hold up to `hold.max_minutes` from Settings or the chat, and the
-pool's `hold.per_person` caps how many they keep. When the hold ends the
-server asks the runner to **save** (snapshot) and then release; an ephemeral
-runner exits after that. A lease that wakes before then just becomes `active`
-again on the same runner.
+**Reuse.** A chat keeps its lease across its messages: a harness frame with a
+running session, or a client's harness work, keeps the lease from going idle and
+takes a held one back, so a chat's next message never starts a fresh, empty
+lease. A borrow is labelled for its chat and requirement and taken back on the
+next call while its hold lasts.
 
-A runner that stops polling for `ONLINE_SECONDS` loses its leases' stickiness:
-its held leases are `parked` from their last snapshot (or start empty if none,
-which the lease's detail says), and its active ones are marked
-`failed: runner_lost` and restart from the last snapshot on their next start.
+**Holds and release.** An active lease untouched for its idle minutes (4.3) is
+released into a hold on its runner for the pool's `hold.minutes` (or ended past
+`hold.per_person`); `resume` makes it active on the same runner; `DELETE` ends
+it. A thread that finishes ends every lease it still borrows, held or not, so
+its runners go back to the pool at once. A person sees their leases on the
+portal's *Home* with Release, Resume and End.
 
-### 4.4 Snapshots
+**Runner lost.** A runner revoked or unseen for `RUNNER_LOST_SECONDS` fails its
+leases `runner_lost` (a restored lease parks again from its snapshot instead).
 
-A snapshot is a gzip tar of the lease's workspace folder, encrypted on the
-runner with a per-snapshot key (AES-256-GCM in 1 MiB frames, each frame's
-nonce its index and its associated data the snapshot id, the index and a "last"
-flag, so frames cannot be reordered, moved or cut off) that the server mints,
-seals with its secret box and hands to the runner only in the claimed
-`lease_save` work item's secrets. The runner uploads the ciphertext through
-`PUT /runner/v1/snapshots/{id}` (only the runner the lease is saving on, while the
-snapshot is pending, at most 20 GiB); the server hashes it as it stores it under
-`<server home>/snapshots/`, owner-only, and never holds the plain text. Restore
-is the reverse: `GET` by the runner a resumed lease is starting on, with the key
-in that `lease_start`'s secrets, extracted with the tar `data` filter.
+### 4.5 Snapshots
 
-In a pool with `snapshots.enabled`, an expired hold saves instead of ending: the
-lease is `saving`, then `parked` on no runner until `snapshots.retention_days`
-pass (`snapshot_expired`). Resume puts a parked lease back in line, and the
-runner it lands on restores it. A restored lease whose runner is lost parks from
-that snapshot again instead of failing. A snapshot never holds the runner token.
-Storing snapshots in S3 through presigned URLs is a later step.
+With `snapshots.enabled`, an expired hold saves instead of ending: the server
+mints a key, seals it and hands it to the runner only in the claimed
+`lease_save` work item; the runner packs, encrypts and uploads the folder; the
+lease parks on no runner until its retention ends, and `resume` restores it on
+whichever runner it lands on. The server never holds the plain text. Storing
+snapshots in S3 through presigned URLs is a later step.
 
-### 4.5 Autoscaling
+### 4.6 Cleanup when a lease ends
 
-`GET /runner/v1/pools/{id}/scale` answers, for that pool's scaler token
-(`pcs_scale_`, read-only, made in the portal with the URL beside it):
+When a lease ends for good (an end, an expired hold, or a hold saved to a
+snapshot; never an idle release into a hold), the pool's `cleanup` decides what
+happens on its runner. Both switches are on by default:
 
-```json
-{"pool": "p-...", "active": 3, "held": 2, "waiting": 1, "online_runners": 6,
- "desired_slots": 7, "desired_runners": 7, "protected_runners": ["r-..."]}
-```
+- **Purge** rides `lease_end`: besides the folder and the agent's container, the
+  runner removes every container the lease ran (found by its
+  `kirocrew.lease=<id>` label) with their anonymous volumes, and clears a folder
+  its own user cannot remove (a nested engine's root-owned files) from a
+  throwaway container with no network.
+- **Retire** applies to an autoscaled pool's enrolled runners: the runner drains,
+  exits once its leases end and writes `retired` in place of its token; the
+  server refuses that token and the scaler terminates the instance, so the next
+  lease gets a fresh machine.
+- **A runner that comes back** after its lease failed `runner_lost` (which queues
+  no `lease_end`) lists the lease folders it keeps on each poll, and the server
+  names the stale ones for it to clear the same way. A process lease's
+  `TMPDIR`, `TEMP` and `TMP` point inside its own folder, so a Windows lease's
+  temp files go with it too.
 
-`desired_runners = clamp(ceil((active + held + waiting + spare) / slots_per_runner),
-min, max)`; a pool whose `autoscale.max` is 0 is not autoscaled and asks for the
-runners it has. `protected_runners` lists the runners holding a lease or a hold.
-It lives beside the other runner routes so a scaler inside the cluster needs no
-portal session. KEDA's `metrics-api` scaler reads `desired_runners` on EKS
-(`deploy/private-crews/runner-pools/eks/`). On ECS,
-`kirocrew private-crews scaler --ecs` sets the service's desired count
-(`deploy/private-crews/runner-pools/ecs/`).
+### 4.7 Autoscaling
 
-Neither platform knows which task holds a lease, so the runner protects itself:
-with `--protect ecs` it sets ECS task scale-in protection through the task's
-agent endpoint while it holds a lease, and with `--protect kubernetes` it sets
-its own `controller.kubernetes.io/pod-deletion-cost`. Since `desired` never
-falls below `active + held`, scale-in removes only idle runners. A runner that
-is stopped anyway (a node drained, SIGTERM) tells the server it is draining
-(nothing new is placed on it), saves every lease it holds within its grace
-period, and exits; those leases park and restore elsewhere.
+`GET /runner/v1/pools/{id}/scale`, for the pool's read-only scale token
+(`pcs_scale_`), answers `desired_runners = clamp(ceil((active + held + waiting +
+spare) / slots_per_runner), min, max)`, the runners holding a lease (which a
+scaler must not remove) and the runners the pool retired. `kirocrew
+private-crews scaler` sets an ECS service's desired count or an EC2 Auto Scaling
+group's desired capacity, protects busy instances from scale-in and terminates
+retired ones. A runner protects itself too (`--protect ecs`, `--protect
+kubernetes`), and a stopped runner drains and exits once its leases end.
 
-### 4.6 A gateway's chats on a pool (the client side)
+### 4.8 Desktops
 
-The gateway already signs a person in to a server (`kiro_crew.private_servers`:
-PKCE connect, a member token in the gateway vault). Session Environments gains a
-provider, **Private Crews runner pools**, listing the pools and runner profiles
-that person may use on each connected server. A chat placed there gets a
-`workspace` lease. The lease's own exec secret (`pcs_lx_`, scoped to that lease,
-ended with it) goes to the gateway once and is kept in the gateway vault; the
-member token never leaves the gateway. The guest worker and its tool server run
-on the runner; the gateway's link dials it through
-`kirocrew private-crews lease-exec`, a stdio bridge to the server's
-`/api/v1/leases/{id}/exec` WebSocket, which the server splices to the runner's
-own `/runner/v1/exec/{channel}` WebSocket. Every byte crosses the server; no
-inbound port opens on a runner or a gateway.
+A member's own connected client is a runner on the server's *Desktops* pool that
+serves only that member's leases (`process` isolation, as that person). It
+registers with the member's API token (at most four per member), and placement
+leaves out every other member's desktop. A shared folder may not live there.
+The client turns it on by default for each connected server and off with one
+switch on the server's card; an orchestrator sends a chat or a step there by
+naming the pool, and `runner_run` never picks it otherwise.
 
-One-shot commands come first and need no stream: `POST /api/v1/leases/{id}/exec`
-runs a command to completion through the runner's own work queue (the runner
-reports the exit code and the output tail; the caller waits up to 55 s, then
-polls). It is what `runner_run` (4.9) uses. Each command runs in a fresh
-container of the runner's `--lease-image`, or as the runner's user only on an
-`--ephemeral` runner or one whose operator passed `--unisolated-leases`, since a
-command running as that user can read the runner's token file. The interactive
-splice above is what a whole chat on a lease needs, and follows it.
+### 4.9 Cloud sandbox pools
 
-Runner profiles (PR 4's ordered rules: pool, strategy, spill threshold, when
-full) move to the server: an admin defines them, the planner and its strategies
-(`least_loaded`, `first_free`, `round_robin`, `weighted`) run there under the
-store's lock, and the picker shows each with live load ("Shared runners · 3 of 8
-in use"). The gateway side stays behind the `runner_pools` Feature Preview.
+An admin may point a pool (not the static or desktops' pool) at E2B, or a
+service speaking E2B's API at another `api_url`, with a template, a size, a
+maximum lifetime and an API key. A loop on the holder of the `cloud-sandboxes`
+leader lease reads the pool's demand every 10 s and starts sandboxes (at most
+four a pass) or kills them: one past its lifetime, not enrolled within five
+minutes, whose runner is gone or drained and idle, or more than demand wants.
+Each sandbox runs `kirocrew private-crews runner --ephemeral --engine none` with
+a one-use enrollment token in its environment only, serves one lease, and is
+killed on the pass after it ends, with its runner and token revoked. Its
+provider timeout (600 s) is extended only while it is wanted, so a stopped
+server leaves nothing running. The portal sets it up inline on the pool's
+panel, with the template's Dockerfile and build command.
 
-**As built.** The person asked for a chat on a pool to keep running while their
-computer is offline, so the agent itself runs on the runner rather than only
-the tool server. The picker lists each connected server's pools; a chat placed
-on one takes a `workspace` lease whose runner hosts the chat's harness over ACP
-(the session channel, `/api/v1/leases/{id}/session` ↔
-`/runner/v1/leases/{id}/host`), signed in with the harness sign-in the person
-keeps on that server (`/api/v1/me/harness-profile`, set from their computer).
-The gateway's harness process is a loopback pipe to that channel. No Kiro key
-is needed: any harness the runner image carries works with the sign-in its
-person set. Detail: `private-crews.md`, "A chat on a runner pool", and
-`providers.md`, "Placement and the tool fence".
+An idle chat's sandbox is suspended through the same API (E2B's pause and
+connect) when its hold ends, and comes back with its files on the chat's next
+message. It is purged after `suspend_days` (3), or as the oldest past
+`suspend_per_person` (3). Its agents are stopped and its secrets taken back
+before the provider saves its memory, and it returns to its own lease only.
 
-### 4.7 Shared folders
+*Decision, 2026-12-22 (the fork's owner).* Suspending is on by default, for 3
+days, rather than ending an idle chat as before; an admin changes both limits or
+turns it off per pool.
 
-*Superseded: hosting withdrawn. Shared folders live in the desktop client; the
-server keeps only the session channel's `admit` seam
-(`pools.session_channel.SessionChannel.admit`, the lease's owner by default).*
+*Decision, 2026-12-21 (the fork's owner, on fork PR #43).* Goal 1 of the first
+draft said the server holds no compute credential. For this setting the server,
+not a separately deployed scaler, holds the provider key and drives the sandboxes,
+because the point of E2B is having no infrastructure to run. The key is sealed
+(`secret_box`, context `pool-cloud-key:<pool id>`), write-only (a view carries
+only its last four characters), and never leaves the server. Every other pool's
+compute is still deployed by the organization. Upstream may prefer the scaler
+shape instead ([rfc-private-shared-crews](rfc-private-shared-crews.md) open
+question 2).
 
-A shared folder is a hosted Crew whose workspace is the folder: created on a
-pool, shared with people or groups like any Crew, and listed by its folder name.
-Everyone it is shared with opens it as a teammate, so presence, who is typing,
-the typing lease (one person types at a time, the others' composers read-only,
-with Take over), first-submit-wins and attribution are Shared Crew's own,
-unchanged. Its owner, or an admin, grants access. Its lease is held and
-snapshotted like any Crew's, so a folder survives its runner.
+### 4.10 A chat on a runner (the client side)
 
-Built: `POST /api/v1/crews` takes `folder`, the launch points the Crew's
-`KIROCREW_WORKSPACE` at `<data home>/folders/<name>`, and the views carry it.
-Not built yet: a Crew does not take a `crew` lease, so its folder lives on its
-runner's volume and does not move with a snapshot.
+The gateway signs a person in to a server (`kiro_crew.private_servers`: PKCE
+connect, a member token in the vault) and offers the server as the *Kiro Crew
+Server* provider in Settings > Session Environments. Its choices are the
+person's compute groups (`ps-<server>_g-<id>[-<kind>]`), their desktops and the
+shared folders they may open. A chat placed on one takes a `workspace` lease,
+and the runner runs a **session host** for it: one harness process per session
+over ACP, in the lease's container or folder, with no MCP servers and no file or
+terminal client capabilities. The host dials the server
+(`/runner/v1/leases/{id}/host`) and each client attaches at
+`/api/v1/leases/{id}/session`; the server stamps who sent each frame and adds
+that sender's shared harness sign-in only to the frames that start or prompt a
+session. Every byte crosses the server; no inbound port opens on a runner or a
+gateway. The harness is the runner's, so any harness its image carries works.
+A request the host cannot serve (a harness not installed, one that exits as it
+starts) is answered with its reason, never silence, and the chat names the pool
+and server in words while it starts.
 
-### 4.8 Metrics and alerting
+### 4.11 A thread borrows a runner
 
-The server exports Prometheus text at `GET /metrics`, gated by a `pcs_metrics_`
-bearer token an admin mints in Settings > Monitoring (revocable, audited, no
-other scope), or by an operator-set allowlist of scraper addresses. Labels are
-pool id and pool name only, never a person, a Crew name or a folder path, so
-series stay bounded and the scrape leaks no member data.
+`runner_targets` lists what the person may use, with each choice's facts, free
+slots, waiting count and typical wait. `runner_run` takes a choice or
+`requires`, a command, the paths to send and the paths to bring back; it borrows
+an `aux` lease (or takes back its held one), uploads the files, runs the command
+with `collect`, copies the collected archive back, and releases the lease into
+its hold. The borrowed runner receives the files and the command only: no member
+token and no secret env. A pool can turn borrowing off or limit it.
 
-| Metric | Type | What it tells an operator |
-|---|---|---|
-| `pcs_lease_wait_seconds` | histogram | time a lease (a thread, a Crew, a folder) waited for a runner, from request to `active` |
-| `pcs_leases_waiting` | gauge | leases waiting now, by pool |
-| `pcs_lease_oldest_wait_seconds` | gauge | age of the longest-waiting lease, by pool |
-| `pcs_leases` | gauge | leases by pool and state (`starting`, `active`, `held`, `saving`, `parked`) |
-| `pcs_lease_start_seconds` | histogram | runner claim to workspace ready, including a snapshot restore |
-| `pcs_lease_failures_total` | counter | failed leases by pool and reason (`runner_lost`, `start_failed`, `restore_failed`, `no_capacity`) |
-| `pcs_runners` | gauge | runners by pool and state (`online`, `busy`, `draining`, `offline`) |
-| `pcs_runner_capacity_slots` / `pcs_runner_used_slots` | gauge | pool capacity and use |
-| `pcs_runners_lost_total` | counter | runners that went offline holding leases |
-| `pcs_pool_desired_runners` | gauge | what the scale endpoint asks for, beside `pcs_runners` |
-| `pcs_holds_expired_total` | counter | holds that ran out, by pool |
-| `pcs_snapshot_seconds` / `pcs_snapshot_bytes` | histogram | save and restore duration and size |
-| `pcs_snapshot_failures_total` | counter | by pool and direction |
-| `pcs_runner_token_rotations_total` / `pcs_runner_auth_failures_total` | counter | token churn and refused runner calls |
-| `pcs_relay_viewers` / `pcs_relay_hosts` | gauge | live relay legs |
+### 4.12 Shared folders
 
-The same numbers back an admin Monitoring view in the portal (waiting now,
-wait p50 and p95 over the last hour, per pool), and a JSON form at
-`GET /api/v1/metrics` for scripts. `deploy/private-crews/monitoring/` ships an
-alerting pack: Prometheus rules (a lease waiting longer than 2 minutes, p95
-wait above 60 s for 15 minutes, a pool at max with leases waiting, desired
-above online for 10 minutes, runners lost, snapshot failures, auth-failure
-spikes), a Grafana dashboard JSON, and a CloudWatch variant for ECS through the
-CloudWatch agent's Prometheus scrape.
+A shared folder is a named, long-lived `workspace` lease its owner shares with
+people and groups. A person makes one by sharing a sidebar folder or a chat from
+its right-click menu ([rfc-private-shared-crews](rfc-private-shared-crews.md)
+7.5). Opening a folder resumes its lease (or replaces an ended one); each folder
+session's id is the wire session key on that lease's channel, so every member
+who opens it joins the one harness session; each sender's turns run on their own
+sign-in. Each session keeps a transcript on the server of the prompts and
+replies its participants ran, on a runner or mirrored from a desktop, which a
+member's chat catches up from.
 
-Built: `/metrics` with `pcs_metrics_` tokens, `/api/v1/metrics`, the lease,
-wait, runner, slot, desired, failure, hold, lost-runner, rotation and
-auth-failure series, `pcs_snapshot_stored_bytes`, and the alerting pack. Not
-built yet: the scraper address allowlist, `pcs_lease_start_seconds`, the
-snapshot duration and size histograms, and the relay gauges.
+### 4.13 Metrics and alerting
 
-### 4.9 Placement: architecture, hardware and "run it locally"
-
-Some work only runs on a given machine: an arm64 or x86_64 build, macOS for an
-Xcode project, a GPU, a licensed tool, a device plugged into someone's laptop.
-Options weighed:
-
-| Option | What it gives | Cost |
-|---|---|---|
-| A. Admin labels only (today) | `gpu`, `macos` on a token, matched by a profile | Labels drift from the real machine; nobody can ask for arm64 without an admin inventing a label first |
-| B. Runner facts plus requirements | The runner reports `os`, `arch`, CPU, memory, GPUs and accelerator models, container engine and emulation it can do; a pool, a profile or a single lease names `requires` over facts and labels | Fragments capacity: each distinct requirement is its own queue, so waits and autoscaling are per requirement class |
-| C. Personal runner ("this computer") | A person's own machine enrolls as a runner in a personal pool whose only member is them | Available only while their machine is awake and online; a shared folder on it puts their machine in teammates' hands |
-| D. Local, no server | The gateway's existing Local and Connected computers environments | Already there; no pool, hold, snapshot or metrics |
-| E. Per-step offload | A thread on the pool sends one command to another machine | The step's files have to move both ways; two workspaces drift; hard to make safe |
-| F. Emulation | qemu or Rosetta on a mismatched runner | Correct but slow; fine for a build, wrong for a benchmark |
-
-Chosen: **B, with C and D as the "local" answers, and E in the bounded form
-below (a thread asks for another machine itself); F not built.**
-
-- Runner facts are reported at registration and every poll, never trusted for
-  placement on their own: a fact narrows where a lease may go, but a pool's
-  membership and the token's labels still decide which runners may receive a
-  person's secrets, so a runner claiming `arch=arm64` reaches nothing its token
-  did not already grant.
-- `requires` is a small expression (`arch: arm64`, `os: [linux, macos]`,
-  `gpu.count: ">=1"`, `labels: [xcode]`), set on a pool (all its leases), a runner
-  profile, or one lease. The tightest wins, and a lease cannot loosen its pool's.
-- A requirement no runner in the pool could ever meet, counting autoscaling's
-  declared capacity, is refused at once as `unsatisfiable`, naming the missing
-  fact, rather than waiting forever. Waits and the scale demand are reported per
-  requirement class (`pcs_lease_wait_seconds{pool,class}`), so EKS node groups or
-  ECS capacity providers can scale arm64 and x86_64 apart.
-- A snapshot records the arch and OS it was taken on. It restores anywhere for
-  the workspace files, but a restore onto a different arch warns that built
-  outputs (`node_modules`, `.venv`, `target/`) may need rebuilding; a hold keeps
-  a thread on its own runner so this rarely comes up.
-- The thread's own agent can also ask for a machine mid-task (below).
-- "Run it locally" has two meanings, and both are kept:
-  - **This computer, with pool features** (C): `kirocrew private-crews runner
-    --personal` enrolls the person's own machine with a personal enrollment
-    token, into a pool only they are a member of. It gets holds, metrics and
-    the same picker row, and is chosen by naming it or by a requirement only it
-    meets. Sharing a folder that lives on a personal runner is refused unless its
-    owner turns on "let people I share with run on my computer".
-  - **This computer, no server** (D): the gateway's own Local environment, as
-    today. Nothing reaches the server.
-- The gateway picker shows each choice's facts ("arm64 · macOS · 2 free") and,
-  when a thread's requirement rules out the pool, says which fact is missing.
-
-#### A thread asks for a machine itself
-
-A thread's agent can see what is available and borrow a matching runner for a
-step, such as testing a macOS build from a Linux thread. Two MCP tools on the
-gateway, stateless like every tool (`docs/architecture/mcp.md`), served by the
-Private Crews runner pools provider:
-
-- `runner_targets` lists what the person may use: per pool and requirement
-  class, the facts (`arm64 · macOS 15 · Xcode 16`), free now, waiting now and
-  the typical wait (p50 over the last hour), and personal runners. Only what the
-  person's membership reaches is listed; nothing about other people's leases.
-- `runner_run` takes `requires` (or a pool from the list), a command, a
-  timeout, the paths to send (default: the tracked files of the thread's
-  workspace) and the paths to bring back. It opens an **auxiliary lease** (tied
-  to the thread's own lease when the thread runs on one, so it ends with it),
-  sends the named files as one archive (`POST /api/v1/leases/{id}/uploads`),
-  runs the command with `upload_id` and `collect`, copies the collected archive
-  back into the thread's folder, and returns the exit code and the output's
-  tail. The auxiliary lease is held for the pool's `hold.minutes`, and its
-  `label` names the chat and the requirement, so the next call takes it back
-  with its warm workspace and caches; it ends when its hold runs out. Built: a
-  copy of the whole send each call; a delta against what the lease already
-  holds is a later step (`send: []` already sends nothing and reuses the
-  folder).
-
-What keeps it safe and predictable:
-
-- One direction of truth: the thread's workspace is the source, the auxiliary
-  copy is disposable, and only the paths named under "bring back" return, so
-  the two never silently diverge.
-- The call passes the thread's own PreToolUse gate and governance like any
-  shell command, and the auxiliary runner receives no crew key, no member token
-  and no secret env: it holds the copied files and the command, nothing else.
-  A pool can turn auxiliary leases off (`aux.enabled`) or limit them
-  (`aux.per_person`, default 2).
-- It counts against the person's limits and appears in metrics as
-  `kind="aux"`, so a Mac pool's waits are visible and alertable on their own.
-- When nothing can ever satisfy the request the tool says which fact is missing
-  and lists the nearest targets, so the agent can tell the person instead of
-  waiting.
-- The picker and the thread show "Borrowing mac-mini-3 (arm64 · macOS)" while an
-  auxiliary lease is live, with Release.
+`GET /metrics` answers Prometheus text to an admin-minted `pcs_metrics_` token;
+`GET /api/v1/metrics` the same as JSON with each pool's wait p50 and p95.
+Series carry pool id and name and at most one bounded label, never a person or
+a folder. `deploy/private-crews/monitoring/` ships alerting rules, a Grafana
+dashboard and the CloudWatch agent's scrape for ECS. Not built: a scraper
+address allowlist, lease start and snapshot duration histograms.
 
 ## 5. Removal and migration
 
-*Superseded by the hosting's withdrawal: `sandboxes` (profiles included) is
-now a retired config key, ignored with a warning, and no route moves a Crew.*
-
-`kubernetes` and `e2b` sandbox profiles are removed: the backends, the
-Kubernetes client, their settings, portal forms, manifests and tests. A server
-whose config still names one starts, reports the profile as `retired` in
-Settings > Sandboxes with what to do, and refuses to start a Crew on it with
-`backend_removed`; such a Crew keeps its record, shares and audit history, and
-its owner or an admin moves it to a runner profile (`PATCH /api/v1/crews/{id}`
-`{profile_id}`), which starts it fresh. Data on a Kubernetes claim or an E2B
-sandbox is not copied: the operator copies the Crew's data home into the new
-Crew's workspace if they need it (`docs/guides/private-crews-runner-pools.md`).
+The first draft's hosted-Crew placement and its Kubernetes and E2B sandbox
+profiles are gone; `sandboxes` is a retired config key, ignored with a warning.
+Pools that predate compute groups keep working: the first start after the
+groups' schema step makes *Default* from what each pool shared, and a client
+that names a pool id outright is admitted by the same rule. Remote profiles
+from an earlier fork build are not read; a person shares their sign-ins from the
+server's card instead.
 
 ## 6. Security
 
-- The server holds no compute credential; S3 snapshot storage uses the server's
-  own role, and runners get only presigned URLs for one object.
-- Placement checks pool membership under the store lock; a token's labels, never
-  the runner's claim, decide which pools it serves.
-- An ephemeral runner holds one lease and its token only in memory; a container
-  runner isolates leases by container, network and volume.
-- Snapshot keys are wrapped by the server; storage sees ciphertext only.
-- A lease exec secret reaches one lease's runner; it ends with the lease and is
-  audited on every attach.
-- Every pool, token, lease, hold, save and restore change is an audit row.
+- The server holds no compute credential but a cloud sandbox pool's sealed,
+  write-only key (4.9).
+- Placement checks group membership under the store's lock; a token's labels
+  and the server's own tags, never a runner's self-chosen label, decide where a
+  person's work may go.
+- A lease leaves nothing behind (4.6); an ephemeral or sandbox runner serves one
+  lease and its token lives in memory only.
+- A desktop serves only its owner's leases, and a shared folder may not live on
+  one.
+- Snapshot keys are sealed by the server; storage sees ciphertext only.
+- Harness sign-ins reach only the session host of the sender's own lease or a
+  folder they may open, inside the frames that need them.
+- Every pool, group, token, runner, lease, hold, save, restore, purge, retire
+  and cloud change is an audit row.
 
 ## 7. Phases
 
-1. Remove Kubernetes and E2B; retired profiles; migration path.
-2. Pools, enrollment and scaler tokens, rotation, leases with holds, demand,
-   runner facts and `requires` placement, personal runners.
-3. Snapshots (server storage, then S3), runner self-protection and drain.
-4. Gateway provider, server-side runner profiles and the picker.
-5. Shared folders.
-6. Metrics export, the Monitoring view and the alerting pack.
-7. Portal and dashboard UI, deploy examples, docs.
+1. Runners, pools, enrollment and scale tokens, rotation, leases with holds,
+   facts, tags and `requires` placement, demand and the scaler.
+2. Chats on a runner: the session host and channel, any harness, the
+   client's provider, waiting reasons, lease reuse.
+3. Borrowing (`runner_targets`, `runner_run`), snapshots, metrics and the
+   alerting pack.
+4. Compute groups: Default, split, *Any OS* with balanced placement, idle
+   release caps and the person's shorter choice.
+5. Cleanup (purge, retire, stale lease folders), desktops, and cloud sandbox
+   pools.
+6. Shared folders on a pool and their transcripts.
+7. Portal and dashboard UI, deploy templates, docs.
+
+Exit criteria for each: the tests it adds (`test_private_crews_*` for the
+server, `test_private_server*` and Vitest suites for the client) and a
+real-machine run on a fresh host, with a runner registered, a chat placed and
+ended, the runner shown clean, and the host deleted.

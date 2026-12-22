@@ -260,6 +260,12 @@ _CAP_REGISTER: dict[str, tuple[str, str]] = {
         "MAX_BODY_BYTES",
         _BOUNDED_SIZED_TO_BODY,
     ),
+    # The voice session's addressee check: one utterance, the agent's last line and a
+    # flag, so the same 4 KiB cap.
+    "handlers/computer_use_desktop_agent.py::api_desktop_agent_addressed": (
+        "ADDRESSED_MAX_BODY_BYTES",
+        _BOUNDED_SIZED_TO_BODY,
+    ),
     # An app page's media button: a session key, an action and one number, so the
     # route caps the body at 1 KiB, well under the shared default.
     "handlers/browser_media.py::api_browser_media": ("_MAX_BODY_BYTES", _BOUNDED_EXPLICIT),
@@ -305,6 +311,10 @@ _CAP_REGISTER: dict[str, tuple[str, str]] = {
     # Moving a tool call to the background takes one tool-call id (at most 256
     # characters), so 4 KB is ample.
     "handlers/background_tasks.py::api_background_task_move": ("4096", _BOUNDED_SIZED_TO_BODY),
+    "handlers/background_tasks.py::api_background_task_cancel_all": (
+        "4096",
+        _BOUNDED_SIZED_TO_BODY,
+    ),
     # agents.py tranche.
     "agent_admin/agent_config.py::api_agent_config": ("None", _UNBOUNDED_USER_CONTENT),
     "agent_admin/default_agent.py::api_default_agent": ("None", _CONTROL_FIELDS_CAP_PENDING),
@@ -394,6 +404,10 @@ _CAP_REGISTER: dict[str, tuple[str, str]] = {
     "handlers/knowledge_agent_context.py::add_agent_document_route": (
         "None",
         _UNBOUNDED_USER_CONTENT,
+    ),
+    "handlers/knowledge_agent_context.py::agent_remove_source": (
+        "<default>",
+        _BOUNDED_CONTROL_FIELDS,
     ),
     # ---- tranche 2 ----
     # taskrunner.py: the control-field endpoints TAKE the cap rather than
@@ -534,12 +548,31 @@ _CAP_REGISTER: dict[str, tuple[str, str]] = {
     # handlers/mcp.py and its owners: identifier/flag mutations take the cap; a full
     # server config (PUT detail) and per-server toolOverrides maps (apply) do not.
     "handlers/mcp_probe.py::api_mcp_quarantine_clear": ("<default>", _BOUNDED_CONTROL_FIELDS),
+    # an action, a server's name and one secret's fields, a file's 12,000 characters at most
+    "handlers/private_server_secrets.py::api_chat_secrets": ("<default>", _BOUNDED_CONTROL_FIELDS),
+    "handlers/private_server_runners.py::api_runner_targets": (
+        "<default>",
+        _BOUNDED_CONTROL_FIELDS,
+    ),
+    # the files a borrowed runner gets, base64
+    "handlers/private_server_runners.py::api_runner_run": ("MAX_BODY_BYTES", _BOUNDED_EXPLICIT),
+    "handlers/runner_pools.py::api_runner_pools_put": ("_MAX_BODY", _BOUNDED_EXPLICIT),
+    "handlers/runner_pools.py::api_runner_profile_put": ("_MAX_BODY", _BOUNDED_EXPLICIT),
+    "handlers/runner_pools.py::api_runner_plan_post": ("4096", _BOUNDED_SIZED_TO_BODY),
     # a profile name and one line of why
     "handlers/aws_access.py::api_aws_access": ("<default>", _BOUNDED_CONTROL_FIELDS),
     # the reviewed version's signature
     "handlers/config_pending.py::_resolve": ("<default>", _BOUNDED_CONTROL_FIELDS),
     # an op, one entry of at most 2,000 characters and an id
     "handlers/pinned_memory.py::api_pinned_memory": ("<default>", _BOUNDED_CONTROL_FIELDS),
+    # an id, a verdict and one more id, each at most 600 characters
+    "handlers/memory_rate.py::api_memory_rate": ("<default>", _BOUNDED_CONTROL_FIELDS),
+    # one ``submit_result`` call's arguments: a structured result held to
+    # MAX_REPLY_BYTES (1 MiB) of UTF-8, which the tool posts ASCII-escaped
+    "handlers/crew_api_turn_result.py::api_crew_api_turn_result": (
+        "_MAX_BODY_BYTES",
+        _BOUNDED_EXPLICIT,
+    ),
     # an action, a person, a role or one line of at most 200 characters, line numbers
     "handlers/permissions.py::api_slack_permissions": ("<default>", _BOUNDED_CONTROL_FIELDS),
     "handlers/mcp.py::api_mcp_toggle": ("<default>", _BOUNDED_CONTROL_FIELDS),
