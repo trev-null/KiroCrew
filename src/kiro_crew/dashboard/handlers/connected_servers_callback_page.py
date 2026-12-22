@@ -20,7 +20,6 @@ and the mark's ``data:`` image, and nothing else.
 
 from __future__ import annotations
 
-import asyncio
 import base64
 import hashlib
 import html
@@ -127,17 +126,6 @@ def _csp(with_script: bool) -> str:
     )
 
 
-def _product_name() -> str:
-    """This gateway's branded product name, else the stock one. Blocking."""
-    try:
-        from kiro_crew.config.loader import KiroCrewConfig
-
-        name = str(KiroCrewConfig.load().dashboard.white_label.product_name or "")
-    except Exception:  # noqa: BLE001 - the stock name stands in
-        name = ""
-    return name or _DEFAULT_PRODUCT
-
-
 def render(kind: str, server: str = "", product: str = _DEFAULT_PRODUCT) -> str:
     """The page for *kind* (``connected``, ``denied``, ``failed``, ``stale``) as HTML."""
     esc = html.escape
@@ -162,11 +150,10 @@ def render(kind: str, server: str = "", product: str = _DEFAULT_PRODUCT) -> str:
 async def callback_page(
     kind: str, server: str = "", *, status: int = 200, headers: dict[str, str]
 ) -> web.Response:
-    """The callback's answer: :func:`render` with this gateway's product name."""
-    product = await asyncio.to_thread(_product_name)
+    """The callback's answer: :func:`render`."""
     return web.Response(
         status=status,
-        text=render(kind, server, product),
+        text=render(kind, server),
         content_type="text/html",
         headers={
             **headers,

@@ -1,7 +1,7 @@
-"""Strict validation of the origins allowed to frame the dashboard.
+"""Strict validation of the origins allowed to frame the portal.
 
-An allowed origin becomes a CSP ``frame-ancestors`` source and the only page that
-may hold an embedded session, so it is an exact origin and nothing wider: a
+An allowed origin (``embed.allowed_origins`` in ``server.json``) becomes a CSP
+``frame-ancestors`` source, so it is an exact origin and nothing wider: a
 scheme, a host and an optional port. No wildcard, no path, no query, no userinfo,
 no IPv6 literal (a CSP host-source cannot express one, see
 ``dashboard.origin.frame_ancestors_value``). ``https`` is required except for the
@@ -13,8 +13,7 @@ from __future__ import annotations
 import re
 from typing import Final
 
-#: The most origins one list may hold (``dashboard.embed.allowed_origins`` and a
-#: host key's own list alike).
+#: The most origins ``embed.allowed_origins`` may hold.
 MAX_ORIGINS: Final = 32
 
 #: Longest origin text accepted, before normalisation.
@@ -81,8 +80,3 @@ def normalize_origin_list(value: object) -> list[str]:
         if origin not in out:
             out.append(origin)
     return out
-
-
-def is_https_origin(origin: str) -> bool:
-    """Whether *origin* is served over https (so cross-site cookies can reach it)."""
-    return origin.startswith("https://")

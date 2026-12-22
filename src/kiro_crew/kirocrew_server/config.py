@@ -30,7 +30,7 @@ from pathlib import Path
 from typing import Any, Mapping, Optional, Protocol, Union
 from urllib.parse import urlsplit
 
-from kiro_crew.embed.origins import OriginError, normalize_origin_list
+from kiro_crew.kirocrew_server.origins import OriginError, normalize_origin_list
 from kiro_crew.relay_client.protocol import is_loopback_host
 
 logger = logging.getLogger(__name__)
@@ -231,7 +231,7 @@ class AuthConfig:
 class EmbedSettings:
     """The consoles that may frame the portal in an iframe.
 
-    Exact origins, the rule of ``kiro_crew.embed.origins``. An access decision,
+    Exact origins, the rule of :mod:`.origins`. An access decision,
     not a look, so it is never part of the public ``/api/v1/info``.
     """
 
