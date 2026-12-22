@@ -182,7 +182,7 @@ def test_a_runner_chat_is_never_sent_the_servers_that_stay_on_this_computer() ->
         _remote_session_servers,
         _remote_workspace_agents,
     )
-    from kiro_crew.private_servers.runner_mcp_tunnel import _local_only_servers
+    from kiro_crew.connected_servers.runner_mcp_tunnel import _local_only_servers
 
     stays = sorted(_local_only_servers())
     servers = [{"name": name} for name in ("kirocrew-core", *stays)]

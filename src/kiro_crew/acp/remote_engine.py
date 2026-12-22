@@ -51,7 +51,7 @@ def carried_servers(runtime: Any, servers: list[Any]) -> list[Any]:
     """The session's MCP servers, less those the pipe client never carries to a runner.
 
     A server that acts on this machine (computer use, cron) stays behind
-    (:mod:`kiro_crew.private_servers.runner_mcp_tunnel`). Sent all the same, the
+    (:mod:`kiro_crew.connected_servers.runner_mcp_tunnel`). Sent all the same, the
     session's start would wait for a server its engine was never told of.
     """
     if getattr(runtime, "_remote_engine", None) is None:
