@@ -532,7 +532,10 @@ class SessionHost:
             session.secret_env = dict(self._secret_env)
             # The harness's own sign-in wins over a secret of the same name.
             session.proc = await self.shell.start(
-                argv, {**session.secret_env, **session.env}, line_limit=_LINE_LIMIT
+                argv,
+                {**session.secret_env, **session.env},
+                line_limit=_LINE_LIMIT,
+                harness=session.harness,
             )
         except FileNotFoundError as exc:
             raise SandboxError(
@@ -602,14 +605,7 @@ class SessionHost:
     async def _kill(self, session: _Session) -> None:
         proc, session.proc = session.proc, None
         if proc is not None and proc.returncode is None:
-            with contextlib.suppress(ProcessLookupError):
-                proc.terminate()
-            try:
-                await asyncio.wait_for(proc.wait(), 10)
-            except asyncio.TimeoutError:
-                with contextlib.suppress(ProcessLookupError):
-                    proc.kill()
-                await proc.wait()
+            await self.shell.stop(proc)
         if session.reader is not None:
             session.reader.cancel()
             await asyncio.gather(session.reader, return_exceptions=True)

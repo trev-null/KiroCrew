@@ -9,19 +9,23 @@ with the same confinement (only the folder mounted at ``/workspace``, beside it 
 chat's secrets read-only (:mod:`.lease_secrets`), every
 capability dropped, no new privileges, the runner's own uid) and removed when
 the lease ends. On a runner with no lease image they run as the runner's user,
-in the folder, with the scrubbed environment a lease command gets.
+in the folder, with the scrubbed environment a lease command gets; on their person's
+own computer, in its sandbox too (:mod:`.lease_confinement`).
 """
 
 from __future__ import annotations
 
 import asyncio
+import contextlib
+import functools
 import os
 import shutil
 import sys
 from pathlib import Path
-from typing import Optional
+from typing import Awaitable, Callable, Optional
 
 from kiro_crew.private_crews.sandboxes.base import SandboxError
+from kiro_crew.private_crews.sandboxes.lease_confinement import sandboxed_spawn_argv_in_lease
 from kiro_crew.private_crews.sandboxes.lease_mounts import engine_call, mount_source
 from kiro_crew.private_crews.sandboxes.lease_secrets import CONTAINER_SECRETS, LeaseSecrets
 from kiro_crew.private_crews.sandboxes.runner_pool_agent import (
@@ -37,12 +41,20 @@ class LeaseShell:
     """Start a workspace lease's processes in its container, or in its folder."""
 
     def __init__(
-        self, lease_id: str, folder: Path, *, engine: Optional[str] = None, image: str = ""
+        self,
+        lease_id: str,
+        folder: Path,
+        *,
+        engine: Optional[str] = None,
+        image: str = "",
+        confine: bool = False,
     ) -> None:
         self.lease_id = lease_id
         self.folder = folder
         self.engine = engine if image else None
         self.image = image
+        #: Whether its processes start in this computer's sandbox.
+        self.confine = confine and self.engine is None
         self._ready = asyncio.Lock()
         self.secrets = LeaseSecrets(folder, seen_as=CONTAINER_SECRETS if self.engine else None)
 
@@ -151,20 +163,79 @@ class LeaseShell:
         env: Optional[dict[str, str]] = None,
         *,
         line_limit: int = 1 << 16,
+        harness: str = "",
     ) -> asyncio.subprocess.Process:
         """Start ``argv`` in the lease with stdio piped; ``line_limit`` is the longest
-        line its output's ``readline`` returns."""
-        await self.ensure()
-        return await asyncio.create_subprocess_exec(
-            *self.argv(argv, env),
-            cwd=str(self.folder) if self.engine is None else None,
-            env=self.env(env),
-            stdin=asyncio.subprocess.PIPE,
-            stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.PIPE,
-            limit=line_limit,
-            start_new_session=sys.platform != "win32",
+        line its output's ``readline`` returns, ``harness`` the agent it runs, if any."""
+        from kiro_crew.sandbox import (
+            RLIMIT_PROFILE_UNBOUNDED_SESSION_HOST,
+            create_subprocess_limited,
         )
+
+        await self.ensure()
+        command, environ, box = self.argv(argv, env), self.env(env), None
+        spawn: Callable[..., Awaitable[asyncio.subprocess.Process]]
+        spawn = asyncio.create_subprocess_exec
+        if self.confine:
+            # Looked up first: in the sandbox a missing program is only an exit code.
+            if shutil.which(command[0], path=(environ or {}).get("PATH")) is None:
+                raise FileNotFoundError(command[0])
+            box = await sandboxed_spawn_argv_in_lease(
+                command, self.env() or {}, own=env, harness=harness
+            )
+            command, environ = box.argv, box.env
+            # It runs for as long as the chat does, so no limit on its processor time.
+            spawn = functools.partial(
+                create_subprocess_limited, profile=RLIMIT_PROFILE_UNBOUNDED_SESSION_HOST
+            )
+        try:
+            proc = await spawn(
+                *command,
+                cwd=str(self.folder) if self.engine is None else None,
+                env=environ,
+                stdin=asyncio.subprocess.PIPE,
+                stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.PIPE,
+                limit=line_limit,
+                start_new_session=sys.platform != "win32",
+            )
+        except BaseException:
+            if box is not None:
+                box.done()
+            raise
+        if box is not None:
+            box.done_after(proc)
+        return proc
+
+    async def stop(self, proc: asyncio.subprocess.Process, grace: float = 10.0) -> None:
+        """End a process :meth:`start` started: asked first, then made to after ``grace``."""
+        from kiro_crew import platform_compat
+
+        if self.confine and sys.platform != "win32":
+            # ``proc`` is the sandbox's launcher, and the program is its child: both are
+            # in the group it leads, and the group is gone once neither runs.
+            ends = asyncio.get_running_loop().time() + grace
+            sig = platform_compat.SIGTERM
+            while platform_compat.pgroup_exists(proc.pid):
+                with contextlib.suppress(OSError):
+                    platform_compat.kill_process_group(proc.pid, sig)
+                if sig == platform_compat.SIGKILL:
+                    break
+                while platform_compat.pgroup_exists(proc.pid):
+                    if asyncio.get_running_loop().time() > ends:
+                        sig = platform_compat.SIGKILL
+                        break
+                    await asyncio.sleep(0.05)
+            await proc.wait()
+            return
+        with contextlib.suppress(ProcessLookupError):
+            proc.terminate()
+        try:
+            await asyncio.wait_for(proc.wait(), grace)
+        except asyncio.TimeoutError:
+            with contextlib.suppress(ProcessLookupError):
+                proc.kill()
+            await proc.wait()
 
     async def end(self) -> None:
         """Remove the lease's container; its processes end with it."""

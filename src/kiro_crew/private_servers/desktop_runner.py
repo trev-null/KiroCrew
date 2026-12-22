@@ -459,7 +459,8 @@ def _agent(
     A lease here runs as this computer's person, for that same person only, so
     the agent's rule against running a pool's leases as its own user (anyone the
     pool admits could read its token) does not apply: the pool admits no one else
-    to this runner, and the token is in the vault, not a file.
+    to this runner, and the token is in the vault, not a file. What it runs stays
+    in this computer's sandbox, as the person's chats here do.
     """
     from kiro_crew.owner_only_files import mkdirs_owner_only
     from kiro_crew.private_crews.pools.runner_settings import ISOLATION_PROCESS
@@ -484,6 +485,7 @@ def _agent(
         facts=facts,
         lease_isolations=(ISOLATION_PROCESS,),
         keep_token=keep,
+        confine=True,
     )
     agent.runner_id = reg.runner_id
     agent.pooled = True

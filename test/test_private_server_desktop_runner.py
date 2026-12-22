@@ -21,14 +21,22 @@ from aiohttp import web
 from aiohttp.test_utils import TestClient, TestServer
 from private_crews_pool_helpers import World, enroll_token, pool_of, world
 
+from kiro_crew.config.paths import config_dir
 from kiro_crew.config.sections_private_servers import desktop_runner_off_ids
 from kiro_crew.dashboard.handlers import private_server_runners as routes
 from kiro_crew.mcp_tools import runner_pools as tools
 from kiro_crew.private_servers import desktop_runner, store
 from kiro_crew.private_servers.store import Connection
+from kiro_crew.sandbox import detect_backend
 
 SESSION = "dashboard:abc"
 SID = "ps-0123456789ab"
+
+#: What a desktop runs starts in this computer's sandbox, or not at all.
+runs_here = pytest.mark.skipif(
+    sys.platform == "win32" or detect_backend() == "none",
+    reason="the command is a POSIX shell line and needs an OS sandbox",
+)
 
 
 @web.middleware
@@ -77,7 +85,7 @@ async def _call(gateway: TestClient, path: str, body: Any) -> tuple[int, Any]:
 
 
 @pytest.mark.asyncio
-@pytest.mark.skipif(sys.platform == "win32", reason="the command is a POSIX shell line")
+@runs_here
 async def test_a_thread_sends_a_step_to_the_persons_own_desktop(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -122,6 +130,32 @@ async def test_a_thread_sends_a_step_to_the_persons_own_desktop(
             assert runners.status(SID)["state"] == "off"
             _s, listed, _ = await w.ada.get("/api/v1/me/desktops")
             assert listed["desktops"] == []
+
+
+@pytest.mark.asyncio
+@runs_here
+async def test_a_step_sent_to_the_desktop_cannot_change_what_governs_the_agent(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Else an agent leaves its own sandbox by sending itself a step."""
+    policy = config_dir() / "security_policy.json"
+    policy.parent.mkdir(parents=True, exist_ok=True)
+    governed = '{"version": 1, "boot": {}}'
+    policy.write_text(governed, encoding="utf-8")
+    async with world(tmp_path / "server") as w:
+        async with _desktop(w, tmp_path, monkeypatch, set()) as (gateway, runners):
+            await runners.reconcile()
+            _s, body = await _call(gateway, "/api/private-servers/runner-targets", {})
+            [row] = body["pools"]
+            run = {
+                "command": f"echo mine > here; cat here; echo open > '{policy}'",
+                "pool": row["pool"],
+                "wait_seconds": 30,
+                "keep": False,
+            }
+            _s, body = await _call(gateway, "/api/private-servers/runner-run", run)
+            assert body["output"].startswith("mine"), body
+            assert policy.read_text(encoding="utf-8") == governed
 
 
 @pytest.mark.asyncio

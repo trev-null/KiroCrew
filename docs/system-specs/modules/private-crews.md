@@ -720,7 +720,13 @@ and the runner-side routes) and `api` (the HTTP routes).
   deleted (`desktop_pool`); an admin narrows who may use it like any pool's.
   Its leases run as the person on their own machine (`process` isolation):
   the pool admits no one else to that runner, which is what the agent's rule
-  against an unisolated pool runner guards.
+  against an unisolated pool runner guards. They run in that computer's own
+  sandbox (`sandboxes.lease_confinement`), since the person's agent can send
+  itself a step there: commands, streams, agents and the chat's gateway all start
+  through `sandboxed_spawn_argv` at the person's `agent.sandbox` level, an enforced
+  harness with its credential mask, and none starts where that sandbox is required
+  and missing. The variables of the chat's sign-in and secrets reach the process;
+  the computer's own credentials do not.
 - **The runner image** (`deploy/private-crews/Dockerfile.runner`, entry point
   `runner-entrypoint.sh`). The Kiro Crew image plus Docker, Podman,
   fuse-overlayfs, slirp4netns and pasta, with subordinate ids for `kirocrew`,
