@@ -39,15 +39,6 @@ relay status.
 
 A token is never logged and never part of a ``repr``; a refusal names only its
 reason code.
-
-An access token may also carry an embed grant (``embed_origin`` and
-``embed_components``, the claims an embed token carries): the issuer minted it for
-a viewer whose browser frames the Crew in another console. Read only from a token
-that verified, and only as a whole: an origin that is not canonical, an unknown,
-repeated or missing component, or one claim without the other refuses the token
-(``embed``), so a malformed grant never reads as an ordinary viewer.
-:meth:`AccessTokenVerifier.verify_access` returns it beside the subject; whether the
-Crew honors it is the Crew's own ``dashboard.embedding`` decision.
 """
 
 from __future__ import annotations
@@ -69,7 +60,6 @@ from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.hazmat.primitives.asymmetric.utils import encode_dss_signature
 
-from kiro_crew.relay_client.embed_grant import AccessTokenRefused, EmbedGrant, embed_grant
 from kiro_crew.relay_client.protocol import ENDPOINT_ID_RE, USER_ID_RE
 from kiro_crew.relay_client.proxy_env import env_proxy_for
 
@@ -105,12 +95,12 @@ MAX_KEY_ID_LENGTH = 256
 KeySetFetch = Callable[[str], Awaitable[bytes]]
 
 
-@dataclass(frozen=True)
-class VerifiedAccess:
-    """What a verified access token says: its subject and any embed grant."""
+class AccessTokenRefused(Exception):
+    """An access token that does not admit its request. ``code`` names the reason only."""
 
-    user: str
-    embed: Optional[EmbedGrant] = None
+    def __init__(self, code: str) -> None:
+        super().__init__(f"the relay's access token was refused ({code})")
+        self.code = code
 
 
 @dataclass(frozen=True)
@@ -360,12 +350,6 @@ class AccessTokenVerifier:
 
     async def verify(self, token: object, *, scope: AccessScope, user: str) -> str:
         """The verified ``sub`` of *token*; raises :class:`AccessTokenRefused` otherwise."""
-        return (await self.verify_access(token, scope=scope, user=user)).user
-
-    async def verify_access(
-        self, token: object, *, scope: AccessScope, user: str
-    ) -> VerifiedAccess:
-        """The verified subject and embed grant of *token*; raises :class:`AccessTokenRefused`."""
         if not isinstance(token, str) or not token.isascii() or len(token) > MAX_TOKEN_LENGTH:
             raise AccessTokenRefused("malformed")
         parts = token.split(".")
@@ -399,9 +383,7 @@ class AccessTokenVerifier:
             key.verify(der, f"{parts[0]}.{parts[1]}".encode("ascii"), ec.ECDSA(hashes.SHA256()))
         except InvalidSignature:
             raise AccessTokenRefused("signature") from None
-        claims = _json_object(_b64url(parts[1]))
-        sub = self._check_claims(claims, scope=scope, user=user)
-        return VerifiedAccess(user=sub, embed=embed_grant(claims))
+        return self._check_claims(_json_object(_b64url(parts[1])), scope=scope, user=user)
 
     def _check_claims(self, claims: Dict[str, Any], *, scope: AccessScope, user: str) -> str:
         for name, want, code in (

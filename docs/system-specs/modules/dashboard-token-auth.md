@@ -2199,7 +2199,7 @@ are both pinned.
 
 **The handover seam.** `RelayIngress` (one per dashboard app, at
 `app["kiro_relay_ingress"]`) is what the relay client calls: `bind_host` with a
-`HostBinding` once its host connection is up (the Crew's kind; for a personal
+`HostBinding` once its host connection is up (the Crew's kind and, for a personal
 Crew, its owner's Kiro user ID), `stamp_headers` for every request it hands over,
 and `unbind_host` when the connection ends. `stamp_headers` drops every relay
 header the person's client sent, then adds `x-kiro-relay-user` from the relay's
