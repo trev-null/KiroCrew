@@ -852,7 +852,11 @@ Sandbox API has no public reference yet, so it is not a provider.
     frames after it (64), resumes the lease beside the socket and passes them on
     once the host's leg is back, or answers `lease_not_running` after 300 s. One
     asked for while still being suspended comes back once that is done. A resume
-    waits while the pool already runs `autoscale.max` sandboxes.
+    waits while the pool already runs `autoscale.max` sandboxes, its lease's
+    `detail` saying so; after 240 s it parks again, files kept, with the reason.
+    Its own sandbox does not count: one that a failed connect brought up all the
+    same (SPACE stops waiting after 45 s, and restoring one from storage takes
+    longer) is connected on the next pass, however full the pool is.
   - *Purging.* A lease parked past `parked_until` ends `suspend_expired`; when a
     person has more than `suspend_per_person` in a pool, the longest suspended
     ends `suspend_limit`; one whose sandbox the provider no longer has, or whose
