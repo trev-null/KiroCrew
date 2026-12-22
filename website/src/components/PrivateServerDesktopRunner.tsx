@@ -1,7 +1,7 @@
 /**
  * Whether a connected private server may run the person's own work on this computer.
  *
- * The server keeps a desktops' pool: a chat or a thread's step sent to "your
+ * The server keeps a desktops' pool: a chat or an agent's step sent to "your
  * desktop" runs on the person's own connected desktop, as them, and only for
  * them. On for every server until switched off here; off also removes this
  * desktop on the server, ending what it ran there. One row on each server's card

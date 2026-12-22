@@ -3,7 +3,7 @@
 ``POST /api/private-servers/runner-targets`` and
 ``POST /api/private-servers/runner-run`` are MCP-only machine routes
 (``server_internal_paths``): the caller holds the internal authority and a
-session key the transport attests, as for ``aws_access``. A thread's agent
+session key the transport attests, as for ``aws_access``. A chat's agent
 reaches a runner pool on a connected Private Shared Crews server through them,
 signed in as the person who connected it (the member token in the vault,
 :mod:`kiro_crew.private_servers.store`), which the agent never sees.
@@ -71,7 +71,7 @@ def _pick_server(named: Any) -> tuple[Optional[dict[str, str]], Optional[web.Res
     rows = store.servers()
     if not rows:
         return None, _error(
-            "No Private Shared Crews server is connected. Connect one in Settings > Remote Crew.",
+            "No Private Shared Crews server is connected. Connect one in Settings > Session Environments.",
             "NOT_CONNECTED",
             409,
         )
@@ -96,7 +96,7 @@ def _sign_in(row: dict[str, str]) -> tuple[str, Optional[web.Response]]:
     conn = store.connection(row["id"])
     if conn is None:
         return "", _error(
-            f"{row['name']} has no sign-in here; connect it again in Settings > Remote Crew.",
+            f"{row['name']} has no sign-in here; connect it again in Settings > Session Environments.",
             "SIGNED_OUT",
             409,
         )

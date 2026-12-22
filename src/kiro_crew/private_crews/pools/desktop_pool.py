@@ -1,7 +1,7 @@
 """The desktops' pool: where members' own connected desktop clients serve their leases.
 
 A member's desktop Kiro Crew client, connected to this server, may offer to run
-that member's own work: a chat (a ``workspace`` lease) or a step a thread
+that member's own work: a chat (a ``workspace`` lease) or a step an agent
 borrows a runner for (an ``aux`` lease). It registers a *desktop runner*
 (``runners.owner_id`` set to the member) with the member's own API token
 (:mod:`.desktop_runners`), and that runner serves leases from one pool the
@@ -30,7 +30,7 @@ DESKTOP_POOL_KEY = "desktop_pool_id"
 DESKTOP_POOL_NAME = "Desktops"
 #: Every active member may offer their own desktop. A desktop's leases run as
 #: its person on their own machine, so there is no container to ask for; it
-#: lends itself to that person's threads, one at a time.
+#: lends itself to that person's agents, one at a time.
 DESKTOP_POOL_SETTINGS = {"everyone": True, "aux": {"enabled": True, "per_person": 2}}
 _SYSTEM = "system"
 

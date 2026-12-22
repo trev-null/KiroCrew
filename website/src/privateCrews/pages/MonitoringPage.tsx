@@ -1,5 +1,5 @@
 /**
- * Monitoring (administrators only): how long threads wait for a runner, what
+ * Monitoring (administrators only): how long chats wait for a runner, what
  * each pool has online, the failure counters an alert would fire on, and the
  * scrape tokens a Prometheus or CloudWatch agent reads `/metrics` with. The
  * numbers are the same ones `/metrics` exports.

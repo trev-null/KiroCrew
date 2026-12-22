@@ -79,7 +79,7 @@ LEADER_NAME = "cloud-sandboxes"
 LEADER_TTL_SECONDS = 60.0
 #: The actor sandbox tokens and audit rows name.
 ACTOR = "cloud-sandboxes"
-#: A runner enrolled this long ago whose sandbox the provider no longer lists is revoked.
+#: A runner enrolled this long ago whose sandbox is missing from the provider's list is revoked.
 _MISSING_GRACE_SECONDS = 120.0
 #: Recent stops a pool's status keeps.
 _STOPS_KEPT = 10

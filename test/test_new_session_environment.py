@@ -1,7 +1,7 @@
 """A session a chat starts runs on the same kind of machine as that chat.
 
 ``session_create`` and a fork record the environment the chat they came from is on,
-so a thread an orchestrator opens on a runner starts on that runner type, on a lease
+so a session a conductor opens on a runner starts on that runner type, on a lease
 of its own, and never on the gateway machine.
 """
 

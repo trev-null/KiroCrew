@@ -83,7 +83,7 @@ def write_settings(home: Path, seed: dict[str, Any]) -> None:
         if isinstance(harness, str) and harness:
             agent["acp_backend"] = harness
         # The chat's own harness runs with the lease as its boundary and no sandbox
-        # inside it. Its threads run the same way where the lease offers none, as a
+        # inside it. The sessions it opens run the same way where the lease offers none, as a
         # container does; a policy that requires a sandbox still refuses them.
         agent["sandbox_allow_unsandboxed_exec"] = True
         return doc

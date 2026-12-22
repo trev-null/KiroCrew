@@ -74,7 +74,7 @@ variable "max_runners" {
 }
 
 variable "instance_type" {
-  description = "4 vCPU and 16 GiB serve about three threads at once."
+  description = "4 vCPU and 16 GiB serve about three chats at once."
   type        = string
   default     = "m7i.xlarge"
 }

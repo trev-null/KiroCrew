@@ -562,7 +562,7 @@ async def test_a_shared_session_is_its_own_kind_and_holds_one_chat(tmp_path: Pat
 def test_a_chat_shared_before_the_kinds_becomes_a_shared_session(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The upgrade tells the one-chat folders sharing a chat used to make from real folders."""
+    """The upgrade tells the one-chat folders of shared chats from real folders."""
     step = store_module.MIGRATIONS.index(FOLDER_KIND_SCHEMA)
     with monkeypatch.context() as old:
         old.setattr(store_module, "MIGRATIONS", store_module.MIGRATIONS[:step])

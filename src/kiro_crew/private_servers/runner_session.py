@@ -123,7 +123,7 @@ async def _token(server_id: str) -> str:
     if conn is None:
         raise SessionEnvironmentUnavailable(
             "this chat runs on a Private Shared Crews server this computer is no longer "
-            "signed in to; connect it again in Settings > Remote Crew"
+            "signed in to; connect it again in Settings > Session Environments"
         )
     return conn.token
 
@@ -142,7 +142,7 @@ async def prepare_runner_session(
     if row is None:
         raise SessionEnvironmentUnavailable(
             "the Private Shared Crews server this chat runs on is no longer connected; "
-            "connect it again in Settings > Remote Crew. The chat stays on its runner"
+            "connect it again in Settings > Session Environments. The chat stays on its runner"
         )
     token = await _token(server_id)
     placement = await asyncio.to_thread(choices.placement, owner_key)
@@ -167,7 +167,7 @@ async def prepare_runner_session(
             asked = await asyncio.to_thread(idle.lease_fields, server_id)
             body = {"kind": "workspace", "pools": [pool_id], "label": _label(owner_key), **asked}
             if placement.get("fork_from"):
-                # A thread asked to start in a copy of its starter's sandbox.
+                # A chat asked to start in a copy of its starter's sandbox.
                 body["fork_from"] = placement["fork_from"]
             lease = await pool_client.request_lease(row["url"], token, body)
             lease_id = str(lease.get("id") or "")
@@ -649,7 +649,7 @@ class RunnerSessionRelay:
         if exc.status == 401:
             return (
                 f"{name} no longer accepts this computer's sign-in; "
-                "connect it again in Settings > Remote Crew"
+                "connect it again in Settings > Session Environments"
             )
         if self.prepared.wire_key:
             # The server answers both the same, so neither is claimed alone.

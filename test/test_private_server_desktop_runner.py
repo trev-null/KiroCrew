@@ -2,7 +2,7 @@
 
 A real Private Shared Crews server runs in-process; the gateway's desktop runner
 service registers this computer with the person's own API token and runs the
-pool runner agent; a thread's ``runner_run`` naming the desktops' pool lands
+pool runner agent; an agent's ``runner_run`` naming the desktops' pool lands
 here, and turning the switch off removes the desktop on the server. Faked: the
 vault rows, the config switch and the runner_pools switch, which their own
 tests cover.

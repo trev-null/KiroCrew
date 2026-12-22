@@ -1,12 +1,12 @@
 /**
- * Settings > Agent Harness: a harness's account sign-in for remote profiles.
+ * Settings > Agent Harness: a harness's account sign-in for remote servers.
  *
  * A chat on a Private Shared Crews server's runner signs its harness in with what
  * the person keeps on that server. Claude Code can sign such a machine in with
  * the person's own Claude account instead of an API key: the gateway runs
  * `claude setup-token` on this computer, which opens the account's sign-in page
  * here, and keeps the token it prints in Secrets
- * (`handlers/harness_remote_login.py`). A remote profile's *Enable* then sends it
+ * (`handlers/harness_remote_login.py`). A remote server's *Enable* then sends it
  * to that server; this computer's own chats keep their own sign-in.
  *
  * Shown for a harness the gateway lists, and only while Private Shared Crews is
@@ -50,7 +50,7 @@ export function RemoteSignInCard({ harness, onSignedIn, reauth = false }: { harn
   const [code, setCode] = useState('')
   const settled = () => {
     void queryClient.invalidateQueries({ queryKey: REMOTE_LOGINS_KEY, exact: true })
-    // A remote profile's rows read what this computer keeps.
+    // A remote server's rows read what this computer keeps.
     void queryClient.invalidateQueries({ queryKey: PRIVATE_SERVERS_KEY })
   }
   const isOpen = (l: HarnessRemoteLogin | null | undefined) => !!l && (l.state === 'starting' || l.state === 'waiting')

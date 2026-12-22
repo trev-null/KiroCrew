@@ -8,7 +8,14 @@ import { fmtBytes, fmtElapsed } from '../../i18n/format'
 import { i18nT } from '../../i18n/t'
 import type { LeaseState, RunnerFacts } from '../types'
 
-const OS_NAMES: Record<string, string> = { macos: 'macOS', linux: 'Linux', windows: 'Windows' }
+function osName(os: string): string {
+  switch (os) {
+    case 'macos': return i18nT('privateCrews.home.platform_macos')
+    case 'linux': return i18nT('privateCrews.home.platform_linux')
+    case 'windows': return i18nT('privateCrews.home.platform_windows')
+    default: return os
+  }
+}
 
 /** `arm64 · macOS 15 · 2 GPU`, the same label the server gives a pool's targets. */
 export function factsLabel(facts: RunnerFacts | null | undefined): string {
@@ -16,7 +23,7 @@ export function factsLabel(facts: RunnerFacts | null | undefined): string {
   const parts: string[] = []
   if (facts.arch) parts.push(String(facts.arch))
   if (facts.os) {
-    const shown = OS_NAMES[String(facts.os)] ?? String(facts.os)
+    const shown = osName(String(facts.os))
     parts.push(facts.os_version ? `${shown} ${String(facts.os_version)}` : shown)
   }
   if (facts.gpu) parts.push(i18nT('privateCrews.pools.gpu', { n: String(facts.gpu) }))

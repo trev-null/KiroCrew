@@ -322,7 +322,7 @@ class KiroCrewConfig:
         default_factory=PrivateServersConfig,
         metadata=_meta(
             "Private Servers",
-            "Private Shared Crews servers this Kiro Crew lists remote Crews from.",
+            "Private Shared Crews servers this Kiro Crew is connected to.",
         ),
     )
     resource_limits: ResourceLimitsConfig = field(

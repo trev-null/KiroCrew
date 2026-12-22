@@ -1,7 +1,7 @@
 """This computer runs its person's own work for the Private Shared Crews servers it connected.
 
 A connected server keeps a *desktops' pool* (``private_crews.pools.desktop_pool``):
-when the person, or their agent orchestrating threads, sends a chat or a step to
+when the person, or their agent, sends a chat or a step to
 "your desktop" (picks that pool in the session environment picker or names it to
 ``runner_run``), the server places the lease on one of the person's own
 connected desktops, and this module is what serves it here. It is on for every

@@ -203,7 +203,7 @@ def _consent_body(config: ServerConfig, connect: ConnectRequest, member: Member,
         "Cancel</button>"
         '<button class="btn primary" type="submit" name="decision" value="allow">'
         "Allow</button></div></form>"
-        '<p class="foot">You can revoke it any time under Keys and tokens.</p>'
+        '<p class="foot">You can revoke it any time under API tokens.</p>'
     )
 
 

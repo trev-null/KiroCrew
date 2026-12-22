@@ -9,8 +9,8 @@ the host runs (``POST /api/runner-host/adopt``), and gives back the tool servers
 the harness then starts right there, each proving the chat it belongs to.
 
 Clients reach the same gateway through ``crew`` frames: each channel is one byte
-stream to its port, so a computer that connects later can show the threads the
-chat started here.
+stream to its port, so a computer that connects later can show the sessions the
+chat opened here.
 
 A gateway that does not start leaves the chat as it was before this existed: its
 tools are carried to the person's computer (:mod:`.session_mcp`).
@@ -237,7 +237,7 @@ class LeaseCrew:
         return {name: {**entry, "env": identity} for name, entry in gateway.servers.items()}
 
     async def busy(self) -> bool:
-        """Whether a thread or a loop started in the gateway is still at work."""
+        """Whether a session or a loop started in the gateway is still at work."""
         if self._gateway is None or not self._alive():
             return False
         try:

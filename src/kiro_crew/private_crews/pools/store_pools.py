@@ -6,8 +6,8 @@
 * ``pool_tokens``: an admin-minted ``enroll`` token (reusable, expiring,
   revocable) that registers runners into one pool, or a ``scale`` token an
   autoscaler reads the pool's demand with. Stored as digests.
-* ``runner_leases``: one request for a runner: a ``workspace`` (a gateway
-  thread) or an ``aux`` lease (a step a thread borrows a runner for), from
+* ``runner_leases``: one request for a runner: a ``workspace`` (a
+  chat) or an ``aux`` lease (a step an agent borrows a runner for), from
   ``waiting`` to ``ended`` or ``failed``. ``crew`` is the kind the retired
   hosted Crews leased with: no request makes one, and old rows keep it.
 * ``lease_waits``: how long each placed lease waited, for the typical wait a

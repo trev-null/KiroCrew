@@ -1,5 +1,5 @@
 /**
- * Runners (administrators only): the machines that serve threads' leases, in two
+ * Runners (administrators only): the machines that serve chats' leases, in two
  * views. *Runners* leads with the shared compute (`ComputeGroups`: the named
  * groups of pools people pick from), then lists the static runners, registered by hand, then the runner
  * pools that enroll and autoscale their own; a runner opens its own page

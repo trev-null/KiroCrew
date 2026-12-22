@@ -2571,7 +2571,7 @@
       "label": "Let hosts restyle the frame",
       "tab": "embedding",
       "route": "/settings/embedding?highlight=key%3Adashboard.embedding.allow_theme_overrides",
-      "description": "A host may send colour tokens from the theme allowlist. They apply only inside its frame and are never saved.",
+      "description": "A host may send color tokens from the theme allowlist. They apply only inside its frame and are never saved.",
       "configKey": "dashboard.embedding.allow_theme_overrides",
       "guidable": true
     },

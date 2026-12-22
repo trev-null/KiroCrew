@@ -11,7 +11,7 @@
 #       static_configs: [{targets: ["crews.example.com"]}]
 #
 # Every series is labelled by pool (pool, pool_name), never by person.
-# Tune the thresholds to your pools; these suit interactive threads.
+# Tune the thresholds to your pools; these suit interactive chats.
 groups:
   - name: private-crews-runner-pools
     rules:
@@ -20,7 +20,7 @@ groups:
         for: 1m
         labels: {severity: warning}
         annotations:
-          summary: "A thread has waited over 2 minutes for a runner in {{ $labels.pool_name }}"
+          summary: "A chat has waited over 2 minutes for a runner in {{ $labels.pool_name }}"
           description: "The oldest waiting lease is {{ $value | humanizeDuration }} old."
 
       - alert: PcsLeaseWaitP95High

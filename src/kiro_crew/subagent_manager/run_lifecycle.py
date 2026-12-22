@@ -936,7 +936,7 @@ async def _run_impl(self: RunEventCoordinator, info: SubagentInfo) -> None:
             # no entry, which now means exactly "nothing left to wait for".
             self._manager._teardown_gates.pop(info.id, None)
             self._forget_finished_live_state(info)
-            # The runners this thread borrowed for its steps (runner_run) go back
+            # The runners this sub-agent borrowed for its steps (runner_run) go back
             # to their pools now, not when their holds run out. In the background.
             from kiro_crew.private_servers.runner_run import release_chat_borrows_soon
 

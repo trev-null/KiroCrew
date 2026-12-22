@@ -2,9 +2,9 @@
 
 A chat on a runner pool runs its harness under the runner's session host, and its
 own Kiro Crew runs beside it in the lease (:mod:`.lease_gateway`). That gateway has a
-chat of its own for the conversation, so the threads the agent starts have a
+chat of its own for the conversation, so the sessions the agent opens have a
 creator, inherit its folder and its approval mode, and report back to it. A turn on
-that chat (a thread's report, say) must run on the conversation the host holds, not
+that chat (a session's report, say) must run on the conversation the host holds, not
 on a second agent: its runtime starts, in place of a harness, the bridge that
 attaches to the host (``session_mcp_bridge`` with ``contract.ATTACH_SERVER``).
 

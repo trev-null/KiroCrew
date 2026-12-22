@@ -1,7 +1,7 @@
 """The lease's own gateway as a client of the conversations its session host holds.
 
 A runner chat's own Kiro Crew (:mod:`.session_crew`) runs turns on the chat, when a
-thread it started reports back for instance. Its runtime reaches the host through the
+session it opened reports back for instance. Its runtime reaches the host through the
 same socket the tool bridges use (:mod:`.session_mcp`) and speaks plain ACP there:
 
 * ``initialize`` and ``session/new``/``session/load`` are answered from what the

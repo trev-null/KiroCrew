@@ -361,7 +361,7 @@ export function crewGroupsFor(
   }
   return instances
     // A disabled crew keeps its group, so the Enable action stays in reach. A
-    // runner chat has one only while it has threads: the chat itself is a row here.
+    // runner chat has one only while it has sessions it opened: the chat itself is a row here.
     .filter(inst => owned.has(inst.id) || (!isRunnerChat(inst) && (listsSessions(inst) || !!inst.disabled)))
     .map(inst => ({
       id: inst.id,

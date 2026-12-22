@@ -10,7 +10,7 @@ command, the variable and the token's shape are the harness's own declaration
 :class:`RemoteLogin` runs that command in a pseudo-terminal (the command draws a
 terminal UI and reads a pasted code from it), reads the sign-in address it
 prints, passes on a code the person pastes, and keeps the token it prints in
-this computer's vault under the variable's name. A remote profile finds it there
+this computer's vault under the variable's name. A remote server finds it there
 (:func:`kiro_crew.private_servers.harness_profile.local_value`) and *Enable* sends
 it to that server. The token is never logged, never answered back, and the
 output it was read from is dropped once it is found.
