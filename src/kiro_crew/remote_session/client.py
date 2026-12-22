@@ -4,7 +4,7 @@
 ``WorkspaceRelay``; exits 0 when the relay ends the stream, 75 when unreachable.
 With ``--mcp-tunnel`` (a chat on a server runner) it carries lines instead and
 runs the chat's MCP servers here for the runner's harness
-(:mod:`kiro_crew.private_servers.runner_mcp_tunnel`).
+(:mod:`kiro_crew.connected_servers.runner_mcp_tunnel`).
 """
 
 from __future__ import annotations
@@ -167,7 +167,7 @@ def main(argv: Optional[list[str]] = None) -> int:
     # exit aborts the interpreter (SIGABRT).
     fd = sys.stdin.fileno()
     if pargs.mcp_tunnel:
-        from kiro_crew.private_servers import runner_mcp_tunnel
+        from kiro_crew.connected_servers import runner_mcp_tunnel
 
         return asyncio.run(
             runner_mcp_tunnel.pipe(host, port, token, lambda n: os.read(fd, n), _write_all)

@@ -1,7 +1,7 @@
-"""``runner_targets`` and ``runner_run``: a thread borrows a pool runner for a step.
+"""``runner_targets`` and ``runner_run``: an agent borrows a pool runner for a step.
 
-Thin calls to the gateway (``/api/private-servers/runner-targets`` and
-``/runner-run``, :mod:`kiro_crew.dashboard.handlers.private_server_runners`),
+Thin calls to the gateway (``/api/connected-servers/runner-targets`` and
+``/runner-run``, :mod:`kiro_crew.dashboard.handlers.connected_server_runners`),
 for the strictly verified calling session. The gateway signs in to the server
 as the person; this process never holds that sign-in.
 
@@ -28,8 +28,8 @@ from typing import Any
 from kiro_crew import mcp_core
 from kiro_crew.mcp_tools.catalog.runner_pools import schemas  # noqa: F401
 
-TARGETS_PATH = "/api/private-servers/runner-targets"
-RUN_PATH = "/api/private-servers/runner-run"
+TARGETS_PATH = "/api/connected-servers/runner-targets"
+RUN_PATH = "/api/connected-servers/runner-run"
 #: The gateway's own wait for one call is at most 280 s, and a transfer may add some.
 _RUN_TIMEOUT_S = 600.0
 #: The largest archive sent: what the gateway forwards (``pool_client.MAX_ARCHIVE_BYTES``).
@@ -64,7 +64,7 @@ def _tracked(workdir: Path) -> list[str]:
     """The folder's git-tracked files, or none when it is not a git checkout."""
     try:
         done = subprocess.run(
-            ["git", "-C", str(workdir), "ls-files", "-z"],
+            ["git", "-c", "core.fsmonitor=false", "-C", str(workdir), "ls-files", "-z"],
             capture_output=True,
             timeout=30,
             check=False,

@@ -1,7 +1,7 @@
 /**
- * The person's secrets on a Private Shared Crews server: a row per secret with
+ * The person's secrets on a Kiro Crew Server: a row per secret with
  * where a chat finds it and whether chats get it, and the dialog that adds or
- * changes one. The server's own portal (`privateCrews/pages/SecretsPage`) and the
+ * changes one. The server's own portal (`kiroCrewServer/pages/SecretsPage`) and the
  * app's server card (Settings → Session Environments) both show it, each with
  * its own calls (`ServerSecretsApi`).
  */

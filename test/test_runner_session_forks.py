@@ -1,7 +1,7 @@
 """A chat that starts in a copy of another chat's cloud sandbox, seen from the computer.
 
-Spec: ``docs/system-specs/modules/private-crews.md``, "Forked sandboxes". The server's
-half is ``test_private_crews_cloud_forks.py``; this is what the gateway asks for, and
+Spec: ``docs/system-specs/modules/kirocrew-server.md``, "Forked sandboxes". The server's
+half is ``test_kirocrew_server_cloud_forks.py``; this is what the gateway asks for, and
 which side of a runner chat's tools a ``session_create`` with ``fork_sandbox`` acts on.
 """
 
@@ -17,16 +17,16 @@ from typing import Any, Iterator
 
 import pytest
 
-from kiro_crew.private_servers import (
+from kiro_crew.connected_servers import (
     computer_tools,
     lease_secrets,
     pool_client,
     runner_session,
     store,
 )
-from kiro_crew.private_servers.lease_secret_contract import LEASE_SECRET_HEADER
-from kiro_crew.private_servers.pool_client import ServerRefused
-from kiro_crew.private_servers.session_mcp_bridge import TOKEN_ENV
+from kiro_crew.connected_servers.lease_secret_contract import LEASE_SECRET_HEADER
+from kiro_crew.connected_servers.pool_client import ServerRefused
+from kiro_crew.connected_servers.session_mcp_bridge import TOKEN_ENV
 from kiro_crew.session_environment import SessionEnvironmentUnavailable
 
 URL = "https://crews.example"
@@ -117,6 +117,8 @@ async def test_a_chat_asks_for_a_copy_with_its_sources_secret_until_it_has_one(
     await _prepare(choices)
     body, secret = server.asked[-1]
     assert "fork_from" not in body and secret == ""
+    # Administrators read a lease's label, so nothing about the chat is sent as one.
+    assert all("label" not in b for b, _ in server.asked)
 
 
 @pytest.mark.asyncio
@@ -187,7 +189,7 @@ def computer() -> Iterator[_Computer]:
 
 def _call(address: str, name: str, arguments: dict[str, Any]) -> dict[str, Any]:
     """One ``tools/call`` to the lease's dashboard server, as the harness makes it."""
-    argv = [sys.executable, "-m", "kiro_crew.private_servers.computer_tools"]
+    argv = [sys.executable, "-m", "kiro_crew.connected_servers.computer_tools"]
     argv += ["--connect", address, "--session", "s-1", "--server", "kirocrew-dashboard=m-1"]
     msg = {"jsonrpc": "2.0", "id": 7, "method": "tools/call"}
     child = subprocess.Popen(

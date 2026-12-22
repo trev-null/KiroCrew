@@ -65,9 +65,6 @@ export function legacySettingsMove(
   // bare `/settings`.
   if (tab === undefined && usageView) return { path: '/settings/usage', view }
   if (tab === 'imports') return { path: GENERAL }
-  // Private servers was a tab of its own; it is now the Kiro Crew Server
-  // choice of Session Environments.
-  if (tab === 'private-servers') return { path: '/settings/session-environments' }
   // A row that left Feature previews (Auto background went to Chat > Advanced
   // when background jobs graduated) is forwarded to where it is drawn now.
   if (tab === 'developer' && sub === FEATURE_PREVIEWS_SUB) {

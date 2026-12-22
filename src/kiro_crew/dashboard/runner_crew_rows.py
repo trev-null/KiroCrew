@@ -1,14 +1,14 @@
-"""The rows that show, on this computer, the threads a runner chat started.
+"""The rows that show, on this computer, the sessions a runner chat opened.
 
 A runner chat's Kiro Crew runs in its lease on the runner
-(:mod:`kiro_crew.private_servers.runner_crew`). While it serves, this gateway keeps
+(:mod:`kiro_crew.connected_servers.runner_crew`). While it serves, this gateway keeps
 one ``runner`` instance row for it, named after the chat and connected, so the
-sidebar lists its threads and opens them like any other crew's. Nobody adds or
+sidebar lists its sessions and opens them like any other crew's. Nobody adds or
 edits these rows: they come with the chat, sleep when its runner does, and go when
 its lease ends. Off when instances are off; the chat's tools run on the runner
 either way.
 
-A chat with a board, threads or memory here keeps its tools here instead
+A chat with a board or sessions it opened here keeps its tools here instead
 (:meth:`RunnerCrewRows.keeps`), and has no row.
 """
 
@@ -16,10 +16,9 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from datetime import datetime, timezone
 from typing import TYPE_CHECKING, Any, Optional
 
-from kiro_crew.private_servers import runner_crew
+from kiro_crew.connected_servers import runner_crew
 
 if TYPE_CHECKING:
     from kiro_crew.dashboard.state import DashboardState
@@ -29,11 +28,8 @@ logger = logging.getLogger(__name__)
 #: The refresh frame that makes open dashboards read the instance list again.
 REFRESH_KIND = "instances"
 _ENDED = ("ended", "failed")
-#: Runner chats started before this kept their board, threads and memory on the
-#: computer; it is when a Kiro Crew on the runner became theirs.
-TOOLS_ON_RUNNER_SINCE = datetime(2026, 12, 21, 22, 50, 22, tzinfo=timezone.utc)
 #: The value of a choice row's ``tools``: the chat's tools are on its runner for good.
-_ON_RUNNER = "runner"
+ON_RUNNER = "runner"
 
 
 class RunnerCrewRows:
@@ -87,22 +83,22 @@ class RunnerCrewRows:
             return False
         choices = _choices()
         placement = await asyncio.to_thread(choices.placement, session_key)
-        if placement.get("tools") == _ON_RUNNER:
+        if placement.get("tools") == ON_RUNNER:
             return False
         try:
-            here = _started_before_runner_tools(slot) or await self._has_records(slot)
+            here = await self._has_records(slot)
         except Exception:
             # Unread is not empty. Nothing is recorded, so the next start asks again.
             logger.warning("could not tell where %s keeps its board", slot.key, exc_info=True)
             here = True
         if here:
-            await self._drop(runner_crew.lease_ref(server_id, lease_id))
+            await self.drop(runner_crew.lease_ref(server_id, lease_id))
         else:
-            await asyncio.to_thread(choices.note, session_key, "tools", _ON_RUNNER)
+            await asyncio.to_thread(choices.note, session_key, "tools", ON_RUNNER)
         return here
 
     async def _has_records(self, slot: Any) -> bool:
-        """Whether this computer holds the chat's board, a thread it opened, or the
+        """Whether this computer holds the chat's board, a session it opened, or the
         chat that opened it, which has the board it reports to."""
         from kiro_crew import work_ledger
         from kiro_crew.crew_log import emit as crew_log_emit
@@ -119,8 +115,8 @@ class RunnerCrewRows:
         await asyncio.to_thread(tree.projection().ensure_seeded)
         return bool(tree.created_children(slot.key))
 
-    async def _drop(self, ref: str) -> None:
-        """Remove the row of a Kiro Crew on the runner that the chat does not use."""
+    async def drop(self, ref: str) -> None:
+        """Remove the row of a Kiro Crew on the runner that no chat uses."""
         if getattr(self.state, "instances_manager", None) is None:
             return
         reg = self.state.instances_registry
@@ -200,7 +196,7 @@ class RunnerCrewRows:
         except (InstanceDisabledError, KeyError):
             pass
         except InstancesError as exc:
-            logger.warning("could not list a runner chat's threads: %s", exc)
+            logger.warning("could not list a runner chat's sessions: %s", exc)
         finally:
             self._queued.discard(ref)
 
@@ -235,13 +231,6 @@ class RunnerCrewRows:
         return active
 
 
-def _started_before_runner_tools(slot: Any) -> bool:
-    started = datetime.fromisoformat(str(slot.created_at).replace("Z", "+00:00"))
-    if started.tzinfo is None:
-        started = started.replace(tzinfo=timezone.utc)
-    return started < TOOLS_ON_RUNNER_SINCE
-
-
 def _row_id(ref: str) -> str:
     """The row's id, the same for the same lease, so its sidebar state survives."""
     import hashlib
@@ -251,8 +240,8 @@ def _row_id(ref: str) -> str:
 
 async def _lease_state(ref: str) -> str:
     """The lease's state on its server; ``""`` when the server cannot be asked."""
-    from kiro_crew.private_servers import pool_client, store
-    from kiro_crew.private_servers.client import ServerRefused
+    from kiro_crew.connected_servers import pool_client, store
+    from kiro_crew.connected_servers.client import ServerRefused
 
     server_id, _, lease_id = ref.partition("/")
     row = await asyncio.to_thread(store.server, server_id)
@@ -265,4 +254,4 @@ async def _lease_state(ref: str) -> str:
         return "ended" if exc.status == 404 else ""
 
 
-__all__ = ["REFRESH_KIND", "RunnerCrewRows"]
+__all__ = ["ON_RUNNER", "REFRESH_KIND", "RunnerCrewRows"]

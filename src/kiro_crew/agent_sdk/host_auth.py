@@ -296,9 +296,9 @@ class AgentAuthDeclaration:
 
     #: The environment variables that sign this harness in when they are in the
     #: environment it is spawned with, each one the harness itself reads as its
-    #: model credential. Declared here, beside the sign-ins, so a Private Shared
-    #: Crews server suggests which sign-ins a member keeps for chats on its runner
-    #: pools (``private_crews.harness_profiles``) from the harness rather than from
+    #: model credential. Declared here, beside the sign-ins, so a Kiro Crew
+    #: Server suggests which sign-ins a member keeps for chats on its runner
+    #: pools (``kirocrew_server.harness_profiles``) from the harness rather than from
     #: a list of its own.
     server_credential_env: Tuple[str, ...] = ()
 
@@ -308,9 +308,9 @@ class AgentAuthDeclaration:
     #: pasted code), the environment variable its result signs the harness in
     #: with (one of :attr:`server_credential_env`), and a regular expression
     #: matching that result in the command's output. Settings > Agent Harness
-    #: offers it while Private Shared Crews is on
+    #: offers it while Kiro Crew Server is on
     #: (``dashboard/handlers/harness_remote_login.py``), and keeps the result in
-    #: this computer's vault under the variable's name, where a remote profile
+    #: this computer's vault under the variable's name, where a Kiro Crew Server
     #: finds it. Empty means the harness has no such sign-in.
     remote_login_argv: Tuple[str, ...] = ()
     remote_login_env: str = ""
@@ -1046,13 +1046,14 @@ def declaration_for(backend: str) -> AgentAuthDeclaration:
 def server_sign_in_env() -> Dict[str, Tuple[str, ...]]:
     """Each harness's :attr:`~AgentAuthDeclaration.server_credential_env`, by stored id.
 
-    Only harnesses that declare one. What a Private Shared Crews server suggests a
+    Only harnesses that declare one, and not the removed Kiro CLI, whose chats run
+    on ``kas``. What a Kiro Crew Server suggests a
     member keeps, and what this computer looks for to send one.
     """
     return {
         backend_to_stored(d.backend): d.server_credential_env
         for d in AGENT_AUTH_DECLARATIONS
-        if d.server_credential_env
+        if d.server_credential_env and d.backend != ACP_BACKEND_KIRO
     }
 
 

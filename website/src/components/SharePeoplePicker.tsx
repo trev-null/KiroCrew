@@ -6,18 +6,19 @@
  * once are added together.
  *
  * Suggestions come from the server the share is on
- * (`GET /api/private-servers/shares/people`, the server's `/directory`); none
+ * (`GET /api/connected-servers/shares/people`, the server's `/directory`); none
  * come up until a server is known.
  */
 import { useId, useState, type KeyboardEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQuery } from '@tanstack/react-query'
 import { Mail, UserRound, Users } from 'lucide-react'
-import { api, type PrivateServerFolderShare } from '../api/client'
+import { api, type ConnectedServerFolderShare } from '../api/client'
 import { useDebouncedValue } from '../hooks/useDebouncedValue'
+import { useImeGuard } from '../hooks/useImeGuard'
 import { Btn, Input } from './ui'
 
-export interface Person { type: PrivateServerFolderShare['type']; id: string; label: string; detail?: string }
+export interface Person { type: ConnectedServerFolderShare['type']; id: string; label: string; detail?: string }
 
 /** People typed into the box: split on commas, spaces or new lines; only addresses. */
 export function emailsIn(text: string): string[] {
@@ -38,6 +39,8 @@ export const isChosen = (chosen: Person[], p: Person) => chosen.some(c => same(c
 
 const SUGGEST_DELAY_MS = 150
 const MAX_SHOWN = 8
+/** The keys the box acts on; while a word is still being composed they belong to the IME. */
+const ACTS = new Set(['ArrowDown', 'ArrowUp', 'Enter', 'Tab', ',', 'Escape'])
 
 export function SharePeoplePicker({
   serverId,
@@ -55,6 +58,7 @@ export function SharePeoplePicker({
   disabled?: boolean
 }) {
   const { t } = useTranslation()
+  const ime = useImeGuard()
   const fieldId = useId()
   const listId = useId()
   const [active, setActive] = useState(0)
@@ -63,8 +67,8 @@ export function SharePeoplePicker({
   const pasted = emailsIn(typed)
   const searching = query.length > 0 && pasted.length <= 1 && !!serverId
   const found = useQuery({
-    queryKey: ['private-servers', 'shares', 'people', serverId, query],
-    queryFn: ({ signal }) => api.privateServerSharePeople(serverId, query, signal),
+    queryKey: ['connected-servers', 'shares', 'people', serverId, query],
+    queryFn: ({ signal }) => api.connectedServerSharePeople(serverId, query, signal),
     enabled: searching,
     staleTime: 30_000,
     retry: false,
@@ -92,6 +96,8 @@ export function SharePeoplePicker({
     setActive(0)
   }
   const onKey = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (!ACTS.has(e.key)) return
+    if (!ime.claimKey(e)) return
     if (e.key === 'ArrowDown' && open) {
       e.preventDefault()
       setActive((at + 1) % options.length)
@@ -137,6 +143,7 @@ export function SharePeoplePicker({
         value={typed}
         onChange={e => { onType(e.target.value); setActive(0) }}
         onKeyDown={onKey}
+        {...ime.bindComposition<HTMLInputElement>()}
         className="mt-1 block w-full"
         placeholder={t('components.share.people_placeholder')}
         data-testid="share-people"

@@ -1,9 +1,9 @@
 /** Binds a chat opened from what someone shared to the shared folder's runner. */
 import type { QueryClient } from '@tanstack/react-query'
-import { api, type PrivateServerFolder } from '../../api/client'
+import { api, type ConnectedServerFolder } from '../../api/client'
 import { expectSlotEnvironment, publishSlotEnvironment, slotEnvironmentQueryKey } from '../../components/sessionEnvironmentHooks'
 
-export const foldersKey = (serverId: string) => ['private-servers', serverId, 'folders'] as const
+export const foldersKey = (serverId: string) => ['connected-servers', serverId, 'folders'] as const
 
 /** A folder's lease is on its runner in these states (`folder_choices.PLACED_LEASE_STATES`). */
 const PLACED = ['active', 'held']
@@ -13,10 +13,10 @@ const PLACED = ['active', 'held']
 export async function placeSharedChat(queryClient: QueryClient, slot: string, serverId: string, folderId: string, session?: string) {
   // The folder's picker id, as the server's environment rows name it.
   const profile = `${serverId}_${folderId}`
-  const folder = queryClient.getQueryData<{ folders: PrivateServerFolder[] }>(foldersKey(serverId))?.folders.find(f => f.id === folderId)
+  const folder = queryClient.getQueryData<{ folders: ConnectedServerFolder[] }>(foldersKey(serverId))?.folders.find(f => f.id === folderId)
   if (folder?.pool_name) {
     const runner = PLACED.includes(folder.lease_state ?? '') ? folder.runner_name ?? '' : ''
-    await expectSlotEnvironment(queryClient, slot, { profile, provider: 'private_server_folder', runs_on: { pool: folder.pool_name, runner, server: '' } })
+    await expectSlotEnvironment(queryClient, slot, { profile, provider: 'connected_server_folder', runs_on: { pool: folder.pool_name, runner, server: '' } })
   }
   try {
     await publishSlotEnvironment(queryClient, slot, await api.setChatSlotEnvironment(slot, profile, session))

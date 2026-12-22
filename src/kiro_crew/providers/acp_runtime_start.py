@@ -910,7 +910,7 @@ async def _start_kiro_runtime_impl(
             )
         report_start_stage(session_key, "starting_agent")
 
-    from kiro_crew.private_servers.runner_session import PreparedRunnerSession
+    from kiro_crew.connected_servers.runner_session import PreparedRunnerSession
     from kiro_crew.session_environment import (
         forget_remote_workspace,
         remember_remote_workspace,
@@ -921,15 +921,15 @@ async def _start_kiro_runtime_impl(
     on_server_runner = isinstance(remote, PreparedRunnerSession)
     if isinstance(remote, PreparedRunnerSession):
         # The agent itself runs on a server runner: no workspace to attach here,
-        # only the pipe its harness command becomes (private_servers.runner_session).
-        from kiro_crew.private_servers.runner_engine import attach_runner_engine
+        # only the pipe its harness command becomes (connected_servers.runner_session).
+        from kiro_crew.connected_servers.runner_engine import attach_runner_engine
 
         await attach_runner_engine(runtime, remote, session_key)
         remote = None
     else:
         # In a runner chat's own gateway: a conversation the runner's session host
         # holds, which this runtime attaches to instead of starting a harness.
-        from kiro_crew.private_servers.hosted_sessions import attach_hosted_engine, hosted_session
+        from kiro_crew.connected_servers.hosted_sessions import attach_hosted_engine, hosted_session
 
         hosted = hosted_session(session_key)
         if hosted is not None:

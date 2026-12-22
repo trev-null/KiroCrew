@@ -100,7 +100,6 @@ import { createDecisionsEndpoints } from './client/decisions'
 import { createMessagingEndpoints } from './client/messaging'
 import { createBrowserLiveEndpoints } from './client/browserLive'
 import { createSharedCrewEndpoints } from './client/sharedCrew'
-import { createEmbeddingEndpoints } from './client/embedding'
 import type { DecisionsConsentData } from './client/decisions'
 import { resetCrewChatIdCache } from './chatCrewApi'
 import { registerModuleStateReset } from '../lib/moduleStateReset'
@@ -201,22 +200,22 @@ export type {
   AddInstanceBody,
   RelayCrewEntry,
   RelayViewerAccount,
-  PrivateServer,
-  PrivateServerInfo,
-  PrivateServerHarnessProfile,
-  PrivateServerDesktopRunner,
-  PrivateServerIdle,
+  ConnectedServer,
+  ConnectedServerInfo,
+  ConnectedServerHarnessProfile,
+  ConnectedServerDesktopRunner,
+  ConnectedServerIdle,
   HarnessRemoteLogin,
   RunnerAvailability,
-  PrivateServerFolder,
-  PrivateServerFolderSession,
-  PrivateServerFolderShare,
+  ConnectedServerFolder,
+  ConnectedServerFolderSession,
+  ConnectedServerFolderShare,
   SharedOnServer,
   ShareSuggestion,
   ShareKind,
-  PrivateServerPerson,
-  PrivateServerHarnessSignIn,
-  PrivateServerConnectStatus,
+  ConnectedServerPerson,
+  ConnectedServerHarnessSignIn,
+  ConnectedServerConnectStatus,
 } from './client/instances'
 export { filenameFromDisposition } from './client/instances'
 export type {
@@ -265,7 +264,6 @@ export type {
   DashboardManifest,
 } from './client/agents'
 export { SLASH_COMMANDS_TIMEOUT_MS } from './client/chatSlotSettings'
-export type { RunnerLease, RunnerPlan, RunnerPlanStep, RunnerPool, RunnerPoolRunner, RunnerProfile, RunnerRule, RunnersOverview, RunnerStrategy } from './client/chatSlotSettings'
 export type {
   WebhookFreshness,
   WebhookOutcome,
@@ -1104,7 +1102,7 @@ export type {
   SessionEnvironmentWorkspace,
   SessionEnvironmentStartStage,
   SlotEnvironment,
-} from './client/sessionEnvironmentTypes'
+} from './sessionEnvironmentTypes'
 
 /**
  * A non-2xx this endpoint's caller handles itself, identified by the denial it
@@ -1726,7 +1724,6 @@ const decisions = createDecisionsEndpoints(transport)
 const messaging = createMessagingEndpoints(transport)
 const browserLive = createBrowserLiveEndpoints(transport)
 const sharedCrew = createSharedCrewEndpoints(transport)
-const embedding = createEmbeddingEndpoints(transport)
 
 // Spread in the order the methods have always had, so the key order is
 // unchanged. A key two segments both defined would silently take the later
@@ -1768,7 +1765,6 @@ export const api = {
   ...security.policies,
   ...featureDiscovery.suggestions,
   ...themes.branding,
-  ...themes.whiteLabel,
   ...instances.registryAndTransfer,
   ...cloud.launcher,
   ...memory.memoryAndVectors,
@@ -1914,5 +1910,4 @@ export const api = {
   ...featureDiscovery.tips,
   ...browserLive.browserLive,
   ...sharedCrew.requests,
-  ...embedding.embedding,
 }

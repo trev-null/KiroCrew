@@ -1,7 +1,7 @@
 """Where a session opened from another chat runs: on the same kind of machine.
 
 ``session_create`` and a fork record the environment of the chat they came from
-before the child can start, so a thread an orchestrator opens on a server runner
+before the child can start, so a session a conductor opens on a server runner
 runs on that runner type and never on the gateway machine. The child is its own
 session there: it takes its own lease, workspace or shared folder session, unlike a
 subagent, which works inside its parent's (``coder.session_launch.inherit``).
@@ -27,7 +27,7 @@ logger = logging.getLogger("kiro_crew.dashboard.session_control")
 
 #: The placement keys a new session keeps. The others (``lease``, ``session``,
 #: ``server``, ``folder``, ``pool``) name what the source chat itself was given.
-_KEPT_PLACEMENT = ("person", "label")
+_KEPT_PLACEMENT = ("label",)
 
 
 class NewEnvironment(NamedTuple):
@@ -45,9 +45,9 @@ class NewEnvironment(NamedTuple):
 
 def _forked_from(provider: str, row: dict[str, str]) -> str:
     """The lease whose sandbox a chat placed as *row* can have copied."""
-    from kiro_crew.coder.session_launch import PRIVATE_SERVER_POOL_PROVIDER_ID
+    from kiro_crew.coder.session_launch import CONNECTED_SERVER_POOL_PROVIDER_ID
 
-    lease = row.get("lease", "") if provider == PRIVATE_SERVER_POOL_PROVIDER_ID else ""
+    lease = row.get("lease", "") if provider == CONNECTED_SERVER_POOL_PROVIDER_ID else ""
     if not lease:
         raise SessionControlError(
             "fork_sandbox copies the cloud sandbox this session runs in, and this "
@@ -60,8 +60,6 @@ def _forked_from(provider: str, row: dict[str, str]) -> str:
 
 def _environment_like(source_key: str, fork_sandbox: bool = False) -> NewEnvironment | None:
     """The environment a new session opened from *source_key* takes; None for local."""
-    from kiro_crew.coder.session_launch import RUNNER_PROFILE_PROVIDER_ID
-
     choices = _choices()
     resolved = choices.resolve_choice(source_key)
     if resolved is None:
@@ -73,10 +71,6 @@ def _environment_like(source_key: str, fork_sandbox: bool = False) -> NewEnviron
     placement = {k: row[k] for k in _KEPT_PLACEMENT if row.get(k)}
     if fork_sandbox:
         placement["fork_from"] = _forked_from(provider, row)
-    if row.get("runner_profile"):
-        # Placed on one runner of a pool: the child is placed afresh by the same
-        # runner profile, by the pool's load when it starts.
-        profile, provider = row["runner_profile"], RUNNER_PROFILE_PROVIDER_ID
     return NewEnvironment(profile, provider, placement)
 
 

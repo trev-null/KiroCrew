@@ -48,8 +48,8 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
+from kiro_crew.connected_servers.hosted_sessions import hosted_conversation
 from kiro_crew.crew_log.emit import session_id_of
-from kiro_crew.private_servers.hosted_sessions import hosted_conversation
 
 __all__ = [
     "UNKNOWN",

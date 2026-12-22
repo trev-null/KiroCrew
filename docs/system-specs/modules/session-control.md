@@ -1428,18 +1428,17 @@ records (see `crew-log-emitter.md`).
 
 **Where it runs** — the child runs on the same kind of machine as its caller
 (`session_create_environment`). A caller bound to a session environment (a server's
-runner type or shared folder, a runner profile, a saved environment, a connected
+runner type or shared folder, a saved environment, a connected
 computer) gives the child a choice row of its own, written before the birth line and
 dropped if that write fails: the same choice, without what the caller itself was given
 (`lease`, `session`, `pool`, `server`, `folder`), so the child takes its own lease,
-workspace or folder session at its first message. A caller placed by a runner profile
-gives that profile, so the child is placed afresh by load. This differs from a
+workspace or folder session at its first message. This differs from a
 `spawn_run` subagent, which works inside its parent's workspace. A placement that
 cannot be read refuses the create (`environment_unavailable`, 409, a dry run too);
 it never falls back to the gateway machine. The reply names it as `environment`, and
 the SEL record carries its id. `fork_sandbox: true` makes the child's sandbox a copy of
 the caller's: its row also holds `fork_from`, the caller's lease, until the child is
-placed on its copy ([private-crews](private-crews.md) section 4, "Forked sandboxes").
+placed on its copy ([kirocrew-server](kirocrew-server.md) section 4, "Forked sandboxes").
 A caller with no lease on a server's runner pool is refused (`fork_unsupported`, 409, a
 dry run too), a value that is not a boolean (`invalid_field_type`) and one beside a
 `crew` or work item (`fork_with_crew`) with 400. A fork follows its source the same way, a withdrawn one

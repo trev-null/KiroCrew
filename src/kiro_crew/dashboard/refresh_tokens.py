@@ -1036,7 +1036,6 @@ def generate_refresh_token(
     ancestors: str = "",
     embed_parent_port: str = "",
     embed_forward_port: str = "",
-    extra_claims: Mapping[str, str] | None = None,
 ) -> tuple[str, str, str, float]:
     """Generate a refresh token.
 
@@ -1051,10 +1050,6 @@ def generate_refresh_token(
     rather than this function reading the live id, so a token's binding stays a
     function of the credential it was rotated from. Empty string means unbound,
     which is every caller that does not opt in.
-
-    ``extra_claims`` adds string claims an embedded session carries
-    (``embedding.claims.EMBED_CLAIMS``); a key this function sets itself is never
-    overridden by one.
     """
     if require_peer and not peer_key:
         raise ValueError("require_peer refresh tokens must carry their original peer_key")
@@ -1119,9 +1114,6 @@ def generate_refresh_token(
         # parent port it pairs with so a rotated session still binds the app web
         # origin record to the port the hub minted for.
         payload_dict["embed_forward_port"] = embed_forward_port
-    for key, value in (extra_claims or {}).items():
-        if key not in payload_dict and isinstance(value, str) and value:
-            payload_dict[key] = value
     payload = json.dumps(payload_dict, separators=(",", ":")).encode()
     encoded_payload = _b64url_encode(payload)
     signature = _sign(payload)

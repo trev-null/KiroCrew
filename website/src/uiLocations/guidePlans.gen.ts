@@ -1670,40 +1670,6 @@ export const GUIDE_PLANS: Readonly<Record<string, UiGuidePlan>> = {
       }
     ]
   },
-  "embedding.add-host": {
-    "version": 2,
-    "label_key": "pages.settings.embedding.add_host",
-    "placements": [
-      {
-        "id": "any",
-        "route": "/settings/embedding",
-        "steps": [
-          {
-            "id": "any:embedding.add-host",
-            "location": "embedding.add-host",
-            "label_key": "pages.settings.embedding.add_host"
-          }
-        ]
-      }
-    ]
-  },
-  "embedding.try-it": {
-    "version": 2,
-    "label_key": "pages.settings.embedding.try_mint",
-    "placements": [
-      {
-        "id": "any",
-        "route": "/settings/embedding",
-        "steps": [
-          {
-            "id": "any:embedding.try-it",
-            "location": "embedding.try-it",
-            "label_key": "pages.settings.embedding.try_mint"
-          }
-        ]
-      }
-    ]
-  },
   "knowledge.add-source": {
     "version": 2,
     "label_key": "pages.knowledge.sourcesList.add_source",

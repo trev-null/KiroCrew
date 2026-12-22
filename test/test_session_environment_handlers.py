@@ -329,7 +329,7 @@ async def test_endpoint_reports_a_start_in_flight(tmp_path, monkeypatch):
 async def test_a_chat_piped_to_its_server_runner_reads_as_attached(tmp_path, monkeypatch):
     # A runner chat attaches no workspace here; without this its whole first turn
     # read as "Checking profile" once the start's stages had cleared.
-    from kiro_crew.private_servers import runner_engine
+    from kiro_crew.connected_servers import runner_engine
 
     async with _client(tmp_path, monkeypatch) as client:
         assert (await _env_of(client))["attached"] is False
@@ -713,7 +713,7 @@ async def test_a_local_terminal_for_a_remote_chat_is_refused_without_remote_slot
     # unknown, so no local shell, and a code the tab redials on.
     why, code = await terminal._local_terminal_refusal(request, "ghost")
     assert "not loaded yet" in why and code == "terminal_placement_unavailable"
-    # Bound to a remote profile: the gateway refuses the local shell itself.
+    # Bound to a remote server: the gateway refuses the local shell itself.
     se._choices().set("dashboard:main", "dev")
     why, code = await terminal._local_terminal_refusal(request, "main")
     assert "remote environment" in why and code == "terminal_wrong_machine"
@@ -1048,7 +1048,7 @@ async def test_a_failing_pty_test_leaves_no_shell_running(tmp_path, monkeypatch)
 @sync
 async def test_the_git_views_are_unreachable_with_the_developer_flag_off(tmp_path, monkeypatch):
     """The Git panel's three reads go through the real browse path and choices
-    gate: with KIROCREW_DEV_MODE off a chat bound to a remote profile reads as
+    gate: with KIROCREW_DEV_MODE off a chat bound to a remote server reads as
     local, so every git op answers ``not_remote`` and nothing reaches a guest.
     Removing the flag check from the choices gate fails this test."""
     async with _client(tmp_path, monkeypatch) as client:
@@ -1280,8 +1280,7 @@ _SHARED_FOLDER = f"{_SERVER}_f-bbbbbbbbbbbbbbbb"
 
 
 def _server_with_a_shared_chat_and_folder(monkeypatch):
-    from kiro_crew.private_servers import folder_client, pool_choices, store
-    from kiro_crew.runner_pools import flag
+    from kiro_crew.connected_servers import flag, folder_client, pool_choices, store
 
     server = {"id": _SERVER, "url": "https://corp.example", "name": "Corp"}
     records = [
@@ -1306,7 +1305,7 @@ async def test_the_picker_offers_no_shared_chat_as_a_place_to_run(tmp_path, monk
 
 @sync
 async def test_a_chat_that_joined_a_shared_one_keeps_its_name(tmp_path, monkeypatch):
-    from kiro_crew.private_servers import folder_client
+    from kiro_crew.connected_servers import folder_client
 
     _server_with_a_shared_chat_and_folder(monkeypatch)
     joined = {"profile": _SHARED_CHAT, "folderSession": "fs-cccccccccccccccc"}
@@ -1322,7 +1321,7 @@ async def test_a_chat_that_joined_a_shared_one_keeps_its_name(tmp_path, monkeypa
 
 @sync
 async def test_a_chat_in_a_shared_folder_names_the_runner_it_uses(tmp_path, monkeypatch):
-    from kiro_crew.private_servers import folder_client, runner_engine
+    from kiro_crew.connected_servers import folder_client, runner_engine
 
     _server_with_a_shared_chat_and_folder(monkeypatch)
     record = {

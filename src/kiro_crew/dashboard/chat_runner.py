@@ -161,6 +161,7 @@ from kiro_crew.dashboard.chat_turn.agent_started import (  # noqa: F401
     _ask_the_owed_cancel_answered,
     _close_agent_turn_stream,
     _send_owed_agent_cancel,
+    _watch_agent_turns,
     agent_origin_meta,
     is_agent_started_row,
 )

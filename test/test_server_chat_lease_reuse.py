@@ -1,7 +1,7 @@
-"""A server chat keeps one lease across its messages, and a thread's borrows end with it.
+"""A server chat keeps one lease across its messages, and a sub-agent's borrows end with it.
 
-Spec: ``docs/system-specs/modules/private-crews.md``, Runner pools, "A chat on a
-runner pool" and "A thread borrows a pool runner".
+Spec: ``docs/system-specs/modules/kirocrew-server.md``, Runner pools, "A chat on a
+runner pool" and "An agent borrows a pool runner".
 """
 
 from __future__ import annotations
@@ -13,7 +13,7 @@ from typing import Any
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
-from private_crews_pool_helpers import (
+from kirocrew_server_pool_helpers import (
     LINUX,
     World,
     enroll_token,
@@ -22,10 +22,11 @@ from private_crews_pool_helpers import (
     world,
 )
 
-from kiro_crew.private_crews.pools import session_channel
-from kiro_crew.private_servers import pool_client, runner_run
-from kiro_crew.private_servers import session_host_contract as contract
-from kiro_crew.private_servers.client import ServerRefused
+from kiro_crew.connected_servers import pool_client, runner_run
+from kiro_crew.connected_servers import session_host_contract as contract
+from kiro_crew.connected_servers.client import ServerRefused
+from kiro_crew.kirocrew_server.pools import session_channel
+from kiro_crew.testing.wait import FALLBACK_TIMEOUT_SECS
 
 # -- the server keeps a chat's lease while the chat is used ---------------------------------
 
@@ -83,7 +84,9 @@ async def test_a_prompt_on_an_attached_leg_takes_its_held_lease_back(
         assert body["lease"]["state"] == "held"
 
         await client.send_str(_prompt(1))
-        got = json.loads((await asyncio.wait_for(host.receive(), timeout=5)).data)
+        got = json.loads(
+            (await asyncio.wait_for(host.receive(), timeout=FALLBACK_TIMEOUT_SECS)).data
+        )
         assert got["msg"]["method"] == "session/prompt"
         _s, body, _ = await w.ada.get(path)
         # The same lease, active again, and no hold left to run out under the chat.
@@ -94,14 +97,14 @@ async def test_a_prompt_on_an_attached_leg_takes_its_held_lease_back(
         # Activity on an active lease refreshes it, so it does not go idle under a turn.
         w.clock.now += 120
         await client.send_str(_prompt(2))
-        await asyncio.wait_for(host.receive(), timeout=5)
+        await asyncio.wait_for(host.receive(), timeout=FALLBACK_TIMEOUT_SECS)
         stored = w.ctx.store.runner_lease(lease["id"])
         assert stored is not None and stored.last_active_at == w.clock.now
         await client.close()
         await host.close()
 
 
-# -- a finished thread gives back what it borrowed ------------------------------------------
+# -- a finished sub-agent gives back what it borrowed ------------------------------------------
 
 
 @pytest.mark.asyncio
@@ -164,12 +167,12 @@ async def test_a_gateway_with_no_server_schedules_no_release(
     monkeypatch.setattr(live, "snapshot", lambda: None)
     runner_run.release_chat_borrows_soon("subagent:t")
     none = MagicMock()
-    none.private_servers.servers = ()
+    none.connected_servers.servers = ()
     monkeypatch.setattr(live, "snapshot", lambda: none)
     runner_run.release_chat_borrows_soon("subagent:t")
     assert not runner_run._RELEASING
     some = MagicMock()
-    some.private_servers.servers = ({"id": "ps-1"},)
+    some.connected_servers.servers = ({"id": "ps-1"},)
     monkeypatch.setattr(live, "snapshot", lambda: some)
     runner_run.release_chat_borrows_soon("subagent:t")
     await asyncio.gather(*runner_run._RELEASING)

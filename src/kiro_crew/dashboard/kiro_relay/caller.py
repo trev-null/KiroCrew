@@ -22,7 +22,6 @@ from urllib.parse import quote, unquote_to_bytes
 # under it, and only on a request it hands over; the relay drops any a client
 # sends, and the client-sent strip drops any that arrive any other way.
 from kiro_crew.dashboard.relay_headers import RELAY_HEADER_PREFIX
-from kiro_crew.relay_client.access_token import EmbedGrant
 from kiro_crew.relay_client.protocol import is_display_email, is_display_name
 from kiro_crew.shared_crew.contracts import Provenance, Transport
 
@@ -36,10 +35,6 @@ RELAY_USER_EMAIL_HEADER = RELAY_HEADER_PREFIX + "user-email"
 #: The person's name, always in the RFC 8187 ``UTF-8''`` form
 #: (:func:`encode_display_name`). Display only, like the email.
 RELAY_USER_NAME_HEADER = RELAY_HEADER_PREFIX + "user-name"
-#: The embed grant of the person's verified access token (``EmbedGrant.header_value``):
-#: the console that may frame this request. Stamped only from a token that verified,
-#: and honored only while the Crew's own ``dashboard.embedding`` allows it.
-RELAY_EMBED_HEADER = RELAY_HEADER_PREFIX + "embed"
 #: The one form :func:`encode_display_name` writes and :func:`decode_display_name` reads.
 _RFC8187_PREFIX = "UTF-8''"
 #: RFC 8187 ``attr-char`` besides letters and digits; every other byte is ``%HH``.
@@ -153,9 +148,6 @@ class RelayCaller:
     #: equality, an owner check, admission, a log line or a metric.
     email: str = field(default="", compare=False, repr=False)
     display_name: str = field(default="", compare=False, repr=False)
-    #: The console the verified access token lets frame this request, if any.
-    #: Narrows what the caller may reach (``embedding.policy``); never widens it.
-    embed: EmbedGrant | None = field(default=None, compare=False)
 
     def __post_init__(self) -> None:
         if not is_kiro_user_id(self.kiro_user_id):
@@ -205,12 +197,7 @@ class HostBinding:
             raise ValueError("a team Crew has no relayed owner")
 
     def caller_for(
-        self,
-        kiro_user_id: str,
-        *,
-        email: str = "",
-        display_name: str = "",
-        embed: EmbedGrant | None = None,
+        self, kiro_user_id: str, *, email: str = "", display_name: str = ""
     ) -> RelayCaller | None:
         """The caller for *kiro_user_id*, or ``None`` when this Crew does not honor them.
 
@@ -224,8 +211,7 @@ class HostBinding:
         A personal Crew honors the ID only for its signed-in owner. A team Crew makes
         the person a teammate: Kiro minted their token only after checking their
         grant. *email* and *display_name* are labels only and play no part in the
-        decision. *embed* is the verified token's embed grant, carried on the caller
-        for token auth to narrow the request with.
+        decision.
         """
         if not is_kiro_user_id(kiro_user_id):
             return None
@@ -244,7 +230,6 @@ class HostBinding:
             kind=kind,
             email=display_email(email),
             display_name=display_name if is_display_name(display_name) else "",
-            embed=embed,
         )
 
 

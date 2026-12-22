@@ -1370,7 +1370,7 @@ export const SessionRow = memo(function SessionRow({ view, actions }: SessionRow
             // A row that opens elsewhere makes a DIFFERENT promise -- the click
             // leaves this page -- and says so, since nothing else on the row does.
             s.shared
-              ? i18nT('components.privateServers.folders_session_started', { name: s.shared.by })
+              ? i18nT('components.connectedServers.folders_session_started', { name: s.shared.by })
               : peerId
               ? i18nT('pages.chatSidebar.opens_here_runs_on_instance', { name: peerName })
               : onOpenElsewhere

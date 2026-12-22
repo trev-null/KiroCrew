@@ -50,38 +50,30 @@ PROVIDER_ID = "coder"
 #: ``connected_computers.provider.PROVIDER_ID``: an enrolled computer, not a
 #: configured profile, so it is in no ``config.session_environments`` list.
 CONNECTED_COMPUTER_PROVIDER_ID = "connected_computer"
-#: ``runner_pools.orchestrator.RUNNER_PROFILE_PROVIDER_ID``: a chat bound to a
-#: runner profile and not yet placed. Its first start rewrites the row to name
-#: the runner it was placed on (``runner_pools.orchestrator.place_session``).
-RUNNER_PROFILE_PROVIDER_ID = "runner_profile"
-#: ``private_servers.pool_choices.PROVIDER_ID``: a chat whose agent runs on a
-#: connected Private Shared Crews server's runner pool, in a workspace lease.
-PRIVATE_SERVER_POOL_PROVIDER_ID = "private_server_pool"
-#: ``private_servers.folder_choices.PROVIDER_ID``: a chat in a connected server's
+#: ``connected_servers.pool_choices.PROVIDER_ID``: a chat whose agent runs on a
+#: connected Kiro Crew Server's runner pool, in a workspace lease.
+CONNECTED_SERVER_POOL_PROVIDER_ID = "connected_server_pool"
+#: ``connected_servers.folder_choices.PROVIDER_ID``: a chat in a connected server's
 #: shared folder, whose agent runs in the folder's lease, in one of its sessions.
-PRIVATE_SERVER_FOLDER_PROVIDER_ID = "private_server_folder"
+CONNECTED_SERVER_FOLDER_PROVIDER_ID = "connected_server_folder"
 #: The providers whose harness runs on a server runner, not here: the chat's
 #: runtime only pipes to it, so any harness may run there (no KAS fence needed).
 SERVER_RUNNER_PROVIDERS = frozenset(
-    {PRIVATE_SERVER_POOL_PROVIDER_ID, PRIVATE_SERVER_FOLDER_PROVIDER_ID}
+    {CONNECTED_SERVER_POOL_PROVIDER_ID, CONNECTED_SERVER_FOLDER_PROVIDER_ID}
 )
 CHOICE_PROVIDERS = frozenset(PROVIDER_IDS) | {
     CONNECTED_COMPUTER_PROVIDER_ID,
-    RUNNER_PROFILE_PROVIDER_ID,
-    PRIVATE_SERVER_POOL_PROVIDER_ID,
-    PRIVATE_SERVER_FOLDER_PROVIDER_ID,
+    CONNECTED_SERVER_POOL_PROVIDER_ID,
+    CONNECTED_SERVER_FOLDER_PROVIDER_ID,
 }
 #: Placement keys a row may carry beside its provider and configuration
-#: (``runner_pools.orchestrator.PLACEMENT_KEYS``; ``server`` and ``lease`` name a
-#: server pool chat's workspace lease, ``private_servers.runner_session``;
+#: (``server`` and ``lease`` name a server pool chat's workspace lease, ``connected_servers.runner_session``;
 #: ``folder`` and ``session`` a shared folder chat's folder and folder session,
-#: ``private_servers.folder_choices``; ``label`` the name the person picked it by,
+#: ``connected_servers.folder_choices``; ``label`` the name the person picked it by,
 #: shown when a live list omits the choice; ``fork_from`` the lease whose sandbox the
 #: chat's own starts as a copy of, until it has), each a short string.
 _PLACEMENT_KEYS = (
     "pool",
-    "runner_profile",
-    "person",
     "server",
     "lease",
     "folder",
@@ -352,7 +344,7 @@ class SessionEnvironmentChoices:
             self._computer_marker(key).unlink(missing_ok=True)
 
     def placement(self, session_key: str) -> dict[str, str]:
-        """The runner-pool placement keys on ``session_key``'s own row (empty when
+        """The placement keys on ``session_key``'s own row (empty when
         it has none). Read without the lock; never raises on an unreadable store."""
         try:
             entry = self._read().get(session_key)
@@ -361,6 +353,47 @@ class SessionEnvironmentChoices:
         if not isinstance(entry, dict):
             return {}
         return {k: entry[k] for k in _PLACEMENT_KEYS if isinstance(entry.get(k), str)}
+
+    def pool_chats(self) -> list[str]:
+        """The sessions whose own row names a lease on a server's runner pool."""
+        return [
+            key
+            for key, row in self._read().items()
+            if isinstance(row, dict)
+            and row.get("provider") == CONNECTED_SERVER_POOL_PROVIDER_ID
+            and "parent" not in row
+            and row.get("lease")
+        ]
+
+    def sole_lease(self, session_key: str) -> Optional[tuple[str, str]]:
+        """``(server, lease)`` of ``session_key``'s pool lease when no other row needs it:
+        one that names it, starts as a copy of it, or is a subagent still running in it."""
+        sessions = self._read()
+        own = sessions.get(session_key)
+        if not isinstance(own, dict) or own.get("provider") != CONNECTED_SERVER_POOL_PROVIDER_ID:
+            return None
+        server, lease = own.get("server"), own.get("lease")
+        if not (isinstance(server, str) and isinstance(lease, str) and server and lease):
+            return None
+        for key, row in sessions.items():
+            if key == session_key:
+                continue
+            if not isinstance(row, dict):
+                return None
+            if row.get("parent") == session_key and "ended" not in row:
+                return None
+            pick = row.get(_NEXT_KEY)
+            for named in (row, pick if isinstance(pick, dict) else {}):
+                if lease in (named.get("lease"), named.get("fork_from")):
+                    return None
+        return server, lease
+
+    def forget_lease(self, session_key: str, lease_id: str) -> None:
+        """Drop ``session_key``'s row if it still names ``lease_id``, which has ended."""
+        with self._locked_rows() as sessions:
+            row = sessions.get(session_key)
+            if isinstance(row, dict) and row.get("lease") == lease_id:
+                self._put(sessions, set(sessions), session_key, None)
 
     def set(
         self,
@@ -373,7 +406,7 @@ class SessionEnvironmentChoices:
         """Bind a session to a profile, or clear it (None) so it runs locally.
 
         ``provider`` is the provider ``profile_id`` resolves to, recorded on the row.
-        ``placement`` adds the runner-pool keys (:data:`_PLACEMENT_KEYS`).
+        ``placement`` adds the placement keys (:data:`_PLACEMENT_KEYS`).
         """
         if not session_key or len(session_key) > _MAX_SESSION_KEY:
             raise ValueError("session key is invalid")
@@ -761,15 +794,15 @@ async def prepare_for_session(
     # A server runner's chat is prepared before ``before_compute``: that check is
     # that this runtime can fence a workspace's tools, and the harness of such a
     # chat runs on the runner, so any harness may (SERVER_RUNNER_PROVIDERS).
-    if recorded_provider == PRIVATE_SERVER_POOL_PROVIDER_ID:
+    if recorded_provider == CONNECTED_SERVER_POOL_PROVIDER_ID:
         # The agent itself runs on a server's runner; nothing is prepared here
-        # but the lease it runs in (private_servers.runner_session).
-        from kiro_crew.private_servers.runner_session import prepare_runner_session
+        # but the lease it runs in (connected_servers.runner_session).
+        from kiro_crew.connected_servers.runner_session import prepare_runner_session
 
         return await prepare_runner_session(choices, session_key, owner_key, profile_id)  # type: ignore[return-value]
-    if recorded_provider == PRIVATE_SERVER_FOLDER_PROVIDER_ID:
+    if recorded_provider == CONNECTED_SERVER_FOLDER_PROVIDER_ID:
         # The same, in a shared folder's lease and one of the folder's sessions.
-        from kiro_crew.private_servers.folder_choices import prepare_folder_session
+        from kiro_crew.connected_servers.folder_choices import prepare_folder_session
 
         return await prepare_folder_session(choices, session_key, owner_key, profile_id)  # type: ignore[no-any-return]
     if before_compute is not None:
@@ -784,49 +817,6 @@ async def prepare_for_session(
     if config is None:
         config = await asyncio.to_thread(KiroCrewConfig.load)
     section = config.session_environments
-    from kiro_crew.runner_pools import orchestrator as runners
-    from kiro_crew.runner_pools.flag import refusal as runner_pools_refusal
-
-    # Read once per start, live: the preview turns on and off without a restart.
-    runners_off = runner_pools_refusal(config)
-    if recorded_provider == RUNNER_PROFILE_PROVIDER_ID:
-        if runners_off is not None:
-            raise runners.RunnerUnavailable(runners_off)
-        if owner_key != session_key:
-            raise SessionEnvironmentUnavailable(
-                "This subagent's parent chat has not started on a runner yet. Start "
-                "the parent chat first."
-            )
-        # A runner profile, not yet placed: pick a runner now, by current load,
-        # and pin the chat to it for good.
-        person = await asyncio.to_thread(lambda: choices.placement(session_key).get("person", ""))
-        profile_id, recorded_provider = await runners.place_session(
-            home, section, choices, session_key, profile_id, person
-        )
-    elif runners_off is None:
-        # A chat placed on a runner still runs there while runner pools are off
-        # (its files are there); it only holds no lease then.
-        placement = await asyncio.to_thread(choices.placement, owner_key)
-        await runners.admit_placed_session(home, session_key, owner_key, profile_id, placement)
-    try:
-        return await _prepare_placed(
-            section, home, session_key, owner_key, profile_id, recorded_provider
-        )
-    except BaseException:
-        # No runtime will end to release a lease this start took.
-        await runners.release_failed_start(session_key)
-        raise
-
-
-async def _prepare_placed(
-    section: Any,
-    home: Path,
-    session_key: str,
-    owner_key: str,
-    profile_id: str,
-    recorded_provider: str,
-) -> PreparedRemoteSession:
-    """Prepare the session on its (placed) environment profile."""
     # A sprite or boxd session is prepared by its own provider; None is Coder.
     vm = await prepare_vm_session(
         section, home, session_key, owner_key, profile_id, recorded_provider

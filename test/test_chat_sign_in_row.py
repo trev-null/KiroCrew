@@ -31,14 +31,14 @@ class _Choices:
     def resolve_choice(self, session_key: str) -> Optional[tuple[str, str, str]]:
         if self.choice is None:
             return None
-        return (self.choice, session_key, "private_server_pool")
+        return (self.choice, session_key, "connected_server_pool")
 
 
 @pytest.fixture
 def placed(monkeypatch: pytest.MonkeyPatch):
     """Set the chat's environment choice and harness; the server store knows one server."""
     import kiro_crew.session_environment as se
-    from kiro_crew.private_servers import store
+    from kiro_crew.connected_servers import store
 
     holder: dict[str, object] = {"choice": None, "harness": "claude"}
     monkeypatch.setattr(se, "_choices", lambda: _Choices(holder["choice"]))  # type: ignore[arg-type]
@@ -115,3 +115,24 @@ def test_claude_codes_signed_out_words_read_as_a_sign_in_stop(said: str) -> None
     from kiro_crew.acp.transport_errors_classification import _is_session_expired
 
     assert _is_session_expired(said)
+
+
+def test_a_row_is_still_written_when_the_chats_place_cannot_be_read(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import kiro_crew.session_environment as se
+    from kiro_crew.config import loader
+    from kiro_crew.connected_servers import store
+
+    def broken(*_args: object, **_kwargs: object) -> object:
+        raise OSError("the disk went away")
+
+    monkeypatch.setattr(se, "_choices", lambda: _Choices(f"{SERVER}_p-pool1"))
+    assert mod.chat_harness("dashboard:1") is not None
+    # The server's name is not known: its id still lets the person share again.
+    monkeypatch.setattr(store, "server", broken)
+    assert mod.runner_server("dashboard:1") == (SERVER, SERVER)
+    monkeypatch.setattr(se, "_choices", broken)
+    assert mod.runner_server("dashboard:1") is None
+    monkeypatch.setattr(loader.KiroCrewConfig, "load", broken)
+    assert mod.chat_harness("dashboard:1") is None

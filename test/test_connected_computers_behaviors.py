@@ -566,17 +566,16 @@ def test_old_providers_choice_providers_only_add_the_connected_computer():
     from kiro_crew.coder.session_launch import (
         CHOICE_PROVIDERS,
         CONNECTED_COMPUTER_PROVIDER_ID,
-        RUNNER_PROFILE_PROVIDER_ID,
+        SERVER_RUNNER_PROVIDERS,
     )
     from kiro_crew.config.session_environments import PROVIDER_IDS
 
     assert set(PROVIDER_IDS) <= CHOICE_PROVIDERS
-    # Beside the connected computer, only an unplaced runner-profile row, which
-    # its first start rewrites to name a provider above (runner_pools).
-    assert CHOICE_PROVIDERS - set(PROVIDER_IDS) == {
-        CONNECTED_COMPUTER_PROVIDER_ID,
-        RUNNER_PROFILE_PROVIDER_ID,
-    }
+    # Beside the connected computer, only a connected server's runners.
+    assert (
+        CHOICE_PROVIDERS - set(PROVIDER_IDS)
+        == {CONNECTED_COMPUTER_PROVIDER_ID} | SERVER_RUNNER_PROVIDERS
+    )
 
 
 def test_old_providers_session_servers_are_unchanged():

@@ -549,16 +549,18 @@ _CAP_REGISTER: dict[str, tuple[str, str]] = {
     # server config (PUT detail) and per-server toolOverrides maps (apply) do not.
     "handlers/mcp_probe.py::api_mcp_quarantine_clear": ("<default>", _BOUNDED_CONTROL_FIELDS),
     # an action, a server's name and one secret's fields, a file's 12,000 characters at most
-    "handlers/private_server_secrets.py::api_chat_secrets": ("<default>", _BOUNDED_CONTROL_FIELDS),
-    "handlers/private_server_runners.py::api_runner_targets": (
+    "handlers/connected_server_secrets.py::api_chat_secrets": (
+        "<default>",
+        _BOUNDED_CONTROL_FIELDS,
+    ),
+    "handlers/connected_server_runners.py::api_runner_targets": (
         "<default>",
         _BOUNDED_CONTROL_FIELDS,
     ),
     # the files a borrowed runner gets, base64
-    "handlers/private_server_runners.py::api_runner_run": ("MAX_BODY_BYTES", _BOUNDED_EXPLICIT),
-    "handlers/runner_pools.py::api_runner_pools_put": ("_MAX_BODY", _BOUNDED_EXPLICIT),
-    "handlers/runner_pools.py::api_runner_profile_put": ("_MAX_BODY", _BOUNDED_EXPLICIT),
-    "handlers/runner_pools.py::api_runner_plan_post": ("4096", _BOUNDED_SIZED_TO_BODY),
+    "handlers/connected_server_runners.py::api_runner_run": ("MAX_BODY_BYTES", _BOUNDED_EXPLICIT),
+    # eight short strings: which session, and where its agent runs
+    "handlers/runner_host.py::api_runner_host_adopt": ("<default>", _BOUNDED_CONTROL_FIELDS),
     # a profile name and one line of why
     "handlers/aws_access.py::api_aws_access": ("<default>", _BOUNDED_CONTROL_FIELDS),
     # the reviewed version's signature

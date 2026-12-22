@@ -317,7 +317,7 @@ export function appSender(meta: Record<string, unknown> | undefined): { name: st
 }
 
 /** The name of the person who sent a row copied in from a shared chat's
- *  transcript (`private_servers/incoming.py`), or `null` for any other row. The
+ *  transcript (`connected_servers/incoming.py`), or `null` for any other row. The
  *  row is never the reader's own, whatever the Crew's mode: it was written on
  *  someone else's side of a chat shared through a Kiro Crew server. `''` when the server gave no name. */
 export function sharedChatSender(meta: Record<string, unknown> | undefined): string | null {

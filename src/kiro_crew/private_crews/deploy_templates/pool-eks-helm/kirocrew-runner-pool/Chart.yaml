@@ -1,6 +1,0 @@
-apiVersion: v2
-name: kirocrew-runner-pool
-description: A Private Shared Crews runner pool on Kubernetes, scaled by KEDA from the pool's demand.
-type: application
-version: 0.1.0
-appVersion: stable

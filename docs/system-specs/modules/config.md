@@ -62,7 +62,7 @@ the loader therefore reaches `config set`, an undo restores it, and a patch of
 | `config/sections_tailnet.py`, `config/sections_dashboard.py`, `config/sections_dashboard_hosts.py` | `dashboard`: `TailscaleConfig` and its parser; the DTO with its Jira and link-rule records; the host-list and link-pattern coercers. |
 | `config/sections_slack.py`, `config/sections_telegram.py`, `config/sections_channels.py` | The messaging channels: Slack with its per-channel records and the activation modes; Telegram; and the others with the coercers they share. |
 | `config/sections_stt.py`, `config/sections_decisions.py`, `config/sections_telemetry.py` | Speech-to-text and its degradation rules; `decisions`; `telemetry` and `wakatime`. |
-| `config/sections_private_servers.py` | `private_servers`: the Private Shared Crews servers the person connected (`{id, url, name}` rows; the URL normalized, the id derived from it, a bad row left out with a warning), built by its own `private_servers_config_from`. The member token of each is in the secrets vault (`private_servers.store`), never here. Read per request; no restart mark. |
+| `config/sections_connected_servers.py` | `connected_servers`: the Kiro Crew Servers the person connected (`{id, url, name}` rows; the URL normalized, the id derived from it, a bad row left out with a warning), built by its own `connected_servers_config_from`. The member token of each is in the secrets vault (`connected_servers.store`), never here. Read per request; no restart mark. |
 | `config/sections_computer_use.py` | `computer_use`: `ComputerUseConfig`, the accessibility-walk and screenshot limits and the cursor overlay switch. The enable is not a field here (see [Computer use: no `enabled` field here](#computer-use-no-enabled-field-here)). |
 | `config/sections_files.py` | `files`: the file viewer's on-disk budgets (`files.diff_cache_max_bytes`, read by `dashboard/file_diff/cache.py` at each store; see [file-diff.md](file-diff.md)). |
 | `config/memory_sections.py` | `memory`, `knowledge`, `skills`, `session_summary` and the named `memory_stores` records. |
@@ -2103,26 +2103,6 @@ resolves `0` (auto) values against a caller-supplied automatic Crew width and ca
 per-person limits at the Crew's. Every switch that changes behaviour is off by
 default. Defaults and meanings: [shared-crew.md](shared-crew.md) section 4, Defaults
 and API.
-
-## Branding (`dashboard.white_label`)
-
-`config/sections_white_label.py` owns the section: the product name, short name,
-uploaded logo and favicon names, theme colour, theme lock, hidden nav surfaces,
-support link and powered-by switch. The load-time parser reads a value that breaks
-its rule as the field's default with one warning, and the owner write route
-(`PUT /api/white-label`) refuses it with the field named; both share one rule per
-field. `logo` and `favicon` are written only by the asset upload route. No field is
-`restart=True`. Rules, routes and readers: [white-label.md](white-label.md).
-
-## Embedding (`dashboard.embedding`)
-
-`config/sections_embedding.py` owns the section. The loader (`embedding_config_from`)
-is lenient and fail-narrow: `enabled` turns on only for a literal `true`, an invalid
-origin or unknown component is dropped, a wrong-typed value reads as its default and
-`token_ttl_seconds` is clamped to `EMBED_TOKEN_TTL_BOUNDS`. The owner route
-`PUT /api/embedding` validates strictly (`validate_embedding_update`) and writes
-nothing on any invalid field. Every reader takes the live config, so no field needs
-a restart. Fields and meanings: [embedding.md](embedding.md) section 2.
 
 ## Connected computers (`dashboard.feature_previews.connected_computers`)
 

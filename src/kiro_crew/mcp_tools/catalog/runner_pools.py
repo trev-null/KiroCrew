@@ -38,7 +38,7 @@ def schemas() -> list[dict[str, Any]]:
             "name": "runner_targets",
             "description": (
                 "List the machines you can borrow from the runner pools of the connected "
-                "Private Shared Crews server: per pool, each kind of machine (arch, OS, "
+                "Kiro Crew Server: per pool, each kind of machine (arch, OS, "
                 "CPUs), how many are free, how many requests wait and the typical wait. "
                 "Call it before runner_run to pick a requirement that something can meet. "
                 "A pool with desktop: true is the person's own connected desktops: a step "
@@ -114,7 +114,7 @@ def schemas() -> list[dict[str, Any]]:
 def advertised() -> list[dict[str, Any]]:
     """Both tools while runner pools are on (Session Environments); none while readably off."""
     try:
-        from kiro_crew.runner_pools.flag import runner_pools_enabled
+        from kiro_crew.connected_servers.flag import runner_pools_enabled
 
         if not runner_pools_enabled():
             return []

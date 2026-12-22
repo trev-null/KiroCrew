@@ -33,26 +33,6 @@ export const SETTINGS_KEYWORDS: Record<string, string[]> = {
   'about.update-overnight': ['auto update', 'auto-update', 'automatic updates', 'nightly update', 'update at night', 'update at midnight', 'auto update on restart', 'auto-update on restart', 'gateway updates', 'auto download', 'app updates', 'install updates', 'update check', 'turn off auto update', 'stop automatic updates', 'disable updates', 'update installed restart'],
   'about.version': ['version', 'about', 'build', 'what version', 'licence', 'license', 'check for updates', 'which version am i on'],
 
-  // Branding (the white label)
-  'branding.use-the-brand-color-as-the-accent': ['accent color', 'brand accent', 'recolor dashboard', 'button color', 'link color', 'match company colors'],
-  'branding.brand-color': ['theme color', 'brand colour', 'toolbar color', 'white label color', 'company color'],
-  'branding.lock-the-theme': ['lock theme', 'force theme', 'prevent theme changes', 'disable theme picker', 'company theme'],
-  'branding.product-name': ['white label', 'rename dashboard', 'rebrand', 'custom product name', 'company name'],
-  'branding.short-name': ['app short name', 'pwa name', 'installed app name', 'home screen name'],
-  'branding.support-link': ['help link', 'support url', 'helpdesk link', 'where to get help', 'contact support'],
-  'branding.hidden-pages': ['hide pages', 'hide navigation', 'remove menu items', 'simplify sidebar', 'hidden surfaces'],
-  'branding.logo': ['company logo', 'upload logo', 'brand image', 'white label logo', 'sidebar logo'],
-  'branding.favicon': ['browser icon', 'tab icon', 'favicon', 'site icon', 'bookmark icon'],
-  'embedding.components': ['embed components', 'allowed views', 'which pages can embed', 'embed chat', 'embed sessions'],
-  'embedding.name': ['host key name', 'embed host', 'name the console', 'new host key'],
-  'embedding.origins-this-key-may-mint-for': ['host key origins', 'key origins', 'where this key works', 'embed host sites'],
-  'embedding.host-origin': ['try it origin', 'test embed site', 'preview origin', 'embed test'],
-  'embedding.component': ['try it component', 'test embed view', 'preview component', 'embed snippet'],
-  'embedding.allow-embedding': ['embed', 'iframe', 'embed dashboard', 'engineering hub', 'portal integration', 'third party console'],
-  'embedding.allowed-origins': ['frame ancestors', 'allowed sites', 'embed origins', 'trusted consoles', 'iframe domains'],
-  'embedding.let-hosts-restyle-the-frame': ['host theme', 'embed theme', 'restyle embed', 'match hub colours', 'css overrides'],
-  'embedding.token-lifetime-minutes': ['embed token ttl', 'token expiry', 'embed session length', 'token lifetime'],
-
   // Agent
   'agent.engine': ['agent engine', 'kas', 'kiro agent engine', 'engine version', 'switch engine'],
   'agent.kept-ready': ['warm pool', 'pool size', 'pre-started sessions', 'prestarted sessions', 'keep agents ready', 'faster new chat'],

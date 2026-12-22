@@ -18,7 +18,6 @@ import ErrorNotice from '../../components/ErrorNotice'
 import { dirtyWorktreeChanged } from '../../utils/dirtyWorktree'
 import { CopyCommand } from '../../components/agentHarness/CopyCommand'
 import { i18nT } from '../../i18n/t'
-import { getProductName } from '../../i18n'
 import { WorkConfirmDeclined } from '../../utils/workInFlight'
 import { useAppSelector, useAppStore } from '../../store'
 import { selectUpdateInstalling } from '../../components/UpdatePill'
@@ -496,7 +495,7 @@ export function AboutPanelGatewayUpdates({
               {/* Named from the background check too, so the reader learns which
                   version before running a check of their own. */}
               <ArrowUp size={13} className="lucide-inline text-accent" /> {shownTarget
-                ? i18nT('pages.settings.aboutPanel.named_update_available', { name: botName || getProductName(), version: shownTarget })
+                ? i18nT('pages.settings.aboutPanel.named_update_available', { name: botName || 'Kiro Crew', version: shownTarget })
                 : i18nT('pages.settings.aboutPanel.a_new_version_is_available')}
             </p>
           )}

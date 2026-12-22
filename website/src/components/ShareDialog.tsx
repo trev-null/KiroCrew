@@ -1,12 +1,12 @@
 /**
- * Share a sidebar folder or a chat on a Private Shared Crews server: the one
+ * Share a sidebar folder or a chat on a Kiro Crew Server: the one
  * dialog the right-click Share of a folder (`folderBlocks`) or a chat
  * (`SessionActionsMenu`) opens.
  *
  * It asks for as little as it can: who to share with, and the server only when
  * more than one is signed in and the thing is not shared yet. Nothing moves:
  * the chats keep running where they run, and each turn is posted to the server
- * for the people named (`private_servers/sharing.py`, `mirror.py`). Shared
+ * for the people named (`connected_servers/sharing.py`, `mirror.py`). Shared
  * already, the dialog shows who with, lets the person add or remove people, and
  * stop sharing it.
  *
@@ -18,9 +18,9 @@ import { useId, useMemo, useState, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Users, X } from 'lucide-react'
-import { api, type PrivateServerFolderShare, type ShareKind, type SharedOnServer } from '../api/client'
+import { api, type ConnectedServerFolderShare, type ShareKind, type SharedOnServer } from '../api/client'
 import type { JoinedSession } from '../api/client/instances'
-import { privateServerErrorCode, privateServerRefusalText, usePrivateServers } from '../hooks/usePrivateServers'
+import { connectedServerErrorCode, connectedServerRefusalText, useConnectedServers } from '../hooks/useConnectedServers'
 import Modal from './Modal'
 import { useConfirm } from './ConfirmDialog'
 import { i18nT } from '../i18n/t'
@@ -31,8 +31,8 @@ import { NativeSelect } from './ui/native-select'
 
 export interface ShareTarget { kind: ShareKind; id: string; name: string }
 
-export const SHARES_KEY = ['private-servers', 'shares'] as const
-const shareKey = (t: ShareTarget) => ['private-servers', 'shares', t.kind, t.id] as const
+export const SHARES_KEY = ['connected-servers', 'shares'] as const
+const shareKey = (t: ShareTarget) => ['connected-servers', 'shares', t.kind, t.id] as const
 
 // -- the one open dialog, set from any menu ------------------------------------------------
 
@@ -64,7 +64,7 @@ export function useSharing(refreshMs?: number): {
 } {
   const q = useQuery({
     queryKey: SHARES_KEY,
-    queryFn: () => api.privateServerShares(),
+    queryFn: () => api.connectedServerShares(),
     retry: false,
     staleTime: 30_000,
     refetchInterval: refreshMs ? query => (query.state.data?.enabled ? refreshMs : false) : undefined,
@@ -78,9 +78,9 @@ export function useSharing(refreshMs?: number): {
 }
 
 function refusalText(err: unknown): string {
-  const code = privateServerErrorCode(err)
+  const code = connectedServerErrorCode(err)
   if (code === 'NO_RUNNERS' || code === 'UNSATISFIABLE') return i18nT('components.share.no_runners')
-  return privateServerRefusalText(code)
+  return connectedServerRefusalText(code)
 }
 
 function peopleOf(share: SharedOnServer | null | undefined): Person[] {
@@ -96,9 +96,9 @@ function ShareDialog({ target }: { target: ShareTarget }) {
   const { t } = useTranslation()
   const queryClient = useQueryClient()
   const serverFieldId = useId()
-  const { servers } = usePrivateServers()
+  const { servers } = useConnectedServers()
   const signedIn = servers.filter(s => s.signedIn)
-  const existing = useQuery({ queryKey: shareKey(target), queryFn: () => api.privateServerShare(target.kind, target.id), retry: false })
+  const existing = useQuery({ queryKey: shareKey(target), queryFn: () => api.connectedServerShare(target.kind, target.id), retry: false })
   const shared = existing.data?.share ?? null
   const [serverId, setServerId] = useState('')
   const [people, setPeople] = useState<Person[] | null>(null)
@@ -115,8 +115,8 @@ function ShareDialog({ target }: { target: ShareTarget }) {
       const added = pendingEmails
         .map(id => ({ type: 'email' as const, id, label: id }))
         .filter(p => !isChosen(shown, p))
-      const list: PrivateServerFolderShare[] = [...shown, ...added].map(p => ({ type: p.type, id: p.id }))
-      return api.privateServerSetShare({ kind: target.kind, id: target.id, serverId: shared?.serverId ?? chosenServer, people: list })
+      const list: ConnectedServerFolderShare[] = [...shown, ...added].map(p => ({ type: p.type, id: p.id }))
+      return api.connectedServerSetShare({ kind: target.kind, id: target.id, serverId: shared?.serverId ?? chosenServer, people: list })
     },
     onSuccess: () => { refresh(); closeShareDialog() },
   })
@@ -131,7 +131,7 @@ function ShareDialog({ target }: { target: ShareTarget }) {
     if (ok) stop.mutate()
   }
   const stop = useMutation({
-    mutationFn: () => api.privateServerStopShare(target.kind, target.id),
+    mutationFn: () => api.connectedServerStopShare(target.kind, target.id),
     onSuccess: () => { refresh(); closeShareDialog() },
   })
   const busy = save.isPending || stop.isPending
@@ -141,6 +141,7 @@ function ShareDialog({ target }: { target: ShareTarget }) {
   const failed = save.error ?? stop.error ?? (existing.isError ? existing.error : null)
   return (
     <Modal
+      deferInitialFocus
       open
       onClose={closeShareDialog}
       title={title}

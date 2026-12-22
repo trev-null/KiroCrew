@@ -2,8 +2,8 @@
 
 An ssh or SSM instance is reached through a child process that forwards a port. A
 ``runner`` instance has no host to dial: the chat's gateway runs in its lease on a
-Private Shared Crews runner, and the server carries byte streams to it
-(:class:`kiro_crew.private_servers.runner_crew.CrewChannel`). This tunnel listens on
+Kiro Crew Server runner, and the server carries byte streams to it
+(:class:`kiro_crew.connected_servers.runner_crew.CrewChannel`). This tunnel listens on
 the same loopback port the child would, so everything above it (the health probe,
 recovery, the sign-in, the peer requests) works as for any other instance.
 """
@@ -16,9 +16,9 @@ import logging
 import time
 from typing import Any
 
+from kiro_crew.connected_servers.runner_crew import CrewChannel, LeaseAsleep, LeaseEnded
 from kiro_crew.instances import ssh_tunnel_manager_child as child
 from kiro_crew.instances.constants import RUNNER_ASLEEP_CODE, RUNNER_ENDED_CODE
-from kiro_crew.private_servers.runner_crew import CrewChannel, LeaseAsleep, LeaseEnded
 
 logger = logging.getLogger("kiro_crew.instances.ssh_tunnel_manager")
 

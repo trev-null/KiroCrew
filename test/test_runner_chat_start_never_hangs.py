@@ -2,7 +2,7 @@
 
 A harness the runner does not have, a refusal from the server, or a runner that
 never answers each end the chat's start request with a message the person sees.
-Spec: ``docs/system-specs/modules/private-crews.md``, "A chat on a runner pool".
+Spec: ``docs/system-specs/modules/kirocrew-server.md``, "A chat on a runner pool".
 """
 
 from __future__ import annotations
@@ -17,9 +17,10 @@ from unittest.mock import AsyncMock
 import pytest
 
 from kiro_crew.acp.structured_error_data import SESSION_HOST_REFUSAL_DATA
-from kiro_crew.private_servers import runner_session
-from kiro_crew.private_servers import session_host_contract as contract
-from kiro_crew.private_servers.runner_session import PreparedRunnerSession, RunnerSessionRelay
+from kiro_crew.connected_servers import runner_session
+from kiro_crew.connected_servers import session_host_contract as contract
+from kiro_crew.connected_servers.runner_session import PreparedRunnerSession, RunnerSessionRelay
+from kiro_crew.testing.wait import FALLBACK_TIMEOUT_SECS, async_wait_until
 
 KEY = "dashboard:runner-chat"
 
@@ -125,16 +126,13 @@ async def test_a_message_on_a_channel_the_server_will_not_open_is_answered(
             for request_id in (1, 2):
                 prompt = {"jsonrpc": "2.0", "id": request_id, "method": "session/prompt"}
                 reader.feed_data(json.dumps(prompt).encode() + b"\n")
-                for _ in range(500):
-                    if len(writer.lines) == request_id:
-                        break
-                    await asyncio.sleep(0.01)
+                await async_wait_until(lambda: len(writer.lines) == request_id)
                 assert writer.lines[-1]["id"] == request_id
                 assert says in writer.lines[-1]["error"]["message"]
             assert relay._pending == {} and dials >= 2
             # The chat closes: the relay ends instead of dialing on.
             reader.feed_eof()
-            await asyncio.wait_for(carried, 5)
+            await asyncio.wait_for(carried, FALLBACK_TIMEOUT_SECS)
         finally:
             carried.cancel()
 
@@ -171,17 +169,14 @@ async def test_an_answer_ends_the_wait_and_a_second_copy_is_dropped():
 
 @pytest.mark.asyncio
 async def test_a_runner_that_never_answers_fails_the_start_with_a_reason(monkeypatch):
-    monkeypatch.setattr(runner_session, "START_ANSWER_SECONDS", 0.06)
+    monkeypatch.setattr(runner_session, "START_ANSWER_SECONDS", 0)
     relay, writer = _relay(), _Writer()
     _sent(relay, _INIT, 0.0)
     prompt = {"jsonrpc": "2.0", "id": 5, "method": "session/prompt", "params": {}}
     _sent(relay, prompt, 0.0)
     watch = asyncio.ensure_future(relay._watch_start(writer))  # type: ignore[arg-type]
     try:
-        for _ in range(200):
-            if writer.lines:
-                break
-            await asyncio.sleep(0.01)
+        await async_wait_until(lambda: writer.lines)
     finally:
         watch.cancel()
     [answer] = writer.lines
@@ -195,8 +190,8 @@ async def test_a_runner_that_never_answers_fails_the_start_with_a_reason(monkeyp
 
 @pytest.mark.asyncio
 async def test_a_harness_missing_on_the_runner_answers_initialize_with_why(tmp_path: Path):
-    from kiro_crew.private_crews.sandboxes.runner_lease_shell import LeaseShell
-    from kiro_crew.private_crews.sandboxes.session_host import SessionHost
+    from kiro_crew.kirocrew_server.sandboxes.runner_lease_shell import LeaseShell
+    from kiro_crew.kirocrew_server.sandboxes.session_host import SessionHost
 
     folder = tmp_path / "lease"
     folder.mkdir()
@@ -224,8 +219,8 @@ async def test_a_harness_missing_on_the_runner_answers_initialize_with_why(tmp_p
 
 @pytest.mark.asyncio
 async def test_a_harness_that_dies_at_start_names_what_it_printed(tmp_path: Path):
-    from kiro_crew.private_crews.sandboxes.runner_lease_shell import LeaseShell
-    from kiro_crew.private_crews.sandboxes.session_host import SessionHost
+    from kiro_crew.kirocrew_server.sandboxes.runner_lease_shell import LeaseShell
+    from kiro_crew.kirocrew_server.sandboxes.session_host import SessionHost
 
     folder = tmp_path / "lease"
     folder.mkdir()
@@ -260,8 +255,8 @@ async def test_a_harness_that_dies_at_start_names_what_it_printed(tmp_path: Path
 @pytest.mark.asyncio
 async def test_a_harness_its_container_cannot_find_reads_as_not_installed(tmp_path: Path):
     """``docker exec`` prints a missing program on STDOUT and exits 127."""
-    from kiro_crew.private_crews.sandboxes.runner_lease_shell import LeaseShell
-    from kiro_crew.private_crews.sandboxes.session_host import SessionHost
+    from kiro_crew.kirocrew_server.sandboxes.runner_lease_shell import LeaseShell
+    from kiro_crew.kirocrew_server.sandboxes.session_host import SessionHost
 
     folder = tmp_path / "lease"
     folder.mkdir()
@@ -338,8 +333,8 @@ def test_the_runner_reason_arrives_before_the_runtimes_bare_timeout():
 def test_a_server_chat_is_named_in_words_even_when_its_pool_is_not_listed(
     monkeypatch, profiles, placement, server, expected
 ):
+    from kiro_crew.connected_servers import store
     from kiro_crew.dashboard.handlers import session_environments as handlers
-    from kiro_crew.private_servers import store
 
     monkeypatch.setattr(store, "server", lambda _id: server)
     name = handlers._profile_name("ps-0123456789ab_p-abc", profiles, placement)
@@ -366,7 +361,7 @@ def test_a_coder_profile_keeps_its_own_name():
 def test_a_windows_process_lease_starts_an_npm_harness_shim(monkeypatch, found, expected):
     """npm installs a harness on Windows as a ``.cmd`` shim, which a bare-name launch
     does not find; the lease looks it up on its own PATH and starts it through cmd."""
-    from kiro_crew.private_crews.sandboxes import runner_lease_shell
+    from kiro_crew.kirocrew_server.sandboxes import runner_lease_shell
 
     monkeypatch.setattr(runner_lease_shell.sys, "platform", "win32")
     monkeypatch.delenv("COMSPEC", raising=False)
@@ -384,15 +379,15 @@ def test_a_windows_process_lease_starts_an_npm_harness_shim(monkeypatch, found, 
 
 
 def test_a_posix_lease_starts_the_argv_as_given(monkeypatch):
-    from kiro_crew.private_crews.sandboxes import runner_lease_shell
+    from kiro_crew.kirocrew_server.sandboxes import runner_lease_shell
 
     monkeypatch.setattr(runner_lease_shell.sys, "platform", "linux")
     assert runner_lease_shell.windows_launchable(["claude-agent-acp"], "/x") == ["claude-agent-acp"]
 
 
 def test_a_folder_lease_resolves_the_harness_on_its_own_path(monkeypatch, tmp_path):
-    from kiro_crew.private_crews.sandboxes import runner_lease_shell
-    from kiro_crew.private_crews.sandboxes.runner_lease_shell import LeaseShell
+    from kiro_crew.kirocrew_server.sandboxes import runner_lease_shell
+    from kiro_crew.kirocrew_server.sandboxes.runner_lease_shell import LeaseShell
 
     paths: list[Any] = []
     monkeypatch.setattr(

@@ -237,18 +237,18 @@ def _register_mcp_routes(app: web.Application) -> None:
     # session only. It answers only against an approval the permission gate recorded.
     app.router.add_post("/api/aws-access", _deferred("aws_access", "api_aws_access"))
     # The ``runner_targets`` and ``runner_run`` tools' gateway legs: strict internal,
-    # the caller's attested session only, while the runner_pools preview is on.
+    # the caller's attested session only, while Session Environments is on.
     app.router.add_post(
-        "/api/private-servers/runner-targets",
-        _deferred("private_server_runners", "api_runner_targets"),
+        "/api/connected-servers/runner-targets",
+        _deferred("connected_server_runners", "api_runner_targets"),
     )
     app.router.add_post(
-        "/api/private-servers/runner-run", _deferred("private_server_runners", "api_runner_run")
+        "/api/connected-servers/runner-run", _deferred("connected_server_runners", "api_runner_run")
     )
     # The ``server_secrets`` tool's gateway leg: the same callers and switch.
     app.router.add_post(
-        "/api/private-servers/chat-secrets",
-        _deferred("private_server_secrets", "api_chat_secrets"),
+        "/api/connected-servers/chat-secrets",
+        _deferred("connected_server_secrets", "api_chat_secrets"),
     )
     # The ``permissions`` tool's gateway leg: strict internal, the caller's attested
     # session only. It answers a card request only for a turn the owner's own Slack

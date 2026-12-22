@@ -1,7 +1,7 @@
 """A session a chat starts runs on the same kind of machine as that chat.
 
 ``session_create`` and a fork record the environment the chat they came from is on,
-so a thread an orchestrator opens on a runner starts on that runner type, on a lease
+so a session a conductor opens on a runner starts on that runner type, on a lease
 of its own, and never on the gateway machine.
 """
 
@@ -15,14 +15,13 @@ from chat_test_helpers import _make_state
 from member_memory_helpers import make_request
 
 from kiro_crew import session_environment as se
-from kiro_crew.coder.session_launch import RUNNER_PROFILE_PROVIDER_ID
 from kiro_crew.dashboard import create_rate_limit
 from kiro_crew.dashboard.chat_fork import ForkResult, fork_slot, resolve_fork_source
 from kiro_crew.dashboard.chat_utils import effective_session_key, slot_history_key
 from kiro_crew.dashboard.handlers.session_control import api_session_control_create
 
-POOL = "private_server_pool"
-FOLDER = "private_server_folder"
+POOL = "connected_server_pool"
+FOLDER = "connected_server_folder"
 RUNNER_TYPE = "ps-0123456789ab_g-abcdefghijklmnop-abcdefgh"
 SHARED_FOLDER = "ps-0123456789ab_f-abcdefghijklmnop"
 
@@ -87,15 +86,6 @@ def _caller_on(state, profile, provider, placement):
             FOLDER,
             {},
             id="shared-folder-gets-its-own-session",
-        ),
-        pytest.param(
-            "vm-a",
-            "coder",
-            {"pool": "shared", "runner_profile": "big", "person": "ana"},
-            "big",
-            RUNNER_PROFILE_PROVIDER_ID,
-            {"person": "ana"},
-            id="placed-runner-profile-is-placed-again",
         ),
         pytest.param("dev", "coder", {}, "dev", "coder", {}, id="saved-environment"),
     ],
@@ -295,7 +285,7 @@ def test_a_created_session_starts_on_a_lease_of_its_own(tmp_path, monkeypatch):
     from types import SimpleNamespace
 
     from kiro_crew.coder.session_launch import prepare_for_session
-    from kiro_crew.private_servers import idle, pool_client, store
+    from kiro_crew.connected_servers import idle, pool_client, store
 
     asked: list[dict] = []
 

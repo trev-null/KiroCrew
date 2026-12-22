@@ -219,7 +219,7 @@ def _register_instances_hooks(app: web.Application, state: DashboardState, port:
     async def _instances_startup(app_: web.Application) -> None:
         nonlocal unregister_pre_exec_stop
         # First, and with instances off too: a runner chat's tools run on its runner
-        # whether or not its threads are listed here.
+        # whether or not its sessions are listed here.
         RunnerCrewRows(state).install()
         _cfg = KiroCrewConfig.load()
         if not _cfg.instances.enabled:

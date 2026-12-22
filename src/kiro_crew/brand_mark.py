@@ -2,9 +2,9 @@
 
 The dashboard's own mark (``website/src/assets/kiro-ghost-mark.svg``), drawn white
 for an accent tile, as a ``data:`` URI so a page needs no asset route and no
-dashboard token: the Private Shared Crews ``/connect`` pages
-(:mod:`kiro_crew.private_crews.connect_page`) and the gateway's private-server
-connect callback (:mod:`kiro_crew.dashboard.handlers.private_servers_callback_page`).
+dashboard token: the Kiro Crew Server ``/connect`` pages
+(:mod:`kiro_crew.kirocrew_server.connect_page`) and the gateway's connected-server
+connect callback (:mod:`kiro_crew.dashboard.handlers.connected_servers_callback_page`).
 """
 
 from __future__ import annotations
