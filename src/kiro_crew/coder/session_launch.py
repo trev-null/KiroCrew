@@ -85,6 +85,7 @@ _PLACEMENT_KEYS = (
     "folder",
     "session",
     "label",
+    "tools",
 )
 _PLACEMENT_VALUE_MAX = 256
 #: The row key holding a pick that waits for the chat's next message
@@ -373,6 +374,15 @@ class SessionEnvironmentChoices:
                 if _NEXT_KEY in held:
                     row[_NEXT_KEY] = held[_NEXT_KEY]
             self._put(sessions, set(sessions), session_key, row)
+
+    def note(self, session_key: str, key: str, value: str) -> None:
+        """Keep one more placement value on the row ``session_key`` has; no row, no-op."""
+        if key not in _PLACEMENT_KEYS or not value or len(value) > _PLACEMENT_VALUE_MAX:
+            raise ValueError("placement is invalid")
+        with self._locked() as sessions:
+            row = sessions.get(session_key)
+            if isinstance(row, dict) and row.get(key) != value:
+                self._put(sessions, set(sessions), session_key, {**row, key: value})
 
     def _put(
         self,
