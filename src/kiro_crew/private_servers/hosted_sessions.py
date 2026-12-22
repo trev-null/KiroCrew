@@ -50,6 +50,9 @@ class HostedSession:
     #: The host's address as a bridge takes it (``unix:<path>`` or ``tcp:...``).
     connect: str
     key: str
+    #: The agent's own id for the conversation; ``""`` until the harness has opened it.
+    #: It names the crew log this gateway keeps for the chat before a runtime attaches.
+    conversation: str = ""
 
 
 HOSTED: dict[str, HostedSession] = {}
@@ -61,6 +64,12 @@ def remember(hosted: HostedSession) -> None:
 
 def hosted_session(session_key: Optional[str]) -> Optional[HostedSession]:
     return HOSTED.get(session_key) if session_key else None
+
+
+def hosted_conversation(session_key: Optional[str]) -> str:
+    """The conversation the host holds for *session_key*, or ``""``."""
+    hosted = hosted_session(session_key)
+    return hosted.conversation if hosted is not None else ""
 
 
 class HostedEngine:
@@ -126,6 +135,7 @@ __all__ = [
     "SLOT_PREFIX",
     "apply_runner_directive",
     "attach_hosted_engine",
+    "hosted_conversation",
     "hosted_session",
     "remember",
 ]

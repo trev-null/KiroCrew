@@ -26,6 +26,7 @@ from kiro_crew.config.sections import (
     worker_session_defaults,
 )
 from kiro_crew.crew_log import emit as crew_log_emit
+from kiro_crew.crew_log.resolve import unit_for_client
 from kiro_crew.dashboard.approval_inheritance import inherit_posture
 from kiro_crew.dashboard.chat_delivery import sanitize_outbound
 from kiro_crew.dashboard.chat_folders import (
@@ -1291,7 +1292,9 @@ async def create_session(
         # truncated, so an oversize backend id can neither grow the slot's
         # metadata nor make the child's ``session/opened`` entry too large to
         # land -- the sid is optional, its absence is a legal record.
-        _creator_sid = crew_log_emit.session_id_of(getattr(live_caller, "_acp_client", None))
+        _creator_sid = unit_for_client(
+            getattr(live_caller, "_acp_client", None), effective_session_key(live_caller)
+        )
         slot._created_by_sid = _creator_sid if len(_creator_sid) <= MAX_ACP_SESSION_ID_LEN else ""
         # Witness that THIS process stamped the two fields above at mint. Neither
         # the flag nor the sid is persisted: the transcript is a file an agent's

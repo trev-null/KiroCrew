@@ -478,6 +478,12 @@ and the runner-side routes) and `api` (the HTTP routes).
     session token the tool servers carry. A turn on that chat attaches to the
     host's conversation (`contract.ATTACH_SERVER`, `session_attach`), never to a
     second agent; one prompt runs at a time and another client's waits.
+  - **Its records.** The host hands the chat over again with the harness's id
+    for the conversation (`conversation`) once the harness opened it. The gateway
+    opens the chat's crew log under that id
+    (`runner_host._open_log`), and `crew_log.resolve` names it while no turn of
+    the gateway's own has attached, so the board and the threads' lineage are
+    recorded from the chat's first tool call.
   - **Policy.** The computer's `security_policy.json`, `admission_policy.json`,
     `denied_commands.json` and `profiles/` are written into the gateway's home
     before it starts; one that cannot be read stops the start. A gateway-wide
