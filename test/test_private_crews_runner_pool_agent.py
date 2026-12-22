@@ -126,7 +126,7 @@ async def test_an_ephemeral_runner_serves_one_lease_and_writes_no_token(tmp_path
             assert agent._done()
 
         # Gone quiet, its row is removed; the waiting lease stays for the next runner.
-        w.clock.now += 300
+        w.pass_time(300)
         assert w.leases.sweep()["retired"] == 1
         assert w.ctx.store.runner(agent.runner_id) is None
         _s, body, _ = await w.ada.get(f"/api/v1/leases/{second['id']}")
@@ -142,7 +142,7 @@ async def test_a_poll_that_asks_rotates_the_token_and_saves_it(tmp_path: Path) -
         async with aiohttp.ClientSession() as http:
             await agent.register(http)
             before = agent._runner_token
-            w.clock.now += 25 * 3600
+            w.pass_time(25 * 3600)
             await agent.cycle(http, wait=0)
             stored = RunnerState(tmp_path / "state").load(agent.server)
             assert stored is not None and stored[1] == agent._runner_token != before
@@ -340,7 +340,7 @@ async def test_an_expired_hold_saves_parks_and_a_resume_restores_the_folder(
             (folder / "notes.txt").write_text("keep me", encoding="utf-8")
             await w.ada.post(path + "/release", {})
 
-            w.clock.now += 11 * 60
+            w.pass_time(11 * 60)
             await agent.cycle(http, wait=0)  # stays seen
             w.leases.sweep()
             _s, body, _ = await w.ada.get(path)
@@ -363,7 +363,7 @@ async def test_an_expired_hold_saves_parks_and_a_resume_restores_the_folder(
             assert (folder / "notes.txt").read_text(encoding="utf-8") == "keep me"
 
             # Its runner goes quiet: a restored lease parks from its snapshot again.
-            w.clock.now += 601
+            w.pass_time(601)
             w.leases.sweep()
             _s, body, _ = await w.ada.get(path)
             assert body["lease"]["state"] == "parked"

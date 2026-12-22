@@ -29,7 +29,7 @@ async def test_a_scraper_with_a_metrics_token_reads_waits_and_pool_state(
             "/api/v1/leases", {"kind": "workspace", "pools": [pool["id"]]}
         )
         assert body["lease"]["state"] == "waiting"
-        w.clock.now += 40
+        w.pass_time(40)
         token = await enroll_token(w, pool["id"])
         await w.enroll(token["secret"], "linux-1", LINUX)
         w.leases.sweep()
@@ -114,13 +114,13 @@ async def test_a_lost_runner_and_an_expired_hold_are_counted(tmp_path: Path) -> 
             await agent.cycle(http, wait=0)
             _s, body, _ = await w.ada.post(f"/api/v1/leases/{held}/release", {})
             assert body["lease"]["state"] == "held", body
-            w.clock.now += 6 * 60
+            w.pass_time(6 * 60)
             await agent.cycle(http, wait=0)
         w.leases.sweep()
         _s, body, _ = await w.ada.post(
             "/api/v1/leases", {"kind": "workspace", "pools": [pool["id"]]}
         )
-        w.clock.now += 3600
+        w.pass_time(3600)
         w.leases.sweep()
         counters = {(n, label): v for n, _p, label, v in w.ctx.store.counters()}
         assert counters[("pcs_holds_expired_total", "")] == 1

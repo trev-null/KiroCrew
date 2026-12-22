@@ -37,6 +37,15 @@ class World:
         assert isinstance(service, LeaseService)
         return service
 
+    def pass_time(self, seconds: float) -> None:
+        """Let ``seconds`` go by with the server up: its loops kept their leads throughout.
+
+        Moving ``clock.now`` alone is a computer that slept, and once a loop turns
+        the server gives that time back (``pools.leadership``).
+        """
+        self.clock.now += seconds
+        self.ctx.store._run("UPDATE leader_leases SET expires_at = ?", (self.clock.now,))
+
     async def runner_call(self, path: str, token: str, body: Any = None) -> tuple[int, Any]:
         async with self.client.post(
             path, json=body or {}, headers={"Authorization": f"Bearer {token}"}
