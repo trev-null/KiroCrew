@@ -23,6 +23,7 @@ from kirocrew_server_pool_helpers import (
 
 from kiro_crew.connected_servers import session_host_contract as contract
 from kiro_crew.kirocrew_server import harness_profiles
+from kiro_crew.kirocrew_server.sign_in_relay import PLACEHOLDER
 from kiro_crew.testing.wait import FALLBACK_TIMEOUT_SECS, async_wait_until
 
 # -- harness sign-in profiles --------------------------------------------------------------
@@ -121,7 +122,10 @@ async def test_a_client_frame_reaches_the_host_stamped_and_signed_in(tmp_path: P
         token = await _ada_token(w)
         host = await w.client.ws_connect(
             contract.HOST_PATH.format(lease_id=lease["id"]),
-            headers={"Authorization": f"Bearer {runner['runner_token']}"},
+            headers={
+                "Authorization": f"Bearer {runner['runner_token']}",
+                contract.RELAYS_HEADER: "1",
+            },
         )
         client = await w.client.ws_connect(
             contract.CLIENT_PATH.format(lease_id=lease["id"]),
@@ -143,7 +147,9 @@ async def test_a_client_frame_reaches_the_host_stamped_and_signed_in(tmp_path: P
         got = await _next(host)
         ada = w.ctx.store.members_by_email("ada@corp.example")[0]
         assert got["member"] == ada.id and got["client"].startswith("k-")
-        assert got["env"] == {"ANTHROPIC_API_KEY": "sk-ada"}
+        # What names the sign-in, which itself stays on the server.
+        assert set(got["env"]) == {"ANTHROPIC_API_KEY"} and got["relayed"] is True
+        assert "sk-ada" not in json.dumps(got)
         # A frame that starts no harness work carries no sign-in.
         await client.send_str(
             json.dumps(
@@ -297,7 +303,10 @@ async def test_the_session_host_runs_the_harness_signed_in_and_replays_its_histo
                 said = await _until(
                     client, lambda f: f.get("msg", {}).get("method") == "session/update"
                 )
-                assert said["msg"]["params"]["text"] == "signed in as sk-ada" and said["seq"] >= 1
+                assert (
+                    said["msg"]["params"]["text"] == f"signed in as {PLACEHOLDER}"
+                    and said["seq"] >= 1
+                )
                 ask = await _until(
                     client, lambda f: f.get("msg", {}).get("method") == "session/request_permission"
                 )
@@ -318,12 +327,12 @@ async def test_the_session_host_runs_the_harness_signed_in_and_replays_its_histo
                 again = await w.client.ws_connect(client_path, headers=auth)
                 await again.send_str(json.dumps({"type": "hello", "since": 0}))
                 first = await _until(again, lambda f: "seq" in f)
-                assert first["msg"]["params"]["text"] == "signed in as sk-ada"
+                assert first["msg"]["params"]["text"] == f"signed in as {PLACEHOLDER}"
                 await again.close()
             finally:
                 await host.stop()
         history = (folder / HOST_DIR / HISTORY_FILE).read_text(encoding="utf-8")
-        assert "sk-ada" in history  # the stand-in echoed it; a sign-in is never written by the host
+        assert "sk-ada" not in history
         assert '"env"' not in history
 
 

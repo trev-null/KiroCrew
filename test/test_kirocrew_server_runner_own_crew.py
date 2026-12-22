@@ -38,6 +38,7 @@ from kiro_crew.kirocrew_server.sandboxes import session_crew
 from kiro_crew.kirocrew_server.sandboxes.runner_lease_shell import LeaseShell
 from kiro_crew.kirocrew_server.sandboxes.session_host import SessionHost
 from kiro_crew.kirocrew_server.sandboxes.session_mcp import McpTunnels
+from kiro_crew.kirocrew_server.sign_in_relay import PLACEHOLDER
 from kiro_crew.testing.wait import async_wait_until, await_until
 
 #: A harness that takes any conversation and asks permission when a prompt says so.
@@ -105,7 +106,9 @@ class _Gateway:
             "kirocrew-core": {"command": "kirocrew", "args": ["mcp-core"]},
             "kirocrew-dashboard": {"command": "kirocrew", "args": ["mcp-dashboard"]},
         }
-        return session_crew._Gateway(self.port, "gw-secret", servers, "/lease/crew")
+        return session_crew._Gateway(
+            self.port, "gw-secret", servers, "/lease/crew", "http://127.0.0.1:7"
+        )
 
 
 @pytest_asyncio.fixture
@@ -299,6 +302,25 @@ async def test_new_secrets_reach_the_threads_of_a_running_chat(
     answer = {"jsonrpc": "2.0", "id": ask["msg"]["id"], "result": {}}
     await ws.send_str(json.dumps({"type": "acp", "session": "s-1", "msg": answer}))
     await _until(ws, lambda f: f["type"] == "acp" and f["msg"].get("id") == 3)
+    await ws.close()
+
+
+@pytest.mark.asyncio
+async def test_the_chats_kiro_crew_works_signed_in_without_the_sign_in(
+    trial: _Trial, gateway: _Gateway
+) -> None:
+    status, body, _ = await trial.w.ada.request(
+        "PUT",
+        "/api/v1/me/harness-profile/claude",
+        json_body={"env": {"ANTHROPIC_API_KEY": "sk-ada"}},
+    )
+    assert status == 200, body
+    ws = await trial.leg()
+    await _start_chat(ws)
+    assert gateway.adopted[-1]["env"] == {
+        "ANTHROPIC_API_KEY": PLACEHOLDER,
+        "ANTHROPIC_BASE_URL": "http://127.0.0.1:7/claude",
+    }
     await ws.close()
 
 

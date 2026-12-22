@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import base64
 import binascii
+import hmac
 import os
 import threading
 from pathlib import Path
@@ -84,6 +85,8 @@ class SecretBox:
         if len(key) != _KEY_BYTES:
             raise SecretBoxError("a secret box key is 32 bytes")
         self._aead = AESGCM(key)
+        # A key of its own, so that a mark says nothing about the sealing key.
+        self._mark_key = hmac.digest(key, b"kirocrew-server marks", "sha256")
 
     def __repr__(self) -> str:
         return "<SecretBox>"
@@ -101,6 +104,11 @@ class SecretBox:
                 raise SecretBoxError(f"{KEY_ENV}: {exc}") from None
         with _FILE_LOCK:
             return cls(_key_from_file(home))
+
+    def mark(self, text: str, context: str) -> str:
+        """A mark only this server's key makes on ``text``, the same each time."""
+        said = f"{context}\n{text}".encode("utf-8")
+        return hmac.new(self._mark_key, said, "sha256").hexdigest()
 
     def seal(self, plain: str, context: str) -> str:
         if not isinstance(plain, str) or not plain or len(plain) > MAX_PLAIN_CHARS:

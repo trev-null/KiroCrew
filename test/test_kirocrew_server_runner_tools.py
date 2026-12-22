@@ -476,7 +476,10 @@ async def test_the_server_passes_tool_frames_and_tells_the_host_a_client_left(
         token = str(body.get("secret") or body.get("token"))
         host = await w.client.ws_connect(
             contract.HOST_PATH.format(lease_id=lease["id"]),
-            headers={"Authorization": f"Bearer {runner['runner_token']}"},
+            headers={
+                "Authorization": f"Bearer {runner['runner_token']}",
+                contract.RELAYS_HEADER: "1",
+            },
         )
         client = await w.client.ws_connect(
             contract.CLIENT_PATH.format(lease_id=lease["id"]),

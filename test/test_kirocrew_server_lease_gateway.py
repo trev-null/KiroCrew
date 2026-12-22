@@ -19,6 +19,7 @@ from kiro_crew.config import loader
 from kiro_crew.connected_servers import lease_gateway
 from kiro_crew.kirocrew_server.sandboxes import session_crew
 from kiro_crew.kirocrew_server.sandboxes.runner_lease_shell import LeaseShell
+from kiro_crew.kirocrew_server.sandboxes.session_sign_ins import HarnessEnv, SessionSignIns
 from kiro_crew.testing.wait import async_wait_until, await_until
 
 #: A gateway that says it is ready, then answers nothing until it is ended.
@@ -102,6 +103,7 @@ async def test_the_gateway_ends_with_the_host_that_started_it(
     hello = json.loads("".join(out))
     assert hello["port"] == int((home / "lease-gateway.port").read_text(encoding="utf-8"))
     assert hello["secret"] == "s" * 8 and "kirocrew-core" in hello["servers"]
+    assert hello["sign_in_base"].startswith("http://127.0.0.1:")
     gone.set()
     assert await await_until(running, what="the lease gateway to end") == 0
     assert started[0].returncode is not None
@@ -158,7 +160,9 @@ def _crew(folder: Path, sent: list[dict[str, Any]]) -> session_crew.LeaseCrew:
 
     work = folder / "work"
     (work / "host").mkdir(parents=True)
-    return session_crew.LeaseCrew("l-1", LeaseShell("l-1", work), work / "host", send)
+    shell = LeaseShell("l-1", work)
+    sign_ins = SessionSignIns(shell, "http://127.0.0.1:9/", lambda: "")
+    return session_crew.LeaseCrew("l-1", shell, work / "host", send, sign_ins)
 
 
 def _module(folder: Path, monkeypatch: pytest.MonkeyPatch, source: str) -> None:
@@ -175,7 +179,9 @@ def _module(folder: Path, monkeypatch: pytest.MonkeyPatch, source: str) -> None:
 
 
 async def _adopt(crew: session_crew.LeaseCrew) -> dict[str, Any]:
-    return await crew.adopt("s-1", "claude", {}, {"title": "Plan"}, connect="tcp:x", key="k")
+    return await crew.adopt(
+        "s-1", "claude", {}, HarnessEnv(), {"title": "Plan"}, connect="tcp:x", key="k"
+    )
 
 
 @pytest.mark.asyncio

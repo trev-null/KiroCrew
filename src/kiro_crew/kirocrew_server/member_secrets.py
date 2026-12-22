@@ -198,7 +198,7 @@ def update(
 # -- what a chat gets ----------------------------------------------------------------------
 
 
-def _alone(ctx: ServerContext, lease: Any, member_id: str) -> bool:
+def alone(ctx: ServerContext, lease: Any, member_id: str) -> bool:
     """Whether only ``member_id`` can run agents on ``lease``."""
     if lease.owner_id != member_id:
         return False
@@ -215,7 +215,7 @@ def for_lease(ctx: ServerContext, lease: Any, member_id: str) -> list[dict[str, 
     the runner had placed before it was shared.
     """
     member = ctx.store.member(member_id)
-    if member is None or not member.is_active or not _alone(ctx, lease, member_id):
+    if member is None or not member.is_active or not alone(ctx, lease, member_id):
         return []
     out = []
     for secret in ctx.store.member_secrets(member_id):
@@ -228,6 +228,11 @@ def for_lease(ctx: ServerContext, lease: Any, member_id: str) -> list[dict[str, 
             continue
         out.append({"id": secret.id, "kind": secret.kind, "fields": fields})
     return out
+
+
+def variables(given: list[dict[str, Any]]) -> set[str]:
+    """The variables the ``env`` secrets among ``given`` (:func:`for_lease`) set."""
+    return {str(s["fields"].get("variable")) for s in given if s["kind"] == "env"}
 
 
 # -- routes --------------------------------------------------------------------------------
@@ -384,4 +389,14 @@ ROUTES: list[Route] = [
     ),
 ]
 
-__all__ = ["MAX_SECRETS", "ROUTES", "context_for", "create", "for_lease", "update", "view"]
+__all__ = [
+    "MAX_SECRETS",
+    "ROUTES",
+    "alone",
+    "context_for",
+    "create",
+    "for_lease",
+    "update",
+    "variables",
+    "view",
+]
