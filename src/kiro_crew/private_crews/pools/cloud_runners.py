@@ -41,7 +41,8 @@ from kiro_crew.private_crews.pools.cloud_e2b import (
     pinned_session,
 )
 from kiro_crew.private_crews.pools.cloud_sandboxes import CloudSettings, Sandbox, SandboxRunner
-from kiro_crew.private_crews.pools.leases import ONLINE_SECONDS
+from kiro_crew.private_crews.pools.leadership import Leadership
+from kiro_crew.private_crews.pools.leases import ONLINE_SECONDS, RUNNER_LOST_SECONDS
 from kiro_crew.private_crews.pools.runner_routes import demand_of
 from kiro_crew.private_crews.pools.store_pools import LEASE_PLACED, TOKEN_ENROLL
 from kiro_crew.private_crews.secret_box import SecretBoxError
@@ -138,7 +139,9 @@ class CloudRunners:
     def __init__(self, ctx: ServerContext, factory: Optional[ProviderFactory] = None) -> None:
         self.ctx = ctx
         self.factory: ProviderFactory = factory or E2BProvider
-        self.holder = "cloud-" + secrets.token_hex(6)
+        self.lead = Leadership(
+            ctx, LEADER_NAME, "cloud-" + secrets.token_hex(6), LEADER_TTL_SECONDS
+        )
         self.status: dict[str, PoolStatus] = {}
         #: The setting and key each managed pool last used, to stop its sandboxes once it is off.
         self._known: dict[str, tuple[CloudSettings, str]] = {}
@@ -172,17 +175,18 @@ class CloudRunners:
             await session.close()
         store = self.ctx.store
         with contextlib.suppress(Exception):
-            await store.call(store.release_leader, LEADER_NAME, self.holder)
+            await store.call(self.lead.release)
+
+    async def tick(self) -> None:
+        """One turn of the loop: a pass, if this process leads."""
+        if await self.ctx.store.call(self.lead.hold):
+            await self.pass_once()
 
     async def run(self) -> None:
-        store = self.ctx.store
         while not self._closing:
             self._wake.clear()
             try:
-                if await store.call(
-                    store.hold_leader, LEADER_NAME, self.holder, LEADER_TTL_SECONDS
-                ):
-                    await self.pass_once()
+                await self.tick()
             except asyncio.CancelledError:
                 raise
             except Exception:  # noqa: BLE001 - one bad pass never ends the loop
@@ -315,6 +319,12 @@ class CloudRunners:
             online = runner.status == "active" and now - runner.last_seen_at <= ONLINE_SECONDS
             token = tokens.get(runner.token_id)
             if token is None:
+                # Just after a start it may only not have polled yet: starting a
+                # sandbox in its place would be stopped again at once.
+                online = online or (
+                    runner.status == "active"
+                    and self.lead.awaits(runner.last_seen_at, ONLINE_SECONDS)
+                )
                 others += 1 if online else 0
                 continue
             box_id = _sandbox_of(token.name)
@@ -334,6 +344,9 @@ class CloudRunners:
                     ACTOR, "runner.cloud_revoke", runner.id, pool=pool_id, sandbox=box_id
                 )
                 continue
+            # The server was off: its runner gets as long to return as a lost one has,
+            # since stopping the sandbox takes the chat's folder with it.
+            online = online or self.lead.awaits(runner.last_seen_at, RUNNER_LOST_SECONDS)
             runners[box_id] = SandboxRunner(
                 active=True, online=online, busy=runner.id in busy, draining=runner.draining
             )

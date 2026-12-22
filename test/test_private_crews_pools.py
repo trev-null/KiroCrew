@@ -193,7 +193,7 @@ async def test_a_lease_is_placed_started_held_resumed_and_ended(tmp_path: Path) 
         _s, body, _ = await w.ada.post(path + "/resume")
         assert body["lease"]["state"] == "active"
         _s, body, _ = await w.ada.post(path + "/release", {})
-        w.clock.now += 31 * 60
+        w.pass_time(31 * 60)
         assert (await w.poll(runner["runner_token"]))["work"] == []  # the runner stays seen
         # The background loop may sweep first; either way the hold has expired once.
         w.leases.sweep()
@@ -404,14 +404,14 @@ async def test_rotation_overlap_revocation_and_the_scale_endpoint(tmp_path: Path
         assert f"--pool {pool['id']} --token {scale['secret']}" in scale["scaler_command"]
         member = w.ctx.store.members_by_email("ada@corp.example")[0]
 
-        w.clock.now += 25 * 3600
+        w.pass_time(25 * 3600)
         assert (await w.poll(old))["rotate"] is True
         status, body = await w.runner_call("/runner/v1/rotate", old)
         assert status == 200
         new = body["runner_token"]
         assert (await w.poll(new))["rotate"] is False
         assert (await w.runner_call("/runner/v1/poll", old, {"wait": 0}))[0] == 200
-        w.clock.now += 61
+        w.pass_time(61)
         assert (await w.runner_call("/runner/v1/poll", old, {"wait": 0}))[0] == 401
 
         # A day on, the browser sessions have lapsed: the lease comes straight from the store.

@@ -238,6 +238,20 @@ and the runner-side routes) and `api` (the HTTP routes).
   `idle_minutes`, fails leases whose runner is revoked or unseen for
   `RUNNER_LOST_SECONDS` (`runner_lost`), and places waiting leases, recording
   each wait for the typical-wait figure `GET /api/v1/compute` shows.
+- **Time the server was off** (`pools.leadership.Leadership`) counts against no
+  lease or runner, whether the server was stopped, crashed or on a computer that
+  slept. The loop's `leader_leases` row says until when it was led (a clean stop
+  leaves the row, ended then; a crash leaves its last renewal, at most
+  `LEADER_TTL_SECONDS` ahead), and taking it later is a lapse. The transaction
+  that takes it moves `hold_until`, `parked_until` and `last_active_at` of every
+  live lease on by the lapse (`give_back_lease_time`), so holds, parked leases
+  and idle limits resume with what they had left, and leases do not all go idle
+  at once into the `hold.per_person` cap, past which they end. From each start or
+  lapse a runner has the whole `RUNNER_LOST_SECONDS` to poll again. Until it does,
+  its leases neither expire nor idle; if it does not, they fail `runner_lost`. No
+  new lease is placed on it meanwhile. The rows of spent ephemeral and retired
+  runners wait from the start too. Token, sign-in and sandbox lifetimes are limits
+  for security and cost, and do run on.
 - **First come, first served** (`LeaseService._place_in_turn`). Waiting leases
   are placed oldest `requested_at` first (then id), the line `availability.position`
   reports. A new request, or a parked lease resumed, that finds a runner free
@@ -768,7 +782,8 @@ Sandbox API has no public reference yet, so it is not a provider.
   `cloud_sandboxes.plan`: a sandbox past its lifetime, not enrolled within 5
   minutes, holding neither a runner nor a live `cloud:<id>` token (orphaned
   when a server stopped between creating it and handing it the runner, so it
-  never holds a booting slot), whose runner is revoked or offline, or whose runner is draining and
+  never holds a booting slot), whose runner is revoked or offline (after a start,
+  only once it had `RUNNER_LOST_SECONDS` to poll again), or whose runner is draining and
   holds no lease is killed; then idle ones, longest-running first, while more
   run than `desired_runners` less the pool's other online runners; then it
   starts the rest, at most 4 a pass. Its pool's `autoscale.max` must be above 0.
@@ -2016,4 +2031,5 @@ memory, so a second process would not see it:
 Two processes may still share the file on one host for a moment (an old and a
 new server overlapping during a restart). The lease sweep runs only while its
 process holds the `lease-sweeper` row of `leader_leases`, so such an overlap
-sweeps once; the other process takes over once the holder's lease lapses.
+sweeps once; the other process takes over once the holder's lease lapses or the
+holder stops.

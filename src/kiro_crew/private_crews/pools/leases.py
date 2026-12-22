@@ -37,7 +37,9 @@ snapshot (:mod:`.snapshots`), then ``parked`` on no runner for the pool's
 snapshot restored; a lease that had been restored and loses its runner parks
 from that snapshot instead of failing.
 
-The loop runs as the database's leader (one server process of several).
+The loop runs as the database's leader (one server process of several). Time no
+server led it (stopped, crashed, asleep) counts against no lease or runner
+(:mod:`.leadership`).
 Contract: ``docs/system-specs/modules/private-crews.md``
 section 4, Runner pools.
 """
@@ -60,6 +62,7 @@ from kiro_crew.private_crews.pools import (
     snapshots,
     transfers,
 )
+from kiro_crew.private_crews.pools.leadership import Leadership
 from kiro_crew.private_crews.pools.placement import Candidate, Plan, PoolView, plan, plan_balanced
 from kiro_crew.private_crews.pools.store_execs import LeaseExec
 from kiro_crew.private_crews.pools.store_pools import (
@@ -198,7 +201,13 @@ class LeaseService:
         self.streams: Any = None
         self.sessions: Any = None
         self.queue = queue
-        self.holder = "leases-" + secrets.token_hex(6)
+        self.lead = Leadership(
+            ctx,
+            LEADER_NAME,
+            "leases-" + secrets.token_hex(6),
+            LEADER_TTL_SECONDS,
+            on_lapse=ctx.store.give_back_lease_time,
+        )
         self._wake = asyncio.Event()
         self._task: Optional[asyncio.Task[None]] = None
         self._closing = False
@@ -960,7 +969,9 @@ class LeaseService:
     def sweep(self) -> dict[str, int]:
         """End expired holds, hold idle leases, fail lost ones, place waiting ones.
 
-        Also removes spent ephemeral runners once they have gone quiet.
+        Also removes spent ephemeral runners once they have gone quiet. A lease
+        whose runner is not back since the server started is left as it is until
+        the runner returns or is lost.
 
         Runs under the store. What it did, by kind, for the caller's log and tests.
         """
@@ -973,7 +984,9 @@ class LeaseService:
             runner = runners.get(lease.runner_id)
             gone = runner is None or runner.status != "active"
             if not gone and runner is not None:
-                gone = now - runner.last_seen_at > RUNNER_LOST_SECONDS
+                gone = self.lead.unseen(runner.last_seen_at) > RUNNER_LOST_SECONDS
+                if self.lead.awaits(runner.last_seen_at, RUNNER_LOST_SECONDS):
+                    continue
             if gone:
                 restorable = (
                     lease.state in (LEASE_ACTIVE, LEASE_HELD)
@@ -1012,11 +1025,12 @@ class LeaseService:
                 runner.ephemeral
                 and runner.draining
                 and not busy.get(runner.id)
-                and now - runner.last_seen_at > ONLINE_SECONDS
+                and self.lead.unseen(runner.last_seen_at) > ONLINE_SECONDS
+                and not self.lead.awaits(runner.last_seen_at, RUNNER_LOST_SECONDS)
             ):
                 store.delete_runner(runner.id)
                 did["retired"] += 1
-        did["retired"] += self._sweep_retiring(runners.values(), busy, now)
+        did["retired"] += self._sweep_retiring(runners.values(), busy)
         # Oldest first: the line a waiting lease's ``availability.position`` reports.
         for lease in store.runner_leases(states=(LEASE_WAITING,), limit=1000):
             result = self._place_waiting(lease)
@@ -1024,7 +1038,7 @@ class LeaseService:
                 did["placed"] += 1
         return did
 
-    def _sweep_retiring(self, runners: Iterable[Runner], busy: dict[str, int], now: float) -> int:
+    def _sweep_retiring(self, runners: Iterable[Runner], busy: dict[str, int]) -> int:
         """Retire each retiring runner gone idle; forget retired ones the scaler has had.
 
         Idle is no placed lease and no work it has not reported (its ``lease_end``
@@ -1035,12 +1049,12 @@ class LeaseService:
         retired = 0
         for runner in runners:
             if runner.status == STATUS_RETIRED:
-                if now - runner.last_seen_at > RETIRED_KEEP_SECONDS:
+                if self.lead.unseen(runner.last_seen_at) > RETIRED_KEEP_SECONDS:
                     store.delete_runner(runner.id)
                 continue
             if not runner.retiring or busy.get(runner.id):
                 continue
-            lost = now - runner.last_seen_at > RUNNER_LOST_SECONDS
+            lost = self.lead.unseen(runner.last_seen_at) > RUNNER_LOST_SECONDS
             if runner.id in open_work and not lost:
                 continue
             if store.retire_runner(runner.id):
@@ -1067,17 +1081,19 @@ class LeaseService:
                 await task
         store = self.ctx.store
         with contextlib.suppress(Exception):
-            await store.call(store.release_leader, LEADER_NAME, self.holder)
+            await store.call(self.lead.release)
+
+    async def tick(self) -> None:
+        """One turn of the loop: sweep, if this process leads."""
+        store = self.ctx.store
+        if await store.call(self.lead.hold):
+            await store.call(self.sweep)
 
     async def run(self) -> None:
-        store = self.ctx.store
         while not self._closing:
             self._wake.clear()
             try:
-                if await store.call(
-                    store.hold_leader, LEADER_NAME, self.holder, LEADER_TTL_SECONDS
-                ):
-                    await store.call(self.sweep)
+                await self.tick()
             except asyncio.CancelledError:
                 raise
             except Exception:  # noqa: BLE001 - one bad sweep never ends the loop

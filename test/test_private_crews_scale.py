@@ -146,6 +146,28 @@ def test_one_holder_has_the_leader_lease_until_it_lapses_or_is_released(
     assert store.hold_leader("loop", "a", 90)
 
 
+def test_a_leader_lease_taken_late_tells_how_long_nobody_held_it(
+    store: Store, clock: Clock
+) -> None:
+    lapses: list[float] = []
+
+    def hold(holder: str) -> bool:
+        return store.hold_leader("loop", holder, 90, on_lapse=lambda _db, s: lapses.append(s))
+
+    assert hold("a") and lapses == []  # never held before
+    clock.now += 60
+    assert hold("a") and lapses == []
+    clock.now += 100
+    assert hold("a") and lapses == [10]  # its own lapse counts: the computer slept
+    clock.now += 5
+    store.release_leader("loop", "a")
+    clock.now += 40
+    assert hold("b") and lapses == [10, 40]
+    # Letting go of a lease another holds changes nothing.
+    store.release_leader("loop", "a")
+    assert not hold("a") and lapses == [10, 40]
+
+
 def test_serving_freezes_the_start_heap_and_raises_the_young_threshold(monkeypatch) -> None:
     calls: list[Any] = []
     monkeypatch.setattr(server_module.gc, "collect", lambda: calls.append("collect"))

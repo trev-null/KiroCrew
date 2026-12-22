@@ -830,6 +830,18 @@ class PoolRecords:
         )
         return self.runner_lease(lease_id) if changed else None
 
+    def give_back_lease_time(self, db: sqlite3.Connection, seconds: float) -> None:
+        """Move every live lease's clocks on by ``seconds`` no server ran, in ``db``'s
+        transaction: the end of a hold, of a parked lease, and the idle limit's start."""
+        db.execute(
+            "UPDATE runner_leases SET"
+            " hold_until = CASE WHEN hold_until > 0 THEN hold_until + ? ELSE 0 END,"
+            " parked_until = CASE WHEN parked_until > 0 THEN parked_until + ? ELSE 0 END,"
+            " last_active_at = MIN(last_active_at + ?, MAX(last_active_at, ?))"
+            f" WHERE state IN ({', '.join('?' * len(LEASE_LIVE))})",
+            (seconds, seconds, seconds, self.clock(), *LEASE_LIVE),
+        )
+
     def lease_counts(self) -> dict[str, dict[str, int]]:
         """Live leases by pool and state; a waiting lease counts under each pool it asked."""
         out: dict[str, dict[str, int]] = {}
