@@ -1580,7 +1580,7 @@ that both registers the routes and generates `openapi.json`):
   `product_name` is always the stock name (`config.DEFAULT_PRODUCT_NAME`).
   SAML providers are listed like OIDC ones; the portal shows a button per
   provider, each starting at `/auth/login`. It is public, so it never carries
-  an access decision such as the embedding origins.
+  an access decision.
 * `GET /api/v1/me` → `{member:{id,email,name,role,status,provider,groups,local_groups}, auth,
   csrf}`, `auth` being `session` or `api_token` (`csrf` null for a token).
 * `GET /api/v1/directory?q=` → `{members:[{id,name,email}], groups}`, each group
@@ -1766,19 +1766,12 @@ agent and removes the desktop there first. `runner_run` never picks the
 desktops' pool unless the call names it, since a step sent there runs on the
 person's computer, which may be this one.
 
-### Embed (`server.json`)
+### Branding and framing
 
-The server has no organization branding: the product name, colour, logo,
-mascot and white-label fields it once took under `branding` are gone. A
-`server.json` that still holds `branding` loads with a warning and the key is
-ignored (`config.REMOVED_KEYS`), and a `branding` section saved in the database
-before the upgrade stays there unread.
-
-`embed.allowed_origins` (in `server.json` only; no settings section edits
-it) lists the consoles that may frame the portal and its components, validated
-by `kirocrew_server.origins` (scheme, host and
-port only, `https` unless loopback). It feeds the `frame-ancestors` of every
-public-host response (`server.frame_ancestors`).
+The server has no organization branding and no setting that lets another site
+frame its pages: every public-host response carries `frame-ancestors 'self'`.
+A `server.json` with a `branding` or `embed` section is refused as having an
+unknown key.
 
 ### Assembly (`kirocrew_server.server`)
 
@@ -1802,10 +1795,8 @@ batches, yielding between them. The order is the seam each part codes against:
    already on the request.
 
 Every `install` is `install(app, ctx) -> None`. Public-host responses get their
-security headers from one place (`content_security_policy`, with
-`default-src 'self'` and `frame-ancestors` from `frame_ancestors`: `'self'` plus
-`embed.allowed_origins`, so a listed console can frame the portal's
-elements), plus HSTS on an `https://` server. Request bodies are capped at
+security headers from one place (`server.CONTENT_SECURITY_POLICY`, with
+`default-src 'self'` and `frame-ancestors 'self'`), plus HSTS on an `https://` server. Request bodies are capped at
 1 MiB.
 
 Runner API, authenticated by the runner's own token: `POST /runner/v1/register`,
@@ -1898,8 +1889,8 @@ Tests: `test/test_kirocrew_server_*.py`.
 ### Where a setting lives (`kirocrew_server.settings`)
 
 `server.json` holds what the server needs before anyone can sign in, and only
-it: `public_url`, `listen`, `tls`, `trusted_proxies`, `hosted_ui`, `connect`,
-`embed` and `auth.dev_login`. The portal shows `public_url`, `listen`,
+it: `public_url`, `listen`, `tls`, `trusted_proxies`, `hosted_ui`, `connect`
+and `auth.dev_login`. The portal shows `public_url`, `listen`,
 `tls`, `trusted_proxies`, `hosted_ui` and `connect` read-only
 (`api_settings.BOOTSTRAP_KEYS`).
 
