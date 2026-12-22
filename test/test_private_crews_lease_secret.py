@@ -39,6 +39,7 @@ from kiro_crew.private_servers.lease_secret_contract import (
     LEASE_SECRET_HEADER,
 )
 from kiro_crew.session_environment import SessionEnvironmentUnavailable
+from kiro_crew.testing.wait import FALLBACK_TIMEOUT_SECS
 
 URL = "https://crews.example"
 
@@ -146,9 +147,9 @@ async def test_a_socket_without_the_secret_is_told_so_and_closed(
                 paths[contract_path].format(lease_id=lease_id),
                 headers={"Authorization": f"Bearer {token}", **shown},
             )
-            frame = json.loads((await asyncio.wait_for(ws.receive(), 5)).data)
+            frame = json.loads((await asyncio.wait_for(ws.receive(), FALLBACK_TIMEOUT_SECS)).data)
             assert frame["code"] == CODE_SECRET_REQUIRED and frame["message"]
-            assert (await asyncio.wait_for(ws.receive(), 5)).type in (
+            assert (await asyncio.wait_for(ws.receive(), FALLBACK_TIMEOUT_SECS)).type in (
                 WSMsgType.CLOSE,
                 WSMsgType.CLOSED,
             )

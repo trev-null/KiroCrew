@@ -1,7 +1,7 @@
 /** Shared chats and folders are listed with the rest of the sidebar, and wear the shared mark. */
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { http, HttpResponse } from 'msw'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { server } from '../../integration/mocks/server'
 import type { PrivateServerFolder, PrivateServerFolderSession, SlotEnvironment } from '../api/client'
 import SessionEnvironmentChip from '../components/SessionEnvironmentChip'
@@ -16,7 +16,7 @@ const LAUNCH = 'f-bbbbbbbbbbbbbbbb'
 const MINE = 'f-cccccccccccccccc'
 const ada = { id: 'm-ada', name: 'Ada', email: 'ada@corp.example' }
 const bea = { id: 'm-bea', name: 'Bea', email: 'bea@corp.example' }
-const now = Math.floor(Date.now() / 1000)
+const now = Date.UTC(2026, 11, 1, 12) / 1000
 
 const session = (id: string, folder_id: string, title: string, created_by = ada): PrivateServerFolderSession =>
   ({ id, folder_id, title, created_by, last_sender: null, last_active_at: now, turns: 1 })
@@ -107,7 +107,11 @@ const mark = (el: HTMLElement) => within(el).queryByRole('img', { name: 'Shared'
 const block = (container: HTMLElement, id: string) => container.querySelector<HTMLElement>(`[data-folder-drop="${id}"]`)!
 
 describe('shared chats and folders in the sessions list', () => {
-  beforeEach(() => { localStorage.clear() })
+  beforeEach(() => {
+    localStorage.clear()
+    vi.useFakeTimers({ toFake: ['Date'], now: now * 1000 })
+  })
+  afterEach(() => { vi.useRealTimers() })
 
   it('lists a chat someone shared as a row among your own, with no section for it', async () => {
     renderSidebar({ slots: [chat('a', 'Newer mine', { last_turn_ts: new Date(now * 1000 + 60_000).toISOString() }), chat('b', 'Older mine')], shared: [standalone] })

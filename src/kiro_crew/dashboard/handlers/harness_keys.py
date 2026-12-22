@@ -28,7 +28,7 @@ from typing import Any
 
 from aiohttp import web
 
-from kiro_crew.config.loader import config_dir
+from kiro_crew.config.paths import data_home
 from kiro_crew.secrets import SecretVault
 
 logger = logging.getLogger(__name__)
@@ -102,7 +102,7 @@ def _referenced_names() -> set[str]:
 
 def _listed_names() -> list[str]:
     """Stored harness-owned and harness-referenced vault names, sorted. Blocking."""
-    stored = SecretVault(config_dir()).list_names()
+    stored = SecretVault(data_home()).list_names()
     referenced = _referenced_names()
     return sorted(n for n in stored if HARNESS_KEY_NAME_RE.match(n) or n in referenced)
 
@@ -143,7 +143,7 @@ async def api_harness_keys_set(request: web.Request) -> web.Response:
             {"error": "The key is empty or too long.", "code": CODE_INVALID_VALUE}, status=400
         )
     try:
-        await SecretVault(config_dir()).set(name, value)
+        await SecretVault(data_home()).set(name, value)
     except OSError as exc:
         logger.warning("harness key %s not stored: %s", name, exc)
         await audit_request(request, "harness_keys.set", "failed", "vault_write_failed")

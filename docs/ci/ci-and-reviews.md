@@ -4183,7 +4183,8 @@ limit produces the same "not supported" words, so the job waits for the reset
 before each attempt: see
 [a spent API rate limit](#scheduled-workflows-a-spent-api-rate-limit).
 
-**`docker-smoke.yml`** is paths-filtered to the container surface (`docker/**` plus
+**`docker-smoke.yml`** is paths-filtered to the container surface (`docker/**`, the
+runner image it also builds and checks in `deploy/private-crews/**`, plus
 the source files the container contract spans: the bind override in
 `dashboard/origin.py`, the probe Host-barrier exemption that both chains build
 from `dashboard/server_runtime/security_middleware.py`, the dashboard's in

@@ -111,7 +111,7 @@ async def add_rows(state: Any, slot: Any, rows: list[dict[str, Any]]) -> None:
     which would name this gateway's owner as their author and answer an open
     question card.
     """
-    from kiro_crew.dashboard.chat_persistence_parts.save_transaction import save_slot_off_loop
+    from kiro_crew.dashboard.chat_persistence import save_slot_off_loop
     from kiro_crew.security import redact_credentials, redact_exfiltration_urls
 
     for row in rows:

@@ -33,7 +33,7 @@ import aiohttp
 
 from kiro_crew.executor_resolver import executor_connector
 from kiro_crew.executors import relay_viewer_executor
-from kiro_crew.relay_client.connection import env_proxy_for
+from kiro_crew.relay_client.proxy_env import env_proxy_for
 from kiro_crew.stream_capped_read import read_capped
 from kiro_crew.white_label.assets import CONTENT_TYPE_BY_EXT, sniff_format
 

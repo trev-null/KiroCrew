@@ -48,7 +48,7 @@ def parse_choice_id(value: object) -> Optional[tuple[str, str]]:
     """``(server_id, pool_id)`` for a picker id, or ``None`` for any other id."""
     if not isinstance(value, str):
         return None
-    found = _CHOICE_RE.match(value)
+    found = _CHOICE_RE.fullmatch(value)
     return (found.group(1), found.group(2)) if found else None
 
 

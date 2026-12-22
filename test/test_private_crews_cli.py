@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import subprocess
 import sys
 import types
 from pathlib import Path
@@ -15,6 +16,7 @@ from kiro_crew.cli_parser_private_crews import register_private_crews_parser
 from kiro_crew.private_crews.config import CONFIG_FILE, load_config
 from kiro_crew.private_crews.pools.commands import DEFAULT_RUNNER_IMAGE
 from kiro_crew.private_crews.store import Store
+from kiro_crew.testing.wait import FALLBACK_TIMEOUT_SECS
 
 
 def parse(*argv: str) -> argparse.Namespace:
@@ -266,3 +268,28 @@ def test_init_can_add_a_saml_provider_by_metadata_url(tmp_path: Path) -> None:
     assert provider.type == "saml" and provider.id == "okta"
     assert getattr(provider, "metadata_url") == "https://idp.example.com/app/metadata"
     assert provider.allowed_domains == ("example.com",)
+
+
+def test_a_saml_provider_without_its_extra_says_which_one_to_install() -> None:
+    """In a fresh interpreter that has neither module, as a plain install has."""
+    code = (
+        "import importlib.util as u, sys\n"
+        "find = u.find_spec\n"
+        "u.find_spec = lambda name, *a: None if name == 'signxml' else find(name, *a)\n"
+        "sys.modules['signxml'] = sys.modules['lxml'] = None\n"
+        "from kiro_crew.private_crews.config import ConfigError\n"
+        "from kiro_crew.private_crews.config_saml import saml_provider\n"
+        "try:\n"
+        "    saml_provider({'id': 'corp', 'type': 'saml'}, 'auth.providers[0]')\n"
+        "except ConfigError as exc:\n"
+        "    print(exc)\n"
+    )
+    done = subprocess.run(
+        [sys.executable, "-c", code],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        timeout=FALLBACK_TIMEOUT_SECS,
+        check=False,
+    )
+    assert "private-crews-saml" in done.stdout, done.stderr

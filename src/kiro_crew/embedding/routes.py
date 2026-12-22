@@ -70,7 +70,7 @@ def _sel(
 
 async def _owner_gate(request: web.Request, operation: str) -> web.Response | None:
     """``None`` for the machine owner's own dashboard session; a 403 for anyone else."""
-    from kiro_crew.dashboard.handlers._shared_access import require_owner_dashboard_request
+    from kiro_crew.dashboard.handlers._shared import require_owner_dashboard_request
     from kiro_crew.dashboard.handlers.source_providers import is_host_owner_dashboard_request
 
     denied = await require_owner_dashboard_request(request, operation)

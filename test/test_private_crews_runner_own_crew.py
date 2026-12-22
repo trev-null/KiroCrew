@@ -38,7 +38,7 @@ from kiro_crew.private_servers import lease_secrets, pool_client, runner_crew
 from kiro_crew.private_servers import session_host_contract as contract
 from kiro_crew.private_servers import store
 from kiro_crew.private_servers.lease_secret_contract import LEASE_SECRET_HEADER
-from kiro_crew.testing.wait import await_until
+from kiro_crew.testing.wait import async_wait_until, await_until
 
 #: A harness that takes any conversation and asks permission when a prompt says so.
 _HARNESS = r"""
@@ -177,10 +177,7 @@ async def trial(tmp_path: Path, gateway: _Gateway) -> AsyncIterator[_Trial]:
         async with aiohttp.ClientSession() as http:
             host.start(http)
             try:
-                for _ in range(200):
-                    if host.ws is not None and host.mcp.address:
-                        break
-                    await asyncio.sleep(0.05)
+                await async_wait_until(lambda: host.ws is not None and host.mcp.address)
                 yield _Trial(w, lease, str(body["secret"]), host)
             finally:
                 await host.stop()
@@ -370,14 +367,15 @@ async def test_a_computer_reads_the_chats_kiro_crew_through_a_local_port(
     await _until(ws, _is_ask)
     assert len(trial.host.clients) == 1
     await trial.host.stop()
-    for _ in range(100):
+
+    async def refused() -> bool:
         try:
             await tunnel.mint({})
         except ConnectionError:
-            break
-        await asyncio.sleep(0.05)
-    else:
-        raise AssertionError("a stopped runner still signs in")
+            return True
+        return False
+
+    await async_wait_until(refused, describe=lambda: "a stopped runner still signs in")
     await tunnel.stop()
     assert tunnel.status.state != TunnelState.CONNECTED and ended == []
     await ws.close()
@@ -682,11 +680,11 @@ async def test_a_chat_with_records_here_keeps_its_tools_here(
 
 @pytest.mark.asyncio
 async def test_the_relay_says_where_the_chats_tools_are(monkeypatch: pytest.MonkeyPatch) -> None:
-    from kiro_crew.acp import runtime_remote_engine
+    from kiro_crew.acp import remote_engine
     from kiro_crew.private_servers import runner_engine, runner_session
 
     monkeypatch.setattr(runner_crew, "policy_files", dict)
-    monkeypatch.setattr(runtime_remote_engine, "set_remote_engine", lambda *_a: None)
+    monkeypatch.setattr(remote_engine, "set_remote_engine", lambda *_a: None)
     made: list[Any] = []
 
     async def start(self: Any) -> int:

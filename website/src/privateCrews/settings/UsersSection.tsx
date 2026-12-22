@@ -41,6 +41,7 @@ function NewAccountDialog({ open, onClose, onCreated }: { open: boolean; onClose
   const set = (k: keyof typeof form) => (e: { target: { value: string } }) => setForm(f => ({ ...f, [k]: e.target.value }))
   return (
     <Modal
+      deferInitialFocus
       open={open}
       onClose={onClose}
       title={i18nT('privateCrews.users.new_title')}

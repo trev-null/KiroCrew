@@ -20,6 +20,7 @@ from kiro_crew.private_crews.sandboxes import lease_kas_engine
 from kiro_crew.private_crews.sandboxes.base import SandboxError
 from kiro_crew.private_crews.sandboxes.runner_lease_shell import LeaseShell
 from kiro_crew.private_crews.sandboxes.session_host import SessionHost, _Session, harness_argv
+from kiro_crew.testing.wait import FALLBACK_TIMEOUT_SECS
 
 _BUNDLE = SimpleNamespace(node_bin=Path("/e/node"), acp_server=Path("/e/acp-server.js"))
 
@@ -76,7 +77,7 @@ def test_an_image_without_the_engine_module_runs_its_kiro_cli(tmp_path: Path) ->
         capture_output=True,
         text=True,
         encoding="utf-8",
-        timeout=60,
+        timeout=FALLBACK_TIMEOUT_SECS,
         check=False,
     )
     assert done.stdout == "ran acp\n", done.stderr
@@ -128,3 +129,39 @@ async def test_a_kiro_sign_in_serves_both_of_its_ids(tmp_path: Path) -> None:
         )
         assert harness_profiles.env_for(w.ctx, ada.id, "kas") == {"KIRO_API_KEY": "key-under-kas"}
         assert harness_profiles.env_for(w.ctx, ada.id, "claude") is None
+
+
+def test_the_start_command_becomes_the_engine_or_says_why_not(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    ran: list[tuple[str, list[str], bool]] = []
+    monkeypatch.setenv("KIROCREW_HOME", "/the/leases/own")
+    monkeypatch.setattr(
+        lease_kas_engine.os,
+        "execv",
+        lambda path, argv: ran.append((path, argv, "KIROCREW_HOME" in lease_kas_engine.os.environ)),
+    )
+    monkeypatch.setattr(lease_kas_engine, "engine_argv", lambda: ["/e/node", "acp.js"])
+    lease_kas_engine.main()
+    # The engine is not told of the folder this command kept its own files in.
+    assert ran == [("/e/node", ["/e/node", "acp.js"], False)]
+
+    def none_here() -> list[str]:
+        raise SandboxError("Kiro's engine cannot run on this runner: no network")
+
+    monkeypatch.setattr(lease_kas_engine, "engine_argv", none_here)
+    with pytest.raises(SystemExit) as stopped:
+        lease_kas_engine.main()
+    assert "no network" in str(stopped.value.code) and len(ran) == 1
+
+
+def test_an_engine_whose_key_guard_cannot_be_written_does_not_start(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def full() -> str:
+        raise OSError("no space left on device")
+
+    monkeypatch.setattr(kas_bundle, "installed_bundle", lambda: _BUNDLE)
+    monkeypatch.setattr(kas_key_preload, "ensure_preload", full)
+    with pytest.raises(SandboxError, match="no space left"):
+        lease_kas_engine.engine_argv()

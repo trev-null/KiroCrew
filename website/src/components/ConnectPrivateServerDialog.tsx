@@ -324,6 +324,7 @@ export default function ConnectPrivateServerDialog({ onClose, initialUrl = '', i
   }
   return (
     <Modal
+      deferInitialFocus
       open
       onClose={onClose}
       title={t('components.privateServers.connect_title')}

@@ -771,7 +771,7 @@ def _ws_url(url: str, lease_id: str) -> str:
 
 
 def _proxy(url: str) -> Optional[str]:
-    from kiro_crew.relay_client.connection import env_proxy_for
+    from kiro_crew.relay_client.proxy_env import env_proxy_for
 
     return env_proxy_for(url)
 

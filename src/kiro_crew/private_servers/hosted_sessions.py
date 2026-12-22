@@ -73,7 +73,7 @@ def hosted_conversation(session_key: Optional[str]) -> str:
 
 
 class HostedEngine:
-    """The remote engine (``acp.runtime_remote_engine``) of a hosted conversation."""
+    """The remote engine (``acp.remote_engine``) of a hosted conversation."""
 
     def __init__(self, hosted: HostedSession) -> None:
         self.hosted = hosted
@@ -122,7 +122,7 @@ async def apply_runner_directive(
 
 
 def attach_hosted_engine(runtime: Any, hosted: HostedSession) -> None:
-    from kiro_crew.acp.runtime_remote_engine import set_remote_engine
+    from kiro_crew.acp.remote_engine import set_remote_engine
 
     set_remote_engine(runtime, HostedEngine(hosted))
 

@@ -730,8 +730,11 @@ and the runner-side routes) and `api` (the HTTP routes).
 - **The runner image** (`deploy/private-crews/Dockerfile.runner`, entry point
   `runner-entrypoint.sh`). The Kiro Crew image plus Docker, Podman,
   fuse-overlayfs, slirp4netns and pasta, with subordinate ids for `kirocrew`,
-  and the `aws` command line, so the same image runs the pool scaler. At
-  start it picks the engine leases run in: the host's Docker when its socket is
+  and the `aws` command line, so the same image runs the pool scaler. Its build
+  ends with `kirocrew-image-check` (`check-image.sh`), which starts each program a
+  runner and its leases rely on, as the user leases run as, and names any that
+  fails; `docker-smoke.yml` runs it on the finished image with `--engine`, which
+  also has Kiro's engine answer. At start it picks the engine leases run in: the host's Docker when its socket is
   mounted, else its own `dockerd` (when the container is privileged or runs
   under Sysbox), else rootless Podman as `kirocrew` (when the host lets the
   container nest one), else none; `KIROCREW_RUNNER_ENGINE` overrides the pick.
@@ -1262,8 +1265,9 @@ browser authenticates with the session cookie `__Host-pcs_session` (and sends
 authenticates with `Authorization: Bearer pcs_pat_...`, a member API token.
 The API keeps one set of shapes, pinned by `test_private_crews_api.py`:
 
-- **Errors** are `{"error": {"code", "message"}}`, nothing else at the top
-  level, from every route including `/runner/v1` (`api_common.error_response`).
+- **Errors** are `{"error": {"code", "message"}, "code"}`, the code again beside
+  the error as every Kiro Crew refusal has it, from every route including
+  `/runner/v1` (`api_common.error_response`).
 - **One object** answers wrapped under its name: `{"server": Info}`,
   `{"setup": SetupState}`, `{"section": SettingsSection}`, `{"metrics": Metrics}`,
   `{"lease": Lease}`, never bare. Each is a named schema in the OpenAPI document.

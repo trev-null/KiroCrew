@@ -108,6 +108,7 @@ export function KeysPage() {
         </CardFrameContext.Provider>
       </div>
       <Modal
+        deferInitialFocus
         open={creating}
         onClose={() => setCreating(false)}
         title={i18nT('privateCrews.keys.new_token')}

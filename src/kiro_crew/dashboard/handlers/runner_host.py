@@ -137,7 +137,7 @@ def _busy(state: DashboardState) -> bool:
 
 async def _slot_for(state: DashboardState, wire: str, body: dict[str, Any]) -> Any:
     """The chat this gateway keeps for the conversation ``wire``, made on the first ask."""
-    from kiro_crew.dashboard.chat_title_explicit import apply_manual_title
+    from kiro_crew.dashboard.chat_title import apply_manual_title
 
     slot_key = SLOT_PREFIX + wire[-16:]
     slot = state.get_slot(slot_key)
@@ -163,7 +163,7 @@ async def _open_log(
     """Open the chat's crew log, as a turn does for a chat whose agent runs here."""
     from kiro_crew.crew_log import emit as crew_log_emit
     from kiro_crew.crew_log.session_tree_projection import root_depth
-    from kiro_crew.dashboard.chat_turn.crew_log_attribution import (
+    from kiro_crew.dashboard.chat_runner import (
         _crew_log_class,
         _crew_log_workspace,
         _slot_predecessor_store,
@@ -197,7 +197,7 @@ async def _open_log(
 async def _agent_for(asked: str) -> str:
     """The template the chat runs, when this gateway has it, else its default one."""
     from kiro_crew.config.loader import KiroCrewConfig
-    from kiro_crew.dashboard.chat_api.slot_create import (
+    from kiro_crew.dashboard.chat_handlers import (
         _default_template_stamp,
         _resolved_birth_bindings,
     )
@@ -215,7 +215,7 @@ async def _agent_for(asked: str) -> str:
 async def _set_mode(state: DashboardState, slot: Any, mode: str) -> None:
     """Give ``slot`` the approval mode the person set on the chat, and the sessions it opens after it."""
     from kiro_crew.dashboard.approval_inheritance import held_posture
-    from kiro_crew.dashboard.chat_api.slot_approval import apply_approval_mode
+    from kiro_crew.dashboard.chat_handlers import apply_approval_mode
 
     if held_posture(slot) == mode:
         return
@@ -254,8 +254,7 @@ async def _wake(state: DashboardState, slot: Any) -> None:
     returns, since a runtime still starting would turn it down.
     """
     from kiro_crew.config import live
-    from kiro_crew.dashboard.chat_turn.agent_started import _watch_agent_turns
-    from kiro_crew.dashboard.chat_turn.eager_spawn import schedule_eager_spawn
+    from kiro_crew.dashboard.chat_runner import _watch_agent_turns, schedule_eager_spawn
     from kiro_crew.dashboard.chat_utils import effective_session_key
     from kiro_crew.start_priority import StartPriority
 

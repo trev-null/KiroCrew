@@ -170,7 +170,7 @@ async def _run_write(fn: Callable[..., Any], *args: Any) -> web.Response | None:
 
 
 async def _owner(request: web.Request, operation: str) -> web.Response | None:
-    from kiro_crew.dashboard.handlers._shared_access import require_owner_dashboard_request
+    from kiro_crew.dashboard.handlers._shared import require_owner_dashboard_request
 
     return await require_owner_dashboard_request(request, operation)
 

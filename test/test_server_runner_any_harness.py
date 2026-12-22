@@ -145,7 +145,7 @@ async def test_a_fresh_runner_runtime_writes_its_relay_key_to_a_window_of_its_ow
 
     from kiro_crew import agent_scratch
     from kiro_crew.acp import runtime as runtime_mod
-    from kiro_crew.acp.runtime_remote_engine import set_remote_engine
+    from kiro_crew.acp.remote_engine import set_remote_engine
 
     home = tmp_path / "home"
     home.mkdir()

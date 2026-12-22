@@ -5,10 +5,8 @@ harness on the runner (:mod:`kiro_crew.private_servers.runner_session`). Its
 runtime here keeps everything around the harness -- the session, its frames, the
 transcript, the dashboard -- and starts, in place of the harness binary, the
 loopback pipe client that the runtime's :class:`RunnerSessionRelay` carries to
-the runner. ``self._remote_engine`` is that relay, set before the spawn by the
+the runner. ``runtime._remote_engine`` is that relay, set before the spawn by the
 start path (``providers.acp_runtime_start``); unset, the argv is the harness's own.
-
-Instance fields read: ``_remote_engine``.
 """
 
 from __future__ import annotations
@@ -30,14 +28,14 @@ def set_remote_engine(runtime: Any, relay: Any) -> None:
 
 
 async def remote_engine_argv(
-    self: "AcpRuntime", argv: list[str], private_dir: Path | None
+    runtime: "AcpRuntime", argv: list[str], private_dir: Path | None
 ) -> list[str]:
     """The argv to start: the pipe client when the engine is remote, else ``argv``.
 
     ``private_dir`` is this process's private-state directory, the one the spawn
     mounts for it alone, where the relay token is written.
     """
-    relay = getattr(self, "_remote_engine", None)
+    relay = getattr(runtime, "_remote_engine", None)
     if relay is None:
         return argv
     if private_dir is None:

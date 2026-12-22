@@ -1104,7 +1104,7 @@ export type {
   SessionEnvironmentWorkspace,
   SessionEnvironmentStartStage,
   SlotEnvironment,
-} from './client/sessionEnvironmentTypes'
+} from './sessionEnvironmentTypes'
 
 /**
  * A non-2xx this endpoint's caller handles itself, identified by the denial it
