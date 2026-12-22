@@ -109,7 +109,7 @@ ROUTES: Final[dict[tuple[str, str], RouteAccess]] = {
     ("POST", "/api/aws-access"): RouteAccess("aws.access.confirm", UNSTABLE),
     # Strict internal paths: the ``runner_targets`` and ``runner_run`` tools' gateway
     # legs, called with the internal secret for an attested session, while the
-    # runner_pools preview is on (handlers/private_server_runners.py).
+    # Session Environments preview is on (handlers/private_server_runners.py).
     ("POST", "/api/private-servers/runner-targets"): RouteAccess(
         "private_servers.runner_targets", PREVIEW
     ),
@@ -728,15 +728,6 @@ ROUTES: Final[dict[tuple[str, str], RouteAccess]] = {
     ("POST", "/v1/crew/schedules/{schedule_id}/run"): RouteAccess(
         "crew_api.schedules.run", PREVIEW
     ),
-    # Runner pools and runner profiles (Session Environments developer preview).
-    # Owner dashboard gate (a Shared Crew teammate passes it); a personal runner
-    # profile is edited only by its author (dashboard/handlers/runner_pools.py).
-    # The action names are the handlers' own audit operation names.
-    ("GET", "/api/runners"): RouteAccess("runners.read", UNSTABLE),
-    ("PUT", "/api/runners/pools"): RouteAccess("runners.pools_write", UNSTABLE),
-    ("PUT", "/api/runners/profiles/{profile}"): RouteAccess("runners.profile_write", UNSTABLE),
-    ("DELETE", "/api/runners/profiles/{profile}"): RouteAccess("runners.profile_delete", UNSTABLE),
-    ("POST", "/api/runners/plan"): RouteAccess("runners.plan", UNSTABLE),
     # Connected computers, this computer's own side (feature preview). Owner dashboard
     # only (connected_computers/local_routes.py `_owner`); the action names are the
     # handlers' own audit operation names.

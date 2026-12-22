@@ -1,12 +1,12 @@
 /**
  * What the runner pool screens share: a runner's facts as a person reads them
- * (the server's `facts_label`), a lease's state as a badge, and a wait in
- * seconds as a short duration.
+ * (the server's `facts_label`), a lease's name and its state as a badge, and a
+ * wait in seconds as a short duration.
  */
 import { Badge } from '../Badge'
 import { fmtBytes, fmtElapsed } from '../../i18n/format'
 import { i18nT } from '../../i18n/t'
-import type { LeaseState, RunnerFacts } from '../types'
+import type { LeaseState, RunnerFacts, RunnerLease } from '../types'
 
 function osName(os: string): string {
   switch (os) {
@@ -42,6 +42,18 @@ export function seconds(value: number | null | undefined): string {
  */
 export function spacedBytes(bytes: number): string {
   return fmtBytes(bytes).replace(/(\d)(\p{L})/u, '$1\u00A0$2')
+}
+
+/** The label a gateway ties a borrowed runner to its chat with (`runner_run.label_for`): two hashes, not a name. */
+const BORROW_KEY = /^Borrowed by a chat [0-9a-f]{10}\.[0-9a-f]{8}$/
+
+/** A lease's own name, else what kind of work it is. A chat's lease has no name: its title stays on its owner's computer. */
+export function leaseTitle(lease: Pick<RunnerLease, 'label' | 'kind'>): string {
+  if (lease.label && !BORROW_KEY.test(lease.label)) return lease.label
+  switch (lease.kind) {
+    case 'aux': return i18nT('privateCrews.machines.kind_aux')
+    default: return i18nT('privateCrews.machines.kind_workspace')
+  }
 }
 
 const STATE_VARIANT: Record<LeaseState, 'ok' | 'err' | 'warn' | 'aim' | 'muted'> = {

@@ -91,15 +91,10 @@ def static_files(*suffixes: str) -> list[Path]:
 # -- serving -------------------------------------------------------------------
 
 
-def test_the_retired_crew_pages_are_no_portal_address() -> None:
-    assert not [p for p in portal.SPA_PATHS if p.startswith("/crews")]
-
-
 @pytest.mark.parametrize(
     "path",
     [
         "/",
-        "/machines",
         "/keys",
         "/admin/settings/sign_in",
         "/sign-in",
@@ -412,10 +407,6 @@ def test_every_element_the_entry_points_register_has_a_module() -> None:
         "kc-ghost-confetti",
         "kc-ghost-loader",
     } <= names
-    assert "kc-portal" not in names and "kc-ghost-splash" not in names
-    # The hosted Crews' elements are gone with them.
-    retired = {"kc-crew-list", "kc-crew-card", "kc-crew-create", "kc-share-dialog"}
-    assert not names & (retired | {"kc-status", "kc-kiro-key", "kc-settings-run-as"})
     for module in re.findall(r"from '\./(components/[a-z-]+\.js)'", embed):
         assert (STATIC / module).is_file(), module
 

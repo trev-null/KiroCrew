@@ -186,7 +186,7 @@ def test_a_remote_profile_finds_agent_harness_keys_and_the_kept_token(
     local = harness_profile.local_names(names)
     assert local["claude"] == [CLAUDE_CODE_OAUTH_TOKEN_ENV]
     assert local["deepseek"] == ["DEEPSEEK_API_KEY"]
-    assert local["kiro"] == []
+    assert "kiro" not in local
 
 
 @pytest.mark.asyncio

@@ -1428,12 +1428,11 @@ records (see `crew-log-emitter.md`).
 
 **Where it runs** — the child runs on the same kind of machine as its caller
 (`session_create_environment`). A caller bound to a session environment (a server's
-runner type or shared folder, a runner profile, a saved environment, a connected
+runner type or shared folder, a saved environment, a connected
 computer) gives the child a choice row of its own, written before the birth line and
 dropped if that write fails: the same choice, without what the caller itself was given
 (`lease`, `session`, `pool`, `server`, `folder`), so the child takes its own lease,
-workspace or folder session at its first message. A caller placed by a runner profile
-gives that profile, so the child is placed afresh by load. This differs from a
+workspace or folder session at its first message. This differs from a
 `spawn_run` subagent, which works inside its parent's workspace. A placement that
 cannot be read refuses the create (`environment_unavailable`, 409, a dry run too);
 it never falls back to the gateway machine. The reply names it as `environment`, and

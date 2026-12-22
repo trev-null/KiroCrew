@@ -4,7 +4,6 @@ sealed ``vault:`` secrets, saving and reverting a section, and the lockout guard
 from __future__ import annotations
 
 import copy
-import logging
 import sqlite3
 from pathlib import Path
 
@@ -70,13 +69,13 @@ def test_a_database_from_a_newer_server_is_refused(home: Path) -> None:
         Store.open(home)
 
 
-def test_the_first_step_creates_every_table(home: Path) -> None:
+def test_a_new_database_has_every_table(home: Path) -> None:
     assert len(store_module.MIGRATIONS) == SCHEMA_VERSION
     store = Store.open(home)
     try:
         tables = {r["name"] for r in store._all("SELECT name FROM sqlite_master")}
         assert {"settings", "vault", "local_accounts", "password_links"} <= tables
-        assert {"member_credentials", "leader_leases", "runner_work"} <= tables
+        assert {"leader_leases", "runner_work", "runner_leases", "folders"} <= tables
         version = store._one("SELECT value FROM meta WHERE key = 'schema'")
         assert version is not None and version["value"] == str(SCHEMA_VERSION)
     finally:
@@ -96,13 +95,6 @@ def test_a_saved_section_replaces_only_its_own_keys() -> None:
     assert source == raw_config()
 
 
-def test_a_section_this_server_no_longer_has_is_never_merged() -> None:
-    """A hosted-Crews section saved before the upgrade stays in the database, unread."""
-    source = raw_config()
-    saved = {"limits": {"crews_per_member": 9}, "sandboxes": {"profiles": []}}
-    assert merged_raw(source, saved) == source
-
-
 def test_the_file_applies_until_a_section_is_saved(home: Path) -> None:
     settings, store = settings_for(home)
     view = settings.view("sign_in")
@@ -115,29 +107,6 @@ def test_the_file_applies_until_a_section_is_saved(home: Path) -> None:
     settings.revert("sign_in")
     assert settings.view("sign_in")["source"] == "file"
     assert settings.effective().auth.session_hours != 5
-
-
-def test_a_retired_section_saved_before_the_upgrade_still_loads(
-    home: Path, caplog: pytest.LogCaptureFixture
-) -> None:
-    """Old saved docs and old server.json keys load: ignored, never a ConfigError."""
-    raw = raw_config(
-        crew_domain="crews.corp.example",
-        region="us-east-1",
-        sandboxes={"profiles": [{"id": "std", "backend": "runner", "image": "crew:1"}]},
-        limits={"crews_per_member": 3},
-        run_as={"default": "owner"},
-        branding={"product_name": "Acme Crews", "accent_color": "#336699"},
-    )
-    with caplog.at_level(logging.WARNING, logger="kiro_crew.private_crews.config"):
-        settings, store = settings_for(home, raw)
-    assert "does not host Crews" in caplog.text
-    assert "has no custom branding" in caplog.text
-    store.save_section("limits", {"crews_per_member": 9}, "m-admin")
-    store.save_section("sandboxes", {"profiles": []}, "m-admin")
-    store.save_section("run_as", {"default": "person"}, "m-admin")
-    store.save_section("branding", {"accent_color": "not a colour"}, "m-admin")
-    assert settings.effective().public_url == raw["public_url"]
 
 
 def test_a_bootstrap_key_cannot_be_saved_through_a_section(home: Path) -> None:

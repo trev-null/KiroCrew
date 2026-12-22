@@ -10,7 +10,7 @@ import { createTestStore } from '../test/helpers'
 import { portalApi } from './api'
 import { PortalApp } from './PortalApp'
 import { seedGatewayReads } from './queryClient'
-import { factsLabel, waitingReason } from './pools/poolModel'
+import { factsLabel, leaseTitle, waitingReason } from './pools/poolModel'
 import type { MetricsSnapshot, Pool, RunnerLease, ServerInfo } from './types'
 
 const NOW = 1_800_000_000
@@ -71,6 +71,12 @@ describe('runner pools in the portal', () => {
     expect(factsLabel(MAC)).toBe('arm64 · macOS 15')
     expect(factsLabel({ arch: 'x86_64', os: 'linux', gpu: 2 })).toBe('x86_64 · Linux · GPU: 2')
     expect(factsLabel(null)).toBe('')
+  })
+
+  it('names a lease by its label, or by its kind when it has none a person can read', () => {
+    expect(leaseTitle({ kind: 'workspace', label: 'Session Plan the launch' })).toBe('Session Plan the launch')
+    expect(leaseTitle({ kind: 'workspace', label: '' })).toBe('Chat workspace')
+    expect(leaseTitle({ kind: 'aux', label: 'Borrowed by a chat 33f2f27104.0a1b2c3d' })).toBe('Borrowed runner')
   })
 
   it('says why a lease waits, by pool name, and keeps any other detail as it came', () => {
@@ -153,8 +159,8 @@ describe('runner pools in the portal', () => {
         return HttpResponse.json({ pool: admin })
       }),
     )
-    const view = renderPortal('/admin/pools')
-    // The old Pools address lands on the Runners page, whose pools sit below its static runners.
+    const view = renderPortal('/admin/runners#pools')
+    // `#pools` lands on the Runners page, whose pools sit below its static runners.
     expect(await screen.findByTestId('runners-page')).toBeVisible()
     const panel = await screen.findByTestId('pool-panel')
     expect(panel).toHaveTextContent('Autoscaled 1–8')

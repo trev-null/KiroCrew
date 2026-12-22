@@ -2,7 +2,7 @@
 
 The composer's environment picker (``SessionEnvironmentChip``) lists "This
 machine", the saved Session Environments, and, while runner pools are on
-(:mod:`kiro_crew.runner_pools.flag`, Session Environments' switches), one row per pool the person
+(:mod:`kiro_crew.private_servers.flag`, Session Environments' switches), one row per pool the person
 may use on each connected server, read live with their member token
 (:func:`.pool_client.list_compute`).
 
@@ -57,17 +57,21 @@ def _int(value: Any) -> Optional[int]:
 
 
 def _machines(pool: dict[str, Any]) -> str:
-    """The pool's kinds of machine: ``arm64 · macOS 15`` for one, else the first and a count."""
+    """The pool's machines: every fact when they are alike, else each architecture and OS.
+
+    ``arm64 · macOS 15 · 10 CPU · 32 GB`` for one kind;
+    ``arm64 · macOS, x86_64 · Linux`` for several.
+    """
+    from kiro_crew.private_crews.pools.model import facts_label
+
     raw = pool.get("targets")
-    kinds = (
-        [facts_text(t.get("facts")) for t in raw if isinstance(t, dict)]
-        if isinstance(raw, list)
-        else []
-    )
-    kinds = [k for k in dict.fromkeys(kinds) if k != "unknown"]
-    if not kinds:
-        return ""
-    return kinds[0] if len(kinds) == 1 else f"{kinds[0]} +{len(kinds) - 1}"
+    facts = [t.get("facts") for t in raw if isinstance(t, dict)] if isinstance(raw, list) else []
+    known = [f for f in facts if isinstance(f, dict)]
+    full = [k for k in dict.fromkeys(facts_text(f) for f in known) if k != "unknown"]
+    if len(full) <= 1:
+        return "".join(full)
+    kinds = dict.fromkeys(facts_label({"os": f.get("os"), "arch": f.get("arch")}) for f in known)
+    return ", ".join(k for k in kinds if k)
 
 
 def pool_row(server: dict[str, str], pool: dict[str, Any]) -> Optional[dict[str, object]]:
@@ -121,7 +125,7 @@ async def picker_rows() -> list[dict[str, object]]:
     """
     from kiro_crew.edition_locks import local_enable_locked
     from kiro_crew.private_servers import store
-    from kiro_crew.runner_pools.flag import runner_pools_enabled
+    from kiro_crew.private_servers.flag import runner_pools_enabled
 
     if local_enable_locked("tunnel") or not runner_pools_enabled():
         return []

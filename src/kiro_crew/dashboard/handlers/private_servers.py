@@ -272,7 +272,7 @@ async def api_private_servers_connect(request: web.Request) -> web.Response:
         "code_challenge": flow.challenge,
         "code_challenge_method": "S256",
     }
-    # The server shows it beside the token; a server older than it ignores it.
+    # The server shows it beside the token.
     platform = _client_platform()
     if platform:
         fields["platform"] = platform

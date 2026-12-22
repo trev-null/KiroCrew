@@ -6,10 +6,11 @@
 * ``pool_tokens``: an admin-minted ``enroll`` token (reusable, expiring,
   revocable) that registers runners into one pool, or a ``scale`` token an
   autoscaler reads the pool's demand with. Stored as digests.
-* ``runner_leases``: one request for a runner: a ``workspace`` (a
-  chat) or an ``aux`` lease (a step an agent borrows a runner for), from
-  ``waiting`` to ``ended`` or ``failed``. ``crew`` is the kind the retired
-  hosted Crews leased with: no request makes one, and old rows keep it.
+* ``runner_leases``: one request for a runner: a ``workspace`` (a chat) or an
+  ``aux`` lease (a step an agent borrows a runner for), from
+  ``waiting`` to ``ended`` or ``failed``. ``balance`` marks one asked through a
+  compute group: it is placed where the most capacity is free
+  (``placement.plan_balanced``), then and at every later try by the sweep.
 * ``lease_waits``: how long each placed lease waited, for the typical wait a
   picker shows and the metrics export.
 
@@ -67,17 +68,6 @@ CREATE TABLE IF NOT EXISTS pool_tokens (
     uses INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS pool_tokens_pool ON pool_tokens (pool_id, kind);
-ALTER TABLE runners ADD COLUMN pool_id TEXT NOT NULL DEFAULT '';
-ALTER TABLE runners ADD COLUMN facts_json TEXT NOT NULL DEFAULT '{}';
-ALTER TABLE runners ADD COLUMN token_id TEXT NOT NULL DEFAULT '';
-ALTER TABLE runners ADD COLUMN prev_digest TEXT NOT NULL DEFAULT '';
-ALTER TABLE runners ADD COLUMN prev_until REAL NOT NULL DEFAULT 0;
-ALTER TABLE runners ADD COLUMN rotated_at REAL NOT NULL DEFAULT 0;
-ALTER TABLE runners ADD COLUMN draining INTEGER NOT NULL DEFAULT 0;
-ALTER TABLE runners ADD COLUMN ephemeral INTEGER NOT NULL DEFAULT 0;
-ALTER TABLE crews ADD COLUMN folder TEXT NOT NULL DEFAULT '';
-CREATE INDEX IF NOT EXISTS runners_pool ON runners (pool_id);
-CREATE INDEX IF NOT EXISTS runners_prev_digest ON runners (prev_digest);
 CREATE TABLE IF NOT EXISTS runner_leases (
     id TEXT PRIMARY KEY,
     kind TEXT NOT NULL,
@@ -86,7 +76,6 @@ CREATE TABLE IF NOT EXISTS runner_leases (
     pools_json TEXT NOT NULL DEFAULT '[]',
     requires_json TEXT NOT NULL DEFAULT '{}',
     class_key TEXT NOT NULL DEFAULT 'any',
-    crew_id TEXT NOT NULL DEFAULT '',
     parent_id TEXT NOT NULL DEFAULT '',
     label TEXT NOT NULL DEFAULT '',
     runner_id TEXT NOT NULL DEFAULT '',
@@ -102,7 +91,8 @@ CREATE TABLE IF NOT EXISTS runner_leases (
     ended_at REAL NOT NULL DEFAULT 0,
     end_reason TEXT NOT NULL DEFAULT '',
     snapshot_id TEXT NOT NULL DEFAULT '',
-    parked_until REAL NOT NULL DEFAULT 0
+    parked_until REAL NOT NULL DEFAULT 0,
+    balance INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS runner_leases_state ON runner_leases (state, pool_id);
 CREATE INDEX IF NOT EXISTS runner_leases_owner ON runner_leases (owner_id, state);
@@ -147,22 +137,15 @@ CREATE TABLE IF NOT EXISTS lease_execs (
 );
 CREATE INDEX IF NOT EXISTS lease_execs_lease ON lease_execs (lease_id, created_at);
 """
-#: Schema step 16: no gateway kept the secret of a lease made before secrets were
-#: checked, so those leases drop theirs and stay open to their owner alone.
-LEASE_SECRETS_SCHEMA = """
-UPDATE runner_leases SET exec_digest = '';
-"""
-
 TOKEN_ENROLL = "enroll"
 TOKEN_SCALE = "scale"
 TOKEN_KINDS = (TOKEN_ENROLL, TOKEN_SCALE)
 #: Live tokens one pool may hold of each kind.
 MAX_POOL_TOKENS = 16
 
-LEASE_CREW = "crew"
 LEASE_WORKSPACE = "workspace"
 LEASE_AUX = "aux"
-LEASE_KINDS = (LEASE_CREW, LEASE_WORKSPACE, LEASE_AUX)
+LEASE_KINDS = (LEASE_WORKSPACE, LEASE_AUX)
 
 LEASE_WAITING = "waiting"
 LEASE_STARTING = "starting"
@@ -285,7 +268,6 @@ class RunnerLease:
     pools: tuple[str, ...]
     requires: dict[str, Any] = field(compare=False)
     class_key: str = "any"
-    crew_id: str = ""
     parent_id: str = ""
     label: str = ""
     runner_id: str = ""
@@ -324,7 +306,6 @@ class RunnerLease:
             "pool_id": self.pool_id or None,
             "pools": list(self.pools),
             "requires": self.requires,
-            "crew_id": self.crew_id or None,
             "parent_id": self.parent_id or None,
             "label": self.label,
             "runner_id": self.runner_id or None,
@@ -380,7 +361,6 @@ def _lease(row: sqlite3.Row) -> RunnerLease:
         pools=tuple(str(x) for x in _loads(row["pools_json"], [])),
         requires=_loads(row["requires_json"], {}),
         class_key=row["class_key"],
-        crew_id=row["crew_id"],
         parent_id=row["parent_id"],
         label=row["label"],
         runner_id=row["runner_id"],
@@ -744,7 +724,6 @@ class PoolRecords:
         pools: tuple[str, ...],
         requires: dict[str, Any],
         class_key: str,
-        crew_id: str = "",
         parent_id: str = "",
         label: str = "",
         hold_minutes: int = 0,
@@ -756,9 +735,9 @@ class PoolRecords:
         now = self.clock()
         self._run(
             "INSERT INTO runner_leases (id, kind, owner_id, pools_json, requires_json, class_key,"
-            " crew_id, parent_id, label, state, hold_minutes, idle_minutes, exec_digest,"
+            " parent_id, label, state, hold_minutes, idle_minutes, exec_digest,"
             " requested_at, last_active_at, balance)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 lease_id,
                 kind,
@@ -766,7 +745,6 @@ class PoolRecords:
                 json.dumps(list(pools)),
                 json.dumps(requires, sort_keys=True),
                 class_key,
-                crew_id,
                 parent_id,
                 label,
                 LEASE_WAITING,

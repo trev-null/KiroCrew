@@ -237,7 +237,7 @@ def _register_mcp_routes(app: web.Application) -> None:
     # session only. It answers only against an approval the permission gate recorded.
     app.router.add_post("/api/aws-access", _deferred("aws_access", "api_aws_access"))
     # The ``runner_targets`` and ``runner_run`` tools' gateway legs: strict internal,
-    # the caller's attested session only, while the runner_pools preview is on.
+    # the caller's attested session only, while Session Environments is on.
     app.router.add_post(
         "/api/private-servers/runner-targets",
         _deferred("private_server_runners", "api_runner_targets"),

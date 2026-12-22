@@ -196,8 +196,6 @@ async def test_the_runner_records_what_its_agent_reports(tmp_path: Path) -> None
         runner_id, token = await world.register("a", [])
         runner = world.store.runner(runner_id)
         assert runner is not None and runner.info == {"agent": {"engine": "none"}}
-        # A stale "crews" key an older agent left behind is dropped at the next poll.
-        world.store.runner_seen(runner_id, {"agent": {}, "crews": {"c-x": {}}})
         await world.post(POLL_PATH, {"wait": 0, "info": {"engine": "docker"}}, token=token)
         runner = world.store.runner(runner_id)
         assert runner is not None and runner.info == {"agent": {"engine": "docker"}}
@@ -212,7 +210,7 @@ async def test_the_long_poll_wakes_when_work_is_queued(tmp_path: Path) -> None:
         world.queue_work(runner_id)
         status, answer = await asyncio.wait_for(poll, timeout=FALLBACK_TIMEOUT_SECS)
         assert status == 200
-        assert [(w["crew_id"], w["action"]) for w in answer["work"]] == [(LEASE, ACTION_LEASE_END)]
+        assert [(w["lease_id"], w["action"]) for w in answer["work"]] == [(LEASE, ACTION_LEASE_END)]
 
 
 async def test_a_report_finishes_work(tmp_path: Path) -> None:

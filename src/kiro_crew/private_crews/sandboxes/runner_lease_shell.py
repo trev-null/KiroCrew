@@ -89,7 +89,7 @@ class LeaseShell:
             code, out = await self._engine(
                 "inspect", "--format", "{{.State.Running}}", self.container
             )
-            if code == 0 and out == "true" and await self._mounts(source, secrets):
+            if code == 0 and out == "true":
                 return
             if code == 0:
                 await self._engine("rm", "-f", self.container)
@@ -124,17 +124,6 @@ class LeaseShell:
             )
             if code != 0:
                 raise SandboxError(f"could not start the lease's container: {out[-200:]}")
-
-    async def _mounts(self, source: str, secrets: str) -> bool:
-        """Whether the running container has both folders: one an older runner started may not."""
-        code, out = await self._engine(
-            "inspect", "--format", "{{json .HostConfig.Binds}}", self.container
-        )
-        return (
-            code == 0
-            and f'"{source}:{CONTAINER_WORKDIR}' in out
-            and f'"{secrets}:{CONTAINER_SECRETS}:ro' in out
-        )
 
     def argv(self, argv: list[str], env: Optional[dict[str, str]] = None) -> list[str]:
         """``argv`` as it starts inside the lease, with ``env`` added to its environment."""

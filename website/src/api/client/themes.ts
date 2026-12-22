@@ -22,7 +22,7 @@ export function createThemesEndpoints({ get, post, put, del, j, jfetch: fetch, s
       desktop_launcher?: boolean
       /** `dashboard.remote_editor`, each value the schema refuses already read as "". */
       remote_editor?: { editor?: string; host?: string }
-      /** `dashboard.white_label`, read through `readWhiteLabel`; absent on an older gateway. */
+      /** `dashboard.white_label`, read through `readWhiteLabel`. */
       white_label?: WhiteLabelWire
     }>,
   }

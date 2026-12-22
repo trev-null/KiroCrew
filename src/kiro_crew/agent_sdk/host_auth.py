@@ -1046,13 +1046,14 @@ def declaration_for(backend: str) -> AgentAuthDeclaration:
 def server_sign_in_env() -> Dict[str, Tuple[str, ...]]:
     """Each harness's :attr:`~AgentAuthDeclaration.server_credential_env`, by stored id.
 
-    Only harnesses that declare one. What a Private Shared Crews server suggests a
+    Only harnesses that declare one, and not the removed Kiro CLI, whose chats run
+    on ``kas``. What a Private Shared Crews server suggests a
     member keeps, and what this computer looks for to send one.
     """
     return {
         backend_to_stored(d.backend): d.server_credential_env
         for d in AGENT_AUTH_DECLARATIONS
-        if d.server_credential_env
+        if d.server_credential_env and d.backend != ACP_BACKEND_KIRO
     }
 
 

@@ -5,8 +5,6 @@ Spec: ``docs/system-specs/modules/private-crews.md``, Runner pools.
 
 from __future__ import annotations
 
-import subprocess
-import sys
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -20,7 +18,6 @@ from kiro_crew.private_crews.sandboxes import lease_kas_engine
 from kiro_crew.private_crews.sandboxes.base import SandboxError
 from kiro_crew.private_crews.sandboxes.runner_lease_shell import LeaseShell
 from kiro_crew.private_crews.sandboxes.session_host import SessionHost, _Session, harness_argv
-from kiro_crew.testing.wait import FALLBACK_TIMEOUT_SECS
 
 _BUNDLE = SimpleNamespace(node_bin=Path("/e/node"), acp_server=Path("/e/acp-server.js"))
 
@@ -47,13 +44,10 @@ def test_a_lease_on_the_runner_runs_the_runners_engine(
     assert "kiro-cli" not in " ".join(argv)
 
 
-def test_kiro_cli_serves_only_where_there_is_no_engine(
+def test_a_runner_with_no_engine_and_no_download_says_so(
     no_install: None, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(kas_bundle, "installed_bundle", lambda: None)
-    monkeypatch.setattr(lease_kas_engine.shutil, "which", lambda *_a, **_k: "/old/kiro-cli")
-    assert lease_kas_engine.engine_argv() == ["/old/kiro-cli", "acp"]
-    monkeypatch.setattr(lease_kas_engine.shutil, "which", lambda *_a, **_k: None)
     with pytest.raises(SandboxError, match="no network"):
         lease_kas_engine.engine_argv()
 
@@ -62,25 +56,6 @@ def test_a_container_lease_asks_the_images_own_kiro_crew() -> None:
     argv = harness_argv("kas", in_container=True)
     assert argv[:3] == ["python3", "-I", "-c"]
     compile(argv[3], "start", "exec")
-
-
-@pytest.mark.skipif(sys.platform == "win32", reason="a lease container is Linux")
-def test_an_image_without_the_engine_module_runs_its_kiro_cli(tmp_path: Path) -> None:
-    kiro_cli = tmp_path / "kiro-cli"
-    kiro_cli.write_text('#!/bin/sh\necho "ran $1"\n', encoding="utf-8")
-    kiro_cli.chmod(0o755)
-    # No site-packages (-S): a python that has no Kiro Crew at all.
-    start = lease_kas_engine.container_argv()[3]
-    done = subprocess.run(
-        [sys.executable, "-I", "-S", "-c", start],
-        env={"PATH": f"{tmp_path}:/usr/bin:/bin"},
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        timeout=FALLBACK_TIMEOUT_SECS,
-        check=False,
-    )
-    assert done.stdout == "ran acp\n", done.stderr
 
 
 @pytest.mark.asyncio
@@ -110,24 +85,17 @@ async def test_the_engines_token_request_never_reaches_a_client(tmp_path: Path) 
 
 
 @pytest.mark.asyncio
-async def test_a_kiro_sign_in_serves_both_of_its_ids(tmp_path: Path) -> None:
+async def test_a_kiro_sign_in_is_kept_under_the_engine_a_chat_runs(tmp_path: Path) -> None:
+    suggested = harness_profiles.suggested()
+    assert "kiro" not in suggested
+    assert suggested["kas"] == ["KIRO_API_KEY"]
     async with world(tmp_path) as w:
         status, body, _ = await w.ada.request(
-            "PUT",
-            "/api/v1/me/harness-profile/kiro",
-            json_body={"env": {"KIRO_API_KEY": "key-under-kiro"}},
+            "PUT", "/api/v1/me/harness-profile/kas", json_body={"env": {"KIRO_API_KEY": "key"}}
         )
         assert status == 200, body
         ada = w.ctx.store.members_by_email("ada@corp.example")[0]
-        for harness in ("kiro", "kas"):
-            env = harness_profiles.env_for(w.ctx, ada.id, harness)
-            assert env == {"KIRO_API_KEY": "key-under-kiro"}
-        await w.ada.request(
-            "PUT",
-            "/api/v1/me/harness-profile/kas",
-            json_body={"env": {"KIRO_API_KEY": "key-under-kas"}},
-        )
-        assert harness_profiles.env_for(w.ctx, ada.id, "kas") == {"KIRO_API_KEY": "key-under-kas"}
+        assert harness_profiles.env_for(w.ctx, ada.id, "kas") == {"KIRO_API_KEY": "key"}
         assert harness_profiles.env_for(w.ctx, ada.id, "claude") is None
 
 

@@ -14,7 +14,7 @@ this module is their HTTP face:
 * ``POST /admin/settings/sign_in/test``: try a provider before saving it, by
   fetching its OpenID Connect discovery document or its SAML metadata.
 * ``/admin/settings/users``: local accounts. Creating one or resetting its
-  password answers a one-time link (``<public_url>/#/set-password?token=...``,
+  password answers a one-time link (``<public_url>/set-password#token=...``,
   72 hours) for the admin to hand over; the server never chooses or shows a
   password.
 
@@ -293,7 +293,7 @@ async def test_provider(request: web.Request) -> web.Response:
 
 def _link(ctx: ServerContext, token: str) -> dict[str, Any]:
     return {
-        "link": f"{ctx.config.public_url}/#/set-password?token={token}",
+        "link": f"{ctx.config.public_url}/set-password#token={token}",
         "expires_at": ctx.clock() + PASSWORD_LINK_SECONDS,
     }
 

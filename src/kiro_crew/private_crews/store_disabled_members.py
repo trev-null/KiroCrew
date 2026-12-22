@@ -1,7 +1,7 @@
 """What the store keeps, and forgets, of a member an admin disabled.
 
 Mixed into :class:`~kiro_crew.private_crews.store.Store`. ``members.disabled_at``
-(schema step 20) is when the member was disabled, 0 while they are active. A member's
+is when the member was disabled, 0 while they are active. A member's
 harness sign-ins (:mod:`.store_harness_profiles`) and secrets
 (:mod:`.store_member_secrets`) stay for :data:`KEPT_SECONDS`, so a member disabled by
 mistake loses nothing, and are deleted after that.
@@ -14,12 +14,6 @@ from typing import TYPE_CHECKING, Any, Callable, Optional
 
 if TYPE_CHECKING:
     import sqlite3
-
-#: A member disabled before this step has the same days from the upgrade on.
-MEMBER_DISABLED_SCHEMA = """
-ALTER TABLE members ADD COLUMN disabled_at REAL NOT NULL DEFAULT 0;
-UPDATE members SET disabled_at = CAST(strftime('%s', 'now') AS REAL) WHERE status = 'disabled';
-"""
 
 #: How long a disabled member's sign-ins and secrets are kept.
 KEPT_SECONDS = 7 * 86400.0
@@ -44,7 +38,7 @@ class DisabledMemberRecords:
         """Whether ``action`` was queued for the lease on ``member_id``'s account since."""
         rows = self._all(
             "SELECT payload_json FROM runner_work"
-            " WHERE crew_id = ? AND action = ? AND created_at >= ?",
+            " WHERE lease_id = ? AND action = ? AND created_at >= ?",
             (lease_id, action, since),
         )
         return any(json.loads(r["payload_json"]).get("member") == member_id for r in rows)
@@ -65,4 +59,4 @@ class DisabledMemberRecords:
         return sorted(forgotten)
 
 
-__all__ = ["DisabledMemberRecords", "KEPT_SECONDS", "MEMBER_DISABLED_SCHEMA"]
+__all__ = ["DisabledMemberRecords", "KEPT_SECONDS"]

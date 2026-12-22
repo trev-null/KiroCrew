@@ -105,7 +105,7 @@ async def picker_rows() -> list[dict[str, object]]:
     """Every connected server's folders the person may open, under the pools' gates."""
     from kiro_crew.edition_locks import local_enable_locked
     from kiro_crew.private_servers import store
-    from kiro_crew.runner_pools.flag import runner_pools_enabled
+    from kiro_crew.private_servers.flag import runner_pools_enabled
 
     if local_enable_locked("tunnel") or not runner_pools_enabled():
         return []

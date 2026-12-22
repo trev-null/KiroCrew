@@ -23,8 +23,6 @@ from private_crews_pool_helpers import (
     world,
 )
 
-from kiro_crew.private_crews import store as store_module
-from kiro_crew.private_crews.store_folders import FOLDER_KIND_SCHEMA
 from kiro_crew.private_servers import session_host_contract as contract
 from kiro_crew.testing.wait import FALLBACK_TIMEOUT_SECS, async_wait_until
 
@@ -558,50 +556,3 @@ async def test_a_shared_session_is_its_own_kind_and_holds_one_chat(tmp_path: Pat
     assert actions == {
         f"shared_session.{v}" for v in ("create", "lease", "rename", "turn", "delete")
     }
-
-
-def test_a_chat_shared_before_the_kinds_becomes_a_shared_session(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """The upgrade tells the one-chat folders of shared chats from real folders."""
-    step = store_module.MIGRATIONS.index(FOLDER_KIND_SCHEMA)
-    with monkeypatch.context() as old:
-        old.setattr(store_module, "MIGRATIONS", store_module.MIGRATIONS[:step])
-        old.setattr(store_module, "SCHEMA_VERSION", step)
-        store = store_module.Store.open(tmp_path)
-        long = "A chat title longer than the sixty-four characters a folder name may hold"
-        rows = {
-            # A chat shared on its own: its session is the owner's, made with it.
-            "f-chat": (long[:64], [(long, "m-1", 1001)]),
-            # Folders: empty, a chat of another name, a later chat, someone else's, several.
-            "f-empty": ("Site", []),
-            "f-named": ("Site", [("Fix the header", "m-1", 1001)]),
-            "f-later": ("Site", [("Site", "m-1", 9000)]),
-            "f-other": ("Site", [("Site", "m-2", 1001)]),
-            "f-many": ("Site", [("Site", "m-1", 1001), ("Site", "m-1", 1002)]),
-        }
-        for member in ("m-1", "m-2"):
-            store._run(
-                "INSERT INTO members (id, provider, issuer, subject, created_at, last_seen_at)"
-                " VALUES (?, 'dev', '', ?, 1, 1)",
-                (member, member),
-            )
-        for folder_id, (name, sessions) in rows.items():
-            store._run(
-                "INSERT INTO folders (id, name, owner_id, pool_id, created_at, updated_at)"
-                " VALUES (?, ?, 'm-1', 'p-1', 1000, 1000)",
-                (folder_id, name),
-            )
-            for i, (title, by, at) in enumerate(sessions):
-                store._run(
-                    "INSERT INTO folder_sessions (id, folder_id, title, created_by, created_at,"
-                    " last_active_at) VALUES (?, ?, ?, ?, ?, ?)",
-                    (f"{folder_id}-{i}", folder_id, title, by, at, at),
-                )
-        store.close()
-    store = store_module.Store.open(tmp_path)
-    try:
-        kinds = {f.id: f.kind for f in store.all_folders()}
-    finally:
-        store.close()
-    assert kinds == {k: "session" if k == "f-chat" else "folder" for k in rows}

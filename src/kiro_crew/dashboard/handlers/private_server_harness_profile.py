@@ -139,7 +139,7 @@ async def api_server_pools(request: web.Request) -> web.Response:
     import asyncio
 
     from kiro_crew.private_servers import client, pool_choices
-    from kiro_crew.runner_pools.flag import runner_pools_enabled
+    from kiro_crew.private_servers.flag import runner_pools_enabled
 
     row, _token, refused = await _signed_in(request, "private_servers.pools.read")
     if refused is not None or row is None:

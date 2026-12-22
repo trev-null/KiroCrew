@@ -271,7 +271,7 @@ async def test_a_local_account_signs_in_with_a_one_time_link(tmp_path: Path) -> 
         assert made["account"]["has_password"] is False
         assert ctx.store.member(made["account"]["member_id"]).last_seen_at == 0
         token = made["link"].split("token=", 1)[1]
-        assert made["link"].startswith(PUBLIC_URL + "/#/set-password?token=")
+        assert made["link"].startswith(PUBLIC_URL + "/set-password#token=")
         person = Browser(client)
         status, who, _ = await person.post("/auth/password/link", {"token": token})
         assert status == 200 and who == {

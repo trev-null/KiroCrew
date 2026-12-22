@@ -27,7 +27,7 @@ logger = logging.getLogger("kiro_crew.dashboard.session_control")
 
 #: The placement keys a new session keeps. The others (``lease``, ``session``,
 #: ``server``, ``folder``, ``pool``) name what the source chat itself was given.
-_KEPT_PLACEMENT = ("person", "label")
+_KEPT_PLACEMENT = ("label",)
 
 
 class NewEnvironment(NamedTuple):
@@ -60,8 +60,6 @@ def _forked_from(provider: str, row: dict[str, str]) -> str:
 
 def _environment_like(source_key: str, fork_sandbox: bool = False) -> NewEnvironment | None:
     """The environment a new session opened from *source_key* takes; None for local."""
-    from kiro_crew.coder.session_launch import RUNNER_PROFILE_PROVIDER_ID
-
     choices = _choices()
     resolved = choices.resolve_choice(source_key)
     if resolved is None:
@@ -73,10 +71,6 @@ def _environment_like(source_key: str, fork_sandbox: bool = False) -> NewEnviron
     placement = {k: row[k] for k in _KEPT_PLACEMENT if row.get(k)}
     if fork_sandbox:
         placement["fork_from"] = _forked_from(provider, row)
-    if row.get("runner_profile"):
-        # Placed on one runner of a pool: the child is placed afresh by the same
-        # runner profile, by the pool's load when it starts.
-        profile, provider = row["runner_profile"], RUNNER_PROFILE_PROVIDER_ID
     return NewEnvironment(profile, provider, placement)
 
 

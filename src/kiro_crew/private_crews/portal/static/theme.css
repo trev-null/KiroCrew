@@ -9,9 +9,8 @@
  * dashboard's stock Kiro palette (`kiro-light` / `kiro-dark` in
  * website/src/styles/theme-palettes.css), light or dark with the system.
  *
- * The older `--kc-*` names still work, and a `--kc-*` name wins over the
- * dashboard name it aliases: it names only these elements, so a host page can
- * keep a generic `--bg` of its own and still give the portal a different one.
+ * A `--kc-*` name wins over the dashboard name it stands for: it names only
+ * these elements, so a host page can keep a generic `--bg` of its own and still give the portal a different one.
  * The rest of the surface (radii, spacing, widths, `--kc-backdrop`) has no
  * dashboard token and stays `--kc-*` only.
  *

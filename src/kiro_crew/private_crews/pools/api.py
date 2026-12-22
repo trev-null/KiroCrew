@@ -44,7 +44,6 @@ from kiro_crew.private_crews.pools import (
     compute_groups,
     model,
     session_channel,
-    streams,
 )
 from kiro_crew.private_crews.pools.cloud_sandboxes import TOKEN_NAME_PREFIX as CLOUD_TOKEN_PREFIX
 from kiro_crew.private_crews.pools.lease_access import SECRET_PARAMETER, lease_opened, owned_lease
@@ -1066,8 +1065,7 @@ ROUTES: list[Route] = [
         "Ask for a runner: a workspace for a chat, or one an agent borrows for a step",
         description=(
             "exec_secret is shown once: the caller keeps it and sends it as"
-            f" {LEASE_SECRET_HEADER} to work in the lease (commands, files, streams,"
-            " sessions). 409 unsatisfiable names what no runner in the pools has."
+            f" {LEASE_SECRET_HEADER} to work in the lease (commands, files, sessions). 409 unsatisfiable names what no runner in the pools has."
             " With fork_from, 409 fork_unsupported when that lease's sandbox cannot be"
             " copied and fork_limit when it, the pool or you may have no more."
         ),
@@ -1147,20 +1145,6 @@ ROUTES: list[Route] = [
         status=204,
     ),
     *api_transfers.ROUTES,
-    Route(
-        "GET",
-        _LEASE_PATH + "/stream",
-        streams.owner_stream,
-        "streamLeaseCommand",
-        "Run one command in a workspace lease's folder with its stdin and stdout live",
-        description=(
-            'A WebSocket. Send {"command": ...} first; then binary frames carry a tag byte'
-            " (0 stdin, 4 stdin closed; 1 stdout, 2 stderr, 3 exit code) and data."
-        ),
-        tag="pools",
-        parameters=(SECRET_PARAMETER,),
-        extra={"responses": {"101": {"description": "Switched to a WebSocket."}}},
-    ),
     Route(
         "GET",
         _LEASE_PATH + "/session",

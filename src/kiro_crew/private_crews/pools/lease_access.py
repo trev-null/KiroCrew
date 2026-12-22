@@ -3,14 +3,12 @@
 ``POST /api/v1/leases`` answers the lease's secret (``pcs_lx_``) once, and the
 gateway that asked keeps it. A member token names the person; the secret names
 the gateway the lease belongs to. Everything that reaches inside the lease (a
-command and its output, files in and out, a stream, the session channel) takes
+command and its output, files in and out, the session channel) takes
 both, so a member token on its own opens none of its owner's running workspaces.
 
 Seeing, holding, resuming and ending a lease take no secret: the portal and an
-administrator do those. A lease with no digest was never handed out with a
-secret and keeps its other rule: a shared folder's, which the server asks for
-itself (``folders.admit_for`` says who opens it), and one from before schema step
-15, whose gateway was not keeping secrets yet.
+administrator do those. A shared folder's lease has no secret: the server asks for it
+itself, and ``folders.admit_for`` says who opens it.
 """
 
 from __future__ import annotations

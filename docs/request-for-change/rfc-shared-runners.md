@@ -4,7 +4,7 @@ status: draft
 author: kyonz
 created: 2026-12-22
 last-audited: 2026-12-22
-audited-at: a78bd50165
+audited-at: 1e9ac4afb6
 doc-pr: null
 implementation-prs: []
 tracking-issues: []
@@ -17,7 +17,7 @@ superseded-by: []
 - Status: `draft`. Acceptance requested from a maintainer. Nothing of this is on
   upstream main.
 - A complete reference implementation exists on a fork (`trev-null/KiroCrew`).
-  This document describes that code, read at the fork's `a78bd50165`, and cites it
+  This document describes that code, read at the fork's `1e9ac4afb6`, and cites it
   by module and symbol. Section 9 says what has run for real, what has only run
   against stand-ins, and what is not built.
 - The design was written up after it was built. Accepting it does not accept the
@@ -347,7 +347,7 @@ Every use of a runner is a lease:
   they have one. Time the server itself was down does
   not count against anyone's hold or runner.
 - **A lease has a secret.** The server gives it once to the gateway that asked. A
-  command, file, stream or session on that lease needs it beside the member token,
+  command, file or session on that lease needs it beside the member token,
   so a stolen member token alone does not open running workspaces. A shared
   folder's lease has none and follows the folder's shares instead.
 
@@ -544,8 +544,7 @@ large addition for one feature, and the reason for open question 1.
 - [rfc-kiro-crew-drops-kiro-cli](rfc-kiro-crew-drops-kiro-cli.md) removes the Kiro
   CLI. A runner starts Kiro on Kiro Crew's own pinned engine
   (`sandboxes/lease_kas_engine.py`): the one in the lease's image, or the runner's
-  own, downloaded if missing. The code still falls back to the Kiro CLI in an image
-  that has it and no engine. That fallback should not land upstream.
+  own, downloaded if missing.
 
 ## 7. Backward compatibility
 
@@ -554,7 +553,8 @@ gateway with no connected server runs none of the client.
 
 A server and its clients can be different versions, so the session channel and the
 lease API become a contract from the first release that ships them. The
-server's database is new, has no upstream users and should land as one schema.
+server's database starts as one schema, with no upgrade steps. Any other schema
+number is refused.
 
 ## 8. Security considerations
 

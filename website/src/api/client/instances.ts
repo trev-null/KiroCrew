@@ -193,8 +193,6 @@ export interface PrivateServer {
 export interface PrivateServerInfo {
   url: string
   productName: string
-  accentColor: string | null
-  logoUrl: string | null
   providers: string[]
 }
 
@@ -217,7 +215,7 @@ export interface PrivateServerPerson { id: string; name: string; email: string }
 /** A shared folder on a private server (`GET /api/private-servers/{id}/folders`). */
 export interface PrivateServerFolder {
   id: string
-  /** `session`: one chat shared on its own, which is `session`. A server from before shared sessions sends neither. */
+  /** `session`: one chat shared on its own, which is `session`. */
   kind?: 'folder' | 'session'
   session?: PrivateServerFolderSession | null
   name: string

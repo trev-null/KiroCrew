@@ -167,12 +167,6 @@ def test_the_server_url_must_be_https_unless_loopback(tmp_path: Path) -> None:
     assert main([*argv, "--state-dir", str(tmp_path / "s"), "--engine", "none"]) == 2
 
 
-def test_the_retired_crew_flags_are_gone(tmp_path: Path) -> None:
-    argv = ["--server", ISSUER, "--token", "pcreg_x", "--state-dir", str(tmp_path / "s")]
-    with pytest.raises(SystemExit):
-        main([*argv, "--isolation", "process"])
-
-
 def test_the_state_file_is_per_server(tmp_path: Path) -> None:
     state = RunnerState(tmp_path)
     state.save("https://a.example.com", "r-1", "pcr_a")

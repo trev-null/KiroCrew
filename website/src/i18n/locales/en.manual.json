@@ -11420,8 +11420,6 @@
       },
       "brandingPanel": {
         "owner_only": "Only the owner of this dashboard can change its branding.",
-        "managed_notice": "Your organization manages these settings for its hosted Crews. They are read-only here and are updated when this Crew restarts.",
-        "managed_field": "Managed by your organization",
         "load_failed": "Couldn't load the branding settings.",
         "retry": "Try again",
         "identity_section": "Identity",
@@ -12987,8 +12985,6 @@
       "stepSkipped": "skipped, not needed",
       "stepPending": "not started yet",
       "startingHeader": "Setting up {{name}}",
-      "runnersLoad": "Shared runners · {{load}} of {{capacity}} in use",
-      "runnersBusy": "Shared runners · all busy now",
       "serverPool": "{{server}} · {{free}} free",
       "serverPoolMachines": "{{server}} · {{machines}} · {{free}} free"
     },

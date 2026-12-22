@@ -16,11 +16,10 @@ from test_private_crews_folder_two_people import _Chat, chat  # noqa: F401
 from test_private_crews_lease_faults import _chat
 from test_private_crews_runner_sessions import _active_lease, _ada_token, _next
 
-from kiro_crew.private_crews import store as store_module
 from kiro_crew.private_crews.pools.disabled_members import ACTION_LEASE_STOP
 from kiro_crew.private_crews.sandboxes.runner_agent import RunnerAgent
 from kiro_crew.private_crews.store import Member
-from kiro_crew.private_crews.store_disabled_members import KEPT_SECONDS, MEMBER_DISABLED_SCHEMA
+from kiro_crew.private_crews.store_disabled_members import KEPT_SECONDS
 from kiro_crew.private_servers import session_host_contract as contract
 from kiro_crew.testing.synthetic_credentials import github_classic
 from kiro_crew.testing.wait import async_wait_until
@@ -208,27 +207,3 @@ async def test_stored_sign_ins_and_secrets_go_after_the_days_and_not_before(
         w.pass_time(KEPT_SECONDS + 1)
         assert store.forget_disabled_members() == [_member(w, "ada").id]
         assert _stored(w) == (0, 0)
-
-
-def test_who_was_disabled_before_the_upgrade_gets_the_same_days(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    step = store_module.MIGRATIONS.index(MEMBER_DISABLED_SCHEMA)
-    with monkeypatch.context() as old:
-        old.setattr(store_module, "MIGRATIONS", store_module.MIGRATIONS[:step])
-        old.setattr(store_module, "SCHEMA_VERSION", step)
-        store = store_module.Store.open(tmp_path)
-        for member, status in (("m-1", "active"), ("m-2", "disabled")):
-            store._run(
-                "INSERT INTO members"
-                " (id, provider, issuer, subject, status, created_at, last_seen_at)"
-                " VALUES (?, 'dev', '', ?, ?, 1, 1)",
-                (member, member, status),
-            )
-        store.close()
-    store = store_module.Store.open(tmp_path)
-    try:
-        assert list(store.disabled_members()) == ["m-2"]
-        assert store.disabled_members()["m-2"] > 1_700_000_000
-    finally:
-        store.close()

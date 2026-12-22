@@ -114,7 +114,7 @@ def schemas() -> list[dict[str, Any]]:
 def advertised() -> list[dict[str, Any]]:
     """Both tools while runner pools are on (Session Environments); none while readably off."""
     try:
-        from kiro_crew.runner_pools.flag import runner_pools_enabled
+        from kiro_crew.private_servers.flag import runner_pools_enabled
 
         if not runner_pools_enabled():
             return []

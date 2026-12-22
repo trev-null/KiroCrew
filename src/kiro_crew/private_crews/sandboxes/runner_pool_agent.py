@@ -169,7 +169,7 @@ class LeaseWorkspaces:
         (home / ISOLATION_FILE).write_text(isolation, encoding="utf-8")
 
     def isolation(self, lease_id: str) -> str:
-        """The isolation kept for the lease, or ``""`` (a lease from before, or none named)."""
+        """The isolation kept for the lease, or ``""`` (none named)."""
         try:
             text = (self.path(lease_id).parent / ISOLATION_FILE).read_text(encoding="utf-8")
         except OSError:

@@ -30,16 +30,13 @@ clock, so a test sets time instead of sleeping.
 
 The schema grows by :data:`MIGRATIONS`, an ordered list of steps: a database
 records the number of steps it has taken (``meta.schema``), and opening it takes
-the rest, each step in its own transaction. The first step is the whole schema
-as first released. A new table or column is a new step appended to the list,
-never an edit to a released one, so two changes that each add a step merge as
-two steps. The tables a step adds have their own module when they are a
-responsibility of their own (:mod:`.store_settings` for saved
-settings, sealed secrets and the setup code; :mod:`.store_accounts` for local
-password accounts; :mod:`.store_runners`
-for registered runners and the work queued for them; :mod:`.store_folders` for
-shared folders),
-mixed into :class:`Store`.
+the rest, each step in its own transaction. The first step is the whole schema. A
+new table or column is a new step appended to the list, never an edit to a
+released one. Tables that are a responsibility of their own have their own module
+(:mod:`.store_settings` for saved settings, sealed secrets and the setup code;
+:mod:`.store_accounts` for local password accounts; :mod:`.store_runners` for
+registered runners and the work queued for them; :mod:`.store_folders` for shared
+folders), mixed into :class:`Store`.
 """
 
 from __future__ import annotations
@@ -58,15 +55,12 @@ from kiro_crew.private_crews.config import group_key
 from kiro_crew.private_crews.pools.store_cloud import POOL_CLOUD_SCHEMA, CloudRecords
 from kiro_crew.private_crews.pools.store_compute_groups import (
     COMPUTE_GROUPS_SCHEMA,
-    GROUP_IDLE_SCHEMA,
-    LEASE_BALANCE_SCHEMA,
     ComputeGroupRecords,
 )
 from kiro_crew.private_crews.pools.store_execs import ExecRecords
 from kiro_crew.private_crews.pools.store_forks import LEASE_FORKS_SCHEMA, ForkRecords
 from kiro_crew.private_crews.pools.store_metrics import METRICS_SCHEMA, MetricRecords
 from kiro_crew.private_crews.pools.store_pools import (
-    LEASE_SECRETS_SCHEMA,
     POOLS_SCHEMA,
     PoolRecords,
 )
@@ -74,13 +68,9 @@ from kiro_crew.private_crews.pools.store_snapshots import SnapshotRecords
 from kiro_crew.private_crews.pools.store_suspend import SUSPENSIONS_SCHEMA, SuspensionRecords
 from kiro_crew.private_crews.store_accounts import ACCOUNTS_SCHEMA, AccountRecords
 from kiro_crew.private_crews.store_checkpoint import Checkpointer
-from kiro_crew.private_crews.store_disabled_members import (
-    MEMBER_DISABLED_SCHEMA,
-    DisabledMemberRecords,
-)
+from kiro_crew.private_crews.store_disabled_members import DisabledMemberRecords
 from kiro_crew.private_crews.store_folder_entries import FOLDER_ENTRIES_SCHEMA, FolderEntryRecords
 from kiro_crew.private_crews.store_folders import (
-    FOLDER_KIND_SCHEMA,
     FOLDERS_SCHEMA,
     FolderRecords,
 )
@@ -98,9 +88,7 @@ from kiro_crew.private_crews.store_member_secrets import (
     MemberSecretRecords,
 )
 from kiro_crew.private_crews.store_runners import (  # noqa: F401 (callers import them from here)
-    DESKTOP_RUNNERS_SCHEMA,
-    RUNNER_RETIRING_SCHEMA,
-    RUNNER_SETTINGS_SCHEMA,
+    RUNNERS_SCHEMA,
     Runner,
     RunnerRecords,
     RunnerWork,
@@ -143,12 +131,7 @@ WORK_STATES = ("queued", "claimed", "done", "failed")
 
 T = TypeVar("T")
 
-#: The schema as first released. Its ``crews``, ``shares``, ``crew_keys``,
-#: ``leases``, ``viewer_sessions``, ``tickets`` and ``member_credentials`` tables
-#: hold the retired hosted Crews, which this server does not run: a released step
-#: is never edited, so they stay, unread, and an upgraded database keeps their rows.
-_SCHEMA = """
-CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+_CORE_SCHEMA = """
 CREATE TABLE IF NOT EXISTS members (
     id TEXT PRIMARY KEY,
     provider TEXT NOT NULL,
@@ -159,54 +142,13 @@ CREATE TABLE IF NOT EXISTS members (
     name TEXT NOT NULL DEFAULT '',
     role TEXT NOT NULL DEFAULT 'member',
     status TEXT NOT NULL DEFAULT 'active',
+    disabled_at REAL NOT NULL DEFAULT 0,
     groups_json TEXT NOT NULL DEFAULT '[]',
+    local_groups_json TEXT NOT NULL DEFAULT '[]',
     created_at REAL NOT NULL,
     last_seen_at REAL NOT NULL
 );
 CREATE INDEX IF NOT EXISTS members_email ON members (email);
-CREATE TABLE IF NOT EXISTS crews (
-    id TEXT PRIMARY KEY,
-    endpoint_id TEXT NOT NULL UNIQUE,
-    name TEXT NOT NULL,
-    owner_id TEXT NOT NULL REFERENCES members (id),
-    profile_id TEXT NOT NULL,
-    run_as TEXT NOT NULL,
-    desired TEXT NOT NULL DEFAULT 'stopped',
-    state TEXT NOT NULL DEFAULT 'stopped',
-    state_detail TEXT NOT NULL DEFAULT '',
-    sandbox_json TEXT NOT NULL DEFAULT '{}',
-    failures INTEGER NOT NULL DEFAULT 0,
-    created_at REAL NOT NULL,
-    updated_at REAL NOT NULL,
-    last_activity_at REAL NOT NULL DEFAULT 0,
-    connected_at REAL NOT NULL DEFAULT 0,
-    credentials_json TEXT NOT NULL DEFAULT '[]',
-    credentials_at REAL NOT NULL DEFAULT 0
-);
-CREATE INDEX IF NOT EXISTS crews_owner ON crews (owner_id);
-CREATE TABLE IF NOT EXISTS shares (
-    id TEXT PRIMARY KEY,
-    crew_id TEXT NOT NULL REFERENCES crews (id) ON DELETE CASCADE,
-    grantee_type TEXT NOT NULL,
-    grantee TEXT NOT NULL,
-    granted_by TEXT NOT NULL,
-    created_at REAL NOT NULL,
-    UNIQUE (crew_id, grantee_type, grantee)
-);
-CREATE INDEX IF NOT EXISTS shares_grantee ON shares (grantee_type, grantee);
-CREATE TABLE IF NOT EXISTS crew_keys (
-    crew_id TEXT PRIMARY KEY REFERENCES crews (id) ON DELETE CASCADE,
-    digest TEXT NOT NULL UNIQUE,
-    created_at REAL NOT NULL
-);
-CREATE TABLE IF NOT EXISTS leases (
-    crew_id TEXT PRIMARY KEY REFERENCES crews (id) ON DELETE CASCADE,
-    instance_id TEXT NOT NULL,
-    lease_version INTEGER NOT NULL,
-    expires_at REAL NOT NULL,
-    host_token_jti TEXT NOT NULL DEFAULT '',
-    host_token_exp REAL NOT NULL DEFAULT 0
-);
 CREATE TABLE IF NOT EXISTS api_tokens (
     id TEXT PRIMARY KEY,
     member_id TEXT NOT NULL REFERENCES members (id) ON DELETE CASCADE,
@@ -214,7 +156,9 @@ CREATE TABLE IF NOT EXISTS api_tokens (
     digest TEXT NOT NULL UNIQUE,
     created_at REAL NOT NULL,
     expires_at REAL NOT NULL DEFAULT 0,
-    last_used_at REAL NOT NULL DEFAULT 0
+    last_used_at REAL NOT NULL DEFAULT 0,
+    source TEXT NOT NULL DEFAULT 'key',
+    platform TEXT NOT NULL DEFAULT ''
 );
 CREATE TABLE IF NOT EXISTS web_sessions (
     digest TEXT PRIMARY KEY,
@@ -223,56 +167,7 @@ CREATE TABLE IF NOT EXISTS web_sessions (
     created_at REAL NOT NULL,
     expires_at REAL NOT NULL
 );
-CREATE TABLE IF NOT EXISTS viewer_sessions (
-    digest TEXT PRIMARY KEY,
-    member_id TEXT NOT NULL REFERENCES members (id) ON DELETE CASCADE,
-    crew_id TEXT NOT NULL REFERENCES crews (id) ON DELETE CASCADE,
-    created_at REAL NOT NULL,
-    expires_at REAL NOT NULL,
-    embed_origin TEXT NOT NULL DEFAULT '',
-    embed_components TEXT NOT NULL DEFAULT ''
-);
-CREATE TABLE IF NOT EXISTS tickets (
-    digest TEXT PRIMARY KEY,
-    member_id TEXT NOT NULL REFERENCES members (id) ON DELETE CASCADE,
-    crew_id TEXT NOT NULL REFERENCES crews (id) ON DELETE CASCADE,
-    path TEXT NOT NULL,
-    expires_at REAL NOT NULL,
-    embed_origin TEXT NOT NULL DEFAULT '',
-    embed_components TEXT NOT NULL DEFAULT ''
-);
-CREATE TABLE IF NOT EXISTS runners (
-    id TEXT PRIMARY KEY,
-    name TEXT NOT NULL,
-    labels_json TEXT NOT NULL DEFAULT '[]',
-    digest TEXT NOT NULL UNIQUE,
-    capacity INTEGER NOT NULL DEFAULT 1,
-    status TEXT NOT NULL DEFAULT 'active',
-    info_json TEXT NOT NULL DEFAULT '{}',
-    created_at REAL NOT NULL,
-    last_seen_at REAL NOT NULL DEFAULT 0
-);
-CREATE TABLE IF NOT EXISTS registration_tokens (
-    digest TEXT PRIMARY KEY,
-    created_by TEXT NOT NULL,
-    labels_json TEXT NOT NULL DEFAULT '[]',
-    created_at REAL NOT NULL,
-    expires_at REAL NOT NULL,
-    used_at REAL NOT NULL DEFAULT 0
-);
-CREATE TABLE IF NOT EXISTS runner_work (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    runner_id TEXT NOT NULL REFERENCES runners (id) ON DELETE CASCADE,
-    crew_id TEXT NOT NULL,
-    action TEXT NOT NULL,
-    payload_json TEXT NOT NULL DEFAULT '{}',
-    state TEXT NOT NULL DEFAULT 'queued',
-    created_at REAL NOT NULL,
-    claimed_at REAL NOT NULL DEFAULT 0,
-    claims INTEGER NOT NULL DEFAULT 0,
-    result_json TEXT NOT NULL DEFAULT '{}'
-);
-CREATE INDEX IF NOT EXISTS runner_work_queue ON runner_work (runner_id, state);
+CREATE INDEX IF NOT EXISTS web_sessions_member ON web_sessions (member_id);
 CREATE TABLE IF NOT EXISTS audit (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     at REAL NOT NULL,
@@ -282,10 +177,6 @@ CREATE TABLE IF NOT EXISTS audit (
     detail_json TEXT NOT NULL DEFAULT '{}'
 );
 CREATE INDEX IF NOT EXISTS audit_at ON audit (at);
-CREATE INDEX IF NOT EXISTS runner_work_crew ON runner_work (crew_id, id);
-CREATE INDEX IF NOT EXISTS viewer_sessions_member ON viewer_sessions (member_id);
-CREATE INDEX IF NOT EXISTS web_sessions_member ON web_sessions (member_id);
-CREATE INDEX IF NOT EXISTS tickets_member ON tickets (member_id);
 CREATE INDEX IF NOT EXISTS audit_target ON audit (target, id);
 CREATE TABLE IF NOT EXISTS leader_leases (
     name TEXT PRIMARY KEY,
@@ -294,90 +185,29 @@ CREATE TABLE IF NOT EXISTS leader_leases (
 );
 """
 
-_CREDENTIALS_SCHEMA = """
-CREATE TABLE IF NOT EXISTS member_credentials (
-    member_id TEXT NOT NULL REFERENCES members (id) ON DELETE CASCADE,
-    kind TEXT NOT NULL,
-    sealed TEXT NOT NULL,
-    hint TEXT NOT NULL DEFAULT '',
-    updated_at REAL NOT NULL,
-    PRIMARY KEY (member_id, kind)
-);
-"""
-
 #: How a token was made: by the person on the Keys page, or by a client connecting.
 TOKEN_SOURCE_KEY = "key"
 TOKEN_SOURCE_CONNECT = "connect"
-
-#: Step 6: what made each API token, and the operating system a connected client
-#: named. A token made by a connect before this step is found by its audit row.
-API_TOKEN_SOURCE_SCHEMA = """
-ALTER TABLE api_tokens ADD COLUMN source TEXT NOT NULL DEFAULT 'key';
-ALTER TABLE api_tokens ADD COLUMN platform TEXT NOT NULL DEFAULT '';
-UPDATE api_tokens SET source = 'connect' WHERE id IN (
-    SELECT target FROM audit
-    WHERE action = 'token.create' AND json_extract(detail_json, '$.via') = 'connect'
-);
-"""
 
 #: Every schema step, in order; a database at version N has taken the first N.
 #: The first step is the whole schema: the core records, then the tables each
 #: mixed-in records module owns.
 MIGRATIONS: tuple[str, ...] = (
-    _SCHEMA + SETTINGS_SCHEMA + ACCOUNTS_SCHEMA + _CREDENTIALS_SCHEMA,
-    # Runner pools: pools, their members and tokens, leases, and the runner
-    # columns they add (``pools.store_pools``), and the metrics export's counters
-    # and tokens (``pools.store_metrics``).
-    POOLS_SCHEMA + METRICS_SCHEMA,
-    # Per-runner settings an admin edits in the portal (``store_runners``).
-    RUNNER_SETTINGS_SCHEMA,
-    # Each member's harness sign-ins for chats their clients run on this server's
-    # runners (``store_harness_profiles``).
-    HARNESS_PROFILES_SCHEMA,
-    # Shared folders: the folder on a pool, its shares and its sessions' index
-    # (``store_folders``).
-    FOLDERS_SCHEMA,
-    # What made each API token: the Keys page or a connecting client.
-    API_TOKEN_SOURCE_SCHEMA,
-    # The member a desktop runner belongs to: their own connected client
-    # serving their own leases (``store_runners``, ``pools.desktop_pool``).
-    DESKTOP_RUNNERS_SCHEMA,
-    # Compute groups: pools shared with people under one name
-    # (``pools.store_compute_groups``).
-    COMPUTE_GROUPS_SCHEMA,
-    # Whether a lease is placed where the most capacity is free: one asked
-    # through a compute group (``pools.placement.plan_balanced``).
-    LEASE_BALANCE_SCHEMA,
-    # How long a lease through a compute group stays once work on it stops
-    # (``pools.store_compute_groups``).
-    GROUP_IDLE_SCHEMA,
-    # A runner retired after a lease, so the next lease gets a fresh machine
-    # (``store_runners``, ``pools.leases``).
-    RUNNER_RETIRING_SCHEMA,
-    # Cloud sandbox pools: the provider that starts a pool's runners and its
-    # sealed API key (``pools.store_cloud``).
-    POOL_CLOUD_SCHEMA,
-    # The shared transcript of each folder session: the prompts and replies its
-    # participants' clients post, wherever they ran them (``store_folder_entries``).
-    FOLDER_ENTRIES_SCHEMA,
-    # Groups an admin keeps on the server, beside the identity provider's, and
-    # each member's place in them (``store_member_groups``).
-    MEMBER_GROUPS_SCHEMA,
-    # Whether a shared record is a folder or one chat (``store_folders``).
-    FOLDER_KIND_SCHEMA,
-    # Lease secrets are checked from here on (``pools.lease_access``).
-    LEASE_SECRETS_SCHEMA,
-    # Each member's secrets for the chats they run on runners
-    # (``store_member_secrets``).
-    MEMBER_SECRETS_SCHEMA,
-    # The cloud sandboxes suspended for a chat (``pools.store_suspend``).
-    SUSPENSIONS_SCHEMA,
-    # Leases that start as a copy of another lease's cloud sandbox
-    # (``pools.store_forks``).
-    LEASE_FORKS_SCHEMA,
-    # When a member was disabled, which their stored sign-ins and secrets outlive by
-    # some days (``store_disabled_members``).
-    MEMBER_DISABLED_SCHEMA,
+    _CORE_SCHEMA
+    + SETTINGS_SCHEMA
+    + ACCOUNTS_SCHEMA
+    + MEMBER_GROUPS_SCHEMA
+    + MEMBER_SECRETS_SCHEMA
+    + HARNESS_PROFILES_SCHEMA
+    + RUNNERS_SCHEMA
+    + POOLS_SCHEMA
+    + METRICS_SCHEMA
+    + COMPUTE_GROUPS_SCHEMA
+    + POOL_CLOUD_SCHEMA
+    + SUSPENSIONS_SCHEMA
+    + LEASE_FORKS_SCHEMA
+    + FOLDERS_SCHEMA
+    + FOLDER_ENTRIES_SCHEMA,
 )
 SCHEMA_VERSION = len(MIGRATIONS)
 

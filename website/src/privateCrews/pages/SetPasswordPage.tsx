@@ -4,7 +4,7 @@
  */
 import { useState, type FormEvent } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { ArrowRight, KeyRound } from 'lucide-react'
 import { LookingGhost } from '../../assets/onboarding/LookingGhost'
 import { Btn, FormSkeleton, Input } from '../../components/ui'
@@ -16,8 +16,9 @@ import { HOME, ROUTES } from '../routes'
 import { GateField, GateHeading, GateShell } from './GateShell'
 
 export function SetPasswordPage({ minLength = 12 }: { minLength?: number }) {
-  const [params] = useSearchParams()
-  const token = params.get('token') ?? ''
+  // In the fragment, so the server's and a proxy's logs never hold it.
+  const { hash } = useLocation()
+  const token = new URLSearchParams(hash.slice(1)).get('token') ?? ''
   const client = useQueryClient()
   const navigate = useNavigate()
   const account = useQuery({

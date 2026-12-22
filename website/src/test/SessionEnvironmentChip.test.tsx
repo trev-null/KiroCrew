@@ -208,28 +208,18 @@ describe('SessionEnvironmentChip', () => {
     expect(item(/Older gateway/).querySelector('[data-testid^="provider-mark-"]')).toBeNull()
   })
 
-  it('shows a runner profile with the pools mark and its live load, or that every runner is busy', async () => {
-    const team = { id: 'team', name: 'Team runners', provider: 'runner_profile', workdir: '', capacity: 12, load: 3, next: { placed: true, pool: 'p', runner: 'a' } }
-    const full = { id: 'full', name: 'Full runners', provider: 'runner_profile', workdir: '', capacity: 2, load: 2, next: { placed: false, pool: '', runner: '' } }
-    mockEnv(envResponse('dev', [DEV, team, full]))
-    const u = userEvent.setup()
-    chip()
-    await u.click(await button('Runs on Coder MicroVM'))
-    const row = await radio(/Team runners/)
-    expect(row).toHaveTextContent('Shared runners · 3 of 12 in use')
-    expect(row.querySelector('.lucide-layers')).not.toBeNull()
-    expect(await radio(/Full runners/)).toHaveTextContent('Shared runners · all busy now')
-  })
-
   it("lists a connected server's runner pool with the server mark, its machines and what is free", async () => {
-    const pool = { id: 'ps-aaaaaaaaaaaa_p-build', name: 'Build', provider: 'private_server_pool', workdir: '', server: 'Example Crews', free: 2, machines: 'x86_64 · Linux' }
+    const pool = { id: 'ps-aaaaaaaaaaaa_p-build', name: 'Build', provider: 'private_server_pool', workdir: '', server: 'Example Crews', free: 2, machines: 'arm64 · macOS, x86_64 · Linux' }
     mockEnv(envResponse('dev', [DEV, pool]))
     const u = userEvent.setup()
     chip()
     await u.click(await button('Runs on Coder MicroVM'))
     const row = await radio(/Build/)
     expect(row).toHaveTextContent('Example Crews')
-    expect(row).toHaveTextContent('x86_64 · Linux')
+    expect(row).toHaveTextContent('Example Crews · arm64 · macOS, x86_64 · Linux · 2 free')
+    // Long details wrap instead of being cut off.
+    expect(row.querySelector('.truncate')).toBeNull()
+    expect(row.textContent).toContain('2\u00A0free')
     expect(row.querySelector('.lucide-server')).not.toBeNull()
   })
 

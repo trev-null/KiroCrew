@@ -24,7 +24,7 @@ import { i18nT } from '../../i18n/t'
 import { safeGetItem, safeSetItem } from '../../utils/safeStorage'
 import { portalApi } from '../api'
 import { QK, useServerInfo } from '../queries'
-import { ROUTES, settingsPath } from '../routes'
+import { POOLS_PATH, settingsPath } from '../routes'
 import { ART, ArtMark } from '../art'
 
 export const SETUP_DISMISSED_KEY = 'pcs-setup-dismissed'
@@ -69,7 +69,7 @@ export function useSetupSteps(enabled: boolean): Step[] | null {
       hint: i18nT('privateCrews.setupSteps.pool_hint'),
       done: pools.data.length > 0,
       action: i18nT('privateCrews.setupSteps.pool_action'),
-      go: () => navigate(ROUTES.pools),
+      go: () => navigate(POOLS_PATH),
     },
     {
       id: 'runner',
@@ -77,7 +77,7 @@ export function useSetupSteps(enabled: boolean): Step[] | null {
       hint: i18nT('privateCrews.setupSteps.runner_hint'),
       done: pools.data.some(p => p.runners_online > 0),
       action: i18nT('privateCrews.setupSteps.runner_action'),
-      go: () => navigate(ROUTES.pools),
+      go: () => navigate(POOLS_PATH),
     },
   ]
 }

@@ -39,6 +39,7 @@ FOLDERS_SCHEMA = """
 CREATE TABLE IF NOT EXISTS folders (
     id TEXT PRIMARY KEY,
     name TEXT NOT NULL,
+    kind TEXT NOT NULL DEFAULT 'folder',
     owner_id TEXT NOT NULL REFERENCES members (id) ON DELETE CASCADE,
     pool_id TEXT NOT NULL,
     lease_id TEXT NOT NULL DEFAULT '',
@@ -74,21 +75,6 @@ _SESSION_SELECT = (
     "SELECT folder_sessions.*, COALESCE((SELECT MAX(seq) FROM folder_session_entries"
     " WHERE session_id = folder_sessions.id), 0) AS last_seq FROM folder_sessions"
 )
-
-#: Tells a shared chat from a shared folder. A chat shared before this step was a
-#: folder named like the chat, whose one session the same person made, under the
-#: same title, right after it: such a row becomes the shared chat it was.
-FOLDER_KIND_SCHEMA = """
-ALTER TABLE folders ADD COLUMN kind TEXT NOT NULL DEFAULT 'folder';
-UPDATE folders SET kind = 'session' WHERE id IN (
-    SELECT s.folder_id FROM folder_sessions s JOIN folders f ON f.id = s.folder_id
-    GROUP BY s.folder_id
-    HAVING COUNT(*) = 1
-       AND MIN(s.created_by) = MIN(f.owner_id)
-       AND SUBSTR(MIN(s.title), 1, 64) = MIN(f.name)
-       AND MIN(s.created_at) - MIN(f.created_at) <= 60
-);
-"""
 
 
 @dataclass(frozen=True)
@@ -316,7 +302,6 @@ class FolderRecords:
 __all__ = [
     "FOLDERS_SCHEMA",
     "FOLDER_KINDS",
-    "FOLDER_KIND_SCHEMA",
     "Folder",
     "FolderRecords",
     "FolderSession",

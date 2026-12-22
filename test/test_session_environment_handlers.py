@@ -1280,8 +1280,7 @@ _SHARED_FOLDER = f"{_SERVER}_f-bbbbbbbbbbbbbbbb"
 
 
 def _server_with_a_shared_chat_and_folder(monkeypatch):
-    from kiro_crew.private_servers import folder_client, pool_choices, store
-    from kiro_crew.runner_pools import flag
+    from kiro_crew.private_servers import flag, folder_client, pool_choices, store
 
     server = {"id": _SERVER, "url": "https://corp.example", "name": "Corp"}
     records = [

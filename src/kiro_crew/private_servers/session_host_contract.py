@@ -112,7 +112,7 @@ one more server, :data:`CLIENT_TOOLS_SERVER`, calls a tool there on request.
 * host to client: ``data`` and ``close`` for a channel that client opened, and
   ``"op": "token"`` with ``token``, or ``error`` when the gateway is not up.
 
-The server passes ``crew`` frames only when it knows them, and says so with
+The server passes ``crew`` frames on a chat's own lease, not a shared folder's, and says so with
 ``"crew": true`` on every ``state`` frame it forwards.
 
 Server to host: ``{"type": "left", "client": <id>}`` (:data:`TYPE_LEFT`) when a
