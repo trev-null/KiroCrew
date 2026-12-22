@@ -240,7 +240,9 @@ async def test_a_chat_that_asks_gets_its_tools_from_its_own_kiro_crew(
     await ws.send_str(json.dumps({"type": "hello"}))
     state = await _until(ws, lambda f: f["type"] == "state" and f.get("crew_running"))
     assert state["crew"] is True  # this server passes the streams on
-    [body] = gateway.adopted
+    # Asked again once the harness opened the conversation, before the chat may prompt.
+    body, opened = gateway.adopted
+    assert (body["conversation"], opened["conversation"]) == ("", "acp-1")
     assert (body["title"], body["agent"], body["mode"]) == ("Plan", "kirocrew", "trust")
     assert body["session"] == "s-1" and body["connect"] == trial.host.mcp.address
     servers = {e["name"]: e for e in trial.host.sessions["s-1"].mcp_servers}
@@ -649,6 +651,110 @@ async def test_a_secret_taken_back_leaves_the_gateway_and_restarts_its_threads(
     assert reset == [["dashboard:chat-2"]]
     assert os.environ["RC_A"] == "2" and "RC_B" not in os.environ
     await runner_host._take_env(state, {})
+
+
+@pytest.mark.asyncio
+async def test_a_runner_chat_has_a_log_for_its_board_before_any_turn_here(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from kiro_crew.crew_log import emit
+    from kiro_crew.crew_log.resolve import unit_for_client, unit_for_session_key
+    from kiro_crew.dashboard import chat_runner  # noqa: F401 -- binds the log helpers
+    from kiro_crew.dashboard.chat_utils import effective_session_key
+    from kiro_crew.dashboard.handlers import runner_host
+    from kiro_crew.dashboard.state import _ChatSlot
+
+    slot = _ChatSlot("runner-s-1")
+    key = effective_session_key(slot)
+    live: dict[str, Any] = {}
+
+    class Sessions:
+        def get_provider(self, asked: str) -> Any:
+            return live.get(asked)
+
+        def mapped_sid(self, _key: str) -> str:
+            return ""
+
+    async def slot_for(*_a: Any) -> Any:
+        return slot
+
+    async def nothing(*_a: Any) -> str:
+        return "t"
+
+    monkeypatch.setattr(runner_host, "_slot_for", slot_for)
+    for name in ("_set_mode", "_identity", "_take_env"):
+        monkeypatch.setattr(runner_host, name, nothing)
+    opened: list[tuple[str, dict[str, Any]]] = []
+    monkeypatch.setattr(emit, "enabled", lambda: True)
+    monkeypatch.setattr(emit, "slot_previous_store", lambda _k: ("", True, True))
+    monkeypatch.setattr(emit, "on_session_opened", lambda sid, **kw: opened.append((sid, kw)))
+    state: Any = SimpleNamespace(sessions=Sessions())
+
+    async def adopt(conversation: str) -> None:
+        body = {"session": "s-1", "connect": "tcp:x", "key": "k", "conversation": conversation}
+
+        async def read(_request: Any) -> Any:
+            return body, None
+
+        monkeypatch.setattr(runner_host, "read_bounded_json", read)
+
+        class Request(dict):  # type: ignore[type-arg]
+            app = {"state": state}
+
+        answer = await runner_host.api_runner_host_adopt(Request(internal_auth=True))  # type: ignore[arg-type]
+        assert answer.status == 200
+
+    await adopt("")
+    assert opened == [] and unit_for_session_key(state.sessions, key) == ""
+    await adopt("acp-1")
+    await adopt("acp-1")
+    [(sid, said)] = opened
+    assert (sid, said["slot"], said["session_key"]) == ("acp-1", "runner-s-1", key)
+    assert said["resumed"] is False
+    # The board's routes name the chat by its slot, other callers by its session key.
+    assert unit_for_session_key(state.sessions, "runner-s-1") == "acp-1"
+    assert unit_for_session_key(state.sessions, key) == "acp-1"
+    assert unit_for_client(None, key) == "acp-1"
+    # Started over: its next log follows the first.
+    await adopt("acp-2")
+    assert (opened[-1][0], opened[-1][1]["previous_sid"]) == ("acp-2", "acp-1")
+    # A runtime attached here names its own.
+    live[key] = SimpleNamespace(session_id="acp-live")
+    assert unit_for_session_key(state.sessions, "runner-s-1") == "acp-live"
+
+
+@pytest.mark.asyncio
+async def test_a_restarted_gateway_takes_a_chats_log_up_again(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from kiro_crew.dashboard.handlers import runner_host
+
+    calls: list[bool] = []
+
+    async def open_log(*_a: Any, resumed: bool) -> None:
+        calls.append(resumed)
+
+    async def slot_for(*_a: Any) -> Any:
+        return SimpleNamespace(key="runner-s-1", linked_session_key="")
+
+    async def nothing(*_a: Any) -> str:
+        return "t"
+
+    async def read(_request: Any) -> Any:
+        return {"session": "s-1", "connect": "tcp:x", "key": "k", "conversation": "acp-1"}, None
+
+    monkeypatch.setattr(runner_host, "_open_log", open_log)
+    monkeypatch.setattr(runner_host, "_slot_for", slot_for)
+    monkeypatch.setattr(runner_host, "read_bounded_json", read)
+    for name in ("_set_mode", "_identity", "_take_env"):
+        monkeypatch.setattr(runner_host, name, nothing)
+
+    class Request(dict):  # type: ignore[type-arg]
+        app = {"state": SimpleNamespace()}
+
+    for _ in range(2):
+        await runner_host.api_runner_host_adopt(Request(internal_auth=True))  # type: ignore[arg-type]
+    assert calls == [True]
 
 
 @pytest.mark.asyncio

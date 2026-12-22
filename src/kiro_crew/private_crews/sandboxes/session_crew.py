@@ -188,10 +188,12 @@ class LeaseCrew:
         *,
         connect: str,
         key: str,
+        conversation: str = "",
         wake: bool = False,
     ) -> dict[str, dict[str, Any]]:
         """Hand the conversation ``wire`` to the gateway: its own tool servers, by name.
 
+        ``conversation`` is the harness's id for it, empty until the harness opened it.
         Empty when there is no gateway to hand it to.
         """
         try:
@@ -207,6 +209,7 @@ class LeaseCrew:
             "session": wire,
             "connect": connect,
             "key": key,
+            "conversation": conversation,
             "env": env,
             "workdir": self.shell.home,
             "wake": wake,
