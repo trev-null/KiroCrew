@@ -645,7 +645,10 @@ and the runner-side routes) and `api` (the HTTP routes).
     open turn: one cut that way needs a new prompt.
   - **What it does not cover.** Strands (many providers, addresses of its own, AWS
     signing), a sign-in with any variable besides the credentials in `RELAYS`, and one
-    whose address the person set themselves still go to the harness as environment. In a
+    whose address the person set themselves still go to the harness as environment, so
+    only on a lease its member alone can run agents on (`pools.held_sign_ins`). On any
+    other, the chat's first request is refused with the reason. Sharing a private folder
+    stops the agents there that already hold one (`lease_stop` with `held: true`). In a
     lease without a container of its own, as in a cloud sandbox, another member's agent
     that takes over the runner could spend a member's account while a turn of theirs
     runs; it never gets the credential.

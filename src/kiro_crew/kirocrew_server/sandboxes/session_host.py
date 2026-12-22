@@ -636,6 +636,14 @@ class SessionHost:
         session.env = env
         session.env_member = session.member
 
+    async def stop_held(self) -> None:
+        """Stop the agents that hold a sign-in themselves."""
+        for session in list(self.sessions.values()):
+            async with self._locks.setdefault(session.key, asyncio.Lock()):
+                if session.env and not session.env.relayed:
+                    session.env, session.env_member = HarnessEnv(), ""
+                    await self._kill(session)
+
     async def stop_member(self, member: str) -> None:
         """Stop the agents that run on ``member``'s sign-in, and drop what they asked."""
         for session in list(self.sessions.values()):
