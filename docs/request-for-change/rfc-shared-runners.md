@@ -4,7 +4,7 @@ status: draft
 author: kyonz
 created: 2026-12-22
 last-audited: 2026-12-22
-audited-at: 1b8a64e819
+audited-at: ba82c0ada4
 doc-pr: null
 implementation-prs: []
 tracking-issues: []
@@ -17,7 +17,7 @@ superseded-by: []
 > **Status:** `draft`. Acceptance requested from a maintainer. Nothing here is on
 > upstream main. A complete reference implementation is on a fork
 > (`trev-null/KiroCrew`), and §5 to §8 describe that code as read at the fork's
-> `1b8a64e819`. Statements about what Kiro Crew does today were read at upstream's
+> `ba82c0ada4`. Statements about what Kiro Crew does today were read at upstream's
 > `f79206f31b`. §9 lists what has run for real, what has run only against
 > stand-ins, and what is not built.
 >
@@ -123,12 +123,13 @@ either, because some harnesses keep a login that refreshes itself on one machine
 and cannot be carried to another.
 
 **Decision.** Each person shares their own sign-ins once, from the computer that
-already has them. The server keeps them sealed and adds them only to the frames that
-start or prompt that person's session, so every turn runs on its sender's account
-(§5.7).
+already has them. The server keeps them sealed. For Claude Code, Kiro and DeepSeek the
+agent never holds the sign-in: its model requests go through the server, which adds it.
+Every turn runs on its sender's account (§5.7).
 
-**Not solved.** The server's operator, the runner's host and the agent can all read
-a sign-in while it is in use. Some sign-ins are long-lived: Claude Code's token lasts
+**Not solved.** The server's operator can use any sign-in. Strands, and a sign-in with
+extra variables or an address the person set, still go to the harness's environment,
+where the agent and the runner's host can read them. Some sign-ins are long-lived: Claude Code's token lasts
 a year. A harness whose sign-in cannot move to another machine cannot run on a
 runner.
 
@@ -217,10 +218,11 @@ its approval requests to that sender, and reaches tools on that sender's compute
 Access is checked on every frame. Sharing a local chat leaves it running where it is
 and posts its prompts and replies to the server (§5.11).
 
-**Not solved.** Everyone in a shared folder uses one container and one OS user, so an
-agent working for one person could read another's sign-in while that person's agent is
-also running there. Sharing a folder therefore means trusting the people in it with
-that. The proposal is to keep sign-ins out of the container (open question 8).
+**Not solved.** Everyone in a shared folder uses one container and one OS user. A sign-in
+that stays on the server cannot be read there, but one that goes to the harness's
+environment can (§5.7). In a cloud sandbox the runner is inside the sandbox too, so
+another member's agent that takes it over could spend an account while that member's turn
+runs, without getting the credential.
 Shared transcripts are readable by the server's operator, and removing a person does
 not take back what they have already received.
 
@@ -296,7 +298,8 @@ does not run.
 
 **Recommend (b).** (a) and (c) were both prototyped (§10). What (b) costs:
 
-- The harness holds the sender's model sign-in in its environment (§5.7).
+- The sender's model sign-in has to leave the gateway. It is sealed on the server, and for
+  some harnesses it also reaches the lease (§5.7).
 - The gateway's workspace-tool fence does not cover the harness. The lease is the
   boundary (§5.5), and Kiro Crew's gate decides only what the harness asks
   permission for (§5.6).
@@ -457,14 +460,33 @@ the lease and speaks ACP to it. The server splices the two WebSockets.
 **Sign-ins.** A chat runs on its sender's own model account. *Share my agent sign-ins*
 on the server's card sends the sign-ins this computer already has for its harnesses.
 The server seals them per member and harness (`harness_profiles.py`), never returns a
-value, and adds them only to the frames that start or prompt that sender's session.
-Turning the switch off deletes them. If a sign-in expires, the chat offers to sign in
+value, and uses them only for that sender's own turns. Turning the switch off deletes them. If a sign-in expires, the chat offers to sign in
 again and shares the new one.
 
 | Harness | What is shared |
 |---|---|
 | Claude Code | A `claude setup-token` token, or an API key |
+| DeepSeek | An API key |
 | Kiro | An API key. It has no sign-in that can move to another machine. If the engine asks for a token without one, the runner refuses and the turn asks the person to sign in |
+
+**Sign-ins stay on the server** for the three harnesses above (`RELAYS` in
+`sign_in_relay.py`). The harness gets a placeholder and a loopback address. A model
+request goes from the agent to the session host, then to the server, which adds the
+credential and forwards it to the provider's fixed address (`pools/model_relay.py`). The
+lease holds only a signed grant that names the lease, chat, member and harness.
+
+| Where the credential is added | Verdict |
+|---|---|
+| In the lease, beside the agent | Rejected: a proxy there runs as the agent's own user, so the agent can read it |
+| On the runner | Rejected: enough for a container, but in a cloud sandbox the runner is inside the sandbox, as the same user |
+| On the server | Chosen. Model traffic then passes through the server, and a turn needs the server: the session host retries for 90 seconds, then the request fails |
+
+- Where other people may run agents on the lease, a grant runs a model only while its own
+  member's request in that chat is unanswered.
+- Strands, a sign-in with extra variables, and one whose address the person set still go to
+  the harness as environment variables, inside the frames that start or prompt the session.
+- The server never sends the credential to a runner that is too old for this. The person is
+  told that the runner needs an update.
 
 **Secrets.** Members can also store secrets for their chats: GitHub, AWS, one variable
 or one file (`member_secrets.py`). They are mounted only on leases that member alone
@@ -594,7 +616,8 @@ Additive. No existing command, route, config key or provider changes meaning, an
 gateway with no connected server runs none of the client.
 
 A server and its clients can be different versions, so the session channel and the lease
-API become a contract from the first release that ships them. The server's database
+API become a contract from the first release that ships them. Runners and lease images are
+part of it: one too old to keep sign-ins on the server is refused (§5.7). The server's database
 starts as one schema with no upgrade steps. Any other schema number is refused.
 
 ## 8. Security considerations
@@ -603,10 +626,10 @@ The boundaries this design adds, and what each party is trusted with:
 
 | Party | Can | Cannot |
 |---|---|---|
-| Server operator | Read shared transcripts and the traffic of runner chats; use members' sealed sign-ins and secrets, since the server holds the key; run work on connected desktops | Reach a person's own Crew or memory, except what an agent can reach on a connected desktop |
-| Runner host | See everything in the leases it runs, sign-ins included | See other runners' leases, or act as a member |
+| Server operator | Read shared transcripts and the traffic of runner chats, model requests included; use members' sealed sign-ins and secrets, since the server holds the key; run work on connected desktops | Reach a person's own Crew or memory, except what an agent can reach on a connected desktop |
+| Runner host | See everything in the leases it runs, with any sign-in or secret sent there; spend an account through a grant while it is valid | See other runners' leases, or act as a member |
 | Member | Use what their groups allow | Open another member's lease |
-| Agent in a lease | Read its workspace and the sign-in and secrets given to it | From a container: reach the member token or another lease. A `process` lease has only the runner's OS user as its boundary |
+| Agent in a lease | Read its workspace and the secrets given to it, and a sign-in only where the harness needs it as environment (§5.7) | From a container: reach the member token or another lease. A `process` lease has only the runner's OS user as its boundary |
 
 **The widest grant is the desktop.** A desktop lease runs as the person, so a
 compromised server could reach whatever that person's agent sandbox lets an agent reach
@@ -620,8 +643,8 @@ asking, and the gateway's OS sandbox is not there. The lease is the hard boundar
 provider keys and snapshot keys are sealed with AES-256-GCM (`secret_box.py`) under a key
 kept beside the database.
 
-**Data that crosses.** Prompts, replies and tool output of a runner chat pass through the
-server. They are stored in the lease folder on the runner, and on the server only for
+**Data that crosses.** Prompts, replies, tool output and model requests of a runner chat pass
+through the server. They are stored in the lease folder on the runner, and on the server only for
 shared folders and chats.
 
 **Client routes** are refused to Shared Crew teammates on every transport, because the
@@ -641,7 +664,7 @@ that names who made it, without secret values.
 | Whole flow: connect, run, share, reconnect, end | Real server, runners and two desktop gateways driven through a browser, with a stand-in agent. `test_kirocrew_server_journeys.py` and `kirocrew-server.spec.ts` repeat connecting, a chat on a runner, sharing it, and suspend and resume, with real processes and a stand-in sandbox service |
 | Agent keeps working while the client is gone | Same setup: the same harness process finished its turn and the client caught up |
 | Real harness: Claude Code | A chat has answered from a SPACE sandbox on a real account |
-| Real harness: Kiro | Kiro Crew's own engine starts and asks for a sign-in without a key. **Not tested** with a valid key or in a container |
+| Real harness: Kiro | Kiro Crew's own engine starts and asks for a sign-in without a key, and finished a turn in a Docker lease with a stand-in provider. **Not tested** with a valid key |
 | Other harnesses | No recorded run on a real account |
 | Container leases, secrets, tools on the runner | Real Docker, stand-in agent |
 | Nested containers | One run in Docker |
@@ -651,7 +674,7 @@ that names who made it, without secret values.
 | Hosted E2B | **Not tested.** Only a loopback stand-in of its API |
 | ECS, EC2 and EKS templates, and the scaler | Linted and validated only. **Never deployed** |
 | Files lost at the default limits (§2.3) | Reproduced with a simulated clock: the lease ended after 92 minutes and its folder was deleted |
-| One participant's agent reading another's sign-in (§2.3) | Reproduced with a fake key between two processes of one lease, without a container. A container has the same single user and process space, but this was not run in one |
+| Sign-ins kept out of the lease (§5.7) | Real Claude Code, Kiro engine and DeepSeek in a Docker lease, with a made-up credential and a stand-in provider. Each finished a turn, and a second process in the container found the credential in no process or file. **Not tested** in a cloud sandbox or against a real provider |
 | Snapshots | Automated tests only |
 | macOS runners | **Not tested.** A Linux runner that reported macOS facts |
 | OIDC and SAML | Automated tests only, no recorded run against a real identity provider |
@@ -672,7 +695,8 @@ that names who made it, without secret values.
 - A time limit on shared transcripts.
 - Ending a lease when its chat is closed: it lasts until its idle time and hold run
   out. Deleting the chat for good does end it, unless other work still uses it.
-- A proxy that keeps sign-ins out of the lease's container (open question 8).
+- Keeping a Strands sign-in, or one with extra variables or its own address, out of the lease
+  (open question 8).
 
 ## 10. Alternatives considered
 
@@ -739,9 +763,8 @@ Phase 9 needs only 1.
    sandbox pools and off for other runner pools. Recommended: keep the first, and give
    shared transcripts an administrator-set limit. Whether other runner pools should also save
    by default, so that work finished overnight survives to the next day, is open.
-8. **How should a sign-in be kept from the agents that use it** (§2.3)? Recommended: keep it
-   out of the lease's container. A proxy on the runner adds it to each request to the model,
-   so neither the agent nor anyone else's agent in a shared folder can read it. Not built. It
-   needs a way to redirect each harness, and should be done before phase 8 ships. The
-   alternative is one container per person. It separates people but still shows each agent its
-   own sign-in, and needs a second way to share the files.
+8. **Is adding sign-ins on the server the right way to keep them from agents** (§5.7)?
+   Recommended: yes. It protects shared folders and cloud sandboxes alike, at the cost of
+   model traffic passing through the server. One container per person was the alternative. It
+   separates people but still shows each agent its own sign-in, and needs a second way to
+   share the files. Strands is not covered yet.
