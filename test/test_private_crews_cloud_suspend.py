@@ -563,11 +563,91 @@ async def test_a_chat_coming_back_waits_while_the_pool_is_full(tmp_path: Path) -
         await c.w.ada.post(f"/api/v1/leases/{first}/resume", {})
         await c.service.pass_once()
         assert ("connect", box_id) not in c.fake.calls
-        assert c.lease(first).state == "starting"
+        lease = c.lease(first)
+        assert lease.state == "starting" and "all the sandboxes it may (1)" in lease.detail
         await c.w.ada.request("DELETE", f"/api/v1/leases/{second}")
         await c.service.pass_once()
         await c.service.pass_once()
         assert c.fake.calls[-1] == ("connect", box_id) and len(c.fake.runs) == 2
+        await c.cycle(box_id)
+        assert (c.lease(first).state, c.lease(first).detail) == ("active", "")
+
+
+@pytest.mark.asyncio
+async def test_a_chat_the_pool_has_no_room_for_is_parked_again_and_says_why(
+    tmp_path: Path,
+) -> None:
+    async with cloud_pool(tmp_path, most=1) as c:
+        first, _ = await c.ask()
+        box_id = c.box_of(first)
+        await c.suspend(first)
+        second, _ = await c.ask()
+        await c.w.ada.post(f"/api/v1/leases/{first}/resume", {})
+        for _ in range(int(suspend.FULL_WAIT_SECONDS // 30) + 1):
+            await c.service.pass_once()
+            assert c.lease(first).state == "starting"
+            c.w.pass_time(30)
+            await c.cycle(c.box_of(second))
+        await c.service.pass_once()
+        lease = c.lease(first)
+        assert lease.state == "parked" and "files are kept" in lease.detail
+        assert ("connect", box_id) not in c.fake.calls and c.fake.killed == []
+        await c.w.ada.request("DELETE", f"/api/v1/leases/{second}")
+        await c.service.pass_once()
+        await c.w.ada.post(f"/api/v1/leases/{first}/resume", {})
+        await c.service.pass_once()
+        await c.cycle(box_id)
+        assert c.lease(first).state == "active"
+
+
+@pytest.mark.asyncio
+async def test_a_connect_that_failed_but_brought_the_sandbox_back_is_made_again(
+    tmp_path: Path,
+) -> None:
+    async with cloud_pool(tmp_path, most=2) as c:
+        lease_id, _ = await c.ask()
+        box_id = c.box_of(lease_id)
+        await c.suspend(lease_id)
+        await c.ask()
+        await c.w.ada.post(f"/api/v1/leases/{lease_id}/resume", {})
+        c.fake.calls.clear()
+        c.fake.fails["connect"] = ProviderError("the provider answered 502", 502)
+        c.fake.late = True
+        await c.service.pass_once()
+        c.fake.fails.clear()
+        await c.service.pass_once()
+        assert c.fake.calls == [("connect", box_id)] * 2
+        await c.cycle(box_id)
+        assert c.lease(lease_id).state == "active" and c.fake.killed == []
+
+
+@pytest.mark.asyncio
+async def test_a_sandbox_that_may_be_coming_up_takes_its_place_in_the_pool(
+    tmp_path: Path,
+) -> None:
+    async with cloud_pool(tmp_path, most=2) as c:
+        chats = []
+        for _ in range(2):
+            lease_id, _ = await c.ask()
+            chats.append((lease_id, c.box_of(lease_id)))
+            await c.suspend(lease_id)
+        await c.ask()
+        for lease_id, _box in chats:
+            await c.w.ada.post(f"/api/v1/leases/{lease_id}/resume", {})
+        c.fake.calls.clear()
+        c.fake.fails["connect"] = ProviderError("the provider answered 502", 502)
+        c.fake.late = True
+        await c.service.pass_once()
+        # One was asked for, and may be coming up: the other waits.
+        ((_name, up),) = c.fake.calls
+        del c.fake.fails["connect"]
+        c.fake.late = False
+        await c.service.pass_once()
+        assert c.fake.calls == [("connect", up)] * 2
+        await c.cycle(up)
+        states = {box: c.lease(lease_id).state for lease_id, box in chats}
+        assert states.pop(up) == "active" and list(states.values()) == ["starting"]
+        assert c.fake.killed == []
 
 
 @pytest.mark.asyncio
