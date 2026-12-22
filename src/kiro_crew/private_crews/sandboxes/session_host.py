@@ -475,6 +475,10 @@ class SessionHost:
             session.opened = session_open_state.opened(result)
             if session.acp_session != held:
                 self._save_session(key, session.acp_session)
+                if self.crew.running:
+                    # Before the client may prompt: the agent's first tool call can
+                    # already write to the board, which is kept under this id.
+                    await self._adopt(session)
         await self._send(
             {"type": "acp", "session": key, "msg": {**answer, "id": msg_id}, "to": client}
         )
@@ -819,6 +823,7 @@ class SessionHost:
             session.about,
             connect=self.mcp.address,
             key=self.mcp.token,
+            conversation=session.acp_session,
             wake=wake,
         )
 

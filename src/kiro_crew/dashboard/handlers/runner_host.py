@@ -9,7 +9,9 @@ servers prove to it, so the tools the host gives the harness act as that chat.
 
 Internal only: the caller presents this gateway's own secret. Asked again for the
 same conversation it answers the same chat, with the title, approval mode and
-sign-in it names now.
+sign-in it names now. Once the harness has opened the conversation the host names it,
+and the chat's crew log is opened under that id: the board and every other record its
+tools write go there, with no turn of this gateway's own.
 
 ``GET /api/runner-host/activity`` answers whether this gateway has work going, so
 the server does not take the runner back while a thread or a check-in loop started
@@ -57,7 +59,7 @@ async def api_runner_host_adopt(request: web.Request) -> web.Response:
     if refused is not None:
         return refused
     assert body is not None
-    for name in ("session", "connect", "key", "title", "agent", "workdir", "mode"):
+    for name in ("session", "connect", "key", "title", "agent", "workdir", "mode", "conversation"):
         error = string_field_error(name, body.get(name) or "")
         if error is not None:
             return error
@@ -76,8 +78,14 @@ async def api_runner_host_adopt(request: web.Request) -> web.Response:
     from kiro_crew.dashboard.chat_utils import effective_session_key
 
     session_key = effective_session_key(slot)
+    conversation = str(body.get("conversation") or "")
+    before = hosted_sessions.hosted_session(session_key)
+    if conversation and (before is None or before.conversation != conversation):
+        # One this gateway is told of as it first hears of the chat was open before it
+        # started, so its log may hold what an earlier gateway left unfinished.
+        await _open_log(state, slot, session_key, conversation, resumed=before is None)
     hosted_sessions.remember(
-        hosted_sessions.HostedSession(session_key, str(wire), str(connect), str(key))
+        hosted_sessions.HostedSession(session_key, str(wire), str(connect), str(key), conversation)
     )
     await _set_mode(state, slot, mode)
     token = await _identity(session_key)
@@ -147,6 +155,43 @@ async def _slot_for(state: DashboardState, wire: str, body: dict[str, Any]) -> A
             state, slot, title, route="POST /api/runner-host/adopt", caller=_AUDIT_CALLER
         )
     return slot
+
+
+async def _open_log(
+    state: DashboardState, slot: Any, session_key: str, conversation: str, *, resumed: bool
+) -> None:
+    """Open the chat's crew log, as a turn does for a chat whose agent runs here."""
+    from kiro_crew.crew_log import emit as crew_log_emit
+    from kiro_crew.crew_log.session_tree_projection import root_depth
+    from kiro_crew.dashboard.chat_turn.crew_log_attribution import (
+        _crew_log_class,
+        _crew_log_workspace,
+        _slot_predecessor_store,
+    )
+
+    if not crew_log_emit.enabled():
+        return
+    previous = await _slot_predecessor_store(state.sessions, slot, session_key)
+    slot.latch_crew_log_previous(
+        previous.sid, undecided=previous.undecided, from_mapping=previous.from_mapping
+    )
+    memory, app, channel = _crew_log_class(state, slot)
+    edge = slot.take_crew_log_previous(now_writing=conversation)
+    crew_log_emit.on_session_opened(
+        conversation,
+        agent=slot.agent or "",
+        slot=slot.key,
+        cwd=slot.project or "",
+        resumed=resumed,
+        depth=root_depth(),
+        memory=memory,
+        app=app,
+        channel=channel,
+        workspace=_crew_log_workspace(slot),
+        previous_sid=edge.sid,
+        previous_undecided=edge.undecided,
+        session_key=session_key,
+    )
 
 
 async def _agent_for(asked: str) -> str:
