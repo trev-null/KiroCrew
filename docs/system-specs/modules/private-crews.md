@@ -492,6 +492,14 @@ and the runner-side routes) and `api` (the HTTP routes).
     session token the tool servers carry. A turn on that chat attaches to the
     host's conversation (`contract.ATTACH_SERVER`, `session_attach`), never to a
     second agent; one prompt runs at a time and another client's waits.
+  - **Chats that keep their tools on the computer.** A runner's Kiro Crew starts
+    empty, so a chat with records on the computer stays with them
+    (`RunnerCrewRows.keeps`, asked as its runtime starts): one started before
+    `TOOLS_ON_RUNNER_SINCE`, one with a board or threads there, and one another
+    chat there opened, which reports to that chat's board. Its start frames say
+    `"tools": "computer"`, on which the host drops the chat's own Kiro Crew and
+    opens the conversation again with the computer's tools. Every other chat is
+    recorded as the runner's (`tools` on its choice row) and stays so.
   - **Its records.** The host hands the chat over again with the harness's id
     for the conversation (`conversation`) once the harness opened it. The gateway
     opens the chat's crew log under that id

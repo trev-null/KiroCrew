@@ -98,7 +98,10 @@ A chat may ask for **its own Kiro Crew on the runner** (:data:`FIELD_CREW` on it
 the chat's title, whether it is trusted, its governance files). The host then runs
 one small gateway in the lease (:mod:`.lease_gateway`) and gives the harness that
 gateway's own tool servers in place of the ``kirocrew-*`` placeholders, so they
-work with no client attached. The person's connectors stay on their computer, and
+work with no client attached. A chat whose board and threads are on the person's
+computer says ``"tools": "computer"`` (:data:`FIELD_TOOLS`) on its start frames
+instead, and the host gives its harness that computer's tools, opening the
+conversation again when it held others. The person's connectors stay on their computer, and
 one more server, :data:`CLIENT_TOOLS_SERVER`, calls a tool there on request.
 
 ``crew`` frames (:data:`TYPE_CREW`) reach that gateway from a client:
@@ -174,6 +177,9 @@ FIELD_NAME: Final[str] = "name"
 MAX_NAME_CHARS: Final[int] = 64
 #: What a chat that wants its own Kiro Crew on the runner says about itself.
 FIELD_CREW: Final[str] = "crew"
+#: What a chat whose Kiro Crew tools stay on its computer says on its start frames.
+FIELD_TOOLS: Final[str] = "tools"
+TOOLS_COMPUTER: Final[str] = "computer"
 #: The ``state`` field that says that Kiro Crew serves.
 FIELD_CREW_RUNNING: Final[str] = "crew_running"
 #: The ``state`` field that says it has work of its own going.
@@ -234,6 +240,7 @@ __all__ = [
     "FIELD_JOIN",
     "FIELD_NAME",
     "FIELD_SECRETS",
+    "FIELD_TOOLS",
     "MAX_ADDED_BYTES",
     "MAX_FRAME_BYTES",
     "MAX_NAME_CHARS",
@@ -246,6 +253,7 @@ __all__ = [
     "MCP_OPEN",
     "NOT_SHARED_MESSAGE",
     "PIPE_MCP_METHOD",
+    "TOOLS_COMPUTER",
     "TUNNEL_COMMAND",
     "TYPE_ACP",
     "TYPE_CREW",

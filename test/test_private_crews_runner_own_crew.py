@@ -478,6 +478,35 @@ async def test_a_shared_folders_lease_never_takes_crew_frames(
     assert contract.FIELD_CREW not in turn  # so its host starts no gateway
 
 
+@pytest.mark.asyncio
+async def test_a_chat_that_keeps_its_tools_here_gets_them_back_from_the_runner(
+    trial: _Trial, gateway: _Gateway
+) -> None:
+    ws = await trial.leg()
+    await _start_chat(ws)
+    session = trial.host.sessions["s-1"]
+    first = session.proc
+
+    def tools() -> dict[str, str]:
+        return {e["name"]: " ".join(e["args"]) for e in session.mcp_servers}
+
+    assert tools()["kirocrew-dashboard"].endswith("-- kirocrew mcp-dashboard")
+    params = {"sessionId": "acp-1", "mcpServers": [_placeholder("kirocrew-dashboard")]}
+    for n in (3, 4):
+        msg = {"jsonrpc": "2.0", "id": n, "method": "session/load", "params": params}
+        frame = {"type": "acp", "session": "s-1", "harness": "claude", "msg": msg}
+        await ws.send_str(json.dumps({**frame, contract.FIELD_TOOLS: contract.TOOLS_COMPUTER}))
+        await _until(ws, lambda f, n=n: f["type"] == "acp" and f["msg"].get("id") == n)
+        if n == 3:
+            second = session.proc
+    assert set(tools()) == {"kirocrew-dashboard"}
+    assert "session_mcp_bridge" in tools()["kirocrew-dashboard"]
+    # The same conversation, opened again once.
+    assert session.acp_session == "acp-1" and second is not first
+    assert session.proc is second
+    await ws.close()
+
+
 # -- the rows on the computer ---------------------------------------------------------------
 
 
@@ -577,6 +606,104 @@ async def test_a_restart_drops_ended_leases_and_connects_the_rest(rows: Any) -> 
     left = {r.runner_lease: r.id for r in rows.state.instances_registry.list()}
     assert set(left) == {"srv/l-1", "srv/l-3"}
     assert manager.connected == [left["srv/l-1"]]  # a sleeping one is not woken
+
+
+class _Tree:
+    def ensure_seeded(self) -> None:
+        return None
+
+
+@pytest.fixture
+def kept(rows: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Any:
+    """A chat started after runners had a Kiro Crew, on a lease, with nothing here."""
+    from kiro_crew import session_environment, work_ledger
+    from kiro_crew.coder.session_launch import SessionEnvironmentChoices
+    from kiro_crew.crew_log import emit
+    from kiro_crew.crew_log import session_tree_projection as tree
+
+    choices = SessionEnvironmentChoices(tmp_path / "choices.json")
+    lease = {"server": "srv", "pool": "p", "lease": "l-1"}
+    choices.set("dashboard:chat-1", "srv--p", "private_server_pool", placement=lease)
+    monkeypatch.setattr(session_environment, "_choices", lambda: choices)
+    rows.slot.created_at, rows.slot._created_by = "2026-12-22T01:00:00+00:00", ""
+    boards: dict[str, Any] = {}
+    children: dict[str, tuple[str, ...]] = {}
+    monkeypatch.setattr(work_ledger, "read_conductor", lambda key, strict: boards.get(key))
+    monkeypatch.setattr(emit, "enabled", lambda: True)
+    monkeypatch.setattr(tree, "projection", _Tree)
+    monkeypatch.setattr(tree, "created_children", lambda key: children.get(key, ()))
+    rows.choices, rows.boards, rows.children = choices, boards, children
+    rows.keeps = lambda: rows.it.keeps("dashboard:chat-1", "srv", "l-1")
+    return rows
+
+
+@pytest.mark.asyncio
+async def test_a_chat_with_nothing_here_is_the_runners_for_good(kept: Any) -> None:
+    assert await kept.keeps() is False
+    placement = kept.choices.placement("dashboard:chat-1")
+    assert (placement["tools"], placement["lease"]) == ("runner", "l-1")
+    kept.boards["chat-1"] = object()  # made here later, through the computer's tools
+    assert await kept.keeps() is False
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("why", ["older", "board", "thread", "open thread", "worker", "unread"])
+async def test_a_chat_with_records_here_keeps_its_tools_here(
+    kept: Any, why: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from kiro_crew import work_ledger
+
+    def unreadable(*_a: Any, **_k: Any) -> Any:
+        raise OSError("busy")
+
+    if why == "older":
+        kept.slot.created_at = "2026-12-20T01:00:00Z"
+    elif why == "board":
+        kept.boards["chat-1"] = object()
+    elif why == "thread":
+        kept.children["chat-1"] = ("chat-2",)
+    elif why == "open thread":
+        kept.state._slots["chat-2"] = SimpleNamespace(key="chat-2", _created_by="chat-1")
+    elif why == "worker":
+        kept.slot._created_by = "chat-0"
+    else:
+        monkeypatch.setattr(work_ledger, "read_conductor", unreadable)
+    kept.it.serving("dashboard:chat-1", "srv", "l-1")
+    await _settle(kept.state)
+    assert await kept.keeps() is True
+    assert "tools" not in kept.choices.placement("dashboard:chat-1")
+    # The empty Kiro Crew on its runner is not listed.
+    assert kept.state.instances_registry.list() == []
+
+
+@pytest.mark.asyncio
+async def test_the_relay_says_where_the_chats_tools_are(monkeypatch: pytest.MonkeyPatch) -> None:
+    from kiro_crew.acp import runtime_remote_engine
+    from kiro_crew.private_servers import runner_engine, runner_session
+
+    monkeypatch.setattr(runner_crew, "policy_files", dict)
+    monkeypatch.setattr(runtime_remote_engine, "set_remote_engine", lambda *_a: None)
+    made: list[Any] = []
+
+    async def start(self: Any) -> int:
+        made.append(self)
+        return 0
+
+    monkeypatch.setattr(runner_session.RunnerSessionRelay, "start", start)
+    about = {"title": "Plan", "agent": "kirocrew", "mode": "normal"}
+    prepared = runner_session.PreparedRunnerSession("srv", "Corp", "u", "l-1", "dashboard:k", "p")
+    runtime = SimpleNamespace(acp_backend="claude", _process=object(), is_alive=lambda: False)
+    for here in (True, False):
+
+        async def keeps(*asked: str, here: bool = here) -> bool:
+            assert asked == ("dashboard:k", "srv", "l-1")
+            return here
+
+        runner_crew.install(lambda _k: dict(about), None, keeps)
+        await runner_engine.attach_runner_engine(runtime, prepared, "dashboard:k")
+        frame = made[-1]._frame({"id": 1, "method": "session/load"})
+        assert (contract.FIELD_CREW in frame) is not here
+        assert frame.get(contract.FIELD_TOOLS) == ("computer" if here else None)
 
 
 def test_the_dashboard_starts_with_the_rows_installed(monkeypatch: pytest.MonkeyPatch) -> None:

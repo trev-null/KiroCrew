@@ -172,6 +172,8 @@ class _Session:
     usage: dict[str, Any] = field(default_factory=dict)
     #: What the chat says about itself for its own Kiro Crew (``contract.FIELD_CREW``).
     about: Optional[dict[str, Any]] = None
+    #: Whether ``mcp_servers`` was asked of the chat's own Kiro Crew.
+    own_tools: bool = False
 
 
 class SessionHost:
@@ -353,6 +355,8 @@ class SessionHost:
         changed = isinstance(secrets, list) and await self._sync_secrets(secrets)
         if isinstance(frame.get(contract.FIELD_CREW), dict):
             await self._note_crew(session, frame[contract.FIELD_CREW], env, changed)
+        elif frame.get(contract.FIELD_TOOLS) == contract.TOOLS_COMPUTER:
+            session.about = None
         method, msg_id = msg.get("method"), msg.get("id")
         if method is None and msg_id is not None:
             # The client's answer to the harness's ask.
@@ -450,12 +454,14 @@ class SessionHost:
             if params.setdefault("sessionId", held) != held:
                 raise SandboxError("this chat's runner has moved on to another conversation")
             if session.opened is not None:
-                toolless = params["mcpServers"] and not session.mcp_servers
+                moved = session.own_tools and session.about is None
+                toolless = params["mcpServers"] and (not session.mcp_servers or moved)
                 if session.turn is not None or not toolless:
                     await self._reply(client, key, msg_id, session.opened)
                     return
-                # Loaded back with no tool servers, which a harness takes only as it
-                # opens a conversation: a new one opens it with this client's.
+                # Loaded back with no tool servers, or with those of a Kiro Crew the
+                # chat does not ask for. A harness takes them only as it opens a
+                # conversation: a new one opens it with this client's.
                 await self._restart(session, session.env)
                 await self._ensure(session, None)
         elif held and frame.get(contract.FIELD_JOIN) is True:
@@ -542,6 +548,7 @@ class SessionHost:
         if session.saved_tools and not session.mcp_servers:
             tools = await self._servers(session, {"mcpServers": session.saved_tools})
             session.mcp_servers = tools["mcpServers"]
+            session.own_tools = session.about is not None
         answer = await self._call(
             session,
             "session/load",
@@ -1022,6 +1029,7 @@ class SessionHost:
     def _take_tools(self, session: _Session, msg: dict[str, Any], params: dict[str, Any]) -> None:
         """Keep the tool servers a client opened ``session`` with, for a later restart."""
         session.mcp_servers = params["mcpServers"]
+        session.own_tools = session.about is not None
         tools = placeholders((msg.get("params") or {}).get("mcpServers"))
         if tools != self._saved_tools(session.key):
             self._save(TOOLS_FILE, {**self._saved(TOOLS_FILE), session.key: tools})

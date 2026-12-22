@@ -25,6 +25,7 @@ def _reset_runner_crew_state():
             ("runner_engine", "_ATTACHED", {}),
             ("runner_crew", "_about", None),
             ("runner_crew", "_serving", None),
+            ("runner_crew", "_keeps", None),
         ):
             module = sys.modules.get("kiro_crew.private_servers." + name)
             if module is None:

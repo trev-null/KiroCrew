@@ -62,7 +62,10 @@ async def attach_runner_engine(
     if not prepared.wire_key:
         # A shared folder's sessions keep their tools on this computer: one Kiro Crew
         # per lease would hold several people's work and sign-ins.
-        relay.policy = await asyncio.to_thread(runner_crew.policy_files)
+        if await runner_crew.tools_stay_here(session_key, prepared.server_id, prepared.lease_id):
+            relay.tools_here = True
+        else:
+            relay.policy = await asyncio.to_thread(runner_crew.policy_files)
     await relay.start()
     set_remote_engine(runtime, relay)
     _ATTACHED[session_key] = (id(runtime), prepared)
