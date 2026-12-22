@@ -74,6 +74,10 @@ from kiro_crew.private_crews.pools.store_snapshots import SnapshotRecords
 from kiro_crew.private_crews.pools.store_suspend import SUSPENSIONS_SCHEMA, SuspensionRecords
 from kiro_crew.private_crews.store_accounts import ACCOUNTS_SCHEMA, AccountRecords
 from kiro_crew.private_crews.store_checkpoint import Checkpointer
+from kiro_crew.private_crews.store_disabled_members import (
+    MEMBER_DISABLED_SCHEMA,
+    DisabledMemberRecords,
+)
 from kiro_crew.private_crews.store_folder_entries import FOLDER_ENTRIES_SCHEMA, FolderEntryRecords
 from kiro_crew.private_crews.store_folders import (
     FOLDER_KIND_SCHEMA,
@@ -371,6 +375,9 @@ MIGRATIONS: tuple[str, ...] = (
     # Leases that start as a copy of another lease's cloud sandbox
     # (``pools.store_forks``).
     LEASE_FORKS_SCHEMA,
+    # When a member was disabled, which their stored sign-ins and secrets outlive by
+    # some days (``store_disabled_members``).
+    MEMBER_DISABLED_SCHEMA,
 )
 SCHEMA_VERSION = len(MIGRATIONS)
 
@@ -542,6 +549,7 @@ class Store(
     SettingsRecords,
     AccountRecords,
     HarnessProfileRecords,
+    DisabledMemberRecords,
     FolderRecords,
     FolderEntryRecords,
     RunnerRecords,
@@ -803,7 +811,11 @@ class Store(
                     raise StoreError("last_admin", "the server must keep at least one admin")
                 # Every way in ends with the status: sessions now, tokens at their next use.
                 db.execute("DELETE FROM web_sessions WHERE member_id = ?", (member_id,))
-            db.execute("UPDATE members SET status = ? WHERE id = ?", (status, member_id))
+            disabled_at = self.clock() if status == STATUS_DISABLED else 0
+            db.execute(
+                "UPDATE members SET status = ?, disabled_at = ? WHERE id = ?",
+                (status, disabled_at, member_id),
+            )
         return self.member(member_id)
 
     def groups(self, *, query: str = "", limit: int = 50) -> list[str]:

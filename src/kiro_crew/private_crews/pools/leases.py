@@ -68,6 +68,7 @@ from kiro_crew.private_crews.pools import (
     suspend,
     transfers,
 )
+from kiro_crew.private_crews.pools.disabled_members import ACTION_LEASE_STOP, stop_disabled
 from kiro_crew.private_crews.pools.leadership import Leadership
 from kiro_crew.private_crews.pools.placement import Candidate, Plan, PoolView, plan, plan_balanced
 from kiro_crew.private_crews.pools.store_execs import LeaseExec
@@ -116,6 +117,7 @@ LEASE_ACTIONS = (
     ACTION_LEASE_END,
     ACTION_LEASE_SAVE,
     suspend.ACTION_LEASE_SUSPEND,
+    ACTION_LEASE_STOP,
     ACTION_LEASE_EXEC,
     ACTION_LEASE_STREAM,
 )
@@ -716,7 +718,10 @@ class LeaseService:
         store = self.ctx.store
         member = store.member(lease.owner_id)
         if member is None or not member.is_active:
-            self._end(lease, END_CANCELLED, "leases")
+            if not (lease.snapshot_id and snapshots.ready(self.ctx, lease.snapshot_id)):
+                self._end(lease, END_CANCELLED, "leases")
+            else:
+                self._park(lease, lease.snapshot_id, "")
             return None
         if any(store.pool(p) is None for p in lease.pools):
             self._end(lease, END_POOL_REMOVED, "leases")
@@ -1061,7 +1066,7 @@ class LeaseService:
         if action == ACTION_LEASE_EXEC:
             self._exec_reported(lease, runner_id, ok, detail, outcome or {})
             return
-        if action == ACTION_LEASE_STREAM:
+        if action in (ACTION_LEASE_STREAM, ACTION_LEASE_STOP):
             return
         if lease is None or lease.runner_id != runner_id:
             return
@@ -1107,6 +1112,7 @@ class LeaseService:
         store = self.ctx.store
         now = self.ctx.clock()
         did = {"expired": 0, "idled": 0, "lost": 0, "placed": 0, "retired": 0}
+        stop_disabled(self)
         runners = {r.id: r for r in store.runners()}
         lost_runners: dict[str, str] = {}
         for lease in store.runner_leases(states=LEASE_PLACED, limit=10000):
@@ -1194,6 +1200,12 @@ class LeaseService:
     # -- the loop ----------------------------------------------------------------------------
     def wake(self) -> None:
         self._wake.set()
+
+    async def member_changed(self, member_id: str) -> None:
+        """An admin disabled or enabled the member: what they have open follows at once."""
+        self.wake()
+        if self.sessions is not None:
+            await self.sessions.recheck_member(member_id)
 
     def begin(self) -> None:
         if self._task is None:
