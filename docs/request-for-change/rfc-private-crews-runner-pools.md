@@ -102,7 +102,7 @@ document checked whole (`model.parse_settings` names the bad field).
 | `hold.minutes` / `max_minutes` / `per_person` | How long a quiet lease keeps its runner; the longest a person may ask; held leases per person | 60 / 480 / 3 |
 | `idle_minutes` | How long an active lease may go untouched before it is released into its hold | 30 |
 | `per_person` | Active plus held leases per person (0 = no cap) | 0 |
-| `snapshots.enabled` / `retention_days` | Save a workspace when its hold ends or its runner goes; how long a parked one is kept | off / 14 |
+| `snapshots.enabled` / `retention_days` | Save a workspace when its hold ends or its runner goes; how long a parked one is kept. A chat in a cloud sandbox follows `snapshot_days` instead (on, 14; section 4.9) | off / 14 |
 | `aux.enabled` / `per_person` | Whether threads may borrow runners here; how many at once | on / 2 |
 | `autoscale.min` / `max` / `spare` / `slots_per_runner` | Demand bounds (`max` 0: not autoscaled) | 0 / 0 / 0 / 1 |
 | `cleanup.purge` / `retire_runners` | What happens on the runner when a lease ends for good (4.6) | on / on |
@@ -261,9 +261,17 @@ message. It is purged after `suspend_days` (3), or as the oldest past
 `suspend_per_person` (3). Its agents are stopped and its secrets taken back
 before the provider saves its memory, and it returns to its own lease only.
 
+Before each suspension its folder is also saved as a snapshot (4.5). Once the
+sandbox is purged or lost, the chat stays parked on that for `snapshot_days` (14)
+more and comes back in a new sandbox.
+
 *Decision, 2026-12-22 (the fork's owner).* Suspending is on by default, for 3
 days, rather than ending an idle chat as before; an admin changes both limits or
 turns it off per pool.
+
+*Decision, 2026-12-22 (the fork's owner).* Snapshots are on by default for chats in
+cloud sandboxes. An admin changes the days, or saves none with 0. Runner pools keep
+them off by default.
 
 *Decision, 2026-12-21 (the fork's owner, on fork PR #43).* Goal 1 of the first
 draft said the server holds no compute credential. For this setting the server,

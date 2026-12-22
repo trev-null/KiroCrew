@@ -38,8 +38,9 @@ snapshot restored; a lease that had been restored and loses its runner parks
 from that snapshot instead of failing.
 
 A chat's lease on a cloud sandbox whose pool suspends (:mod:`.suspend`) goes the
-same way without a snapshot: at the end of its hold the sandbox is paused at its
-provider and the lease ``parked`` on it, and resuming brings that sandbox back.
+same way, but its sandbox stays: at the end of its hold the sandbox is paused at its
+provider and the lease ``parked`` on it, and resuming brings that sandbox back. The
+snapshot, saved by default there, is what the lease parks on once the sandbox goes.
 
 The loop runs as the database's leader (one server process of several). Time no
 server led it (stopped, crashed, asleep) counts against no lease or runner
@@ -54,7 +55,7 @@ import asyncio
 import contextlib
 import logging
 import secrets
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any, Iterable, Optional, Sequence
 
 from kiro_crew.kirocrew_server import ids
@@ -532,7 +533,7 @@ class LeaseService:
     def _release(self, lease_id: str, actor: Member | str, hold: bool) -> RunnerLease:
         """Release into the lease's hold, or end it when it has none or the cap is reached.
 
-        A chat in a cloud sandbox that suspends is suspended instead of ended.
+        A chat whose pool suspends or snapshots is put away instead of ended.
         """
         store = self.ctx.store
         lease = store.runner_lease(lease_id)
@@ -547,12 +548,12 @@ class LeaseService:
         # A sandbox being copied is held until it is, then suspended or ended by the sweep.
         copying = self.suspender.being_copied(lease)
         if lease.hold_minutes <= 0 and not copying:
-            return self.suspender.begin(lease, actor) or self._end(lease, END_RELEASED, actor)
+            return self._put_away(lease, END_RELEASED, actor)
         pool = store.pool(lease.pool_id)
         settings = pool_settings(pool) if pool else model.PoolSettings()
         held = store.person_lease_load(lease.owner_id).get(lease.pool_id, {}).get("held", 0)
         if settings.hold.per_person and held >= settings.hold.per_person and not copying:
-            return self.suspender.begin(lease, actor) or self._end(lease, END_RELEASED, actor)
+            return self._put_away(lease, END_RELEASED, actor)
         until = self.ctx.clock() + lease.hold_minutes * 60
         moved = store.update_lease(
             lease.id, expect=(LEASE_ACTIVE,), state=LEASE_HELD, hold_until=until
@@ -880,30 +881,68 @@ class LeaseService:
             self._exec_waiters.pop(exec_id, None)
 
     # -- snapshots -------------------------------------------------------------------------
-    def _snapshots_on(self, lease: RunnerLease) -> Optional[model.PoolSettings]:
-        pool = self.ctx.store.pool(lease.pool_id) if lease.pool_id else None
-        settings = pool_settings(pool) if pool else None
-        return settings if settings is not None and settings.snapshots else None
+    def _snapshot_days(self, lease: RunnerLease) -> int:
+        """How many days a snapshot of ``lease`` is kept; 0 when its pool saves none.
 
-    def save_if_on(self, held: RunnerLease) -> bool:
-        """Snapshot a held lease whose hold is over; False when its pool keeps none."""
-        if self._snapshots_on(held) is None:
+        In a pool of cloud sandboxes their setting says, for the chats in them.
+        """
+        settings = self.suspender.cloud_settings(lease.pool_id)
+        if settings is not None and self.suspender.sandbox_of(lease):
+            return settings.snapshot_days if lease.kind == LEASE_WORKSPACE else 0
+        pool = self.ctx.store.pool(lease.pool_id) if lease.pool_id else None
+        rules = pool_settings(pool) if pool else None
+        return rules.snapshot_retention_days if rules is not None and rules.snapshots else 0
+
+    def _put_away(self, lease: RunnerLease, reason: str, actor: Member | str) -> RunnerLease:
+        """``lease`` is idle and keeps its runner no longer: suspend it, else save it, else
+        end it for ``reason``."""
+        suspended = self.suspender.begin(lease, actor)
+        if suspended is not None:
+            return suspended
+        # Borrowed for a step, a lease has nothing to come back to.
+        if (lease.kind == LEASE_WORKSPACE or lease.state == LEASE_HELD) and self.save_if_on(lease):
+            return self.ctx.store.runner_lease(lease.id) or lease
+        return self._end(lease, reason, actor)
+
+    def save_if_on(self, idle: RunnerLease) -> bool:
+        """Snapshot a lease its runner is to let go; False when its pool keeps none."""
+        if not self._snapshot_days(idle):
             return False
-        self._save(held)
+        moved = self.ctx.store.update_lease(
+            idle.id,
+            expect=(LEASE_ACTIVE, LEASE_HELD),
+            state=LEASE_SAVING,
+            hold_until=0,
+            detail="",
+        )
+        if moved is not None:
+            self._ask_save(moved)
         return True
 
-    def _save(self, lease: RunnerLease) -> None:
-        """Ask the lease's runner to snapshot its folder before the runner lets it go."""
-        store = self.ctx.store
-        payload = snapshots.begin(self.ctx, lease)
-        moved = store.update_lease(
-            lease.id, expect=(LEASE_HELD,), state=LEASE_SAVING, hold_until=0, detail=""
-        )
-        if moved is None:
-            snapshots.remove(self.ctx, payload["snapshot_id"])
-            return
-        store.enqueue_work(lease.runner_id, lease.id, ACTION_LEASE_SAVE, payload)
-        self.queue.notify(lease.runner_id)
+    def copy_if_on(self, suspending: RunnerLease) -> bool:
+        """Snapshot a lease whose sandbox is being suspended; False when its pool keeps none."""
+        if not self._snapshot_days(suspending):
+            return False
+        # What earlier tries left; the snapshot it parked on last stays until this one is in.
+        snapshots.remove_for_lease(self.ctx, suspending.id, keep=suspending.snapshot_id)
+        self._ask_save(suspending)
+        return True
+
+    def stop_saving(self, lease: RunnerLease) -> None:
+        """No longer wait for the lease's snapshot being saved."""
+        self.ctx.store.drop_work(lease.id, [ACTION_LEASE_SAVE])
+        snapshots.remove_unfinished(self.ctx, lease.id)
+
+    def leave_to_snapshot(self, lease: RunnerLease) -> None:
+        """Take a lease its snapshot already holds off its runner."""
+        self._queue_end(lease, lease.runner_id)
+        self._park(lease, lease.snapshot_id, "")
+
+    def _ask_save(self, saving: RunnerLease) -> None:
+        """Ask the lease's runner to snapshot its folder."""
+        payload = snapshots.begin(self.ctx, saving)
+        self.ctx.store.enqueue_work(saving.runner_id, saving.id, ACTION_LEASE_SAVE, payload)
+        self.queue.notify(saving.runner_id)
 
     def _save_failed(self, lease: RunnerLease, runner_id: str, detail: str) -> None:
         """A save that failed is tried again: ending the lease deletes the only copy.
@@ -940,13 +979,17 @@ class LeaseService:
         return self._end(lease, reason, actor, failed=True)
 
     def _park(self, lease: RunnerLease, snapshot_id: str, detail: str) -> Optional[RunnerLease]:
-        """Take ``lease`` off its runner, or out of the line, keeping only ``snapshot_id``."""
+        """Take ``lease`` off its runner, its sandbox or the line, keeping only ``snapshot_id``."""
         store = self.ctx.store
         pool = store.pool(lease.pool_id) if lease.pool_id else None
-        days = (pool_settings(pool) if pool else model.PoolSettings()).snapshot_retention_days
+        cloud = self.suspender.cloud_settings(lease.pool_id)
+        # A snapshot already saved is kept its time also where no more are saved now.
+        days = (cloud.snapshot_days if cloud else 0) or (
+            pool_settings(pool) if pool else model.PoolSettings()
+        ).snapshot_retention_days
         parked = store.update_lease(
             lease.id,
-            expect=(*LEASE_PLACED, LEASE_WAITING),
+            expect=(*LEASE_PLACED, LEASE_WAITING, LEASE_PARKED),
             state=LEASE_PARKED,
             runner_id="",
             snapshot_id=snapshot_id,
@@ -960,6 +1003,18 @@ class LeaseService:
             store.drop_work(lease.id, [a for a in LEASE_ACTIONS if a != ACTION_LEASE_END])
             self.wake()
         return parked
+
+    def without_sandbox(self, lease: RunnerLease, detail: str, *, wanted: bool) -> bool:
+        """Park ``lease``, whose suspended sandbox goes, on its snapshot; False without one.
+
+        ``wanted``: its owner is waiting for it, so it goes on to a new sandbox at once.
+        """
+        if not snapshots.ready(self.ctx, lease.snapshot_id):
+            return False
+        parked = self._park(lease, lease.snapshot_id, detail)
+        if parked is not None and wanted:
+            self._unpark(parked, "leases")
+        return parked is not None
 
     async def touch(self, lease: RunnerLease) -> None:
         store = self.ctx.store
@@ -1084,11 +1139,12 @@ class LeaseService:
             saved = store.lease_snapshots(lease.id)
             newest = saved[-1].id if saved else ""
             stored = newest != lease.snapshot_id and snapshots.ready(self.ctx, newest)
+            if self.suspender.on_copied(lease, newest if stored else "", detail):
+                return
             if lease.state == LEASE_SAVING and stored:
                 # Stored is stored, also when the runner lost the answer that said so.
                 # The folder goes with the runner's slot; the snapshot is what stays.
-                self._queue_end(lease, runner_id)
-                self._park(lease, newest, "")
+                self.leave_to_snapshot(replace(lease, snapshot_id=newest))
             elif lease.state == LEASE_SAVING:
                 self._save_failed(lease, runner_id, detail)
             return
@@ -1142,8 +1198,7 @@ class LeaseService:
                 if self.suspender.being_copied(lease):
                     continue
                 store.bump_counter("pcs_holds_expired_total", lease.pool_id)
-                if self.suspender.begin(lease, "leases") is None and not self.save_if_on(lease):
-                    self._end(lease, END_HOLD_EXPIRED, "leases")
+                self._put_away(lease, END_HOLD_EXPIRED, "leases")
                 did["expired"] += 1
             elif (
                 lease.state == LEASE_ACTIVE
@@ -1157,9 +1212,10 @@ class LeaseService:
             store.bump_counter("pcs_runners_lost_total", pool_id)
         for lease in store.runner_leases(states=(LEASE_PARKED,), limit=10000):
             if lease.parked_until and lease.parked_until <= now:
-                suspended = store.suspension(lease.id) is not None
-                reason = suspend.END_SUSPEND_EXPIRED if suspended else END_SNAPSHOT_EXPIRED
-                self._end(lease, reason, "leases")
+                if store.suspension(lease.id) is not None:
+                    self.suspender.let_go(lease, suspend.END_SUSPEND_EXPIRED)
+                else:
+                    self._end(lease, END_SNAPSHOT_EXPIRED, "leases")
                 did["expired"] += 1
         busy = store.runner_lease_load()
         asleep = self.suspender.runner_ids()
