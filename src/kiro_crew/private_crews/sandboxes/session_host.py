@@ -29,7 +29,9 @@ What the host does to the ACP it carries:
   else to the sender's other clients; with none attached, ``trust`` picks the
   first allowing option and ``ask`` holds the ask until one of theirs attaches.
 * A harness notification is numbered, appended to ``.kirocrew-host/history.jsonl``
-  in the lease's folder (so a snapshot keeps it) and sent to every client.
+  in the lease's folder (so a snapshot keeps it) and sent to the chat whose turn it
+  belongs to (:mod:`.session_readers`). What a harness says again as it loads the
+  conversation is no news: it goes to the client that asked for the load, if one did.
 
 * A chat that asks for its own Kiro Crew on the runner (``crew``) gets one
   (:mod:`.session_crew`), and its tools come from it. That gateway attaches to the
@@ -70,6 +72,7 @@ from kiro_crew.private_crews.sandboxes.session_attach import (
 )
 from kiro_crew.private_crews.sandboxes.session_crew import LeaseCrew
 from kiro_crew.private_crews.sandboxes.session_mcp import McpTunnels, placeholders
+from kiro_crew.private_crews.sandboxes.session_readers import Readers, is_everyones
 from kiro_crew.private_servers import session_host_contract as contract
 
 logger = logging.getLogger(__name__)
@@ -112,6 +115,10 @@ class _Turn:
     member: str
     mode: str
     request_id: Any
+    #: Who reads it (``session_readers.Readers.of``).
+    reader: str
+    #: Other clients of its sender that were given one of its asks: they read on.
+    asked: set[str] = field(default_factory=set)
 
 
 @dataclass
@@ -134,6 +141,14 @@ class _Session:
     pending: dict[int, tuple[Optional[str], Any]] = field(default_factory=dict)
     waiters: dict[int, "asyncio.Future[dict[str, Any]]"] = field(default_factory=dict)
     turn: Optional[_Turn] = None
+    #: ``turn`` while it runs, then the one that ended: what the agent says between
+    #: turns (a background job it reports) is said to whoever asked last.
+    last_turn: Optional[_Turn] = None
+    #: Every reader that sent it a frame.
+    spoke: set[str] = field(default_factory=set)
+    #: The ``session/load`` the harness is answering, and the client that asked for
+    #: it; ``None`` client: the host's own.
+    loading: Optional[tuple[int, Optional[str]]] = None
     #: Harness requests no client has answered yet, by the harness's id.
     asks: dict[Any, dict[str, Any]] = field(default_factory=dict)
     reader: Optional["asyncio.Task[None]"] = None
@@ -188,6 +203,7 @@ class SessionHost:
         self._write = asyncio.Lock()
         self._locks: dict[str, asyncio.Lock] = {}
         self.local = LocalClients(self)
+        self.readers = Readers(self)
         self.mcp = McpTunnels(shell, self._send, self._mcp_route, self.local.serve)
         self.crew = LeaseCrew(lease_id, shell, self.dir, self._send)
         #: The secrets in place (as the server last sent them) and their environment.
@@ -289,6 +305,7 @@ class SessionHost:
             return
         new_client = client not in self.clients
         self.clients[client] = member
+        self.readers.note(client, member, frame)
         if frame.get("type") == contract.TYPE_HELLO:
             await self._replay(client, frame.get("since"))
             await self._send_state()
@@ -329,6 +346,7 @@ class SessionHost:
             session.saved_tools = self._saved_tools(key)
         if client not in self.local.clients:
             session.last_client, session.member = client, member
+            session.spoke.add(self.readers.of(client, member))
         env = frame.get(contract.FIELD_ENV)
         env = env if isinstance(env, dict) else None
         secrets = frame.get(contract.FIELD_SECRETS)
@@ -366,8 +384,12 @@ class SessionHost:
             await self._ensure(session, env)
             await self._restore(session)
             mode = frame.get("mode")
-            session.turn = _Turn(
-                client, member, mode if mode in contract.MODES else contract.MODE_ASK, msg_id
+            session.turn = session.last_turn = _Turn(
+                client,
+                member,
+                mode if mode in contract.MODES else contract.MODE_ASK,
+                msg_id,
+                self.readers.of(client, member),
             )
             await self._send_state()
         else:
@@ -445,7 +467,7 @@ class SessionHost:
             await self._reply(client, key, msg_id, {**(session.opened or {}), "sessionId": held})
             return
         self._take_tools(session, msg, params)
-        answer = await self._call(session, method, params)
+        answer = await self._call(session, method, params, client)
         result = answer.get("result")
         if isinstance(result, dict):
             conversation = params.get("sessionId") if load else result.get("sessionId")
@@ -465,7 +487,7 @@ class SessionHost:
             session.env = {str(k): str(v) for k, v in env.items()}
         argv = self.argv_for(session.harness)
         session.stderr_tail = b""
-        session.opened = None
+        session.opened = session.loading = None
         session.settings.clear()
         try:
             session.secret_env = dict(self._secret_env)
@@ -553,12 +575,21 @@ class SessionHost:
             await asyncio.gather(session.reader, return_exceptions=True)
             session.reader = None
 
-    async def _call(self, session: _Session, method: str, params: dict[str, Any]) -> dict[str, Any]:
+    async def _call(
+        self,
+        session: _Session,
+        method: str,
+        params: dict[str, Any],
+        client: Optional[str] = None,
+    ) -> dict[str, Any]:
+        """The harness's answer to the host's own request, made for ``client`` if any."""
         host_id = session.next_id
         session.next_id += 1
         waiter: asyncio.Future[dict[str, Any]] = asyncio.get_running_loop().create_future()
         session.waiters[host_id] = waiter
         session.pending[host_id] = (None, None)
+        if method == "session/load":
+            session.loading = (host_id, client)
         await self._to_harness(
             session, {"jsonrpc": "2.0", "id": host_id, "method": method, "params": params}
         )
@@ -636,6 +667,8 @@ class SessionHost:
             route = session.pending.pop(msg_id, None) if isinstance(msg_id, int) else None
             if route is None:
                 return
+            if session.loading is not None and session.loading[0] == msg_id:
+                session.loading = None
             waiter = session.waiters.pop(msg_id, None)
             if waiter is not None and not waiter.done():
                 waiter.set_result(msg)
@@ -644,23 +677,26 @@ class SessionHost:
             if setting is not None and session.opened is not None:
                 session_open_state.note_answer(session.opened, setting, msg)
             client, client_id = route
+            answer = {
+                "type": "acp",
+                "session": session.key,
+                "msg": {**msg, "id": client_id},
+                "to": client,
+            }
             if (
                 session.turn is not None
                 and session.turn.request_id == client_id
                 and session.turn.client == client
             ):
+                # Read before anything is awaited: the next turn may start meanwhile.
+                readers = self.readers.turn_readers(session)
                 session.turn = None
-                await self._send_state()
-                await self._tell_turn_ended(session, client)
                 self._run_queued(session)
-            await self._send(
-                {
-                    "type": "acp",
-                    "session": session.key,
-                    "msg": {**msg, "id": client_id},
-                    "to": client,
-                }
-            )
+                await self._send(answer)
+                await self._send_state()
+                await self._tell_turn_ended(session, client, readers)
+            else:
+                await self._send(answer)
             self._stop_outdated_soon(session)
             return
         if method is not None and msg_id is not None:
@@ -672,7 +708,7 @@ class SessionHost:
                 session.usage = update
             if session.opened is not None:
                 session_open_state.note_update(session.opened, msg)
-            await self._publish(session.key, msg)
+            await self._publish(session, msg)
 
     async def _ask(self, session: _Session, msg: dict[str, Any]) -> None:
         """A harness request: to the turn's client, else the sender's, else the turn's mode."""
@@ -687,7 +723,8 @@ class SessionHost:
             targets = [c for c, m in self.clients.items() if m == turn.member]
             if not targets and turn.client in self.local.clients:
                 targets = [turn.client]
-        if targets:
+        if turn is not None and targets:
+            turn.asked.update(targets)
             for client in targets:
                 await self._send({"type": "acp", "session": session.key, "msg": msg, "to": client})
             return
@@ -701,16 +738,31 @@ class SessionHost:
         # or answered by the chat's own Kiro Crew, whose own rules decide it.
         await self.local.offer_ask(session, msg)
 
-    async def _publish(self, key: str, msg: dict[str, Any]) -> None:
+    async def _publish(self, session: _Session, msg: dict[str, Any]) -> None:
+        frame: dict[str, Any] = {"type": "acp", "session": session.key, "msg": msg}
+        everyones = is_everyones(msg)
+        if session.loading is not None and not everyones:
+            # The conversation so far, said again: not part of any turn.
+            client = session.loading[1]
+            if client is not None:
+                await self._send({**frame, "to": client})
+            return
+        # Sent under the lock too: a client being replayed the history gets this after it.
         async with self._write:
             self.seq += 1
-            frame = {"type": "acp", "session": key, "msg": msg, "seq": self.seq}
-            line = json.dumps(frame)
+            frame["seq"] = self.seq
+            turn = session.last_turn
+            kept = frame if everyones or turn is None else {**frame, "reader": turn.reader}
             with open(
                 self.dir / HISTORY_FILE, "a", encoding="utf-8", opener=owner_only_opener
             ) as f:
-                f.write(line + "\n")
-        await self._send(frame)
+                f.write(json.dumps(kept) + "\n")
+            readers = None if everyones else self.readers.turn_readers(session)
+            if readers is None:
+                await self._send(frame)
+                return
+            for client in (*readers, *self.local.of(session.key)):
+                await self._send({**frame, "to": client})
 
     def _mcp_route(self, key: str) -> Optional[str]:
         """The client a session's tool call goes to: the person whose turn it is.
@@ -788,13 +840,15 @@ class SessionHost:
         """Run ``work`` in the background, held until it ends."""
         _keep(asyncio.ensure_future(work))
 
-    async def _tell_turn_ended(self, session: _Session, prompted_by: str) -> None:
+    async def _tell_turn_ended(
+        self, session: _Session, prompted_by: str, readers: Optional[list[str]]
+    ) -> None:
         """Tell the clients that only read a turn that it ended."""
-        if session.about is None or not reads_unprompted_turns(session.harness):
+        if not reads_unprompted_turns(session.harness):
             return
-        readers = [c for c in (*self.clients, *self.local.of(session.key)) if c != prompted_by]
         note = turn_ended_note(session.acp_session, session.usage)
-        for client in readers:
+        told = [*(self.clients if readers is None else readers), *self.local.of(session.key)]
+        for client in [c for c in told if c != prompted_by]:
             await self._send({"type": "acp", "session": session.key, "msg": note, "to": client})
 
     def _run_queued(self, session: _Session) -> None:
@@ -824,6 +878,7 @@ class SessionHost:
     async def _send(self, frame: dict[str, Any]) -> None:
         if await self.local.took(frame):
             return
+        self.readers.keep_answer(frame)
         ws = self.ws
         if ws is None or ws.closed:
             return
@@ -883,6 +938,28 @@ class SessionHost:
         )
 
     async def _replay(self, client: str, since: Any) -> None:
+        """Give a client what it missed, then what goes on: nothing new is sent before."""
+        async with self._write:
+            await self._replay_history(client, since)
+            missed = self.readers.back(client)
+        for frame in missed:
+            await self._send(frame)
+        # Asks held for this member reach the client that just came back.
+        member = self.clients.get(client, "")
+        reader = self.readers.of(client, member)
+        for session in self.sessions.values():
+            turn = session.turn
+            if turn is None or turn.member != member:
+                continue
+            if turn.reader != reader and turn.client in self.clients:
+                continue
+            if session.asks:
+                turn.asked.add(client)
+            for ask in session.asks.values():
+                await self._send({"type": "acp", "session": session.key, "msg": ask, "to": client})
+
+    async def _replay_history(self, client: str, since: Any) -> None:
+        member = self.clients.get(client, "")
         after = since if isinstance(since, int) and not isinstance(since, bool) else 0
         path = self.dir / HISTORY_FILE
         if path.is_file():
@@ -890,23 +967,19 @@ class SessionHost:
             with open(path, encoding="utf-8") as f:
                 for line in f:
                     try:
-                        seq = json.loads(line).get("seq", 0)
+                        frame = json.loads(line)
+                        seq = frame.get("seq", 0)
                     except (ValueError, AttributeError):
                         continue
-                    if isinstance(seq, int) and seq > after:
+                    if not isinstance(seq, int) or seq <= after:
+                        continue
+                    if self.readers.missed(client, member, frame):
                         kept.append(line)
                         del kept[:-MAX_REPLAY]
             for line in kept:
-                with contextlib.suppress(ValueError):
-                    await self._send({**json.loads(line), "to": client})
-        # Asks held for this member reach the client that just came back.
-        member = self.clients.get(client)
-        for session in self.sessions.values():
-            if session.turn is not None and session.turn.member == member:
-                for ask in session.asks.values():
-                    await self._send(
-                        {"type": "acp", "session": session.key, "msg": ask, "to": client}
-                    )
+                frame = json.loads(line)
+                frame.pop("reader", None)
+                await self._send({**frame, "to": client})
 
     # -- files ------------------------------------------------------------------------------
     def _last_seq(self) -> int:

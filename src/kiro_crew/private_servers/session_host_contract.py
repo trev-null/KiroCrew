@@ -27,7 +27,7 @@ different harnesses.
 Client to host:
 
 * ``{"type": "hello", "since": <seq>}``: the first frame. ``since`` replays the
-  numbered frames after it.
+  numbered frames after it that are the client's to read.
 * ``{"type": "acp", "session": <key>, "harness": "<backend id>", "msg": <JSON-RPC>}``.
   ``harness`` is read when the session's harness is not running yet. A
   ``session/new`` may carry ``"join": true`` (:data:`FIELD_JOIN`): when the
@@ -36,6 +36,12 @@ Client to host:
   ``session/prompt`` request also carries ``"mode"``: the sender's approval mode
   for that turn, which answers a harness's permission ask while no client of the
   sender is attached.
+
+A shared folder's client also names itself in ``"name"`` (:data:`FIELD_NAME`) on its
+``hello`` and ``acp`` frames, the same on every connection it makes. The host gives a
+turn's frames to the chat that sent its prompt, wherever that is connected now, and
+not to the others in the conversation (``private_crews.sandboxes.session_readers``).
+A client that gives no name reads what any client of its member asked for.
 
 The server adds ``"env"`` (:data:`FIELD_ENV`) to the ``acp`` frames that start
 harness work (:data:`ENV_METHODS`: ``initialize``, which may start the harness,
@@ -56,7 +62,9 @@ is empty on a lease someone else can run agents on too, and a client's own
 Host to client:
 
 * ``{"type": "acp", "session": <key>, "msg": ..., "seq": <n>}``: a harness
-  notification or request, numbered and kept in the lease folder's history; or
+  notification or request, numbered and kept in the lease folder's history. What
+  the agent says in a turn of a shared folder's chat goes ``"to"`` the chat that
+  asked; what it says of itself (its commands, mode, settings) to all. Or
   (with ``"to"`` and no ``seq``) the answer to that client's own request. A
   harness request (a permission ask) goes ``"to"`` the client whose prompt is
   running, else to every client of its sender, else the turn's ``mode`` answers.
@@ -161,6 +169,9 @@ FIELD_ENV: Final[str] = "env"
 FIELD_SECRETS: Final[str] = "secrets"
 #: A ``session/new`` field: join the session's conversation when it already has one.
 FIELD_JOIN: Final[str] = "join"
+#: The name a shared folder's client gives itself on every connection it makes.
+FIELD_NAME: Final[str] = "name"
+MAX_NAME_CHARS: Final[int] = 64
 #: What a chat that wants its own Kiro Crew on the runner says about itself.
 FIELD_CREW: Final[str] = "crew"
 #: The ``state`` field that says that Kiro Crew serves.
@@ -221,9 +232,11 @@ __all__ = [
     "FIELD_CREW_RUNNING",
     "FIELD_ENV",
     "FIELD_JOIN",
+    "FIELD_NAME",
     "FIELD_SECRETS",
     "MAX_ADDED_BYTES",
     "MAX_FRAME_BYTES",
+    "MAX_NAME_CHARS",
     "MAX_SESSION_KEY_CHARS",
     "MODES",
     "MODE_ASK",
