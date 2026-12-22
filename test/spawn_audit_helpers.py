@@ -28,6 +28,7 @@ BENIGN_OTHER_SPAWNS: frozenset[str] = frozenset(
         "kirocrew_server/pools/scaler.py::main",
         "kirocrew_server/sandboxes/runner_agent.py::main",
         "connected_servers/lease_gateway.py::main",
+        "connected_servers/lease_sign_in.py::main",
         # `aws` from PATH with fixed verbs; the cluster, service or group is from the
         # operator's own command line and the count is an int. No shell.
         "kirocrew_server/pools/scaler.py::_aws",
@@ -40,6 +41,9 @@ BENIGN_OTHER_SPAWNS: frozenset[str] = frozenset(
         # A runner chat's own gateway: this interpreter, -P, fixed arguments and a port,
         # started inside the lease, whose boundary its children stay in.
         "connected_servers/lease_gateway.py::run",
+        # A runner chat's harness: the command the session host starts in its lease, run as
+        # this program's child there, inside whatever confines the lease.
+        "connected_servers/lease_sign_in.py::run",
         # The tool servers of a runner chat, from the runtime's own session request. The
         # process is the chat's pipe client, which the runtime starts in the harness's
         # place and under the harness's sandbox, so each is confined as a harness's are.

@@ -41,8 +41,10 @@ What the host does to the ACP it carries:
   as a session's report, runs on the same harness. One prompt runs at a time: another
   client's waits for the running turn to end.
 
-The sign-in lives only in this process's memory, the harness's environment and, for
-a chat with its own Kiro Crew, that gateway's.
+A sign-in the server keeps (``relayed``) reaches no process here: the harness, and a
+chat's own Kiro Crew, get a placeholder, and their model requests go to the server to be
+signed in (:mod:`.session_sign_ins`). Any other lives only in this process's memory, the
+harness's environment and that gateway's.
 The sender's ``secrets`` are put in place before the harness starts
 (:mod:`.lease_secrets`). One that changed or went is taken back at once: a harness
 that still runs on it is stopped when it has no turn, else when its turn ends, and
@@ -67,6 +69,7 @@ from kiro_crew import platform_compat
 from kiro_crew.acp.kas_transport import (
     KAS_AUTH_CALLBACK_ERROR_CODE,
     METHOD_KAS_AUTH_GET_ACCESS_TOKEN,
+    with_relay_endpoints,
 )
 from kiro_crew.acp.structured_error_data import SESSION_HOST_REFUSAL_DATA
 from kiro_crew.connected_servers import session_host_contract as contract
@@ -82,6 +85,7 @@ from kiro_crew.kirocrew_server.sandboxes.session_attach import (
 from kiro_crew.kirocrew_server.sandboxes.session_crew import LeaseCrew
 from kiro_crew.kirocrew_server.sandboxes.session_mcp import McpTunnels, placeholders
 from kiro_crew.kirocrew_server.sandboxes.session_readers import Readers, is_everyones
+from kiro_crew.kirocrew_server.sandboxes.session_sign_ins import HarnessEnv, SessionSignIns
 from kiro_crew.owner_only_files import mkdirs_owner_only, owner_only_opener
 
 logger = logging.getLogger(__name__)
@@ -148,7 +152,7 @@ class _Session:
     key: str
     harness: str
     proc: Optional[asyncio.subprocess.Process] = None
-    env: dict[str, str] = field(default_factory=dict)
+    env: HarnessEnv = field(default_factory=HarnessEnv)
     #: The member whose sign-in ``env`` is.
     env_member: str = ""
     #: The secrets' environment its harness was started with.
@@ -237,7 +241,8 @@ class SessionHost:
         self.local = LocalClients(self)
         self.readers = Readers(self)
         self.mcp = McpTunnels(shell, self._send, self._mcp_route, self.local.serve)
-        self.crew = LeaseCrew(lease_id, shell, self.dir, self._send)
+        self.sign_ins = SessionSignIns(shell, model_url(url), token)
+        self.crew = LeaseCrew(lease_id, shell, self.dir, self._send, self.sign_ins)
         #: The secrets in place (as the server last sent them) and their environment.
         self._secrets: Optional[list[Any]] = None
         self._secret_env: dict[str, str] = {}
@@ -256,6 +261,11 @@ class SessionHost:
         except OSError as exc:
             # The chat still runs; only its tools are missing.
             logger.warning("lease %s: tool servers unavailable (%s)", self.lease_id, exc)
+        try:
+            await self.sign_ins.start(self.dir)
+        except OSError as exc:
+            # A chat whose sign-in stays on the server says so when it starts its harness.
+            logger.warning("lease %s: no way for model requests (%s)", self.lease_id, exc)
         await self._dial_forever(http)
 
     async def _beat_forever(self) -> None:
@@ -277,6 +287,7 @@ class SessionHost:
             await self._kill(session)
         await self.crew.stop()
         await self.mcp.stop()
+        await self.sign_ins.stop()
 
     async def _dial_forever(self, http: aiohttp.ClientSession) -> None:
         delay = REDIAL_MIN
@@ -284,7 +295,10 @@ class SessionHost:
             try:
                 async with http.ws_connect(
                     self.url,
-                    headers={"Authorization": f"Bearer {self.token()}"},
+                    headers={
+                        "Authorization": f"Bearer {self.token()}",
+                        contract.RELAYS_HEADER: "1",
+                    },
                     max_msg_size=contract.MAX_FRAME_BYTES + contract.MAX_ADDED_BYTES,
                     heartbeat=25.0,
                 ) as ws:
@@ -379,8 +393,7 @@ class SessionHost:
         if client not in self.local.clients:
             session.last_client, session.member = client, member
             session.spoke.add(self.readers.of(client, member))
-        env = frame.get(contract.FIELD_ENV)
-        env = env if isinstance(env, dict) else None
+        env = HarnessEnv.of(frame)
         secrets = frame.get(contract.FIELD_SECRETS)
         changed = isinstance(secrets, list) and await self._sync_secrets(secrets)
         if isinstance(frame.get(contract.FIELD_CREW), dict):
@@ -521,7 +534,7 @@ class SessionHost:
         )
 
     # -- the harness ------------------------------------------------------------------------
-    async def _ensure(self, session: _Session, env: Optional[dict[str, str]]) -> None:
+    async def _ensure(self, session: _Session, env: Optional[HarnessEnv]) -> None:
         if session.proc is not None and session.proc.returncode is None:
             return
         if session.reader is not None:
@@ -531,6 +544,14 @@ class SessionHost:
         if env is not None:
             self._sign_in(session, env)
         argv = await asyncio.to_thread(self.argv_for, session.harness)
+        sign_in, first_line = dict(session.env), b""
+        if session.env.relayed:
+            sign_in = self.sign_ins.keep(session.key, session.harness, session.env)
+            # In a container the engine's own start reads the address from its environment.
+            if self.shell.engine is None:
+                argv = with_relay_endpoints(argv, sign_in)
+            argv = self.sign_ins.argv(argv)
+            first_line = self.sign_ins.key(session.key).encode("ascii") + b"\n"
         session.stderr_tail = b""
         session.opened = session.loading = None
         session.settings.clear()
@@ -539,7 +560,7 @@ class SessionHost:
             # The harness's own sign-in wins over a secret of the same name.
             session.proc = await self.shell.start(
                 argv,
-                {**session.secret_env, **session.env},
+                {**session.secret_env, **sign_in},
                 line_limit=_LINE_LIMIT,
                 harness=session.harness,
             )
@@ -549,6 +570,8 @@ class SessionHost:
                 f"({argv[0]} was not found)"
             ) from exc
         proc = session.proc
+        if first_line and proc.stdin is not None:
+            proc.stdin.write(first_line)
         session.reader = asyncio.ensure_future(self._read(session, proc))
         answer = await self._call(
             session,
@@ -604,13 +627,13 @@ class SessionHost:
                 answer.get("error"),
             )
 
-    async def _restart(self, session: _Session, env: dict[str, str]) -> None:
+    async def _restart(self, session: _Session, env: HarnessEnv) -> None:
         await self._kill(session)
         self._sign_in(session, env)
 
     @staticmethod
-    def _sign_in(session: _Session, env: dict[str, str]) -> None:
-        session.env = {str(k): str(v) for k, v in env.items()}
+    def _sign_in(session: _Session, env: HarnessEnv) -> None:
+        session.env = env
         session.env_member = session.member
 
     async def stop_member(self, member: str) -> None:
@@ -627,7 +650,7 @@ class SessionHost:
     async def _stop_if_theirs(self, session: _Session, member: str) -> None:
         turn = session.turn
         if session.env_member == member or (turn is not None and turn.member == member):
-            session.env, session.env_member = {}, ""
+            session.env, session.env_member = HarnessEnv(), ""
             await self._kill(session)
 
     async def _kill(self, session: _Session) -> None:
@@ -863,7 +886,7 @@ class SessionHost:
         self,
         session: _Session,
         about: dict[str, Any],
-        env: Optional[dict[str, str]],
+        env: Optional[HarnessEnv],
         secrets_changed: bool,
     ) -> None:
         """Keep what the chat says about itself; tell its gateway when that changed."""
@@ -885,14 +908,15 @@ class SessionHost:
             await self._adopt(session, env)
 
     async def _adopt(
-        self, session: _Session, env: Optional[dict[str, str]] = None, *, wake: bool = False
+        self, session: _Session, env: Optional[HarnessEnv] = None, *, wake: bool = False
     ) -> dict[str, dict[str, Any]]:
         if session.about is None or not self.mcp.address:
             return {}
         return await self.crew.adopt(
             session.key,
             session.harness,
-            {**self._secret_env, **(env if env is not None else session.env)},
+            self._secret_env,
+            env if env is not None else session.env,
             session.about,
             connect=self.mcp.address,
             key=self.mcp.token,
@@ -1169,6 +1193,12 @@ _TASKS: set["asyncio.Future[Any]"] = set()
 def _keep(task: "asyncio.Future[Any]") -> None:
     _TASKS.add(task)
     task.add_done_callback(_TASKS.discard)
+
+
+def model_url(host_leg: str) -> str:
+    """Where the server that ``host_leg`` dials takes the lease's model requests."""
+    scheme, _, rest = host_leg.partition("://")
+    return f"{'https' if scheme == 'wss' else 'http'}://{rest.removesuffix('/host')}/model/"
 
 
 def host_url(server: str, lease_id: str) -> str:

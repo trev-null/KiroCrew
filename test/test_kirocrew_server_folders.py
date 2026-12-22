@@ -240,7 +240,10 @@ async def test_everyone_shared_attaches_but_only_to_the_folders_sessions(tmp_pat
         lease_id = folder["lease_id"]
         host = await w.client.ws_connect(
             contract.HOST_PATH.format(lease_id=lease_id),
-            headers={"Authorization": f"Bearer {runner['runner_token']}"},
+            headers={
+                "Authorization": f"Bearer {runner['runner_token']}",
+                contract.RELAYS_HEADER: "1",
+            },
         )
         bea_token = await _token(bea)
         client = await w.client.ws_connect(
@@ -295,7 +298,7 @@ async def _attached(w: World) -> tuple[dict[str, Any], str, Any, Any, Browser]:
     await _start(w, runner)
     host = await w.client.ws_connect(
         contract.HOST_PATH.format(lease_id=folder["lease_id"]),
-        headers={"Authorization": f"Bearer {runner['runner_token']}"},
+        headers={"Authorization": f"Bearer {runner['runner_token']}", contract.RELAYS_HEADER: "1"},
     )
     client = await w.client.ws_connect(
         contract.CLIENT_PATH.format(lease_id=folder["lease_id"]),

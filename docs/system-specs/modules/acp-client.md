@@ -7270,6 +7270,10 @@ Untrusted hosts, malformed URLs, userinfo, backslashes and control characters
 produce a value-free warning and use the stage default. The bundle's environment
 repair removes `CLOUD_CONFIG_ENDPOINT` after inherited and `agent.env` layers
 merge, so the validated explicit argument is the only process-level source.
+On a Kiro Crew Server's runner, `KIROCREW_KIRO_RELAY` (an `http://127.0.0.1:<port>`
+address only) sends all three of the engine's endpoints there instead
+(`with_relay_endpoints`; [kirocrew-server](kirocrew-server.md), "Sign-ins stay on the
+server").
 KAS uses the signed-in profile for regional routing. The endpoint enables its
 per-user native memory resolution and cloud configuration machinery; account
 and organization consent still govern synchronization, and Crew's session

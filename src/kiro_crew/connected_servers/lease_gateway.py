@@ -7,6 +7,9 @@ gateway --headless`` on it, and prints one line of JSON once that gateway answer
 its port, its internal secret and its MCP servers' commands. It ends the gateway
 when its own stdin closes, so a runner that goes away leaves none behind.
 
+The model requests of the sessions it opens leave through this program, to be signed in
+by the server (:mod:`.lease_sign_in`).
+
 A lease container's loopback is its own, so there the program also listens on a
 Unix socket in the lease's folder and copies each connection to the gateway's port.
 
@@ -27,6 +30,9 @@ import sys
 import threading
 from pathlib import Path
 from typing import Any, Optional
+
+from kiro_crew.connected_servers.lease_sign_in import SignInListener, direct, splice
+from kiro_crew.platform_compat import make_process_undumpable
 
 #: The governance files a chat brings, by their name in the data folder. The runner's
 #: gateway answers to the same ceiling and the same denied commands as the computer
@@ -172,26 +178,13 @@ def own_servers() -> dict[str, dict[str, Any]]:
 async def _forward(socket_path: str, port: int) -> asyncio.base_events.Server:
     """Listen on ``socket_path`` and copy each connection to the gateway's port."""
 
-    async def pump(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
-        with contextlib.suppress(OSError):
-            while chunk := await reader.read(_CHUNK):
-                writer.write(chunk)
-                await writer.drain()
-        with contextlib.suppress(OSError, RuntimeError):
-            if writer.can_write_eof():
-                writer.write_eof()
-
     async def serve(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
         try:
             up_reader, up_writer = await asyncio.open_connection("127.0.0.1", port)
         except OSError:
             writer.close()
             return
-        try:
-            await asyncio.gather(pump(reader, up_writer), pump(up_reader, writer))
-        finally:
-            up_writer.close()
-            writer.close()
+        await splice(reader, writer, up_reader, up_writer)
 
     from kiro_crew.kirocrew_server.sandboxes.session_mcp import bound_unix_socket
 
@@ -207,16 +200,24 @@ async def run(home: Path, socket_path: str, seed: dict[str, Any], gone: asyncio.
 
     await asyncio.to_thread(write_settings, home, seed)
     port = pick_port(home)
+    sign_in = seed.get("sign_in") or {}
+    listener = SignInListener(
+        str(sign_in.get("connect") or ""),
+        str(sign_in.get("key") or ""),
+        check=sign_in.get("any_process") is not True,
+    )
+    await listener.start()
     log = open(home / "lease-gateway.log", "ab")  # noqa: SIM115 -- the gateway's, for its life
     proc = await asyncio.create_subprocess_exec(
         *gateway_argv(port),
         stdin=asyncio.subprocess.DEVNULL,
         stdout=asyncio.subprocess.PIPE,
         stderr=log,
-        env=gateway_env(home, seed.get("harness")),
+        env=direct(gateway_env(home, seed.get("harness"))),
         limit=1 << 20,
     )
     log.close()
+    listener.root = proc.pid
     assert proc.stdout is not None
     ended = asyncio.ensure_future(proc.wait())
     left = asyncio.ensure_future(gone.wait())
@@ -252,6 +253,7 @@ async def run(home: Path, socket_path: str, seed: dict[str, Any], gone: asyncio.
             "home": str(home),
             "secret": await asyncio.to_thread(read_local_secret, bound),
             "servers": await asyncio.to_thread(own_servers),
+            "sign_in_base": listener.base,
         }
         print(json.dumps(hello), flush=True)
         await asyncio.wait({ended, left}, return_when=asyncio.FIRST_COMPLETED)
@@ -260,6 +262,7 @@ async def run(home: Path, socket_path: str, seed: dict[str, Any], gone: asyncio.
         print(json.dumps({"error": str(exc) or "the gateway did not start in time"}), flush=True)
         return 1
     finally:
+        listener.close()
         if forwarder is not None:
             forwarder.close()
         if proc.returncode is None:
@@ -303,6 +306,8 @@ def main(argv: Optional[list[str]] = None) -> int:
     parser.add_argument("--socket", default="")
     args = parser.parse_args(argv)
     home = Path(args.home)
+    # Its seed holds the key its sessions' model requests leave with.
+    make_process_undumpable()
     # Before anything reads the data folder: this process and the gateway share it.
     os.environ["KIROCREW_HOME"] = str(home)
     try:

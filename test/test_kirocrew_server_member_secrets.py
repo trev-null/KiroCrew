@@ -155,7 +155,10 @@ async def test_a_chats_work_carries_its_senders_mounted_secrets_and_nothing_else
         await _add(w, "off", "env", {"variable": "OTHER", "value": "x"}, mount=False)
         host = await w.client.ws_connect(
             contract.HOST_PATH.format(lease_id=lease["id"]),
-            headers={"Authorization": f"Bearer {runner['runner_token']}"},
+            headers={
+                "Authorization": f"Bearer {runner['runner_token']}",
+                contract.RELAYS_HEADER: "1",
+            },
         )
         client = await w.client.ws_connect(
             contract.CLIENT_PATH.format(lease_id=lease["id"]),
@@ -199,7 +202,10 @@ async def test_a_folder_shared_with_someone_gets_none_and_gives_back_what_it_had
         await _add(w, "npm", "env", {"variable": "NPM_TOKEN", "value": "npm-value"})
         host = await w.client.ws_connect(
             contract.HOST_PATH.format(lease_id=folder["lease_id"]),
-            headers={"Authorization": f"Bearer {runner['runner_token']}"},
+            headers={
+                "Authorization": f"Bearer {runner['runner_token']}",
+                contract.RELAYS_HEADER: "1",
+            },
         )
         client = await w.client.ws_connect(
             contract.CLIENT_PATH.format(lease_id=folder["lease_id"]),
