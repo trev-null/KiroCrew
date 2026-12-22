@@ -173,7 +173,7 @@ export function ProviderDialog({ open, initial, editingId, takenIds, urls, secre
               <TextField doc={draft} field="groups_attribute" onEdit={edit} label={i18nT('kiroCrewServer.signInSettings.groups_attribute')} />
               <TextField doc={draft} field="sp_entity_id" onEdit={edit} label={i18nT('kiroCrewServer.signInSettings.sp_entity_id')} description={i18nT('kiroCrewServer.signInSettings.sp_entity_default')} />
               <NumberField doc={draft} field="clock_skew_seconds" onEdit={edit} fallback={defaults?.clock_skew_seconds} label={i18nT('kiroCrewServer.signInSettings.clock_skew')} min={0} max={600} />
-              <SettingsToggle
+              <SettingsToggle /* no-config-key: a Kiro Crew Server setting, not a gateway config path */
                 label={i18nT('kiroCrewServer.signInSettings.want_signed')}
                 description={i18nT('kiroCrewServer.signInSettings.want_signed_hint')}
                 checked={draft.want_assertions_signed !== false}

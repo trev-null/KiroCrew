@@ -83,6 +83,20 @@ describe('ShareDialog', () => {
     }]))
   })
 
+  it('leaves the keys that finish a composed word to the input method', async () => {
+    answers([A], null, [])
+    renderWithProviders(<ShareDialogHost />)
+    act(() => { openShareDialog({ kind: 'folder', id: 'fold-1', name: 'Website' }) })
+    const box = await screen.findByTestId('share-people')
+    fireEvent.compositionStart(box)
+    fireEvent.change(box, { target: { value: 'bea' } })
+    await screen.findByRole('option', { name: /Bea Brown/ })
+    for (const key of ['Tab', 'Enter', 'Escape']) fireEvent.keyDown(box, { key, isComposing: true })
+    expect(box).toHaveValue('bea')
+    expect(screen.queryByTestId('share-people-list')).toBeNull()
+    expect(screen.getByTestId('share-dialog')).toBeInTheDocument()
+  })
+
   it('offers an email nobody on the server matches as itself', async () => {
     const puts: unknown[] = []
     answers([A], null, puts)

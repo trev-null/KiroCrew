@@ -58,16 +58,16 @@ function NewAccountDialog({ open, onClose, onCreated }: { open: boolean; onClose
         <p className="mb-2 text-[13px] text-muted">{i18nT('kiroCrewServer.users.new_body')}</p>
         {/* No hand-off: the dialog holds the account being typed. */}
         <ErrorNotice message={create.isError ? errorText(create.error, i18nT('kiroCrewServer.users.create_failed')) : null} noHandoffReason="unsaved account form" />
-        <SettingsField label={requiredLabel(i18nT('kiroCrewServer.users.username'))} description={i18nT('kiroCrewServer.users.username_hint')} controlId="pcs-acct-username">
+        <SettingsField /* no-config-key: a Kiro Crew Server setting, not a gateway config path */ label={requiredLabel(i18nT('kiroCrewServer.users.username'))} description={i18nT('kiroCrewServer.users.username_hint')} controlId="pcs-acct-username">
           <Input id="pcs-acct-username" value={form.username} onChange={set('username')} autoFocus autoComplete="off" />
         </SettingsField>
-        <SettingsField label={i18nT('kiroCrewServer.users.name')} controlId="pcs-acct-name">
+        <SettingsField /* no-config-key: a Kiro Crew Server setting, not a gateway config path */ label={i18nT('kiroCrewServer.users.name')} controlId="pcs-acct-name">
           <Input id="pcs-acct-name" value={form.name} onChange={set('name')} autoComplete="off" />
         </SettingsField>
-        <SettingsField label={i18nT('kiroCrewServer.users.email')} description={i18nT('kiroCrewServer.users.email_hint')} controlId="pcs-acct-email">
+        <SettingsField /* no-config-key: a Kiro Crew Server setting, not a gateway config path */ label={i18nT('kiroCrewServer.users.email')} description={i18nT('kiroCrewServer.users.email_hint')} controlId="pcs-acct-email">
           <Input id="pcs-acct-email" type="email" value={form.email} onChange={set('email')} autoComplete="off" />
         </SettingsField>
-        <SettingsField label={i18nT('kiroCrewServer.users.role')}>
+        <SettingsField /* no-config-key: a Kiro Crew Server setting, not a gateway config path */ label={i18nT('kiroCrewServer.users.role')}>
           <SegmentedControl<MemberRole>
             layoutId="pcs-acct-role"
             collapse={false}

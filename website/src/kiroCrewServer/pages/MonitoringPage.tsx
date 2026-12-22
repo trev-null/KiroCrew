@@ -184,10 +184,10 @@ function ScrapeTokens() {
       >
         {secret ? (
           <div className="flex flex-col gap-3" data-testid="metrics-token-created">
-            <SettingsField label={i18nT('kiroCrewServer.monitoring.scrape_url')}>
+            <SettingsField /* no-config-key: a Kiro Crew Server setting, not a gateway config path */ label={i18nT('kiroCrewServer.monitoring.scrape_url')}>
               <CopyCommand><code>{scrape}</code></CopyCommand>
             </SettingsField>
-            <SettingsField label={i18nT('kiroCrewServer.monitoring.bearer')}>
+            <SettingsField /* no-config-key: a Kiro Crew Server setting, not a gateway config path */ label={i18nT('kiroCrewServer.monitoring.bearer')}>
               <CopyCommand><code>{secret}</code></CopyCommand>
             </SettingsField>
             <StatusNotice message={i18nT('kiroCrewServer.monitoring.secret_once')} />
@@ -196,7 +196,7 @@ function ScrapeTokens() {
           <form className="flex flex-col gap-3" onSubmit={e => { e.preventDefault(); if (name.trim()) create.mutate() }}>
             {/* No hand-off: the dialog holds the name being typed. */}
             <ErrorNotice message={create.isError ? errorText(create.error, i18nT('kiroCrewServer.monitoring.create_failed')) : null} noHandoffReason="unsaved token name" />
-            <SettingsField label={i18nT('kiroCrewServer.monitoring.token_name')} controlId="pcs-metrics-token-name">
+            <SettingsField /* no-config-key: a Kiro Crew Server setting, not a gateway config path */ label={i18nT('kiroCrewServer.monitoring.token_name')} controlId="pcs-metrics-token-name">
               <Input id="pcs-metrics-token-name" value={name} onChange={e => setName(e.target.value)} placeholder={i18nT('kiroCrewServer.monitoring.token_placeholder')} maxLength={80} autoFocus />
             </SettingsField>
           </form>
