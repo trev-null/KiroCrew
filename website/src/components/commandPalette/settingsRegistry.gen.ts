@@ -148,93 +148,6 @@ export const SETTINGS_REGISTRY: SettingEntry[] =
     "description": "Which bot the waiting agents start as. Empty uses the default bot."
   },
   {
-    "id": "branding.brand-color",
-    "label": "Brand color",
-    "labelKey": "pages.settings.brandingPanel.theme_color",
-    "hint": "Colors the browser toolbar and the installed app. A six-digit hex value such as #0055aa.",
-    "tab": "branding",
-    "type": "input",
-    "occurrence": 1,
-    "configKey": "dashboard.white_label.theme_color"
-  },
-  {
-    "id": "branding.favicon",
-    "labelKey": "pages.settings.brandingPanel.favicon",
-    "tab": "branding",
-    "type": "input",
-    "occurrence": 1,
-    "label": "Browser icon",
-    "description": "PNG, JPEG, WebP or ICO, up to {{size}}. SVG files are not accepted."
-  },
-  {
-    "id": "branding.hidden-pages",
-    "labelKey": "pages.settings.brandingPanel.hidden_pages",
-    "tab": "branding",
-    "type": "input",
-    "occurrence": 1,
-    "label": "Hidden pages",
-    "description": "Hide pages your organization does not use. A hidden page leaves the sidebar and search, and its address opens the home page. This does not restrict access: use governance profiles for that."
-  },
-  {
-    "id": "branding.lock-the-theme",
-    "label": "Lock the theme",
-    "labelKey": "pages.settings.brandingPanel.lock_theme",
-    "description": "Everyone keeps the current theme and mode, and the theme pickers are hidden.",
-    "tab": "branding",
-    "type": "toggle",
-    "occurrence": 1,
-    "configKey": "dashboard.white_label.lock_theme"
-  },
-  {
-    "id": "branding.logo",
-    "labelKey": "pages.settings.brandingPanel.logo",
-    "tab": "branding",
-    "type": "input",
-    "occurrence": 1,
-    "label": "Logo",
-    "description": "PNG, JPEG, WebP or ICO, up to {{size}}. SVG files are not accepted."
-  },
-  {
-    "id": "branding.product-name",
-    "label": "Product name",
-    "labelKey": "pages.settings.brandingPanel.product_name",
-    "hint": "Shown in place of the stock product name in titles, menus and messages. Leave it empty to keep the stock name.",
-    "tab": "branding",
-    "type": "input",
-    "occurrence": 1,
-    "configKey": "dashboard.white_label.product_name"
-  },
-  {
-    "id": "branding.short-name",
-    "label": "Short name",
-    "labelKey": "pages.settings.brandingPanel.short_name",
-    "hint": "Used where space is tight, such as the label under an installed app's icon. Empty uses the product name.",
-    "tab": "branding",
-    "type": "input",
-    "occurrence": 1,
-    "configKey": "dashboard.white_label.short_name"
-  },
-  {
-    "id": "branding.support-link",
-    "label": "Support link",
-    "labelKey": "pages.settings.brandingPanel.support_url",
-    "hint": "Where Settings > About sends people for help. It must start with https://.",
-    "tab": "branding",
-    "type": "input",
-    "occurrence": 1,
-    "configKey": "dashboard.white_label.support_url"
-  },
-  {
-    "id": "branding.use-the-brand-color-as-the-accent",
-    "label": "Use the brand color as the accent",
-    "labelKey": "pages.settings.brandingPanel.brand_accent",
-    "description": "Buttons, links, focus rings and highlights take the brand color, adjusted for light and dark mode so they stay readable. The High Contrast setting keeps its own colors.",
-    "tab": "branding",
-    "type": "toggle",
-    "occurrence": 1,
-    "configKey": "dashboard.white_label.brand_accent"
-  },
-  {
     "id": "browser.browser-isolation",
     "label": "Browser isolation",
     "labelKey": "pages.settings.browserPanel.isolation_label",
@@ -1384,6 +1297,18 @@ export const SETTINGS_REGISTRY: SettingEntry[] =
     }
   },
   {
+    "id": "chat.click-active-session-to-open-and-close-side-panel",
+    "label": "Click Active Session to Open and Close Side Panel",
+    "labelKey": "pages.settings.chatPanel.side_panel_reclick",
+    "hint": "On a desktop, a click on the session that is already open in the session list opens and closes the side panel. Turn this off to stop it; the panel button and keyboard shortcut still work.",
+    "tab": "chat",
+    "type": "toggle",
+    "occurrence": 1,
+    "params": {
+      "sub": "sidepanel"
+    }
+  },
+  {
     "id": "chat.color-the-thread-header",
     "label": "Color the thread header",
     "labelKey": "pages.settings.displayPanel.color_thread_header",
@@ -1857,6 +1782,20 @@ export const SETTINGS_REGISTRY: SettingEntry[] =
     "params": {
       "sub": "transcript"
     }
+  },
+  {
+    "id": "chat.move-long-commands-to-the-background-automatically",
+    "label": "Move long commands to the background automatically",
+    "labelKey": "pages.developer.featurePreviewsTab.kas_auto_background",
+    "description": "Each job that ends starts a turn, which uses credits.",
+    "hint": "Off: each long command stays in its turn until you move it. Applies to chats started or resumed after you change it.",
+    "tab": "chat",
+    "type": "toggle",
+    "occurrence": 1,
+    "params": {
+      "sub": "advanced"
+    },
+    "configKey": "agent.kas_auto_background"
   },
   {
     "id": "chat.new-session-folders",
@@ -2861,6 +2800,18 @@ export const SETTINGS_REGISTRY: SettingEntry[] =
     "description": "When the assistant asks its own memory a question, the entries closest in wording come back. This also sends each one's id and the first 200 characters of its text to the decision model, which then says which ones to keep. It can only remove them, never add one or reorder them, and if it is slow or unreachable they all come back as before. Passwords and keys are replaced before anything is sent. Off until you turn it on, even if the switch above is already on."
   },
   {
+    "id": "developer.also-send-tool-call-arguments-so-jev-can-flag-risky-calls",
+    "labelKey": "pages.developer.featurePreviewsTab.decisions_tool_args",
+    "tab": "developer",
+    "params": {
+      "sub": "feature-previews"
+    },
+    "type": "toggle",
+    "occurrence": 1,
+    "label": "Also send sub-agent tasks so the decision model can pick their model",
+    "description": "A sub-agent started without a model has its task sent to the decision model, which picks one. A task that matches a known key or token pattern is not sent."
+  },
+  {
     "id": "developer.also-send-the-conversation-and-tool-call-inputs-so-jev-can-score-compaction",
     "labelKey": "pages.developer.featurePreviewsTab.decisions_compaction",
     "tab": "developer",
@@ -2871,18 +2822,6 @@ export const SETTINGS_REGISTRY: SettingEntry[] =
     "occurrence": 1,
     "label": "Also send the conversation and tool-call inputs so the decision model can score compaction",
     "description": "Every time context fills up and Kiro Crew compacts a session automatically, this sends that conversation and the inputs of the tool calls in it to the decision model, and asks which ones would have been worth keeping. Tool OUTPUT is never sent, only how many characters it was. Passwords and keys are replaced before anything is sent. It is a measurement: the compaction happens exactly as it does now whatever the decision model answers, and the answer appears as one line on the compaction notice. It is wider than sending one tool call's arguments (a whole session's conversation goes, not one call), so it is off until you turn it on, whatever else you have already agreed to."
-  },
-  {
-    "id": "developer.also-send-tool-call-arguments-so-jev-can-flag-risky-calls",
-    "labelKey": "pages.developer.featurePreviewsTab.decisions_tool_args",
-    "tab": "developer",
-    "params": {
-      "sub": "feature-previews"
-    },
-    "type": "toggle",
-    "occurrence": 1,
-    "label": "Also send tool-call arguments so the decision model can flag risky calls",
-    "description": "In a session that approves its own tool calls, this also sends the name and arguments of each call to the decision model, which then puts a note on the ones it thinks are worth a look. Passwords and keys are replaced before anything is sent. It changes nothing about which tool calls are allowed. Off until you turn it on, even if the switch above is already on."
   },
   {
     "id": "developer.app-browser-access",
@@ -2945,6 +2884,18 @@ export const SETTINGS_REGISTRY: SettingEntry[] =
       "sub": "feature-previews"
     },
     "configKey": "dashboard.dynamic_dashboard_cards"
+  },
+  {
+    "id": "developer.bot-messaging",
+    "label": "Bot messaging",
+    "labelKey": "pages.developer.featurePreviewsTab.bot_messaging",
+    "hint": "Channels and DMs where your bots and people talk. Restart Kiro Crew after turning it on or off.",
+    "tab": "developer",
+    "type": "toggle",
+    "occurrence": 1,
+    "params": {
+      "sub": "feature-previews"
+    }
   },
   {
     "id": "developer.chat-on-a-crew",
@@ -3045,19 +2996,6 @@ export const SETTINGS_REGISTRY: SettingEntry[] =
     "description": "Kept in this dashboard's secret store on the machine that runs Kiro Crew, never in config.json, and never shown again once you save it."
   },
   {
-    "id": "developer.kiro-agent-background-jobs",
-    "label": "Kiro Agent background jobs",
-    "labelKey": "pages.developer.featurePreviewsTab.kas_background_jobs",
-    "description": "Each job that ends starts a turn, which uses credits.",
-    "hint": "In your own Kiro Agent chats, a long command moves to the background and the chat goes on. When it ends, the agent reads the result and replies.",
-    "tab": "developer",
-    "type": "toggle",
-    "occurrence": 1,
-    "params": {
-      "sub": "feature-previews"
-    }
-  },
-  {
     "id": "developer.kiro-agent-sub-agents",
     "label": "Kiro Agent sub-agents",
     "labelKey": "pages.developer.featurePreviewsTab.kas_subagents",
@@ -3121,18 +3059,6 @@ export const SETTINGS_REGISTRY: SettingEntry[] =
     }
   },
   {
-    "id": "developer.mark-out-of-date-dashboard-fields",
-    "label": "Mark out-of-date Dashboard fields",
-    "labelKey": "pages.developer.featurePreviewsTab.dashboard_stale_fields",
-    "hint": "Marks a field a bot has not updated for a day, or for the field's own limit, and reminds the bot to write it again.",
-    "tab": "developer",
-    "type": "toggle",
-    "occurrence": 1,
-    "params": {
-      "sub": "feature-previews"
-    }
-  },
-  {
     "id": "developer.mcp-events",
     "label": "MCP events",
     "labelKey": "pages.developer.featurePreviewsTab.mcp_events",
@@ -3149,7 +3075,7 @@ export const SETTINGS_REGISTRY: SettingEntry[] =
     "id": "developer.mcp-sign-in-by-kiro-crew",
     "label": "MCP sign-in by Kiro Crew",
     "labelKey": "pages.developer.featurePreviewsTab.crew_oauth",
-    "hint": "Chats on a supported harness, such as Kiro Agent, Claude or Codex, can use MCP servers that Kiro Crew signs in to. Kiro CLI chats sign in on their own. Connect or disconnect servers in Settings → Connections.",
+    "hint": "Chats on a supported harness, such as Kiro Agent, Claude or Codex, can use MCP servers that Kiro Crew signs in to.",
     "tab": "developer",
     "type": "toggle",
     "occurrence": 1,
@@ -3187,18 +3113,6 @@ export const SETTINGS_REGISTRY: SettingEntry[] =
     "label": "Phone widgets",
     "labelKey": "pages.developer.featurePreviewsTab.widgets",
     "hint": "Bots can save home-screen widgets with their Dashboard. The Kiro Mobile app can't show them yet.",
-    "tab": "developer",
-    "type": "toggle",
-    "occurrence": 1,
-    "params": {
-      "sub": "feature-previews"
-    }
-  },
-  {
-    "id": "developer.quick-worker-check-before-a-hard-choice",
-    "label": "Quick worker check before a hard choice",
-    "labelKey": "pages.developer.featurePreviewsTab.worker_grill",
-    "hint": "Before a hard-to-undo choice, a conductor can have two or three workers check the facts and hand you a short brief.",
     "tab": "developer",
     "type": "toggle",
     "occurrence": 1,
@@ -3246,18 +3160,6 @@ export const SETTINGS_REGISTRY: SettingEntry[] =
     }
   },
   {
-    "id": "developer.runner-pools",
-    "label": "Runner pools",
-    "labelKey": "pages.developer.featurePreviewsTab.runner_pools",
-    "hint": "Share Session Environments as pools that everyone's chats are balanced across, falling back to another pool when one is busy.",
-    "tab": "developer",
-    "type": "toggle",
-    "occurrence": 1,
-    "params": {
-      "sub": "feature-previews"
-    }
-  },
-  {
     "id": "developer.send-pending-approvals-to-chat-apps",
     "label": "Send pending approvals to chat apps",
     "labelKey": "pages.developer.featurePreviewsTab.bridge_approvals",
@@ -3294,6 +3196,19 @@ export const SETTINGS_REGISTRY: SettingEntry[] =
     }
   },
   {
+    "id": "developer.summarize-long-kiro-agent-chats-ahead-of-time",
+    "label": "Summarize long Kiro Agent chats ahead of time",
+    "labelKey": "pages.developer.featurePreviewsTab.background_compaction",
+    "description": "Each summary is one extra request on the chat's model, which uses credits.",
+    "hint": "Kiro Crew writes a summary of a long chat ahead of time, so the chat pauses less often to shorten its history. Scheduled jobs aren't covered.",
+    "tab": "developer",
+    "type": "toggle",
+    "occurrence": 1,
+    "params": {
+      "sub": "feature-previews"
+    }
+  },
+  {
     "id": "developer.usage-limit-windows",
     "label": "Usage limit windows",
     "labelKey": "pages.developer.featurePreviewsTab.usage_limit_windows",
@@ -3310,19 +3225,6 @@ export const SETTINGS_REGISTRY: SettingEntry[] =
     "label": "Visual refresh",
     "labelKey": "pages.developer.featurePreviewsTab.visual_refresh",
     "hint": "An in-progress new look for the dashboard. Nothing is restyled yet.",
-    "tab": "developer",
-    "type": "toggle",
-    "occurrence": 1,
-    "params": {
-      "sub": "feature-previews"
-    }
-  },
-  {
-    "id": "developer.wake-bots-to-update-out-of-date-fields",
-    "label": "Wake bots to update out-of-date fields",
-    "labelKey": "pages.developer.featurePreviewsTab.dashboard_stale_wake",
-    "description": "Uses model credits.",
-    "hint": "Starts a short turn in the bot's chat to update an out-of-date field, even with check-ins off. Each turn uses credits. This happens at most once per bot every 30 minutes.",
     "tab": "developer",
     "type": "toggle",
     "occurrence": 1,
@@ -3353,17 +3255,6 @@ export const SETTINGS_REGISTRY: SettingEntry[] =
       "sub": "feature-previews"
     },
     "configKey": "decisions.nudge_wake.provider"
-  },
-  {
-    "id": "developer.worker-guidance-for-conductor-chats",
-    "label": "Worker guidance for conductor chats",
-    "labelKey": "pages.developer.featurePreviewsTab.conductor_worker_guidance",
-    "tab": "developer",
-    "type": "toggle",
-    "occurrence": 1,
-    "params": {
-      "sub": "feature-previews"
-    }
   },
   {
     "id": "developer.worker-status-under-the-reply",
@@ -3563,18 +3454,6 @@ export const SETTINGS_REGISTRY: SettingEntry[] =
     }
   },
   {
-    "id": "display.keep-the-roster-open-on-the-bots-page",
-    "label": "Keep the roster open on the Bots page",
-    "labelKey": "pages.settings.displayPanel.keep_bots_roster_open",
-    "hint": "Opens the Bots page with the roster beside the chat, in every tab and window of this browser. Closing the roster hides it until you open the Bots page again. This setting does not apply on a phone.",
-    "tab": "display",
-    "type": "toggle",
-    "occurrence": 1,
-    "params": {
-      "sub": "dock"
-    }
-  },
-  {
     "id": "display.latitude",
     "label": "Latitude",
     "labelKey": "pages.settings.displayPanel.theme_schedule_latitude",
@@ -3764,89 +3643,6 @@ export const SETTINGS_REGISTRY: SettingEntry[] =
     "params": {
       "sub": "appearance"
     }
-  },
-  {
-    "id": "embedding.allow-embedding",
-    "label": "Allow embedding",
-    "labelKey": "pages.settings.embedding.enabled_label",
-    "description": "Off: no embed token can be minted and no other site may frame the dashboard.",
-    "tab": "embedding",
-    "type": "toggle",
-    "occurrence": 1,
-    "configKey": "dashboard.embedding.enabled"
-  },
-  {
-    "id": "embedding.allowed-origins",
-    "label": "Allowed origins",
-    "labelKey": "pages.settings.embedding.origins_label",
-    "description": "One per line, such as https://console.example.com. Use https; http only for localhost. No paths or wildcards.",
-    "tab": "embedding",
-    "type": "input",
-    "occurrence": 1,
-    "configKey": "dashboard.embedding.allowed_origins"
-  },
-  {
-    "id": "embedding.component",
-    "label": "Component",
-    "labelKey": "pages.settings.embedding.try_component_label",
-    "tab": "embedding",
-    "type": "select",
-    "occurrence": 1,
-    "settingId": "embedding.try.component"
-  },
-  {
-    "id": "embedding.components",
-    "labelKey": "pages.settings.embedding.components_label",
-    "tab": "embedding",
-    "type": "input",
-    "occurrence": 1,
-    "label": "Components",
-    "description": "What a token may show. Tick none to allow all of them."
-  },
-  {
-    "id": "embedding.host-origin",
-    "label": "Host origin",
-    "labelKey": "pages.settings.embedding.try_origin_label",
-    "tab": "embedding",
-    "type": "select",
-    "occurrence": 1,
-    "settingId": "embedding.try.origin"
-  },
-  {
-    "id": "embedding.let-hosts-restyle-the-frame",
-    "label": "Let hosts restyle the frame",
-    "labelKey": "pages.settings.embedding.theme_overrides_label",
-    "description": "A host may send colour tokens from the theme allowlist. They apply only inside its frame and are never saved.",
-    "tab": "embedding",
-    "type": "toggle",
-    "occurrence": 1,
-    "configKey": "dashboard.embedding.allow_theme_overrides"
-  },
-  {
-    "id": "embedding.name",
-    "label": "Name",
-    "labelKey": "pages.settings.embedding.host_name_label",
-    "tab": "embedding",
-    "type": "input",
-    "occurrence": 1
-  },
-  {
-    "id": "embedding.origins-this-key-may-mint-for",
-    "label": "Origins this key may mint for",
-    "labelKey": "pages.settings.embedding.host_origins_label",
-    "description": "One per line; each must also be an allowed origin above.",
-    "tab": "embedding",
-    "type": "input",
-    "occurrence": 1
-  },
-  {
-    "id": "embedding.token-lifetime-seconds",
-    "label": "Token lifetime (seconds)",
-    "labelKey": "pages.settings.embedding.ttl_label",
-    "tab": "embedding",
-    "type": "input",
-    "occurrence": 1,
-    "configKey": "dashboard.embedding.token_ttl_seconds"
   },
   {
     "id": "general.back-up-restore-configuration",

@@ -11,7 +11,6 @@ import { motion } from 'framer-motion'
 
 import { LookingGhost } from '../assets/onboarding/LookingGhost'
 import { useReducedMotion } from '../hooks/useReducedMotion'
-import { useWhiteLabel } from '../whiteLabel/useWhiteLabel'
 
 const PIECES = 28
 const SEED = 7
@@ -43,9 +42,6 @@ function throwPieces() {
 
 export function FirstRunConfetti() {
   const reduced = useReducedMotion()
-  // The burst belongs to the mascot: a white label that turns it off gets the
-  // plain mark alone.
-  const { mascot } = useWhiteLabel()
   const pieces = useMemo(throwPieces, [])
   // The piece that starts last lands last: its end removes the whole burst.
   const last = useMemo(() => pieces.reduce((a, b) => (b.delay > a.delay ? b : a)).i, [pieces])
@@ -53,7 +49,7 @@ export function FirstRunConfetti() {
   return (
     <div className="relative" data-testid="harness-setup-confetti">
       <LookingGhost size={72} />
-      {reduced || over || !mascot
+      {reduced || over
         ? null
         : pieces.map(p => (
             <motion.span

@@ -155,6 +155,14 @@ export interface AcpBackendProbe {
    */
   restart_required: boolean
   /**
+   * Listed only as the placeholder of a deployment policy that denies every
+   * harness: the gateway keeps it so every reader gets an id, and its spawn
+   * refuses. Apart from `selectable`. OPTIONAL: an older gateway sends none.
+   */
+  policy_denied?: boolean
+  /** That refusal's sentence, rendered verbatim like `auth.sign_in_remedy`; `''` otherwise. */
+  policy_refusal?: string
+  /**
    * Set when every session start refuses this harness on this host: it is
    * enforced and its credential mask cannot apply here. `'host'` = the host has
    * no OS sandbox backend; `'setting'` = `agent.sandbox` leaves the one it has
@@ -163,39 +171,17 @@ export interface AcpBackendProbe {
    */
   sandbox_refusal?: '' | 'host' | 'setting' | 'platform'
   /**
-   * Only on a Crew a Private Shared Crews server hosts: whether a person can sign
-   * this harness in from their own browser there (`kiro_crew.hosted_sign_in`).
-   * `supported: false` means no sign-in it offers can finish through the relay,
-   * so the harness is not available on this Crew and the gateway refuses to pick
-   * it. `reason` is a code the panel words; `server_name` is what to call the host.
-   * OPTIONAL: absent on every Crew no server hosts, and from an older gateway.
-   */
-  remote_sign_in?: {
-    supported: boolean
-    methods: string[]
-    reason:
-      | ''
-      | 'local_browser_only'
-      | 'no_terminal'
-      | 'server_managed'
-      | 'needs_service_account'
-      | 'service_account_lacks_key'
-    /** The variable a service account would carry to sign this harness in
-     *  (`KIRO_API_KEY`, `ANTHROPIC_API_KEY`), `''` when the server can deliver none. */
-    server_credential?: string
-    server_name?: string
-  }
-  /**
    * How this harness gets its credential, and what to tell an operator who has
    * not given it one. OPTIONAL because a gateway that predates this field sends
    * no `auth` at all, and the panel already treats absent probe information as
    * "say nothing, gate nothing".
    *
-   * `sign_in_remedy` is a complete sentence rendered VERBATIM: the server owns
-   * the wording, so it carries no placeholder to interpolate and is not
-   * translated here. `signs_in_separately` is what decides whether the sentence
-   * is shown at all -- a harness authenticating through Crew's own identity
-   * store has no separate sign-in to finish.
+   * `sign_in_remedy` is a complete sentence rendered as sent: the server owns
+   * the wording, so it carries no placeholder to interpolate, and the dashboard
+   * translates it only by its exact English (`localizedServerCopy`).
+   * `signs_in_separately` decides whether the sentence is shown at all -- a
+   * harness authenticating through Crew's own identity store has no separate
+   * sign-in to finish.
    */
   auth?: {
     sign_in_remedy: string
@@ -327,10 +313,7 @@ export interface OptimizerInstructions {
 export interface AcpBackendsAnswer {
   backends: AcpBackendProbe[]
   kiro_selection_runs_on_kas?: boolean
-  kiro_cli_runs_on_kas?: boolean
   crewmate_harness?: CrewmateHarnessReadout
-  /** Present only on a Crew a Private Shared Crews server hosts. */
-  hosted?: { server_name: string; service_account: boolean; may_sign_in: boolean }
 }
 
 export function createConfigEndpoints({ post, put, j, jfetch: fetch }: ClientTransport) {
@@ -362,8 +345,7 @@ export function createConfigEndpoints({ post, put, j, jfetch: fetch }: ClientTra
     // caller as a rejection, which is the intended signal: "no probe information",
     // to be treated as fail-open rather than as a verdict.
     // `kiro_selection_runs_on_kas`: `agent.acp_backend` is stored as Kiro CLI and
-    // sessions run it on KAS, so the Agent Harness panel offers to save KAS.
-    // `kiro_cli_runs_on_kas`: a Kiro CLI pick would run on KAS here, whatever is saved.
+    // sessions run it on KAS, so the Agent Harness panel explains that.
     acpBackends: () =>
       fetch('/api/acp-backends').then(j) as Promise<AcpBackendsAnswer>,
     // Re-take ONE backend's verdict with this gateway's cached absence dropped first,

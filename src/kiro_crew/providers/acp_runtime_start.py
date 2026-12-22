@@ -11,7 +11,7 @@ and a patch of the method on the class or on an instance reaches every caller.
 
 Instance fields written: ``_client``,
 ``_defer_replay_sid_promotion``, ``_history_replay_needed``, ``_resume_refused_sid``,
-``_shared_scratch``, ``kas_memory_mode``.
+``_shared_scratch``, ``kas_memory_mode``, ``start_phases``.
 
 Instance fields read: ``_accepts_elicitation``, ``_child_fidelity_aware``, ``_crew_agent``,
 ``background_qos``,
@@ -320,6 +320,7 @@ async def _start_kiro_runtime(self: AcpProvider) -> None:
     try:
         await self._start_kiro_runtime_impl(phases, meta)
         outcome = "ready"
+        self.start_phases = phases
         # A session was created, so this backend is signed in: its warm pool may fill.
         backend = meta.get("backend")
         if isinstance(backend, str):
@@ -909,11 +910,31 @@ async def _start_kiro_runtime_impl(
             )
         report_start_stage(session_key, "starting_agent")
 
+    from kiro_crew.connected_servers.runner_session import PreparedRunnerSession
     from kiro_crew.session_environment import (
         forget_remote_workspace,
         remember_remote_workspace,
     )
 
+    # The harness runs on a server runner: this runtime only pipes to it, so it
+    # never shares a local process and any harness gets one of its own.
+    on_server_runner = isinstance(remote, PreparedRunnerSession)
+    if isinstance(remote, PreparedRunnerSession):
+        # The agent itself runs on a server runner: no workspace to attach here,
+        # only the pipe its harness command becomes (connected_servers.runner_session).
+        from kiro_crew.connected_servers.runner_engine import attach_runner_engine
+
+        await attach_runner_engine(runtime, remote, session_key)
+        remote = None
+    else:
+        # In a runner chat's own gateway: a conversation the runner's session host
+        # holds, which this runtime attaches to instead of starting a harness.
+        from kiro_crew.connected_servers.hosted_sessions import attach_hosted_engine, hosted_session
+
+        hosted = hosted_session(session_key)
+        if hosted is not None:
+            attach_hosted_engine(runtime, hosted)
+            on_server_runner = True
     if remote is not None:
         await attach_remote_workspace(runtime)
         # Per-message context names the guest directory, not the gateway project.
@@ -1007,9 +1028,13 @@ async def _start_kiro_runtime_impl(
             mcp_gateway_socket=mcp_gateway_socket,
             configured_model=configured_model,
             launch_agent=_launch_agent(self),
-            remote_workspace=remote is not None,
+            remote_workspace=remote is not None or on_server_runner,
         )
-    if share is None and self._client.backend in ACP_BACKENDS_SHARED_RUNTIME_ONLY_FOR_CHATS:
+    if (
+        share is None
+        and not on_server_runner
+        and self._client.backend in ACP_BACKENDS_SHARED_RUNTIME_ONLY_FOR_CHATS
+    ):
         # Never a process of its own on this arm: that is the per-chat client's.
         raise AcpRuntimeError(
             f"the {self._client.backend!r} chat lost its shared placement before it "

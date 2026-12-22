@@ -146,7 +146,6 @@ export const PANEL_TAB_MAP: Record<string, PanelTarget> = {
   // Session colors and session cards, mounted at the foot of Chat > Sessions.
   'SessionColorsSettings.tsx': { tab: 'chat', params: { sub: 'sessions' } },
   // The Bots page's keep-the-roster-open switch, mounted by DisplayPanel's Sidebar page.
-  'KeepBotsRosterOpenSetting.tsx': { tab: 'display', params: { sub: 'dock' } },
   'BrowserPanel.tsx': 'browser',
   // The Browser tab's sections (RFC browser-live-harness section 8), each mounted
   // by BrowserPanel: the live-view and Advanced controls, and the Preview tab's
@@ -195,10 +194,6 @@ export const PANEL_TAB_MAP: Record<string, PanelTarget> = {
   // `telemetry.enabled` resolves to a deep link into the control rather than a
   // CLI command the user has to paste.
   'PrivacyPanel.tsx': 'privacy',
-  'EmbeddingPanel.tsx': 'embedding',
-  // Its host keys form and Try it card are part of the same tab.
-  'EmbeddingHosts.tsx': 'embedding',
-  'EmbeddingTryIt.tsx': 'embedding',
   // Every per-channel panel (standalone or fan-out) carries a labelSuffix:
   // it disambiguates same-label rows across channels ("Folder name (Teams)")
   // AND makes the derived ids order-stable — occurrence-numbered ids
@@ -250,6 +245,7 @@ export const PANEL_TAB_MAP: Record<string, PanelTarget> = {
   // group (`dashboard.crewmate_threads`). Same tab, so a SettingRef to that
   // key deep-links to the row.
   'ReplyThreadsRow.tsx': DEVELOPER_PREVIEWS,
+
   // The per-harness switches under ACP runtime sharing, mounted inside that
   // preview's row while it is on. Their labels come from a table, so the
   // extractor skips them as dynamic; the parent preview row is the search hit.
@@ -280,12 +276,6 @@ export const PANEL_TAB_MAP: Record<string, PanelTarget> = {
   // decision model picker. Governed like the card it belongs to.
   'DecisionsHostedKeyField.tsx': DEVELOPER_PREVIEWS,
   'AboutPanel.tsx': 'about',
-  // Its white-label line (the upstream credit and the support link).
-  'AboutPanelWhiteLabel.tsx': 'about',
-  // Settings > Branding, the owner's white label, and its image fields.
-  'BrandingPanel.tsx': 'branding',
-  'BrandingAssetField.tsx': 'branding',
-  'BrandingPreview.tsx': 'branding',
   // The Installed app updates group AboutPanel mounts below the gateway's own update rows.
   'AppUpdatesSection.tsx': 'about',
   // AboutPanel.tsx's owners (the in-app update step-up and request card; a gateway
@@ -376,6 +366,9 @@ export const PANEL_TAB_MAP: Record<string, PanelTarget> = {
   'TitleInstructionsSetting.tsx': { tab: 'chat', params: { sub: 'sessions' } },
   // The all-bots Sessions list switch ChatPanel's Sessions page mounts.
   'ShowAllBotsSessionsRow.tsx': { tab: 'chat', params: { sub: 'sessions' } },
+  // The Auto background row ChatPanel mounts in its Advanced > Turns card
+  // (`agent.kas_auto_background`), so a SettingRef deep-links to it.
+  'KasAutoBackgroundRow.tsx': { tab: 'chat', params: { sub: 'advanced' } },
   // The per-app session mutes NotificationsPanel's Sources page mounts. Each row
   // is labelled with the app's own name, a dynamic label the extractor skips;
   // mapped so a static control added to it lands on the Sources deep link.
@@ -388,6 +381,10 @@ export const PANEL_TAB_MAP: Record<string, PanelTarget> = {
   // each runtime-fetched channel row; mapped so a static control added to it lands
   // on the Sources deep link.
   'NotificationsBridgeRoute.tsx': { tab: 'notifications', params: { sub: 'sources' } },
+  // The Host battery level select NotificationsPanel's Sources page mounts on the
+  // system.battery channel row; mapped so a static control added to it lands on the
+  // Sources deep link.
+  'NotificationsBatteryLevel.tsx': { tab: 'notifications', params: { sub: 'sources' } },
   // The Bot status mark choice, mounted by DisplayPanel's Appearance page.
   'CrewIndicatorSetting.tsx': { tab: 'display', params: { sub: 'appearance' } },
 }

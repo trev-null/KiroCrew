@@ -50,6 +50,7 @@ from kiro_crew.acp.mcp_ref_guard import (
     warn_unset_env_placeholders,
 )
 from kiro_crew.acp.mcp_startable import PrunedServer
+from kiro_crew.acp.remote_engine import left_behind
 from kiro_crew.acp.runtime_start import _SESSION_NEW_TIMEOUT, _resolve_start_collect_timeout
 from kiro_crew.acp.session_handle import AcpRuntimeError, AcpSessionHandle
 from kiro_crew.acp.session_mcp import (
@@ -166,18 +167,16 @@ def _pooled_session_servers_and_ref_spec(
 ) -> tuple[list[dict[str, Any]], dict[str, Any] | None, tuple[str, ...], tuple[PrunedServer, ...]]:
     """The pooled stub array AND the guard's spec snapshot, from one off-loop hop.
 
-    The third element names the ``mcp.json`` servers that spec's opt-in mounts on
-    *backend* (:func:`mcp_json_server_names`), read in the same hop for the same
-    reason, and empty when there is no snapshot. The fourth is the servers the spec
-    writer dropped from *agent*'s spec for a command not found
-    (:func:`~kiro_crew.acp.mcp_prune.spec_dropped_servers`), read here too so the
+    The third element names the ``mcp.json`` servers that spec's opt-in mounts on *backend*
+    (:func:`mcp_json_server_names`), read in the same hop for the same reason, and empty when there
+    is no snapshot. The fourth is the servers the spec writer dropped from *agent*'s spec for a
+    command not found (:func:`~kiro_crew.acp.mcp_prune.spec_dropped_servers`), read here too so the
     session's report can name them as failed with no hop of its own.
 
-    Module-level so the hop is one ``to_thread`` call with no closure, and so the
-    two reads stay together: adding the snapshot as a second hop would be the
-    scheduling point H13 forbids on the kiro path. The array is resolved FIRST
-    and the snapshot is the passenger: a snapshot failure resolves to ``None``
-    and cannot cost the session its array.
+    Module-level so the hop is one ``to_thread`` call with no closure, and so the two reads stay
+    together: adding the snapshot as a second hop would be the scheduling point H13 forbids on the
+    kiro path. The array is resolved FIRST and the snapshot is the passenger: a snapshot failure
+    resolves to ``None`` and cannot cost the session its array.
 
     The overlay lookup's scope is :func:`overlay_project_scope`'s answer for
     *backend*, splatted at the call itself: the ``session_servers`` ratchet reads
@@ -185,10 +184,9 @@ def _pooled_session_servers_and_ref_spec(
     both of the runtime's session-array paths. The snapshot is read project-nearest,
     and on KAS by the rule KAS resolves a user-level name by (:func:`user_level_ref_spec`).
 
-    *ref_spec* is that spec when the session runs an app's launch copy, read by its
-    path at spawn (``AcpRuntime._pool_lookup``). Then *agent* is the registered spec's
-    overlay name, and the lookup is user-level: kiro-cli reads no checkout spec for a
-    launch copy, so a checkout's file of that name says nothing about this session.
+    *ref_spec* is that spec when the session runs an app's launch copy, read by its path at spawn
+    (``AcpRuntime._pool_lookup``). Then *agent* is the registered spec's overlay name, and the
+    lookup is user-level: kiro-cli reads no checkout spec for a launch copy.
 
     *session_key* reaches the lookup on KAS only (a positive ``backend == kas`` check), the one
     non-mirrored host a crewmate's worker runs on: its stubs are the session's crewmate's
@@ -199,13 +197,16 @@ def _pooled_session_servers_and_ref_spec(
     grant (:func:`whole_server_stubs`): every agent of a KAS chat reaches the session's one stub,
     and KAS narrows each agent to its own ``tools`` itself.
     """
+    from kiro_crew.apps.agent_launch import unattended_session_stubs
+
     scope_dir = None if ref_spec is not None else work_dir
     kas = backend == ACP_BACKEND_KAS
-    worker: dict[str, Any] = {"worker_session_key": session_key} if session_key and kas else {}
+    keyed = _kas_lookup_keys(agent, work_dir, session_key, ref_spec) if kas else {}
     servers = pooled_session_servers(
-        overlay, agent, **overlay_project_scope(backend, scope_dir), **worker
+        overlay, agent, **overlay_project_scope(backend, scope_dir), **keyed
     )
     servers = whole_server_stubs(servers) if kas else servers
+    servers = unattended_session_stubs(session_key, servers, ref_spec)
     if ref_spec is None and backend in ACP_BACKENDS_USER_LEVEL_AGENT_SPECS_ONLY:
         ref_spec = user_level_ref_spec(agent, work_dir)
     spec = ref_spec if ref_spec is not None else _ref_spec_snapshot(agent, work_dir)
@@ -215,6 +216,39 @@ def _pooled_session_servers_and_ref_spec(
         mcp_json_server_names(spec, backend, work_dir),
         spec_dropped_servers(agent, spec),
     )
+
+
+def _kas_lookup_keys(
+    agent: str | None, work_dir: str | Path, session_key: str, ref_spec: Any
+) -> dict[str, Any]:
+    """The KAS-only keys of the session's stub lookup (``pooled_session_servers``).
+
+    ``worker_session_key`` for a keyed session, and ``crew_added``: the servers
+    Crew adds to a custom agent's user-level spec at spawn
+    (:func:`~kiro_crew.acp.default_crew_servers.crew_added_servers`, of the spec
+    as KAS is handed it), so their stubs ride the array. None for an app launch
+    copy (*ref_spec*), and none on any failure. The KAS projection drops the
+    names this lookup returns (:func:`_kas_worker_stub_names`); its own by-name
+    read only tells Crew's added names from the ordinary stubs.
+    """
+    from kiro_crew.acp.default_crew_servers import crew_added_servers, session_spec_on
+
+    keys: dict[str, Any] = {"worker_session_key": session_key} if session_key else {}
+    if ref_spec is not None or not agent:
+        return keys
+    try:
+        spec = user_level_ref_spec(agent, work_dir)
+        crew = (
+            crew_added_servers(agent, session_spec_on(ACP_BACKEND_KAS, agent, spec))
+            if isinstance(spec, dict)
+            else ()
+        )
+    except Exception:
+        logger.debug("Crew's added servers for %r could not be resolved", agent, exc_info=True)
+        crew = ()
+    if crew:
+        keys["crew_added"] = crew
+    return keys
 
 
 def _kas_worker_stub_names(
@@ -369,7 +403,17 @@ class _MirroredSessionMcp(NamedTuple):
 
 
 async def _session_work_dir(self: AcpRuntime, cwd: str | Path | None = None) -> str | Path:
-    """Resolve an ACP cwd without re-authorizing a mutable macOS pathname."""
+    """Resolve an ACP cwd without re-authorizing a mutable macOS pathname.
+
+    A conversation bound to a working directory is checked again first, right
+    before its cwd goes out (``launch.refuse_moved_workspace``)."""
+    from kiro_crew import session_mounts
+
+    session_key = (getattr(self, "_governance_scope", None) or ("",))[0]
+    if session_mounts.confined(session_key):
+        from kiro_crew.acp.launch import refuse_moved_workspace
+
+        await asyncio.to_thread(refuse_moved_workspace, session_key)
     if self._bound_workspace_fd is None:
         resolved = cwd if cwd else self._work_dir
         from kiro_crew.session_work_dir import _is_disposable_dir_name
@@ -1498,7 +1542,8 @@ def _guard_unresolved_mcp_refs(
     *mcp_json* came from that hop too: the ``mcp.json`` servers the spec opts in to.
     A server the report already lists as failed because Crew left it out of the
     array (``crew_left_out``, recorded when the report opened) is configured, so
-    its ref is not also called unconfigured, as on ``AcpClient``.
+    its ref is not also called unconfigured, as on ``AcpClient``. Neither is one that
+    stays on this machine while the session works on another (``left_behind``).
     Every failure resolves to silence rather than a failed session, because a
     diagnostic that can fail a session is a worse defect than the one it
     detects. It changes nothing: not the array, not the session's fate.
@@ -1506,7 +1551,10 @@ def _guard_unresolved_mcp_refs(
     if spec is None:
         return
     try:
-        left_out = getattr(handle.mcp_session_report(), "crew_left_out", ())
+        left_out = (
+            *getattr(handle.mcp_session_report(), "crew_left_out", ()),
+            *left_behind(self),
+        )
         configured = wire_servers
         if left_out and isinstance(wire_servers, (list, tuple)):
             configured = [*wire_servers, *({"name": name} for name in left_out)]

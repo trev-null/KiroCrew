@@ -7,7 +7,7 @@ import { configureStore } from '@reduxjs/toolkit'
 import React from 'react'
 
 import SessionEnvironmentChip from '../components/SessionEnvironmentChip'
-import { START_POLL_MS, slotEnvironmentQueryKey, useEnvironmentStartLabel, useSlotRunsHere } from '../components/sessionEnvironmentHooks'
+import { START_POLL_MS, slotEnvironmentQueryKey, useChatRunsHere, useEnvironmentStartLabel, useSlotRunsHere } from '../components/sessionEnvironmentHooks'
 import { api, type SessionEnvironmentStartStage, type SlotEnvironment } from '../api/client'
 import { ApiError } from '../api/apiError'
 import { newQueryClient } from '../api/queryClient'
@@ -208,17 +208,35 @@ describe('SessionEnvironmentChip', () => {
     expect(item(/Older gateway/).querySelector('[data-testid^="provider-mark-"]')).toBeNull()
   })
 
-  it('shows a runner profile with the pools mark and its live load, or that every runner is busy', async () => {
-    const team = { id: 'team', name: 'Team runners', provider: 'runner_profile', workdir: '', capacity: 12, load: 3, next: { placed: true, pool: 'p', runner: 'a' } }
-    const full = { id: 'full', name: 'Full runners', provider: 'runner_profile', workdir: '', capacity: 2, load: 2, next: { placed: false, pool: '', runner: '' } }
-    mockEnv(envResponse('dev', [DEV, team, full]))
+  it("lists a connected server's runner pool with the server mark, its machines and what is free", async () => {
+    const pool = { id: 'ps-aaaaaaaaaaaa_p-build', name: 'Build', provider: 'connected_server_pool', workdir: '', server: 'Example Crews', free: 2, machines: 'arm64 · macOS, x86_64 · Linux' }
+    mockEnv(envResponse('dev', [DEV, pool]))
     const u = userEvent.setup()
     chip()
     await u.click(await button('Runs on Coder MicroVM'))
-    const row = await radio(/Team runners/)
-    expect(row).toHaveTextContent('Shared runners · 3 of 12 in use')
-    expect(row.querySelector('.lucide-layers')).not.toBeNull()
-    expect(await radio(/Full runners/)).toHaveTextContent('Shared runners · all busy now')
+    const row = await radio(/Build/)
+    expect(row).toHaveTextContent('Example Crews')
+    expect(row).toHaveTextContent('Example Crews · arm64 · macOS, x86_64 · Linux · 2 free')
+    // Long details wrap instead of being cut off.
+    expect(row.querySelector('.truncate')).toBeNull()
+    expect(row.textContent).toContain('2\u00A0free')
+    expect(row.querySelector('.lucide-server')).not.toBeNull()
+  })
+
+  it('names the pool and runner a shared folder chat uses, not the folder', async () => {
+    const folder = { id: 'ps-aaaaaaaaaaaa_f-site', name: 'Sharing test', provider: 'connected_server_folder', workdir: '', server: 'Example Crews', pool_name: 'Build' }
+    mockEnv({
+      ...envResponse(folder.id, [DEV, folder]), provider: 'connected_server_folder',
+      runs_on: { pool: 'Build', runner: 'build-1', server: 'Example Crews' },
+    })
+    const u = userEvent.setup()
+    chip()
+    const picker = await button('Runs on Build · build-1 · Example Crews')
+    expect(picker).toHaveTextContent(/^Build · build-1$/)
+    expect(picker.querySelector('.lucide-server')).not.toBeNull()
+    await u.click(picker)
+    // The picker still offers the folder by its own name, with where it runs under it.
+    expect(await radio(/Sharing test/)).toHaveTextContent('Build · Example Crews')
   })
 
   it('unbinds back to this machine with null, and re-picking the current one sends nothing', async () => {
@@ -278,6 +296,28 @@ describe('SessionEnvironmentChip', () => {
     expect(chipEl()).toHaveTextContent('This machine')
     await act(async () => { await vi.advanceTimersByTimeAsync(START_POLL_MS * 3) })
     expect(get).toHaveBeenCalledTimes(1)
+  })
+
+  it('takes a pick for the next message while a server runner chat works', async () => {
+    const pool = (id: string, name: string) => ({ ...DEV, id, name, provider: 'connected_server_pool' })
+    let next: SlotEnvironment['next'] = null
+    vi.spyOn(api, 'chatSlotEnvironment').mockImplementation(async () => (
+      { profile: 'a', provider: 'connected_server_pool', profiles: [pool('a', 'Pool A'), pool('b', 'Pool B')], attached: true, next }))
+    const put = vi.spyOn(api, 'setChatSlotEnvironment').mockImplementation(async (_slot, profile) => {
+      next = profile === 'a' ? null : { profile }
+      return { profile, applies: 'next_message' }
+    })
+    const u = userEvent.setup()
+    chip(true)
+    await u.click(await button('Runs on Pool A'))
+    expect(screen.getByText('Switches with your next message.')).toBeInTheDocument()
+    await u.click(await radio(/Pool B/))
+    const moves = 'Moves to Pool B with your next message, once any subagents finish'
+    await u.click(await button(moves))
+    // Picking the runner it is on takes the waiting pick back.
+    await u.click(await radio(/Pool A/))
+    expect(put.mock.calls.map((c) => c[1])).toEqual(['b', 'a'])
+    expect(await button('Runs on Pool A')).toBeInTheDocument()
   })
 
   it('is a fixed status, not a picker, once the session has started', async () => {
@@ -595,6 +635,21 @@ describe('useEnvironmentStartLabel steps', () => {
     expect(await screen.findByText('checking:current')).toBeInTheDocument()
   })
 
+  it('names a server chat in words when the live list no longer lists its pool', async () => {
+    function Label() {
+      const start = useEnvironmentStartLabel('chat-1', true)
+      return <span>{start?.label ?? ''}</span>
+    }
+    mockEnv({
+      ...envResponse('ps-0123456789ab_p-abc', []),
+      profile_name: 'Static runners on Team',
+      starting: agentStarting(),
+    })
+    wrap(<Label />)
+    expect(await screen.findByText('Setting up Static runners on Team')).toBeInTheDocument()
+    expect(screen.queryByText(/ps-0123456789ab/)).toBeNull()
+  })
+
   it('marks later stages pending while an earlier one runs', async () => {
     devEnv({ starting: { stage: 'provisioning', stage_elapsed_s: 9, elapsed_s: 10 } })
     wrap(<Steps />)
@@ -740,5 +795,31 @@ describe('useSlotRunsHere', () => {
     vi.spyOn(api, 'chatSlotEnvironment').mockRejectedValue(new ApiError(403, 'owner_only', '{"code":"owner_only"}'))
     const app = runsHere('chat-2')
     await waitFor(() => expect(app.result.current).toBe(true))
+  })
+})
+
+describe('useChatRunsHere', () => {
+  const chatRunsHere = (slot: { key: string; executor?: string } | null) => {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    return renderHook(() => useChatRunsHere(slot), {
+      wrapper: ({ children }) => <QueryClientProvider client={qc}>{children}</QueryClientProvider>,
+    })
+  }
+
+  it('is true only once a chat on this machine is read as local', async () => {
+    mockEnv(envResponse(null))
+    const local = chatRunsHere({ key: 'chat-1' })
+    expect(local.result.current).toBe(false)
+    await waitFor(() => expect(local.result.current).toBe(true))
+  })
+
+  it('is false on a session environment profile, for a remote executor, and with no chat', async () => {
+    devEnv()
+    const remote = chatRunsHere({ key: 'chat-1' })
+    await waitFor(() => expect(api.chatSlotEnvironment).toHaveBeenCalled())
+    await waitFor(() => expect(remote.result.current).toBe(false))
+    cleanup()
+    expect(chatRunsHere({ key: 'chat-2', executor: 'remote' }).result.current).toBe(false)
+    expect(chatRunsHere(null).result.current).toBe(false)
   })
 })

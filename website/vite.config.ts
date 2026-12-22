@@ -28,7 +28,6 @@ import { opaqueOriginShimAssetPlugin } from './scripts/opaque-origin-shim-asset.
 import { cosmosRoundedMarksPlugin } from './scripts/cosmos-rounded-marks.mjs'
 import { cosmosGraphActivityPlugin } from './scripts/cosmos-graph-activity.mjs'
 import { atomicPublishPlugin } from './scripts/publish-dist.mjs'
-import { embedSdkPlugin } from './scripts/embed-sdk-plugin.mjs'
 import { firstLoadGroups } from './scripts/lib/firstLoadGroup.mjs'
 import { uiAutoStampPlugin } from './scripts/lib/ui-auto-stamp.mjs'
 import { lucideDeepImportsPlugin } from './scripts/lib/lucideDeepImports.mjs'
@@ -115,9 +114,9 @@ function appImportMapPlugin(): Plugin {
     transformIndexHtml: {
       order: 'post',
       handler(html, ctx) {
-        // The Private Shared Crews portal loads no apps, and its server's
+        // The Kiro Crew Server portal loads no apps, and its server's
         // Content-Security-Policy allows no inline script: no import map.
-        if (ctx.path === '/private-crews.html') return html
+        if (ctx.path === '/kirocrew-server.html') return html
         const tag = `<script type="importmap">${JSON.stringify(vendorImportMap(base))}</script>`
         // Only the dashboard shell registers the service worker; app windows do not.
         const shell = base === '/' || ctx.path !== '/index.html' ? html : withoutServiceWorker(html)
@@ -748,7 +747,7 @@ function appWindowAssetChunk(id: string): string | null {
   return match ? `${match[1]}-assets` : null
 }
 
-const PRIVATE_CREWS_ENTRY = fileURLToPath(new URL('./private-crews.html', import.meta.url))
+const KIROCREW_SERVER_ENTRY = fileURLToPath(new URL('./kirocrew-server.html', import.meta.url))
 
 function appWindowEntries(): Record<string, string> {
   const entries: Record<string, string> = {}
@@ -821,7 +820,7 @@ export default defineConfig({
       root: fileURLToPath(new URL('.', import.meta.url)),
       disabled: Boolean(process.env.KIROCREW_EDITION_DIR) && process.env.KIROCREW_ALLOW_EDITION === '1',
     }),
-    cosmosRoundedMarksPlugin(), cosmosGraphActivityPlugin(), tokenProxyPlugin(), appImportMapPlugin(), stripHtmlCommentsPlugin(), opaqueOriginShimAssetPlugin(fileURLToPath(new URL('./src/lib/opaqueOriginShim.ts', import.meta.url))), vendorRuntimePlugin(), embedSdkPlugin(), excalidrawFontsPlugin(), swVersionPlugin(), buildIdPlugin(), editionExtensionPlugin(), editionLanguagesPlugin(), tailwindcss(), compileHintsPlugin(), bundleReportPlugin(), appWindowUrls(), precompressPlugin(), atomicPublishPlugin()],
+    cosmosRoundedMarksPlugin(), cosmosGraphActivityPlugin(), tokenProxyPlugin(), appImportMapPlugin(), stripHtmlCommentsPlugin(), opaqueOriginShimAssetPlugin(fileURLToPath(new URL('./src/lib/opaqueOriginShim.ts', import.meta.url))), vendorRuntimePlugin(), excalidrawFontsPlugin(), swVersionPlugin(), buildIdPlugin(), editionExtensionPlugin(), editionLanguagesPlugin(), tailwindcss(), compileHintsPlugin(), bundleReportPlugin(), appWindowUrls(), precompressPlugin(), atomicPublishPlugin()],
   // Worker bundles do not inherit `plugins`; the hljs worker needs the edition
   // languages module (see editionLanguagesPlugin).
   worker: { plugins: () => [editionLanguagesPlugin()] },
@@ -947,8 +946,7 @@ export default defineConfig({
     // dynamic import past 5s and it times out. 15s gives headroom for
     // load-induced flakes while still failing real hangs.
     testTimeout: 15000,
-    // The embedding SDK's own tests run in this suite: it has no install of its own.
-    include: ['integration/**/*.test.{ts,tsx}', 'src/**/*.test.{ts,tsx}', '../packages/kirocrew-embed/test/**/*.test.ts'],
+    include: ['integration/**/*.test.{ts,tsx}', 'src/**/*.test.{ts,tsx}'],
     // act() warnings are counted per file by integration/setup.ts, never filtered here.
     onConsoleLog: (log) =>
       // TipCard's useTipTrigger issues tipsStatus/tipsNext queries; the 232
@@ -1086,10 +1084,20 @@ export default defineConfig({
       input: {
         main: fileURLToPath(new URL('./index.html', import.meta.url)),
         ...appWindowEntries(),
-        // The Private Shared Crews server's portal (src/privateCrews), served
-        // by `kiro_crew.private_crews.portal`, not by the gateway.
-        'private-crews': PRIVATE_CREWS_ENTRY,
+        // The Kiro Crew Server's portal (src/kiroCrewServer), served
+        // by `kiro_crew.kirocrew_server.portal`, not by the gateway.
+        'kirocrew-server': KIROCREW_SERVER_ENTRY,
       },
+      // rolldown's "avoid redundant chunk loads" pass moves a lazy page's small
+      // shared modules into a bigger chunk the page then has to load whole. Once the
+      // Knowledge graph drew with the Memory graph's parts, it put optimisticRemoval,
+      // telemetryRange and useReturnCount into the Overview chunk, so the lazy
+      // Knowledge, Telemetry and Memory graph pages each pulled ~800 KB more, and it
+      // re-cut the excalidraw and office chunks over their budgets. With it off,
+      // main's build has the same 901 chunks and every lazy page the same size;
+      // `mergeCommonChunks` stays on. Turning off all chunkOptimization
+      // instead puts first-load-3 at 1.27 MB, over its budget.
+      experimental: { chunkOptimization: { avoidRedundantChunkLoads: false } },
       output: {
         // Split the heaviest eager vendor libraries out of the ~6MB main
         // `index` chunk into named, long-term-cacheable vendor chunks. This
@@ -1135,6 +1143,17 @@ export default defineConfig({
         // cause. Measured: 0 cycles here, 2 with it off.
         codeSplitting: {
           groups: [
+            {
+              // Vite's preload helper (`__vitePreload`, wrapped around every lazy
+              // `import()`) in a tiny chunk of its own on the first load. Without this rule
+              // the first group whose library makes an `import()` (vendor-graph-gl,
+              // via cosmos.gl) pulls the helper in as a dependency, and since main
+              // imports the helper, that lazy graph chunk and vendor-d3 join the first
+              // load (+0.9 MB with vite 8.4.4).
+              name: 'vite-preload-helper',
+              priority: 60,
+              test: (id: string) => id.includes('vite/preload-helper'),
+            },
             {
               // React + all context-carrying singletons in ONE chunk so a single
               // module instance is guaranteed and provider/init ordering is
@@ -1291,7 +1310,7 @@ export default defineConfig({
             // keeps each chunk near 1 MB, so that cost stays where it was.
             ...firstLoadGroups({
               mainEntryId: fileURLToPath(new URL('./index.html', import.meta.url)),
-              otherEntryIds: [...Object.values(appWindowEntries()), PRIVATE_CREWS_ENTRY],
+              otherEntryIds: [...Object.values(appWindowEntries()), KIROCREW_SERVER_ENTRY],
               layers: 4,
               priority: 1,
             }),

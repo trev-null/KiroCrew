@@ -72,24 +72,16 @@ export interface DeniedCommandRule {
   /** The lowest stop the organization's policy lets the rule sit at while it is
    *  on ('normal' when the policy sets none); Off stays open. */
   scope_min?: DenyScopeStop
+  /** For each stop, the `scope` this row shows once "Set all rules" moved every
+   *  rule there: a rule sharing a pattern shows the strictest of them. Optional:
+   *  an older gateway omits it. */
+  scope_after?: Partial<Record<DenyScopeStop, DenyScopeStop>>
+  /** For each stop, whether a policy minimum sets the stop `scope_after` names
+   *  for it, read the way the gate reads every rule the pattern names. Optional:
+   *  an older gateway omits it. */
+  scope_after_held?: Partial<Record<DenyScopeStop, boolean>>
 }
 
-/** An unfinished limited sign-in: its state, the address to open, a refusal. */
-export interface HarnessLimitedLoginFlow {
-  state: 'starting' | 'awaiting_code' | 'finishing' | 'done' | 'failed' | 'closed'
-  url?: string
-  error?: string
-}
-
-/** GET /api/harness-limited-login/{backend}. `available` false: not offered here. */
-export interface HarnessLimitedLogin {
-  available: boolean
-  stored?: boolean
-  may_sign_in?: boolean
-  /** The Crew can run the token command itself (POSIX); otherwise paste only. */
-  setup_supported?: boolean
-  flow?: HarnessLimitedLoginFlow
-}
 /** A rule's scope stop, lowest first: the order of the Settings slider. */
 export const DENY_SCOPE_STOPS = ['off', 'normal', 'approve_for_me', 'trust', 'yolo'] as const
 export type DenyScopeStop = typeof DENY_SCOPE_STOPS[number]
@@ -109,6 +101,8 @@ export interface DeniedUserRule {
   scope?: DenyScopeStop
   scope_fixed?: boolean
   scope_min?: DenyScopeStop
+  scope_after?: Partial<Record<DenyScopeStop, DenyScopeStop>>
+  scope_after_held?: Partial<Record<DenyScopeStop, boolean>>
 }
 
 /** What a paid AWS service would bill, and whether the operator confirmed it. */
@@ -740,35 +734,11 @@ export function createSecurityEndpoints({ get, post, put, del, patch, j, jfetch:
     /** Remove a vault secret by name. Same transport reason as `secretsSave`. */
     secretsDelete: (name: string) => del('/api/secrets/' + encodeURIComponent(name)).then(j),
     /** The vault names an agent harness card can tell are stored: harness-owned
-     *  names and the names its env map references. Names only, never a value.
-     *  Not `/api/secrets`, which the relay refuses: a hosted Crew's owner reaches
-     *  these through it (`dashboard/handlers/harness_keys.py`). */
+     *  names and the names its env map references. Names only, never a value
+     *  (`dashboard/handlers/harness_keys.py`). */
     harnessKeyNames: () => get('/api/harness-keys').then(j) as Promise<{ names: string[] }>,
     /** Store one harness key, write-only, under its harness-owned vault name. */
     harnessKeySave: (name: string, value: string) => post('/api/harness-keys', { name, value }).then(j),
-    /** A hosted Crew owner's limited sign-in of *backend* (Claude Code's
-     *  `claude setup-token`): whether one is stored, never the token
-     *  (`dashboard/handlers/harness_limited_login.py`). */
-    harnessLimitedLogin: (backend: string) =>
-      get('/api/harness-limited-login/' + encodeURIComponent(backend)).then(j) as Promise<HarnessLimitedLogin>,
-    /** Run the harness's token command; answers the address the owner opens. */
-    /** `confirmShared`: the owner read that teammates' agents on a shared Crew can use the token. */
-    harnessLimitedLoginStart: (backend: string, confirmShared: boolean) =>
-      post('/api/harness-limited-login/' + encodeURIComponent(backend) + '/start', { confirm_shared: confirmShared })
-        .then(j) as Promise<{ url: string; flow: HarnessLimitedLoginFlow }>,
-    /** Paste the code the sign-in page showed; the token it yields stays on the Crew. */
-    harnessLimitedLoginCode: (backend: string, code: string) =>
-      post('/api/harness-limited-login/' + encodeURIComponent(backend) + '/code', { code }).then(j) as Promise<{ ok: boolean; stored: boolean }>,
-    /** Keep a token the owner minted on their own machine. Write-only. */
-    harnessLimitedLoginToken: (backend: string, token: string, confirmShared: boolean) =>
-      post('/api/harness-limited-login/' + encodeURIComponent(backend) + '/token', { token, confirm_shared: confirmShared })
-        .then(j) as Promise<{ ok: boolean; stored: boolean }>,
-    /** Stop an unfinished sign-in. */
-    harnessLimitedLoginCancel: (backend: string) =>
-      post('/api/harness-limited-login/' + encodeURIComponent(backend) + '/cancel', {}).then(j) as Promise<{ ok: boolean }>,
-    /** Remove the token from the Crew (it stays valid until revoked with the vendor). */
-    harnessLimitedLoginSignOut: (backend: string) =>
-      del('/api/harness-limited-login/' + encodeURIComponent(backend)).then(j) as Promise<{ ok: boolean; stored: boolean }>,
   }
 
   const consents = {

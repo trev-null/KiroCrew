@@ -117,6 +117,7 @@ from kiro_crew.effort import EFFORT_LEVELS
 from kiro_crew.executors import discovery_executor
 from kiro_crew.external_text import redact_external_text as _redact_external
 from kiro_crew.gateway_identity import cached_gateway_id, gateway_id
+from kiro_crew.log_gate import info_past_default_gate
 from kiro_crew.mcp_gateway.socketsec import PeerCredResult, check_peer_is_self
 from kiro_crew.security_posture import build_posture_snapshot_async, posture_counts_async
 from kiro_crew.session_workspace import is_valid_id
@@ -146,7 +147,6 @@ from kiro_crew.transcribe import (
     list_custom_vocabularies,
 )
 from kiro_crew.validation import QUALIFIED_MODEL_PATTERN
-from kiro_crew.white_label.view import branding_payload
 
 logger = logging.getLogger(__name__)
 
@@ -236,9 +236,7 @@ async def index(request: web.Request) -> web.Response:
     surface.
 
     SECURITY CONTRACT — DO NOT inject server/user/session state into this
-    response. The one addition is the operator's Branding (title, theme colour,
-    favicon, product-name meta; ``white_label.shell``): public configuration,
-    the same for every caller. The auth middleware serves this handler UNAUTHENTICATED on the
+    response. The auth middleware serves this handler UNAUTHENTICATED on the
     cold-start path (no/expired token, GET/HEAD), including to remote clients
     in non-local mode, so the SPA can boot and self-refresh. That bypass is
     only safe while the body is a static, secret-free bundle. Inlining
@@ -255,27 +253,12 @@ async def index(request: web.Request) -> web.Response:
     # (DNS, etc.) depends on. The mtime cache still serves repeat requests
     # without a read.
     loop = asyncio.get_running_loop()
-    html = await loop.run_in_executor(discovery_executor(), _resolve_branded_index_html)
+    html = await loop.run_in_executor(discovery_executor(), _resolve_index_html)
     return web.Response(text=html, content_type="text/html")
 
 
-def _resolve_branded_index_html() -> str:
-    """The SPA shell with the operator's Branding applied (``white_label.shell``).
-
-    Branding is operator configuration that is public by design, the same class
-    as ``/api/theme/boot``, and is applied identically for every caller, so the
-    shell stays request-independent. The not-found fallback is never patched.
-    """
-    from kiro_crew.white_label.shell import branded_index_html
-
-    html = _resolve_index_html()
-    if html is _DASHBOARD_HTML_NOT_FOUND:
-        return html
-    return branded_index_html(html)
-
-
 async def logo(request: web.Request) -> web.StreamResponse:
-    """Serve the logo: the configured avatar, else the Branding logo, else the default."""
+    """Serve the logo — prefer custom avatar from config, fall back to default."""
     import kiro_crew.dashboard.handlers as _h  # noqa: F811
     from kiro_crew.hooks import validate_file_path  # noqa: F811
 
@@ -289,15 +272,6 @@ async def logo(request: web.Request) -> web.StreamResponse:
         if validated:
             if await asyncio.to_thread(Path(validated).is_file):
                 return DistFileResponse(Path(validated))
-    # Branding comes next: the uploaded logo (for /favicon.ico the uploaded favicon
-    # first), served only when it sniffs as the image its stored name records.
-    from kiro_crew.white_label.assets import current_image
-
-    kinds = ("favicon", "logo") if request.path == "/favicon.ico" else ("logo",)
-    branded = await asyncio.to_thread(current_image, kinds)
-    if branded is not None:
-        stored, data = branded
-        return web.Response(body=data, content_type=stored.content_type)
     # The DEFAULT logo is channel-aware: nightly builds serve the night-sky
     # variant so the whole in-app surface -- sidebar logo, browser favicon,
     # and native-notification avatar all resolve through /logo.png -- matches
@@ -343,16 +317,14 @@ async def api_branding(request: web.Request) -> web.Response:
     # answer a clipboard copy, so the dashboard does not offer them. It is a
     # fact about this gateway process, read in a worker thread (a stat of a
     # fixed system path), and no part of the request decides it.
-    white_label = cfg.dashboard.white_label
     return web.json_response(
         {
-            "bot_name": cfg.dashboard.bot_name or white_label.product_name or "Kiro Crew",
+            "bot_name": cfg.dashboard.bot_name or "Kiro Crew",
             "instance_label": cfg.dashboard.instance_label,
             "avatar": "/logo.png",
             "direct_local": is_direct_local_request(request),
             "desktop_launcher": await asyncio.to_thread(platform_compat.desktop_launcher_available),
             "remote_editor": _remote_editor_branding(cfg.dashboard.remote_editor),
-            "white_label": branding_payload(white_label),
         }
     )
 
@@ -680,18 +652,6 @@ async def api_theme_config(request: web.Request) -> web.Response:
             )
         updates[key] = version
 
-    # Two statements, not `updates and await ...`: mypy types the right operand of
-    # `and` as the left one's type.
-    locked = bool(updates) and await asyncio.to_thread(_theme_lock_refuses, updates)
-    if locked:
-        return web.json_response(
-            {
-                "error": "the theme is locked by the administrator",
-                "code": "theme_locked",
-            },
-            status=409,
-        )
-
     if updates:
 
         def _apply_theme(doc: dict) -> dict | None:
@@ -727,26 +687,6 @@ async def api_theme_config(request: web.Request) -> web.Response:
     return web.json_response(await asyncio.to_thread(_theme_payload, cfg))
 
 
-#: The ``dashboard.*`` look keys ``dashboard.white_label.lock_theme`` freezes.
-_THEME_LOCKED_KEYS = ("theme_mode", "theme_schedule_light", "theme_schedule_dark", "theme_color")
-
-
-def _theme_lock_refuses(updates: dict[str, object]) -> bool:
-    """Whether the theme lock refuses *updates*. Synchronous: it loads the config.
-
-    Only a CHANGE to a locked key is refused. The dashboard re-sends the stored
-    mode and colour on its own (the boot migration, the onboarding flags beside
-    them), and those writes, like the language and onboarding flags this route
-    also carries, keep working while the theme is locked.
-    """
-    dashboard = KiroCrewConfig.load().dashboard
-    if dashboard.white_label.lock_theme is not True:
-        return False
-    return any(
-        key in updates and updates[key] != getattr(dashboard, key) for key in _THEME_LOCKED_KEYS
-    )
-
-
 async def pwa_file(request: web.Request) -> web.StreamResponse:
     """Serve PWA root files (manifest, service worker, icons) from dist/."""
     name = request.match_info["name"]
@@ -758,21 +698,8 @@ async def pwa_file(request: web.Request) -> web.StreamResponse:
         and await asyncio.to_thread(_DIST_DIR.resolve)
         in (await asyncio.to_thread(path.resolve)).parents
     ):
-        if name == "manifest.json":
-            branded = await asyncio.to_thread(_branded_manifest_or_none, path)
-            if branded is not None:
-                return web.Response(text=branded, content_type="application/manifest+json")
         return DistFileResponse(path)
     raise web.HTTPNotFound()
-
-
-def _branded_manifest_or_none(path: Path) -> str | None:
-    """The manifest with the operator's Branding applied, or ``None`` to serve it as built."""
-    from kiro_crew.white_label.shell import branded_manifest
-
-    text = path.read_text(encoding="utf-8")
-    branded = branded_manifest(text)
-    return None if branded is text else branded
 
 
 # This module is the facade of the core dashboard routes: every name is reached through it
@@ -1107,7 +1034,8 @@ async def api_session_agent_stream(request: web.Request) -> web.StreamResponse:
         if sent:
             await resp.write(f"data: {json.dumps(sent)}\n\n".encode())
 
-    polls = 1200  # 20 min max
+    poll_secs = 1
+    polls = 20 * 60 // poll_secs
     try:
         for poll in range(polls):
             chunk = await asyncio.to_thread(tail.read_new)
@@ -1124,7 +1052,7 @@ async def api_session_agent_stream(request: web.Request) -> web.StreamResponse:
             if done:
                 await resp.write(b"event: done\ndata: {}\n\n")
                 break
-            await asyncio.sleep(1)
+            await asyncio.sleep(poll_secs)
     except ConnectionResetError:
         pass
     return resp
@@ -1365,7 +1293,12 @@ async def api_shutdown(request: web.Request) -> web.Response:
         from kiro_crew import kept_grants
 
         await asyncio.to_thread(kept_grants.mark_user_stop, "desktop")
-    logger.info("shutdown requested via /api/shutdown — triggering graceful stop")
+    info_past_default_gate(
+        logger,
+        "shutdown requested via /api/shutdown — triggering graceful stop: restart=%s user_stop=%s",
+        restart,
+        user_stop,
+    )
 
     # Fire the shutdown only AFTER this 200 has flushed to the client, so the
     # desktop app receives a definitive ack before the gateway tears down.
@@ -1382,10 +1315,10 @@ async def api_app_token(request: web.Request) -> web.Response:
     middleware can extract the verified app identity, and ``expires_in``,
     the seconds a caller can present it before it must exchange again.
 
-    With the ``installed_app_crew_api`` preview on, a body ``{"audience": "crew-api"}``
-    asks instead for a Crew API access token of the App's installed grant
-    (``dashboard.app_crew_api_token``); any other body but an empty one, or one without
-    ``audience``, is 400 and gets no token. With it off the body is not read.
+    With the ``installed_app_crew_api`` preview on (the default), a body
+    ``{"audience": "crew-api"}`` asks instead for a Crew API access token of the App's
+    installed grant (``dashboard.app_crew_api_token``); every other body gets the App
+    Kit token as before. With it off, or with no body, the body is not read.
     """
     from kiro_crew import edition_locks
     from kiro_crew.apps.crew_api_grant import PREVIEW_NAME, install_digest
@@ -1433,10 +1366,11 @@ async def api_app_token(request: web.Request) -> web.Response:
         # Bind the exchange to the credential proved before the client-paced body read.
         presented_install = install_digest(provided_secret)
         del provided_secret
-        try:
-            audience = await app_crew_api_token.requested_audience(request)
-        except app_crew_api_token.BadBody as exc:
-            return app_crew_api_token.bad_body(exc)
+        # A request with no body (what every App Kit client sends) asks for the App Kit
+        # token: nothing is read, and the install check below still runs.
+        audience = (
+            await app_crew_api_token.requested_audience(request) if request.body_exists else ""
+        )
         if audience:
             return await app_crew_api_token.crew_api_token_response(
                 request, app_name, presented_install=presented_install

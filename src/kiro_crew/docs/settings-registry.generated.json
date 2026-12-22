@@ -120,84 +120,6 @@
       "guidable": true
     },
     {
-      "id": "branding.brand-color",
-      "label": "Brand color",
-      "tab": "branding",
-      "route": "/settings/branding?highlight=key%3Adashboard.white_label.theme_color",
-      "hint": "Colors the browser toolbar and the installed app. A six-digit hex value such as #0055aa.",
-      "configKey": "dashboard.white_label.theme_color",
-      "guidable": true
-    },
-    {
-      "id": "branding.favicon",
-      "label": "Browser icon",
-      "tab": "branding",
-      "route": "/settings/branding?highlight=branding.favicon",
-      "description": "PNG, JPEG, WebP or ICO, up to {{size}}. SVG files are not accepted.",
-      "guidable": true
-    },
-    {
-      "id": "branding.hidden-pages",
-      "label": "Hidden pages",
-      "tab": "branding",
-      "route": "/settings/branding?highlight=branding.hidden-pages",
-      "description": "Hide pages your organization does not use. A hidden page leaves the sidebar and search, and its address opens the home page. This does not restrict access: use governance profiles for that.",
-      "guidable": true
-    },
-    {
-      "id": "branding.lock-the-theme",
-      "label": "Lock the theme",
-      "tab": "branding",
-      "route": "/settings/branding?highlight=key%3Adashboard.white_label.lock_theme",
-      "description": "Everyone keeps the current theme and mode, and the theme pickers are hidden.",
-      "configKey": "dashboard.white_label.lock_theme",
-      "guidable": true
-    },
-    {
-      "id": "branding.logo",
-      "label": "Logo",
-      "tab": "branding",
-      "route": "/settings/branding?highlight=branding.logo",
-      "description": "PNG, JPEG, WebP or ICO, up to {{size}}. SVG files are not accepted.",
-      "guidable": true
-    },
-    {
-      "id": "branding.product-name",
-      "label": "Product name",
-      "tab": "branding",
-      "route": "/settings/branding?highlight=key%3Adashboard.white_label.product_name",
-      "hint": "Shown in place of the stock product name in titles, menus and messages. Leave it empty to keep the stock name.",
-      "configKey": "dashboard.white_label.product_name",
-      "guidable": true
-    },
-    {
-      "id": "branding.short-name",
-      "label": "Short name",
-      "tab": "branding",
-      "route": "/settings/branding?highlight=key%3Adashboard.white_label.short_name",
-      "hint": "Used where space is tight, such as the label under an installed app's icon. Empty uses the product name.",
-      "configKey": "dashboard.white_label.short_name",
-      "guidable": true
-    },
-    {
-      "id": "branding.support-link",
-      "label": "Support link",
-      "tab": "branding",
-      "route": "/settings/branding?highlight=key%3Adashboard.white_label.support_url",
-      "hint": "Where Settings > About sends people for help. It must start with https://.",
-      "configKey": "dashboard.white_label.support_url",
-      "guidable": true
-    },
-    {
-      "id": "branding.use-the-brand-color-as-the-accent",
-      "label": "Use the brand color as the accent",
-      "tab": "branding",
-      "route": "/settings/branding?highlight=key%3Adashboard.white_label.brand_accent",
-      "description": "Buttons, links, focus rings and highlights take the brand color, adjusted for light and dark mode so they stay readable. The High Contrast setting keeps its own colors.",
-      "configKey": "dashboard.white_label.brand_accent",
-      "guidable": true
-    },
-    {
       "id": "browser.browser-isolation",
       "label": "Browser isolation",
       "tab": "browser",
@@ -929,6 +851,14 @@
       "guidable": true
     },
     {
+      "id": "chat.click-active-session-to-open-and-close-side-panel",
+      "label": "Click Active Session to Open and Close Side Panel",
+      "tab": "chat",
+      "route": "/settings/chat/sidepanel?highlight=chat.click-active-session-to-open-and-close-side-panel",
+      "hint": "On a desktop, a click on the session that is already open in the session list opens and closes the side panel. Turn this off to stop it; the panel button and keyboard shortcut still work.",
+      "guidable": true
+    },
+    {
       "id": "chat.color-the-thread-header",
       "label": "Color the thread header",
       "tab": "chat",
@@ -1245,6 +1175,16 @@
       "tab": "chat",
       "route": "/settings/chat/transcript?highlight=chat.minimap-location",
       "hint": "When located on the right edge, the minimap replaces the scroll bar.",
+      "guidable": true
+    },
+    {
+      "id": "chat.move-long-commands-to-the-background-automatically",
+      "label": "Move long commands to the background automatically",
+      "tab": "chat",
+      "route": "/settings/chat/advanced?highlight=key%3Aagent.kas_auto_background",
+      "description": "Each job that ends starts a turn, which uses credits.",
+      "hint": "Off: each long command stays in its turn until you move it. Applies to chats started or resumed after you change it.",
+      "configKey": "agent.kas_auto_background",
       "guidable": true
     },
     {
@@ -1942,19 +1882,19 @@
       "guidable": true
     },
     {
+      "id": "developer.also-send-tool-call-arguments-so-jev-can-flag-risky-calls",
+      "label": "Also send sub-agent tasks so the decision model can pick their model",
+      "tab": "developer",
+      "route": "/settings/developer/feature-previews?highlight=developer.also-send-tool-call-arguments-so-jev-can-flag-risky-calls",
+      "description": "A sub-agent started without a model has its task sent to the decision model, which picks one. A task that matches a known key or token pattern is not sent.",
+      "guidable": true
+    },
+    {
       "id": "developer.also-send-the-conversation-and-tool-call-inputs-so-jev-can-score-compaction",
       "label": "Also send the conversation and tool-call inputs so the decision model can score compaction",
       "tab": "developer",
       "route": "/settings/developer/feature-previews?highlight=developer.also-send-the-conversation-and-tool-call-inputs-so-jev-can-score-compaction",
       "description": "Every time context fills up and Kiro Crew compacts a session automatically, this sends that conversation and the inputs of the tool calls in it to the decision model, and asks which ones would have been worth keeping. Tool OUTPUT is never sent, only how many characters it was. Passwords and keys are replaced before anything is sent. It is a measurement: the compaction happens exactly as it does now whatever the decision model answers, and the answer appears as one line on the compaction notice. It is wider than sending one tool call's arguments (a whole session's conversation goes, not one call), so it is off until you turn it on, whatever else you have already agreed to.",
-      "guidable": true
-    },
-    {
-      "id": "developer.also-send-tool-call-arguments-so-jev-can-flag-risky-calls",
-      "label": "Also send tool-call arguments so the decision model can flag risky calls",
-      "tab": "developer",
-      "route": "/settings/developer/feature-previews?highlight=developer.also-send-tool-call-arguments-so-jev-can-flag-risky-calls",
-      "description": "In a session that approves its own tool calls, this also sends the name and arguments of each call to the decision model, which then puts a note on the ones it thinks are worth a look. Passwords and keys are replaced before anything is sent. It changes nothing about which tool calls are allowed. Off until you turn it on, even if the switch above is already on.",
       "guidable": true
     },
     {
@@ -1997,6 +1937,14 @@
       "route": "/settings/developer/feature-previews?highlight=key%3Adashboard.dynamic_dashboard_cards",
       "description": "Uses model credits.",
       "configKey": "dashboard.dynamic_dashboard_cards",
+      "guidable": true
+    },
+    {
+      "id": "developer.bot-messaging",
+      "label": "Bot messaging",
+      "tab": "developer",
+      "route": "/settings/developer/feature-previews?highlight=developer.bot-messaging",
+      "hint": "Channels and DMs where your bots and people talk. Restart Kiro Crew after turning it on or off.",
       "guidable": true
     },
     {
@@ -2065,15 +2013,6 @@
       "guidable": false
     },
     {
-      "id": "developer.kiro-agent-background-jobs",
-      "label": "Kiro Agent background jobs",
-      "tab": "developer",
-      "route": "/settings/developer/feature-previews?highlight=developer.kiro-agent-background-jobs",
-      "description": "Each job that ends starts a turn, which uses credits.",
-      "hint": "In your own Kiro Agent chats, a long command moves to the background and the chat goes on. When it ends, the agent reads the result and replies.",
-      "guidable": true
-    },
-    {
       "id": "developer.kiro-agent-sub-agents",
       "label": "Kiro Agent sub-agents",
       "tab": "developer",
@@ -2117,14 +2056,6 @@
       "guidable": true
     },
     {
-      "id": "developer.mark-out-of-date-dashboard-fields",
-      "label": "Mark out-of-date Dashboard fields",
-      "tab": "developer",
-      "route": "/settings/developer/feature-previews?highlight=developer.mark-out-of-date-dashboard-fields",
-      "hint": "Marks a field a bot has not updated for a day, or for the field's own limit, and reminds the bot to write it again.",
-      "guidable": true
-    },
-    {
       "id": "developer.mcp-events",
       "label": "MCP events",
       "tab": "developer",
@@ -2137,7 +2068,7 @@
       "label": "MCP sign-in by Kiro Crew",
       "tab": "developer",
       "route": "/settings/developer/feature-previews?highlight=developer.mcp-sign-in-by-kiro-crew",
-      "hint": "Chats on a supported harness, such as Kiro Agent, Claude or Codex, can use MCP servers that Kiro Crew signs in to. Kiro CLI chats sign in on their own. Connect or disconnect servers in Settings → Connections.",
+      "hint": "Chats on a supported harness, such as Kiro Agent, Claude or Codex, can use MCP servers that Kiro Crew signs in to.",
       "guidable": true
     },
     {
@@ -2163,14 +2094,6 @@
       "tab": "developer",
       "route": "/settings/developer/feature-previews?highlight=developer.phone-widgets",
       "hint": "Bots can save home-screen widgets with their Dashboard. The Kiro Mobile app can't show them yet.",
-      "guidable": true
-    },
-    {
-      "id": "developer.quick-worker-check-before-a-hard-choice",
-      "label": "Quick worker check before a hard choice",
-      "tab": "developer",
-      "route": "/settings/developer/feature-previews?highlight=developer.quick-worker-check-before-a-hard-choice",
-      "hint": "Before a hard-to-undo choice, a conductor can have two or three workers check the facts and hand you a short brief.",
       "guidable": true
     },
     {
@@ -2201,14 +2124,6 @@
       "guidable": true
     },
     {
-      "id": "developer.runner-pools",
-      "label": "Runner pools",
-      "tab": "developer",
-      "route": "/settings/developer/feature-previews?highlight=developer.runner-pools",
-      "hint": "Share Session Environments as pools that everyone's chats are balanced across, falling back to another pool when one is busy.",
-      "guidable": true
-    },
-    {
       "id": "developer.send-pending-approvals-to-chat-apps",
       "label": "Send pending approvals to chat apps",
       "tab": "developer",
@@ -2233,6 +2148,15 @@
       "guidable": true
     },
     {
+      "id": "developer.summarize-long-kiro-agent-chats-ahead-of-time",
+      "label": "Summarize long Kiro Agent chats ahead of time",
+      "tab": "developer",
+      "route": "/settings/developer/feature-previews?highlight=developer.summarize-long-kiro-agent-chats-ahead-of-time",
+      "description": "Each summary is one extra request on the chat's model, which uses credits.",
+      "hint": "Kiro Crew writes a summary of a long chat ahead of time, so the chat pauses less often to shorten its history. Scheduled jobs aren't covered.",
+      "guidable": true
+    },
+    {
       "id": "developer.usage-limit-windows",
       "label": "Usage limit windows",
       "tab": "developer",
@@ -2249,15 +2173,6 @@
       "guidable": true
     },
     {
-      "id": "developer.wake-bots-to-update-out-of-date-fields",
-      "label": "Wake bots to update out-of-date fields",
-      "tab": "developer",
-      "route": "/settings/developer/feature-previews?highlight=developer.wake-bots-to-update-out-of-date-fields",
-      "description": "Uses model credits.",
-      "hint": "Starts a short turn in the bot's chat to update an out-of-date field, even with check-ins off. Each turn uses credits. This happens at most once per bot every 30 minutes.",
-      "guidable": true
-    },
-    {
       "id": "developer.webhooks",
       "label": "Webhooks",
       "tab": "developer",
@@ -2271,13 +2186,6 @@
       "tab": "developer",
       "route": "/settings/developer/feature-previews?highlight=key%3Adecisions.nudge_wake.provider",
       "configKey": "decisions.nudge_wake.provider",
-      "guidable": true
-    },
-    {
-      "id": "developer.worker-guidance-for-conductor-chats",
-      "label": "Worker guidance for conductor chats",
-      "tab": "developer",
-      "route": "/settings/developer/feature-previews?highlight=developer.worker-guidance-for-conductor-chats",
       "guidable": true
     },
     {
@@ -2414,14 +2322,6 @@
       "guidable": true
     },
     {
-      "id": "display.keep-the-roster-open-on-the-bots-page",
-      "label": "Keep the roster open on the Bots page",
-      "tab": "display",
-      "route": "/settings/display/dock?highlight=display.keep-the-roster-open-on-the-bots-page",
-      "hint": "Opens the Bots page with the roster beside the chat, in every tab and window of this browser. Closing the roster hides it until you open the Bots page again. This setting does not apply on a phone.",
-      "guidable": true
-    },
-    {
       "id": "display.latitude",
       "label": "Latitude",
       "tab": "display",
@@ -2547,78 +2447,6 @@
       "tab": "display",
       "route": "/settings/display/appearance?highlight=display.zoom-level",
       "guidable": true
-    },
-    {
-      "id": "embedding.allow-embedding",
-      "label": "Allow embedding",
-      "tab": "embedding",
-      "route": "/settings/embedding?highlight=key%3Adashboard.embedding.enabled",
-      "description": "Off: no embed token can be minted and no other site may frame the dashboard.",
-      "configKey": "dashboard.embedding.enabled",
-      "guidable": true
-    },
-    {
-      "id": "embedding.allowed-origins",
-      "label": "Allowed origins",
-      "tab": "embedding",
-      "route": "/settings/embedding?highlight=key%3Adashboard.embedding.allowed_origins",
-      "description": "One per line, such as https://console.example.com. Use https; http only for localhost. No paths or wildcards.",
-      "configKey": "dashboard.embedding.allowed_origins",
-      "guidable": false
-    },
-    {
-      "id": "embedding.component",
-      "label": "Component",
-      "tab": "embedding",
-      "route": "/settings/embedding?highlight=embedding.component",
-      "guidable": true
-    },
-    {
-      "id": "embedding.components",
-      "label": "Components",
-      "tab": "embedding",
-      "route": "/settings/embedding?highlight=embedding.components",
-      "description": "What a token may show. Tick none to allow all of them.",
-      "guidable": true
-    },
-    {
-      "id": "embedding.host-origin",
-      "label": "Host origin",
-      "tab": "embedding",
-      "route": "/settings/embedding?highlight=embedding.host-origin",
-      "guidable": true
-    },
-    {
-      "id": "embedding.let-hosts-restyle-the-frame",
-      "label": "Let hosts restyle the frame",
-      "tab": "embedding",
-      "route": "/settings/embedding?highlight=key%3Adashboard.embedding.allow_theme_overrides",
-      "description": "A host may send colour tokens from the theme allowlist. They apply only inside its frame and are never saved.",
-      "configKey": "dashboard.embedding.allow_theme_overrides",
-      "guidable": true
-    },
-    {
-      "id": "embedding.name",
-      "label": "Name",
-      "tab": "embedding",
-      "route": "/settings/embedding?highlight=embedding.name",
-      "guidable": true
-    },
-    {
-      "id": "embedding.origins-this-key-may-mint-for",
-      "label": "Origins this key may mint for",
-      "tab": "embedding",
-      "route": "/settings/embedding?highlight=embedding.origins-this-key-may-mint-for",
-      "description": "One per line; each must also be an allowed origin above.",
-      "guidable": false
-    },
-    {
-      "id": "embedding.token-lifetime-seconds",
-      "label": "Token lifetime (seconds)",
-      "tab": "embedding",
-      "route": "/settings/embedding?highlight=key%3Adashboard.embedding.token_ttl_seconds",
-      "configKey": "dashboard.embedding.token_ttl_seconds",
-      "guidable": false
     },
     {
       "id": "general.back-up-restore-configuration",

@@ -1,6 +1,6 @@
 ---
 title: Runner pools -- shared, balanced compute for every session, as an extension of Session Environments
-status: in-progress
+status: superseded
 author: kyonz, with Claude
 created: 2026-12-11
 last-audited: 2026-12-11
@@ -9,14 +9,18 @@ doc-pr: null
 implementation-prs: []
 tracking-issues: []
 supersedes: []
-superseded-by: []
+superseded-by: [rfc-private-crews-runner-pools]
 ---
 
 # RFC: Runner pools and runner profiles
 
-- Status: `in-progress`. Phase 1 (section 8) is built in the pull request that
-  carries this document; nothing of it is on main at `a4846101b5`. Phases 2 to 4
-  are proposals.
+- Status: `superseded`, before acceptance, by
+  [rfc-private-crews-runner-pools.md](rfc-private-crews-runner-pools.md), which
+  moves a pool's catalog, members and leases from one gateway onto the Private
+  Shared Crews server so several gateways share one pool. Phase 1 (section 8) was
+  built on the fork and nothing of it is on main at `a4846101b5`; Phases 2 to 4
+  are not pursued here. The body is kept as the record of the gateway-local
+  design.
 - Code read at `a4846101b5`. Code is cited by symbol name.
 - Gated by the Session Environments developer flag (`KIROCREW_DEV_MODE`,
   `session_environment.session_environments_enabled`) and by its own

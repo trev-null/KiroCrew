@@ -1594,6 +1594,10 @@ _PERMITTED_STORE_IMPORTERS = frozenset(
         # named there is the unit's own header slot, never a caller-supplied value,
         # and the relay writes nothing to the store.
         "crew_log/work_relay.py",
+        # A runner chat's row asks ONE thing, whether the chat it is about has a board
+        # here, to keep its tools beside it. The chat is the gateway's own slot, never
+        # a caller-supplied value, and nothing is written.
+        "dashboard/runner_crew_rows.py",
         # The Crew panel's steer route reads ONE thing, the binding of the crew
         # member the person typed into, to land the ``steer`` event on that member's
         # item. Same principal argument as the Crew page below: the caller is the
@@ -1667,6 +1671,11 @@ _PERMITTED_STORE_IMPORTERS = frozenset(
         # taken from the loop, not from a supplied key) and is read-only. This is
         # the single new store seam this PR adds.
         "probes/work_ledger.py",
+        # The ``[needs you]`` list on a conductor's patrol turn and heartbeat. Same
+        # argument as the probe above: the ledger is the conductor's own, keyed by
+        # the watch's target or the heartbeat thread's own slot, never a supplied
+        # key; no caller identity is resolved, and it only reads.
+        "ledger_attention.py",
         # The undelivered-call watch. A dispatched worker whose ``work_report`` the
         # harness never delivered (KAS answers a bare tool name with "not available"
         # and never calls the server) has no route to the store at all: the call it

@@ -6,7 +6,6 @@ import { useAppSelector } from './store'
 import './surfaces/builtins'
 import { surfaceLabel } from './surfaces/registry'
 import AgentSwitchNoticeBanner from './components/AgentSwitchNoticeBanner'
-import CrewRestartBanner from './components/CrewRestartBanner'
 import ConnectionBanner from './components/ConnectionBanner'
 import { GuideProvider } from './guide/GuideContext'
 import { metricColor } from './utils/metricColor'
@@ -59,17 +58,18 @@ const SelectionActionLayer = lazy(() => import('./selectionActions/SelectionActi
 // session or the Crew page, never at startup.
 const CrewBoardPage = lazy(() => import('./pages/CrewBoardPage'))
 const SessionDashboardsPage = lazy(() => import('./pages/chat/command-center/SessionDashboardsPage'))
+import KiroCrewNavBridge from './components/KiroCrewNavBridge'
 import InstancesViewport from './components/InstancesViewport'
 import { LocalOverlayRoot, OffScreenOverlayScope } from './components/overlayRoot'
 import EmbeddedHostBridge from './components/EmbeddedHostBridge'
 import AppConfirmHost from './components/AppConfirmHost'
+import { ShareDialogHost } from './components/ShareDialog'
 import EmbeddedDragRegionReporter from './components/EmbeddedDragRegionReporter'
-import EmbedShell from './embed/EmbedShell'
+import EmbedTabStrip from './components/EmbedTabStrip'
 // Dev-only layout-editor harness (RFC §7 PR 2). Lazy so it never weighs the main
 // bundle — it is a developer route, not a shipped surface.
 const LayoutEditorHarnessPage = lazy(() => import('./pages/LayoutEditorHarnessPage'))
 
-import LazyComputerUseLiveView from './components/LazyComputerUseLiveView'
 import BottomTerminalPanel, { TerminalDetachedBar } from './components/BottomTerminalPanel'
 import { toggleBottomTerminal, useTerminalFullscreen } from './hooks/useBottomTerminal'
 import { RunInTerminalShellNotice, useRunInTerminalShellBridge } from './shell/runInTerminalShellBridge'
@@ -105,7 +105,6 @@ import { useLanguageGeneration } from './i18n/useLanguageGeneration'
 import { isAppNavId } from './appNotificationBadges'
 import { lazyPage, ConnectionsRedirect, McpRedirect, TasksRedirect, ChatRedirect, OrchestratedRedirect, TerminalRoute, ShareTargetRedirect } from './shell/routes'
 import { NAV_ITEMS } from './shell/nav/navItems'
-import { useHiddenSurfaceRoute } from './whiteLabel/useHiddenSurfaceRoute'
 import { RailHeaderGlyph } from './shell/nav/railChrome'
 import { AdaptiveMobileRail } from './shell/nav/adaptiveMobileRail'
 import { guideTarget } from './uiLocations/targetRegistry'
@@ -125,6 +124,7 @@ import { DockMatesTiles, useDockMates } from './shell/nav/matesDock'
 const KiroSignInNotice = lazy(() => import('./components/KiroSignInNotice'))
 const KasEngineNotice = lazy(() => import('./components/KasEngineNotice'))
 const YoloMigrationNotice = lazy(() => import('./components/YoloMigrationNotice'))
+const KiroCliRemovedNotice = lazy(() => import('./components/KiroCliRemovedNotice'))
 
 // Route-level code splitting for the App Store split (PR1): Discover and
 // Library are independent surfaces, and neither belongs in the app-core
@@ -154,6 +154,7 @@ const ArtifactsPage = lazyPage(() => import('./pages/ArtifactsPage'))
 const RemoteArtifactDetailPage = lazyPage(() => import('./pages/RemoteArtifactDetailPage'))
 const ArtifactDeployPage = lazyPage(() => import('./pages/ArtifactDeployPage'))
 const SettingsPage = lazyPage(() => import('./pages/SettingsPage'))
+const EmbedSettingsPage = lazyPage(() => import('./pages/EmbedSettingsPage'))
 const DeveloperPage = lazyPage(() => import('./pages/DeveloperPage'))
 const SchedulePage = lazyPage(() => import('./pages/SchedulePage'))
 const ProjectSpacesPage = lazyPage(() => import('./pages/projectSpaces/ProjectSpacesPage'))
@@ -198,8 +199,6 @@ export { NavItem, NavBadge }
 // are drawn again, not mounted again.
 const MainRoutes = memo(function MainRoutes() {
   useLanguageGeneration()
-  // A surface the white label hides opens home instead of its page.
-  if (useHiddenSurfaceRoute()) return <Navigate to="/" replace />
   return (
     <Routes>
       <Route path="/chat/:slug?" element={<ErrorBoundary><ChatPage /></ErrorBoundary>} />
@@ -379,8 +378,7 @@ export default function App() {
         )
       }
       const settingsSurface = NAV_ITEMS.find(n => n.id === 'settings')!
-      // From the advertised list: the white label may hide Customize.
-      const capabilitiesSurface = advertisedNavItems.find(n => n.id === 'capabilities')
+      const capabilitiesSurface = NAV_ITEMS.find(n => n.id === 'capabilities')!
       const searchLabel = quickSearchLauncher
         ? i18nT('app.open_command_bar')
         : i18nT('app.search_sessions_files_and_commands')
@@ -462,7 +460,7 @@ export default function App() {
                 onClickOverride={() => { onActivate(); if (terminalPoppedOut) focusTerminalPopout(); else toggleBottomTerminal(getActiveSlotProject()) }}
               />
             )}
-            {capabilitiesSurface && railRow(capabilitiesSurface)}
+            {railRow(capabilitiesSurface)}
             {/* The capsule's quiet "Sign in to Kiro" segment, for the phone. A
                 plain guarded route with `replace`, like Settings below: closing
                 the drawer first would pop history after this push lands. */}
@@ -578,7 +576,19 @@ export default function App() {
       </Routes>
       </>
     ) : isEmbed ? (
-      <EmbedShell />
+      <div className="h-screen supports-[height:100dvh]:h-dvh w-screen overflow-hidden bg-bg flex flex-col">
+        <KiroCrewNavBridge />
+        <Suspense fallback={null}><SelectionActionLayer /></Suspense>
+        <EmbedTabStrip />
+        <div className="flex-1 min-h-0">
+          <Routes>
+            <Route path="/embed/chat/:slug?" element={<ErrorBoundary><ChatPage embedded embedMode="chat" /></ErrorBoundary>} />
+            <Route path="/embed/sessions" element={<ErrorBoundary><ChatPage embedded embedMode="sessions" /></ErrorBoundary>} />
+            <Route path="/embed/settings" element={<ErrorBoundary><EmbedSettingsPage /></ErrorBoundary>} />
+            <Route path="*" element={<Navigate to="/embed/sessions" replace />} />
+          </Routes>
+        </div>
+      </div>
     ) : (
     /* h-dvh (100vh fallback) so the shell tracks the visible viewport on
        mobile: a 100vh shell extends under the browser's collapsible UI,
@@ -607,7 +617,7 @@ export default function App() {
     <div
       ref={shellRef}
       data-testid="dashboard-shell"
-      className={`relative z-[1] h-full grid ${shellEntered ? '' : 'animate-rise'} overflow-hidden bg-bg p-safe ${isMacElectron ? `mac-electron ${macFullscreen ? 'mac-fullscreen' : ''}` : ''} ${isWinElectron ? 'win-electron' : ''} ${isLinuxFramelessElectron ? 'linux-electron' : ''} ${isMobile ? 'grid-cols-[minmax(0,1fr)] grid-rows-[minmax(42px,auto)_minmax(0,1fr)]' : bottomDock ? 'grid-rows-[42px_minmax(0,1fr)_auto]' : 'grid-rows-[42px_minmax(0,1fr)]'}`}
+      className={`relative z-[1] h-full grid ${shellEntered ? '' : 'animate-rise'} overflow-hidden bg-bg p-safe-shell ${isMacElectron ? `mac-electron ${macFullscreen ? 'mac-fullscreen' : ''}` : ''} ${isWinElectron ? 'win-electron' : ''} ${isLinuxFramelessElectron ? 'linux-electron' : ''} ${isMobile ? 'grid-cols-[minmax(0,1fr)] grid-rows-[minmax(42px,auto)_minmax(0,1fr)]' : bottomDock ? 'grid-rows-[42px_minmax(0,1fr)_auto]' : 'grid-rows-[42px_minmax(0,1fr)]'}`}
       // Retire the entrance animation once it has played, so re-showing this
       // pane cannot replay it. Guarded on BOTH the keyframe name and the event
       // target: `animationend` bubbles, and descendants (banners, cards) use
@@ -756,6 +766,21 @@ export default function App() {
           <MobileConnectDialog mobileConnect={mobileConnect} />
 
           <FirstRunChapters firstRun={firstRun} onboarded={onboarded} markOnboarded={markOnboarded} markImportOnboarded={markImportOnboarded} />
+          {/* Once per install, for an install that used Kiro CLI before this release.
+              Its own boundary keeps a chunk that failed to load from taking down the
+              dashboard. No visible fallback: this block sits in the shell grid, not in
+              <main>, so a banner would take a row of the rail column; a notice that
+              failed to load shows nothing and comes back on the next visit. */}
+          {!isEmbed && !isPopout && (
+            <ErrorBoundary scope="kiro-cli-removed-notice" fallback={null}>
+              <Suspense fallback={null}>
+                <KiroCliRemovedNotice
+                  firstRunDone={onboarded && firstRun.importOnboarded}
+                  chapterOpen={firstRun.showAgentImport || firstRun.showOnboarding}
+                />
+              </Suspense>
+            </ErrorBoundary>
+          )}
         </>
       )}
 
@@ -782,10 +807,6 @@ export default function App() {
           }
           : { gridArea: 'content' }}
       >
-        {/* Across the top of the content column, above the reconnecting cover,
-            so it reads through the restart's offline gap. A direct child of the
-            shell grid would be auto-placed into the rail's column instead. */}
-        <CrewRestartBanner />
         <div className={`relative flex min-h-0 min-w-0 flex-1 ${terminalPosition === 'right' ? 'flex-row' : 'flex-col'}`}>
         {/* Mounted for the page's life in a relay Crew window, so its live
             region exists before the drop; the host view joins it on a drop. */}
@@ -882,11 +903,6 @@ export default function App() {
         </div>{/* /flex-row or flex-col wrapper */}
         {terminalEnabled && terminalPoppedOut && <TerminalDetachedBar />}
 
-        {/* Self-managed floating panels: lifecycle-driven (hidden → small → chip),
-            not motion.* children, so they live outside AnimatePresence. The browse
-            mirror docks bottom-right and the computer-use PiP bottom-left, so both
-            can be open at once. */}
-        <LazyComputerUseLiveView />
       </div>
     </div>{/* /Local dashboard grid */}
       {/* Opened from the local Crew, so they hide with it (components/overlayRoot).
@@ -930,6 +946,8 @@ export default function App() {
         the sidebar's destructive actions), mounted outside the layout branches
         so pop-out and embedded windows have it too. */}
     <AppConfirmHost />
+    {/* The Share dialog a folder's or a chat's menu opens. */}
+    <ShareDialogHost />
     <QuickSearchSurface
       owners={slotOwners}
       commandBar={commandBarOn}

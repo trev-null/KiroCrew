@@ -23,7 +23,17 @@ from kiro_crew.dashboard import (
     handlers_instances,
     handlers_project,
 )
-from kiro_crew.dashboard.handlers import external_terminal, private_servers
+from kiro_crew.dashboard.handlers import (
+    connected_server_desktop_runner,
+    connected_server_folders,
+    connected_server_harness_profile,
+    connected_server_idle,
+    connected_server_secrets,
+    connected_server_share,
+    connected_servers,
+    external_terminal,
+    harness_remote_login,
+)
 from kiro_crew.dashboard.handlers.auth_mobile import (
     api_auth_mobile_link,
     api_auth_mobile_link_status,
@@ -299,32 +309,47 @@ def register(app: web.Application) -> None:
     app.router.add_post("/api/relay-viewer/token", api_relay_viewer_token)
     # A browser tab's open: the gateway keeps the grant and relays the Crew.
     app.router.add_post("/api/relay-viewer/browser-open", api_relay_viewer_browser_open)
-    # Private Shared Crews servers the owner connected: connect, list, open, disconnect.
-    private_servers.install(app)
-    app.router.add_get("/api/private-servers", private_servers.api_private_servers)
-    app.router.add_post("/api/private-servers/probe", private_servers.api_private_servers_probe)
-    app.router.add_post("/api/private-servers/connect", private_servers.api_private_servers_connect)
+    # Kiro Crew Servers the owner connected: connect, list, open, disconnect.
+    connected_servers.install(app)
+    app.router.add_get("/api/connected-servers", connected_servers.api_connected_servers)
     app.router.add_post(
-        "/api/private-servers/connect/finish",
-        private_servers.api_private_servers_connect_finish,
+        "/api/connected-servers/probe", connected_servers.api_connected_servers_probe
+    )
+    app.router.add_post(
+        "/api/connected-servers/connect", connected_servers.api_connected_servers_connect
+    )
+    app.router.add_post(
+        "/api/connected-servers/connect/finish",
+        connected_servers.api_connected_servers_connect_finish,
     )
     app.router.add_get(
-        "/api/private-servers/connect/status",
-        private_servers.api_private_servers_connect_status,
+        "/api/connected-servers/connect/status",
+        connected_servers.api_connected_servers_connect_status,
     )
     # GET only (no HEAD): token auth lets just GET through; ``state`` is the gate.
     app.router.add_get(
-        "/api/private-servers/callback",
-        private_servers.api_private_servers_callback,
+        "/api/connected-servers/callback",
+        connected_servers.api_connected_servers_callback,
         allow_head=False,
     )
-    app.router.add_get("/api/private-servers/crews", private_servers.api_private_servers_crews)
     app.router.add_delete(
-        "/api/private-servers/{server_id}", private_servers.api_private_server_delete
+        "/api/connected-servers/{server_id}", connected_servers.api_connected_server_delete
     )
-    app.router.add_post(
-        "/api/private-servers/{server_id}/open", private_servers.api_private_server_open
-    )
+    # The harness sign-ins a server keeps for this member, set from this computer.
+    connected_server_harness_profile.install(app)
+    # The secrets a server keeps for this member's chats on its runners.
+    connected_server_secrets.install(app)
+    # Settings > Agent Harness: a harness's account sign-in for Kiro Crew Servers.
+    harness_remote_login.install(app)
+    # The shared folders on a server: list, make, share, delete, their sessions.
+    connected_server_folders.install(app)
+    # Share a sidebar folder or a chat on a server, and post its turns there.
+    connected_server_share.install(app)
+    # A server may run its person's own work on this computer; on per server
+    # until turned off on its card. Starts the runner service with the app.
+    connected_server_desktop_runner.install(app)
+    # How soon a server hands back this person's idle runner, per server.
+    connected_server_idle.install(app)
     # A pod's own gateway borrows this host's Crew sign-in (off by default): token
     # auth lets these through only while the preview is on, and the handler admits
     # only the named pod's gateway process on this gateway's unix socket.

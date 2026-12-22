@@ -218,8 +218,6 @@ _TIER0_ALWAYS = frozenset(
         # Dashboard-wide progress signals with no user data.
         "refresh",
         "update_progress",
-        # A hosted Crew's restart phase (``hosted_drain``); no user data.
-        "crew_restart",
         # A harness's model list just filled; the payload is empty.
         "models_changed",
     }
@@ -256,6 +254,8 @@ _SLOT_SCOPED_EVENTS = frozenset(
         "chat_append",
         "chat_message_update",
         "chat_variant_switch",
+        # A teammate's turns of a shared chat were added (``connected_servers.incoming``).
+        "chat_rows_added",
         # Side-conversation channel (``broadcast_side_result``); carries ``slot``.
         "chat.side_result",
         # Reply-thread channel (``broadcast_thread_reply``); carries ``slot``.

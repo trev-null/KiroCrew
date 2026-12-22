@@ -53,15 +53,11 @@ logger = logging.getLogger("kiro_crew.dashboard.token_auth")
 # the session-authed mints under /api/apps/<name>/. The frame is an
 # opaque-origin sandbox that does not reliably send a cookie. See
 # apps/app_frame.py for the full security model.
-# /embed-sdk/ is the Crew Anywhere embed SDK script a third-party console loads
-# with <script src> before any embed token exists (embedding.md): a static,
-# secret-free build file like /assets/.
 _BYPASS_PREFIXES = (
     "/assets/",
     "/static/",
     "/fonts/",
     "/vendor/",
-    "/embed-sdk/",
     "/artifact-app/",
     "/sandbox-doc/",
     "/app-frame/",
@@ -218,13 +214,13 @@ AGENT_HOOK_STATUS_PATH = "/api/hooks/agent/status"
 #: fixed page. GET only.
 CREW_OAUTH_CALLBACK_PATH = "/api/connections/oauth/callback"
 
-#: A Private Shared Crews server's redirect back to this gateway when the owner
-#: connects to it (``dashboard.handlers.private_servers``). The browser arrives
+#: A Kiro Crew Server's redirect back to this gateway when the owner
+#: connects to it (``dashboard.handlers.connected_servers``). The browser arrives
 #: from that server holding no Crew credential (the desktop app opens the system
 #: browser); the handler admits only a pending connect's ``state`` (constant-time,
 #: single use, 600 s), redeems the code with a PKCE verifier that never leaves the
 #: gateway, and answers a fixed page. GET only.
-PRIVATE_SERVER_CALLBACK_PATH = "/api/private-servers/callback"
+CONNECTED_SERVER_CALLBACK_PATH = "/api/connected-servers/callback"
 
 #: The relay viewer's access token mint for the desktop app's main process, which
 #: holds the local secret and no dashboard token. Its handler (api_relay_viewer_token)
@@ -282,12 +278,6 @@ POD_HOST_SIGN_IN_PATHS = frozenset(
     {"/api/pods/host-sign-in/token", "/api/pods/host-sign-in/refused"}
 )
 
-#: The two Branding asset paths, one per asset kind.
-WHITE_LABEL_ASSET_PATHS: tuple[str, ...] = (
-    "/api/white-label/assets/logo",
-    "/api/white-label/assets/favicon",
-)
-
 #: The embed page (``crew_api_embed``): the frame an app shows, its files, the trade of
 #: the owner's one-time code for the embed credential, and the read of one approval
 #: with that credential. A frame in another site's page carries no dashboard cookie, so
@@ -339,16 +329,10 @@ _BYPASS_EXACT_METHODS: dict[str, frozenset[str]] = {
     LOCAL_AUTH_REVOKE_PATH: frozenset({"POST"}),
     AGENT_HOOK_STATUS_PATH: frozenset({"GET"}),
     CREW_OAUTH_CALLBACK_PATH: frozenset({"GET"}),
-    PRIVATE_SERVER_CALLBACK_PATH: frozenset({"GET"}),
+    CONNECTED_SERVER_CALLBACK_PATH: frozenset({"GET"}),
     RELAY_VIEWER_TOKEN_PATH: frozenset({"POST"}),
     TEAMS_WEBHOOK_PATH: _SELF_AUTH_WEBHOOK_METHODS,
     UPDATE_REVALIDATE_PATH: _SELF_AUTH_WEBHOOK_METHODS,
-    # The Branding logo and favicon (``white_label/routes.py``): the shell's favicon
-    # and the sign-in screen show them before a token exists. Read-only and the same
-    # exposure class as ``/logo.png``: the operator's public branding image, served
-    # only when it sniffs as the image its stored name records. Only GET and HEAD:
-    # the owner's PUT and DELETE on the same paths stay on the token gate.
-    **{path: frozenset({"GET", "HEAD"}) for path in WHITE_LABEL_ASSET_PATHS},
 }
 
 
@@ -491,8 +475,6 @@ SPA_FALLBACK_EXCLUDED_PREFIXES = (
     # would load the dashboard inside the app.s frame.
     "/app-frame/",
     "/app-frame-fetch/",
-    # The embed SDK's static build files (server_runtime/static_assets.py).
-    "/embed-sdk/",
 )
 
 # App window entries (`/app-windows/<app>/<name>.html`) are their own Vite bundles, served

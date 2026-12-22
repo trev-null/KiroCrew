@@ -20,11 +20,12 @@ from typing import Any
 
 from aiohttp import web
 
-from kiro_crew.dashboard.origin import check_origin
+from kiro_crew.dashboard.origin import check_origin, is_https_request
 from kiro_crew.dashboard.refresh_tokens import (
     MAX_REFRESH_TTL_SECS,
     _get_state,
     generate_refresh_token,
+    grace_clock_now,
     prunable_foreign_port_cookies,
     refresh_cookie_name,
     refresh_cookie_path,
@@ -56,8 +57,6 @@ from kiro_crew.dashboard.token_auth import (
     generate_token,
     revoke_access_cookie,
 )
-from kiro_crew.embedding.claims import carried_embed_claims, payload_of, refresh_ceiling
-from kiro_crew.embedding.policy import embed_chain_live, set_auth_cookie
 from kiro_crew.sel import sel as _sel_fn
 from kiro_crew.shared_crew.identity import viewer_principal
 
@@ -222,13 +221,8 @@ def _set_access_cookie(
     request: web.Request,
     token: str,
     session_exp: float,
-    *,
-    embedded: bool = False,
 ) -> None:
     """Set the per-port access cookie. Mirrors the middleware's logic.
-
-    *embedded* marks a Crew Anywhere session: over https its cookie is
-    ``SameSite=None; Secure; Partitioned`` (``embedding.policy.cookie_attrs``).
 
     No-op when the session is already expired (max_age <= 0) — we never
     want to silently extend a stale session by falling back to the full
@@ -243,17 +237,17 @@ def _set_access_cookie(
         # surfaces normally.
         return
     max_age = min(remaining, MAX_SESSION_TTL_SECS)
-    # SameSite=Lax, and the Secure flag set when the browser reached us over
-    # HTTPS — including via a TLS-terminating tunnel/proxy that forwards plain
-    # HTTP to the loopback gateway (X-Forwarded-Proto). Without this the wss://
-    # dashboard WebSocket is denied the cookie and flaps online/offline.
-    # Localhost plain HTTP still omits it so the browser will send it back.
-    set_auth_cookie(
-        resp,
-        request,
+    resp.set_cookie(
         cookie_name,
         token,
-        embedded=embedded,
+        httponly=True,
+        samesite="Lax",
+        # Secure flag set when the browser reached us over HTTPS — including
+        # via a TLS-terminating tunnel/proxy that forwards plain HTTP to the
+        # loopback gateway (X-Forwarded-Proto). Without this the wss://
+        # dashboard WebSocket is denied the cookie and flaps online/offline.
+        # Localhost plain HTTP still omits it so the browser will send it back.
+        secure=is_https_request(request),
         path="/",
         max_age=max_age,
     )
@@ -264,8 +258,6 @@ def _set_refresh_cookie(
     request: web.Request,
     token: str,
     session_exp: float,
-    *,
-    embedded: bool = False,
 ) -> None:
     """Set the per-port refresh cookie at ``refresh_cookie_path`` (``<prefix>/api/auth``).
 
@@ -282,13 +274,13 @@ def _set_refresh_cookie(
     if remaining <= 0:
         return
     max_age = min(remaining, MAX_REFRESH_TTL_SECS)
-    # See _set_access_cookie for the SameSite and conditional-Secure rationale.
-    set_auth_cookie(
-        resp,
-        request,
+    resp.set_cookie(
         cookie_name,
         token,
-        embedded=embedded,
+        httponly=True,
+        samesite="Lax",
+        # See _set_access_cookie for the conditional-Secure rationale.
+        secure=is_https_request(request),
         path=refresh_cookie_path(request),
         max_age=max_age,
     )
@@ -493,6 +485,7 @@ async def api_auth_refresh(request: web.Request) -> web.Response:
 
     client_ip = _client_ip(request)
     now = time.time()
+    mono_now = grace_clock_now()
 
     # Per-IP rate limit. Defense-in-depth against an attacker pumping
     # rotations with a stolen refresh cookie.
@@ -521,19 +514,6 @@ async def api_auth_refresh(request: web.Request) -> web.Response:
             return resp
         _audit(user_id, "refresh_token_use", "invalid", reason)
         return web.json_response({"error": "invalid_refresh"}, status=401)
-
-    # Crew Anywhere: an embedded chain carries its embed claims onto both halves,
-    # ends with the session its mint granted, and stops rotating the moment its
-    # origin, its host or embedding itself is withdrawn. Checked ahead of the
-    # grace replay below, which also hands back a live credential.
-    embed_payload = payload_of(refresh_token)
-    embed_carry = carried_embed_claims(embed_payload)
-    embedded = bool(embed_carry)
-    if embedded and not await asyncio.to_thread(embed_chain_live, embed_payload):
-        _audit(user_id, "refresh_token_use", "embed_revoked", chain_id)
-        return web.json_response(
-            {"error": "embedded session ended", "code": "embed_revoked"}, status=401
-        )
 
     state = _get_state()
 
@@ -624,7 +604,7 @@ async def api_auth_refresh(request: web.Request) -> web.Response:
     # Reuse detection: if this jti is already consumed AND it is NOT
     # within the multi-tab grace window, treat as theft and revoke.
     if state.is_consumed(jti):
-        cached = state.grace_replacement(chain_id, jti, client_ip, now=now)
+        cached = state.grace_replacement(chain_id, jti, client_ip, now=now, mono_now=mono_now)
         if not cached:
             # A duplicate that lands while this jti's own rotation is still being written
             # is the benign race, not reuse: the replacement is installed only once the
@@ -634,7 +614,7 @@ async def api_auth_refresh(request: web.Request) -> web.Response:
             pending = await asyncio.to_thread(
                 state.await_pending_rotation, chain_id, jti, client_ip
             )
-            cached = state.grace_replacement(chain_id, jti, client_ip, now=now)
+            cached = state.grace_replacement(chain_id, jti, client_ip, now=now, mono_now=mono_now)
             if not cached and (pending or not state.is_consumed(jti)):
                 _audit(user_id, "refresh_token_use", "rotation_in_flight", chain_id)
                 return web.json_response(
@@ -657,19 +637,9 @@ async def api_auth_refresh(request: web.Request) -> web.Response:
                 # where JS or a network observer can read them.
                 public = {k: v for k, v in payload.items() if not k.startswith("_")}
                 resp = web.json_response(public)
-                _set_access_cookie(
-                    resp,
-                    request,
-                    payload["_access_token"],
-                    payload["session_exp"],
-                    embedded=embedded,
-                )
+                _set_access_cookie(resp, request, payload["_access_token"], payload["session_exp"])
                 _set_refresh_cookie(
-                    resp,
-                    request,
-                    payload["_refresh_token"],
-                    payload["refresh_exp"],
-                    embedded=embedded,
+                    resp, request, payload["_refresh_token"], payload["refresh_exp"]
                 )
                 _expire_foreign_port_cookies(resp, request)
                 _audit(user_id, "refresh_token_use", "grace_replay")
@@ -766,14 +736,6 @@ async def api_auth_refresh(request: web.Request) -> web.Response:
     carried_embed_forward_port = refresh_token_embed_forward_port(refresh_token)
     if carried_embed_forward_port:
         _carried_claims["embed_forward_port"] = carried_embed_forward_port
-    _carried_claims.update(embed_carry)
-    # An embedded chain never outlives the session it was minted for: both halves
-    # of the rotated pair end no later than the presented chain does.
-    access_ttl, refresh_ttl = MAX_SESSION_TTL_SECS, MAX_REFRESH_TTL_SECS
-    embed_ceiling = refresh_ceiling(embed_payload)
-    if embed_ceiling is not None:
-        refresh_ttl = max(1, int(embed_ceiling - now))
-        access_ttl = min(access_ttl, refresh_ttl)
     # The key the checks above proved this request satisfies. Taken from the
     # presented credential rather than re-derived from the resolved peer, for the
     # same reason ``carried_boot`` is: the rotated pair then says what the
@@ -790,13 +752,13 @@ async def api_auth_refresh(request: web.Request) -> web.Response:
         _carried_claims["require_peer"] = "1"
     new_access_token = generate_token(
         user_id,
-        ttl_seconds=access_ttl,
+        ttl_seconds=MAX_SESSION_TTL_SECS,
         register_nonce=False,
         session=True,
         peer_key=bound_peer_key,
         extra=_carried_claims or None,
     )
-    new_session_exp = now + access_ttl
+    new_session_exp = now + MAX_SESSION_TTL_SECS
     new_refresh_token, _new_chain, _new_jti, new_refresh_exp = generate_refresh_token(
         user_id,
         chain_id=chain_id,
@@ -808,8 +770,6 @@ async def api_auth_refresh(request: web.Request) -> web.Response:
         ancestors=carried_ancestors,
         embed_parent_port=carried_embed_parent_port,
         embed_forward_port=carried_embed_forward_port,
-        ttl_seconds=refresh_ttl,
-        extra_claims=embed_carry,
     )
 
     public_payload = {
@@ -886,8 +846,8 @@ async def api_auth_refresh(request: web.Request) -> web.Response:
         )
 
     resp = web.json_response(public_payload)
-    _set_access_cookie(resp, request, new_access_token, new_session_exp, embedded=embedded)
-    _set_refresh_cookie(resp, request, new_refresh_token, new_refresh_exp, embedded=embedded)
+    _set_access_cookie(resp, request, new_access_token, new_session_exp)
+    _set_refresh_cookie(resp, request, new_refresh_token, new_refresh_exp)
     _expire_foreign_port_cookies(resp, request)
     _audit(user_id, "refresh_token_use", "ok")
     return resp

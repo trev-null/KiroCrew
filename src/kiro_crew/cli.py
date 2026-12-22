@@ -40,6 +40,7 @@ import os
 import shutil
 import subprocess
 import sys
+import threading
 from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -222,8 +223,11 @@ def _project_dir_file() -> Path:
     return config_dir() / "project_dir"
 
 
-def _ensure_node(proj_dir: str = "") -> bool:
+def _ensure_node(proj_dir: str = "", *, stop: threading.Event | None = None) -> bool:
     """Run ensure-node.sh to guarantee a supported Node. Returns True if node is OK.
+
+    On POSIX a set *stop* ends the script's tree and answers False with no second
+    probe: the gateway start waiting on this thread was cancelled.
 
     Skipped on Windows: ``bash`` there resolves to WSL's launcher
     (``C:\\Windows\\System32\\bash.exe``), which installs nothing and prints a
@@ -244,31 +248,36 @@ def _ensure_node(proj_dir: str = "") -> bool:
             script = candidate
             break
     if not script:
-        return _node_ok()
+        return _node_ok(stop=stop)
     try:
-        result = subprocess.run(
+        # In the caller's process group, so a Ctrl-C or hang-up still reaches the
+        # script; a timeout or a set ``stop`` also ends what it started.
+        result = platform_compat.run_stopping_own_tree_on_timeout(
             ["bash", str(script)],
             timeout=120,
             capture_output=False,
+            stop=stop,
         )
         return result.returncode == 0
     except (subprocess.TimeoutExpired, OSError):
-        return _node_ok()
+        return False if stop is not None and stop.is_set() else _node_ok(stop=stop)
 
 
-def _node_ok() -> bool:
+def _node_ok(*, stop: threading.Event | None = None) -> bool:
     """Check that a node of the supported MAJOR is on PATH.
 
     The answer gates the ensure-node repair at gateway boot and stays major-only,
     so the full floor adds no boot-time install. A node of that major but below
     the full ``MIN_NODE_VERSION`` still passes and logs a warning naming the exact
-    required version and how to update.
+    required version and how to update. A set *stop* ends ``node -v`` as its
+    timeout does.
     """
     node = shutil.which("node")
     if not node:
         return False
     try:
-        node_ver = subprocess.run(
+        # A timeout or a set ``stop`` also ends what a shim started, not only the shim.
+        node_ver = platform_compat.run_stopping_own_tree_on_timeout(
             # The RESOLVED path, not the bare name: ``shutil.which`` can answer a
             # ``node.CMD`` shim on Windows (nvm-windows, volta, corepack), while
             # ``CreateProcess`` extends a bare name with ``.exe`` only and would
@@ -278,6 +287,7 @@ def _node_ok() -> bool:
             # node writes UTF-8 to a pipe on every OS, whatever the locale.
             **UTF8_TEXT,
             timeout=5,
+            stop=stop,
         )
         version = parse_node_version(node_ver.stdout)
         if version is None:
@@ -592,9 +602,6 @@ def main() -> None:
     from kiro_crew.connected_computers.cli import register_parser as register_connected_computer
 
     register_connected_computer(sub)
-    from kiro_crew.embedding.cli import register_parser as register_embed
-
-    register_embed(sub)
     cli_parser_admin.register_pod_parser(sub)
     cli_parser_gateway.register_update_parser(sub)
     cli_parser_gateway.register_stop_parser(sub)
@@ -607,7 +614,7 @@ def main() -> None:
     cli_parser_gateway.register_kas_parser(sub)
     cli_parser_admin.register_cloud_parser(sub)
     cli_parser_admin.register_crew_bundle_parser(sub)
-    cli_parser_private_crews.register_private_crews_parser(sub)
+    cli_parser_kirocrew_server.register_kirocrew_server_parser(sub)
     cli_parser_gateway.register_logs_parser(sub)
     cli_parser_gateway.register_token_parser(sub)
     cli_parser_gateway.register_grants_parser(sub)
@@ -1370,10 +1377,10 @@ def main() -> None:
             sys.exit(handle_cloud(args))
         finally:  # a verb can also end in sys.exit(1)
             print_cloud_held_back_line()
-    elif args.command == "private-crews":
-        from kiro_crew.cli_private_crews import run as private_crews_cmd
+    elif args.command == "server":
+        from kiro_crew.cli_kirocrew_server import run as kirocrew_server_cmd
 
-        sys.exit(private_crews_cmd(args))
+        sys.exit(kirocrew_server_cmd(args))
     elif args.command == "crew-bundle":
         from kiro_crew.crew_packaging.build import main as crew_bundle_main
 
@@ -1388,10 +1395,6 @@ def main() -> None:
         from kiro_crew.cli_server_requests import _token
 
         _token(args)
-    elif args.command == "embed":
-        from kiro_crew.embedding.cli import run as embed_cmd
-
-        sys.exit(embed_cmd(args))
     elif args.command == "grants":
         from kiro_crew.cli_server_requests import _grants
 
@@ -1486,7 +1489,7 @@ from kiro_crew import (  # noqa: E402
     cli_parser_admin,
     cli_parser_agent,
     cli_parser_gateway,
-    cli_parser_private_crews,
+    cli_parser_kirocrew_server,
 )
 from kiro_crew.cli_bench import bench_cmd, register_bench_parser  # noqa: E402
 from kiro_crew.cli_chat_stdin import StdinMessageError, resolve_chat_message  # noqa: E402

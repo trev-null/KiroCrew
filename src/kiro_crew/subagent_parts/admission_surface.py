@@ -55,6 +55,7 @@ if TYPE_CHECKING:
         redact_credentials,
         redact_exfiltration_urls,
         sel,
+        spawn_memory_total_gb,
         validate_cwd,
     )
 
@@ -334,12 +335,13 @@ def spawn(
     _agent_check: "AgentCheck | None" = None,
     _recovering_row: bool = False,
     _stop_before_memory_read: bool = False,
-    _memory_reading: "tuple[float, str] | None" = None,
+    _memory_reading: "tuple[float, str] | tuple[float, str, float] | None" = None,
     _depth: int | None = None,
     _root_session_key: str | None = None,
     _card_turn: bool = False,
     _first_run_key: str | None = None,
     _guard_consent: "tuple | None" = None,
+    _owner_grants_withheld: bool = False,
 ) -> SubagentInfo | None:
     result = self._admission.spawn_impl(
         task,
@@ -396,6 +398,7 @@ def spawn(
         _card_turn=_card_turn,
         _first_run_key=_first_run_key,
         _guard_consent=_guard_consent,
+        _owner_grants_withheld=_owner_grants_withheld,
     )
     assert not isinstance(result, PreparedSpawn)
     if isinstance(result, SubagentInfo):
@@ -433,7 +436,10 @@ async def _spawn_after_memory_read(
     """
     if not isinstance(first, MemoryReadPoint):
         return first
-    reading = await _host_memory_reading_off_loop(first.min_gb)
+    reading: Any = await _host_memory_reading_off_loop(first.min_gb)
+    if 0 <= reading[0] < first.min_gb:
+        # Short: whether it could ever fit is the gate's to say, from the total.
+        reading = (*reading, await asyncio.to_thread(spawn_memory_total_gb))
     if proceed is not None and not proceed():
         return None
     return self.spawn(**{**first.params, **reentry}, _memory_reading=reading)
@@ -991,7 +997,11 @@ def _after_dispatch(
 async def _spawn_with_approval(
     self: SubagentManager, info: SubagentInfo, held: tuple[str, ...] = ()
 ) -> None:
-    return await self._admission._spawn_with_approval_impl(info, held)
+    from kiro_crew.messaging import owner_grants
+
+    # The approver reads the run it asks about.
+    with owner_grants.asking_for(owner_grants.withheld_of(info)):
+        return await self._admission._spawn_with_approval_impl(info, held)
 
 
 def _log_spawned(self: SubagentManager, info: SubagentInfo) -> None:

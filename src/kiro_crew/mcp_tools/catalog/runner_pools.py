@@ -1,8 +1,8 @@
 """Tool declarations of the ``runner_pools`` domain of ``kirocrew-core``.
 
 The handlers are in :mod:`kiro_crew.mcp_tools.runner_pools`. Both tools belong to
-the ``runner_pools`` feature preview, so :func:`advertised` lists them only while
-it is on; :func:`schemas` declares them always (the registry's half).
+runner pools, part of Session Environments, so :func:`advertised` lists them
+only while those are on; :func:`schemas` declares them always (the registry's half).
 """
 
 from __future__ import annotations
@@ -38,9 +38,11 @@ def schemas() -> list[dict[str, Any]]:
             "name": "runner_targets",
             "description": (
                 "List the machines you can borrow from the runner pools of the connected "
-                "Private Shared Crews server: per pool, each kind of machine (arch, OS, "
+                "Kiro Crew Server: per pool, each kind of machine (arch, OS, "
                 "CPUs), how many are free, how many requests wait and the typical wait. "
-                "Call it before runner_run to pick a requirement that something can meet."
+                "Call it before runner_run to pick a requirement that something can meet. "
+                "A pool with desktop: true is the person's own connected desktops: a step "
+                "sent there runs on their computer, as them."
             ),
             "inputSchema": {"type": "object", "properties": {"server": _SERVER}},
         },
@@ -69,7 +71,8 @@ def schemas() -> list[dict[str, Any]]:
                     "pool": {
                         "type": "string",
                         "maxLength": 80,
-                        "description": "A pool's name from runner_targets. Default: any.",
+                        "description": "A pool's name from runner_targets. Default: any "
+                        "pool but the person's desktops; name that pool to run there.",
                     },
                     "workdir": {
                         "type": "string",
@@ -109,9 +112,9 @@ def schemas() -> list[dict[str, Any]]:
 
 
 def advertised() -> list[dict[str, Any]]:
-    """Both tools while the ``runner_pools`` preview is on; none while it is readably off."""
+    """Both tools while runner pools are on (Session Environments); none while readably off."""
     try:
-        from kiro_crew.runner_pools.flag import runner_pools_enabled
+        from kiro_crew.connected_servers.flag import runner_pools_enabled
 
         if not runner_pools_enabled():
             return []

@@ -16,10 +16,8 @@ import asyncio
 import logging
 import math
 import time
-import urllib.request
 from dataclasses import dataclass
-from typing import Any, Awaitable, Callable, Dict, Optional, Set, Tuple, Union
-from urllib.parse import urlsplit
+from typing import Any, Callable, Dict, Optional, Set, Tuple, Union
 
 import aiohttp
 
@@ -36,7 +34,6 @@ from kiro_crew.relay_client.protocol import (
     ERR_INVALID_MESSAGE,
     ERR_MESSAGE_TOO_LARGE,
     ERR_UNSUPPORTED_FRAME,
-    FEATURE_CREW_DRAIN,
     FEATURE_FLOW_CREDIT,
     FEATURE_MOVE_DONE,
     FEATURE_REQUEST_CREDIT,
@@ -51,15 +48,13 @@ from kiro_crew.relay_client.protocol import (
     SILENCE_REPLACE_SECONDS,
     WS_PAUSE_WATCHDOG_SECONDS,
     FrameError,
-    build_crew_drained,
     build_error,
     build_hello,
-    crew_drain_reason,
     encode,
     frame_stream_id,
-    is_loopback_host,
     parse_inbound,
 )
+from kiro_crew.relay_client.proxy_env import env_proxy_for
 from kiro_crew.relay_client.services import note_host_credential, service_feature
 from kiro_crew.relay_client.streams import (
     BufferBudget,
@@ -75,34 +70,6 @@ logger = logging.getLogger(__name__)
 
 #: How long one dial may take, the TLS and WebSocket handshakes included.
 DIAL_TIMEOUT_SECONDS = 30.0
-
-_PROXY_SCHEME = {"wss": "https", "ws": "http", "https": "https", "http": "http"}
-
-
-def env_proxy_for(url: str) -> Optional[str]:
-    """The proxy the environment names for *url*, or ``None`` to dial directly.
-
-    Reads only the proxy environment variables: ``HTTPS_PROXY`` for the relay's
-    ``wss://`` and the lease service's ``https://``, ``HTTP_PROXY`` for a
-    ``ws://`` one, ``ALL_PROXY`` when that one is unset, and ``NO_PROXY``. Never netrc, so no stored password can reach the
-    relay, and never the operating system's proxy settings: on macOS reading
-    those can block on a DNS lookup, and this runs on the event loop. So a proxy
-    set only in macOS System Settings is not used. A loopback relay, which only
-    a local test runs, is never proxied.
-    """
-    try:
-        parts = urlsplit(url)
-        host = parts.hostname
-    except ValueError:
-        return None
-    if not host or is_loopback_host(host):
-        return None
-    # The stdlib's environment-only NO_PROXY check, which typeshed doesn't list.
-    if urllib.request.proxy_bypass_environment(host):  # type: ignore[attr-defined]
-        return None
-    proxies = urllib.request.getproxies_environment()
-    proxy = proxies.get(_PROXY_SCHEME.get(parts.scheme, "")) or proxies.get("all")
-    return proxy or None
 
 
 @dataclass(frozen=True)
@@ -124,12 +91,6 @@ class RelayTimings:
 
 Stream = Union[HttpStream, WsStream]
 
-#: Drains the Crew for at most the given seconds, for the given reason (``restart``
-#: or ``stop``), and says how it ended (``drained`` or ``timeout``). The gateway owns the drain; a connection only
-#: asks for it and reports the answer, so a connection that ends mid-drain ends
-#: nothing but its own wait.
-DrainHandler = Callable[[int, str], Awaitable[str]]
-
 
 class HostConnection:
     """One dial of the relay, from upgrade to close."""
@@ -145,20 +106,12 @@ class HostConnection:
         client_version: str,
         timings: RelayTimings,
         monotonic: Callable[[], float] = time.monotonic,
-        drain: Optional[DrainHandler] = None,
         services: Tuple[str, ...] = (),
     ) -> None:
         self._session = session
-        self._drain = drain
         #: Service sources this connection offers in ``hello`` (``relay_client.services``).
         self._services = services
-        #: The extension features this connection offers beyond the contract's: the
-        #: hosted drain, then one word per service source.
-        self._extra_features: Tuple[str, ...] = ((FEATURE_CREW_DRAIN,) if drain else ()) + tuple(
-            service_feature(s) for s in services
-        )
-        #: The drain this connection is waiting on, to report when it ends.
-        self._drain_task: Optional[asyncio.Task[None]] = None
+        self._service_features = tuple(service_feature(s) for s in services)
         self._binding = binding
         self._url = url
         self._credential = credential
@@ -301,7 +254,7 @@ class HostConnection:
             await self.send(
                 build_hello(
                     client_version=self._client_version,
-                    extra_features=self._extra_features,
+                    extra_features=self._service_features,
                 )
             )
             return await self._read_loop(ws)
@@ -310,8 +263,6 @@ class HostConnection:
         finally:
             self._ended.set()
             keepalive.cancel()
-            if self._drain_task is not None:
-                self._drain_task.cancel()
             self.handoff.cancel()
             self.cut_http_requests = sum(
                 1 for s in self._streams.values() if isinstance(s, HttpStream)
@@ -577,18 +528,15 @@ class HostConnection:
         if frame["protocolVersion"] != PROTOCOL_VERSION:
             raise FrameError(ERR_INVALID_MESSAGE, "ready names a protocol version not offered")
         self.ready_frame = frame
-        self.features = set(frame["features"]) & {*OFFERED_FEATURES, *self._extra_features}
+        self.features = set(frame["features"]) & {*OFFERED_FEATURES, *self._service_features}
         crew_kind, owner_user_id = self._binding
         try:
             # Bound before ready is marked, so no request this connection carries
             # can reach the ingress ahead of its binding.
-            claims = token_claims(self._credential.token)
-            issuer = claims.get("iss")
             self._ingress.bind_host(
                 crew_kind=crew_kind,
                 owner_user_id=owner_user_id,
-                access_scope=access_scope(claims),
-                issuer=issuer if isinstance(issuer, str) else "",
+                access_scope=access_scope(token_claims(self._credential.token)),
             )
         except IngressUnavailable as exc:
             logger.error("the dashboard's relay ingress refused the host binding: %s", exc)
@@ -643,29 +591,6 @@ class HostConnection:
             last_id if isinstance(last_id, int) and not isinstance(last_id, bool) else "not given",
         )
         self.move_done.set()
-
-    async def _on_crew_drain(self, frame: Dict[str, Any]) -> None:
-        """The relay asks the Crew to finish its work and say when it has.
-
-        The answer goes back on this connection once the gateway's drain ends.
-        A second ask while one is awaited is answered by the same drain.
-        """
-        if self._drain is None or FEATURE_CREW_DRAIN not in self.features:
-            raise FrameError(ERR_UNSUPPORTED_FRAME, "frame type 'crew-drain' is not agreed")
-        if self._drain_task is not None and not self._drain_task.done():
-            return
-        drain, seconds = self._drain, frame["deadlineSeconds"]
-        reason = crew_drain_reason(frame)
-        logger.info("relay asked this Crew to drain within %s s (%s)", seconds, reason)
-
-        async def report() -> None:
-            outcome = await drain(seconds, reason)
-            try:
-                await self.send(build_crew_drained(outcome))
-            except ConnectionError:
-                logger.info("the drain ended (%s) after its relay connection closed", outcome)
-
-        self._drain_task = asyncio.create_task(report(), name="relay-crew-drain")
 
     async def _on_error(self, frame: Dict[str, Any]) -> None:
         sid = frame.get("id")

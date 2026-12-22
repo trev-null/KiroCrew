@@ -238,9 +238,6 @@ _CREW_SECRET_LEAVES: list[str] = [
     # Web Push: the VAPID private key and every device's push secret, enough to raise
     # OS banners on the owner's devices. Opened directly by the notification subsystem.
     "web-push",
-    # Crew Anywhere host keys (embedding/hosts.py): each mints embed sessions as the
-    # owner. Opened directly by the gateway and the owner's CLI.
-    "embedding",
     # The Notes builtin's vault registry. It is not a secret, but it stores each
     # vault's on-disk ``localPath``, which auto-sync trusts and runs ``git
     # add``/``commit``/``push`` against. A prompt-injected agent that could
@@ -300,6 +297,11 @@ _CREW_SECRET_LEAVES: list[str] = [
     # as well (``sandbox._CREW_HIDDEN_LEAVES``); the one CLI spawn that must write
     # into it is granted its per-call subdirectory explicitly.
     "transfer-staging",
+    # The file viewer's diff cache and snapshot store: the gateway stages, reads and
+    # serves both diff sides there unsandboxed, so a writer could swap one for a link.
+    # Masked at OS level too (`sandbox._CREW_HIDDEN_LEAVES`).
+    "file-diff-cache",
+    "file-snapshots",
     # The staging leaf the AWS Control app's own copies stage under, fenced exactly as
     # above until a later change confirms no host still holds data under it.
     "aws-control-staging",
@@ -920,6 +922,14 @@ _SENSITIVE_HOME_DIRS += [
     f"{prefix}/{leaf}" for prefix in _CREW_HOME_PREFIXES for leaf in _CREW_SECRET_LEAVES
 ]
 
+#: The variables that name a policy file in place of its home leaf, each paired with
+#: that leaf. The value IS the file, read as its loader reads it (stripped, no ``~``),
+#: and the target builder and the sandbox mask fence it wherever they fence the leaf.
+_POLICY_FILE_ENVS: tuple[tuple[str, str], ...] = (
+    (".kiro/crew/security_policy.json", "KIROCREW_SECURITY_POLICY"),
+    (".kiro/crew/admission_policy.json", "KIROCREW_ADMISSION_POLICY"),
+)
+
 # ── Publish artifacts of a keystone leaf ──
 # Every leaf above is published through ``atomic_write``, which writes a
 # ``tempfile.mkstemp(dir=path.parent, suffix=".tmp")`` sibling and renames it over the
@@ -1214,18 +1224,6 @@ _WRITE_PROTECTED_HOME_PATHS += [
     # is also mounted read-only in the sandbox (``sandbox._CREW_READONLY_LEAVES``);
     # this entry covers the file-edit tool on a host with no OS sandbox.
     f"{prefix}/redaction-allow"
-    for prefix in _CREW_HOME_PREFIXES
-]
-
-
-_WRITE_PROTECTED_HOME_PATHS += [
-    # The Branding logo and favicon (``white_label.assets``): served to every
-    # visitor before sign-in. Readable, since they are public images; there is no
-    # legitimate agent WRITE -- the gateway's owner-only ``/api/white-label/assets``
-    # routes write them directly. The directory is also mounted read-only in the
-    # sandbox (``sandbox._CREW_READONLY_LEAVES``); this entry covers the file-edit
-    # tool on a host with no OS sandbox.
-    f"{prefix}/white_label"
     for prefix in _CREW_HOME_PREFIXES
 ]
 

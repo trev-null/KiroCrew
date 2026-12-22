@@ -1,0 +1,55 @@
+// Registers every portal element except the app shell, for a host page that
+// places pieces of the portal in its own console:
+//
+//   <script type="module" src="https://crews.example.com/portal/embed.js"></script>
+//   <kc-token-list no-header></kc-token-list>
+//
+// The theme is loaded before any element is defined, so none renders unstyled.
+// Re-exports the API client, the string catalog and the element classes so a
+// host can configure, relabel and extend them from one import.
+
+import { define, loadTheme } from './components/base.js';
+import { KcTokenList } from './components/token-list.js';
+import { KcAdminMembers } from './components/admin-members.js';
+import { KcAdminRunners } from './components/admin-runners.js';
+import { KcAuditLog } from './components/audit-log.js';
+import { KcSignIn } from './components/sign-in.js';
+import { KcSetup } from './components/setup.js';
+import { KcSetPassword } from './components/set-password.js';
+import { KcAdminSettings } from './components/settings.js';
+import { KcSettingsSignIn } from './components/settings-sign-in.js';
+import { KcSettingsUsers } from './components/settings-users.js';
+import { KcSettingsJson } from './components/settings-simple.js';
+import { KcCrewAvatar } from './components/crew-avatar.js';
+import { KcGhostConfetti, KcGhostLoader, KcLookingGhost } from './components/ghost-elements.js';
+
+export { ApiClient, ApiError, client, configure } from './api.js';
+export { setStrings, setProductName, t } from './strings.js';
+export { KcElement } from './components/base.js';
+export { KcTokenList, KcAdminMembers, KcAdminRunners, KcAuditLog, KcSignIn };
+export { KcCrewAvatar, KcLookingGhost, KcGhostConfetti, KcGhostLoader };
+export { KcSetup, KcSetPassword, KcAdminSettings, KcSettingsSignIn, KcSettingsUsers, KcSettingsJson };
+
+export const elements = {
+  'kc-token-list': KcTokenList,
+  'kc-admin-members': KcAdminMembers,
+  'kc-admin-runners': KcAdminRunners,
+  'kc-audit-log': KcAuditLog,
+  'kc-sign-in': KcSignIn,
+  'kc-setup': KcSetup,
+  'kc-set-password': KcSetPassword,
+  // Settings: one element per section the server's registry names, and the
+  // JSON editor for a section without one. A new section's page is one row here.
+  'kc-admin-settings': KcAdminSettings,
+  'kc-settings-sign-in': KcSettingsSignIn,
+  'kc-settings-users': KcSettingsUsers,
+  'kc-settings-json': KcSettingsJson,
+  // The ghost mascot's pieces (ghost-art.js has the art).
+  'kc-crew-avatar': KcCrewAvatar,
+  'kc-looking-ghost': KcLookingGhost,
+  'kc-ghost-confetti': KcGhostConfetti,
+  'kc-ghost-loader': KcGhostLoader,
+};
+
+await loadTheme();
+for (const [name, ctor] of Object.entries(elements)) define(name, ctor);

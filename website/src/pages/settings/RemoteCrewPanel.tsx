@@ -9,8 +9,8 @@
  *      apart from hand-added ones by correlating each SSM instance's target id
  *      with a launch job's `instance_id`, so cloud rows can offer the cloud
  *      lifecycle (Stop / Delete-by-tag) that a plain tunnel row cannot.
- *   2. "Shared with me" and "Private servers" — the Shared Crews this person can
- *      open over the relay, then the private servers' Crews (`SharedAndPrivateCrews`).
+ *   2. "Shared with me" — the Shared Crews this person can open over the relay
+ *      (`SharedCrewsCards`).
  *   3. "Settings" — Auto-connect crews and the default destination crew.
  *
  * "+ Add Crew" opens a modal with two choices: "Set up a new Crew" (an AWS
@@ -32,8 +32,7 @@
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { PersonalRelayCrewRows, usePersonalRelayCrews } from '../../components/SharedCrewsCards'
-import SharedAndPrivateCrews from '../../components/SharedAndPrivateCrews'
+import SharedCrewsCards, { PersonalRelayCrewRows, usePersonalRelayCrews } from '../../components/SharedCrewsCards'
 import { subscribeRemoteCrewPanelAdd } from '../../components/remoteCrewsWindowStore'
 import {
   Server,
@@ -381,7 +380,11 @@ export function RemoteCrewPanel({ openAdd = false, onAddClosed, onAddOpenChange 
   // has not gone wrong — healthy, or simply not connected yet — and render as a
   // status note, never as a red ErrorNotice with an agent hand-off. Mirrors
   // InstancesPanel's classification.
-  const [diagNote, setDiagNote] = useState<{ kind: 'ok' | 'info' | 'warn'; text: string } | null>(null)
+  // `id`, `wasConnected` and `listAt` (the list's `dataUpdatedAt` when the verdict
+  // landed) let the note go once that crew connects after it was taken
+  // (auto-connect included): a "not installed" verdict beside a Connected row tells
+  // the user to fix what is already fixed.
+  const [diagNote, setDiagNote] = useState<{ kind: 'ok' | 'info' | 'warn'; text: string; id: string; wasConnected: boolean; listAt: number } | null>(null)
   // The diagnosis note's own report, so the hand-off carries the ladder's verdict
   // code and probe chain rather than the `id: reason` string on screen. Held as an
   // object because message text is not an identity: two crews unreachable the same
@@ -581,6 +584,17 @@ export function RemoteCrewPanel({ openAdd = false, onAddClosed, onAddOpenChange 
   // Open on a row switches to that crew exactly as its switcher entry does.
   const { selectInstance } = useSelectInstance(instances)
   const warmCap = instancesQuery.data?.warm_set_cap || WARM_SET_CAP_AUTO_CEILING
+  // A verdict taken on a connected crew stays: it describes that live connection.
+  // Only a list fetched after the verdict counts: the cached one can still say
+  // Connected for a tunnel the verdict has just found down.
+  const diagCrewNowConnected = !!diagNote && !diagNote.wasConnected
+    && instancesQuery.dataUpdatedAt > diagNote.listAt
+    && instances.some(i => i.id === diagNote.id && i.status.state === 'connected')
+  useEffect(() => {
+    if (!diagCrewNowConnected) return
+    setDiagNote(null)
+    setDiagReport(null)
+  }, [diagCrewNowConnected])
 
   // A draft outlives its form ON PURPOSE, which means it can also outlive the CREW
   // it belongs to: Remove a crew mid-edit and the draft stays keyed by that id, so
@@ -838,7 +852,7 @@ export function RemoteCrewPanel({ openAdd = false, onAddClosed, onAddOpenChange 
       // A benign verdict is only benign while the tunnel has no error of its own.
       const kind: 'ok' | 'info' | 'warn' =
         st.error || failing ? 'warn' : code === 'ok' ? 'ok' : code === 'not_connected' ? 'info' : 'warn'
-      if (reason) setDiagNote({ kind, text: `${id}: ${reason}` })
+      if (reason) setDiagNote({ kind, text: `${id}: ${reason}`, id, wasConnected: st.state === 'connected', listAt: instancesQuery.dataUpdatedAt })
       // Journal unconditionally, healthy verdict included: the recorder's
       // no-failure path is what clears its de-dup signature, so skipping the call
       // on a healthy diagnose would leave the signature standing and suppress the
@@ -1254,7 +1268,7 @@ export function RemoteCrewPanel({ openAdd = false, onAddClosed, onAddOpenChange 
     return (
       <div className="space-y-4">
         <StatusNotice tone="info" testId="remote-crews-owner-only" message={i18nT('pages.settings.instancesPanel.owner_only')} />
-        <SharedAndPrivateCrews />
+        <SharedCrewsCards />
       </div>
     )
   }
@@ -1279,7 +1293,7 @@ export function RemoteCrewPanel({ openAdd = false, onAddClosed, onAddOpenChange 
           </div>
           <ErrorNotice message={actionErr} askAgent className="mt-2" />
         </Card>
-        <SharedAndPrivateCrews />
+        <SharedCrewsCards />
       </div>
     )
   }
@@ -1689,7 +1703,7 @@ export function RemoteCrewPanel({ openAdd = false, onAddClosed, onAddOpenChange 
         </Card>
       </CrewSection>
 
-      <SharedAndPrivateCrews pageListsPersonalCrews />
+      <SharedCrewsCards pageListsPersonalCrews />
 
       <RemoteCrewSettingsSection instances={instances} defaultDestination={instancesQuery.data?.default_destination ?? ''} />
 

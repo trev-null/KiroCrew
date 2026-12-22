@@ -35,6 +35,7 @@ import { useChatPopouts } from '../hooks/useChatPopouts'
 import { useImeGuard } from '../hooks/useImeGuard'
 import { useIsMobile } from '../hooks/useIsMobile'
 import { useIsTouchDevice } from '../hooks/useIsTouchDevice'
+import { useChatSetting } from '../hooks/useChatSetting'
 import ResizeHandle from '../components/ResizeHandle'
 import { ListDock } from '../components/ListDock'
 import { LIST_SHELL_CLS } from '../components/listShell'
@@ -61,6 +62,8 @@ import { makeSidebarSearchView, SearchFailedNotice, SearchFolderHits, SearchPend
 import { openCrewWindow, useCrewWindow } from './chat/crew-window/crewWindowStore'
 import { useStableCallbackProps } from './chat/useStableCallbackProps'
 import { isPeerRow, sessionRowIdentity } from './chat-sidebar/rowIdentity'
+import { isSharedFolderRowId, useSharedRows } from './chat-sidebar/sharedRows'
+import { createSharedFolderBlocks } from './chat-sidebar/sharedFolderBlocks'
 import { buildSidebarRows, guideStepOnRowControl, OPEN_CHAT_CHIPS, type RowScene, type RowShell, type SidebarRows } from './chat-sidebar/rows'
 export { opensElsewhereOf } from './chat-sidebar/rows'
 import { useSessionSources } from './chat-sidebar/sessionSources'
@@ -257,8 +260,12 @@ function ChatSidebarBody({
   )
   const {
     historySearchResults, historySearchFailed, historySearchScan, historySearchSemantic, instancesList, instanceSessions, remoteSessionsError,
-    allRows, allLiveSlots, selectInstance, crewGroups,
+    allRows: ownRows, allLiveSlots, selectInstance, crewGroups,
   } = useSessionSources({ historyFilter, slotTitleDigest, localSlots, searchScopeId: searchScopeState.folderId })
+  // Chats and folders people share through a server. Their rows join the list like
+  // a crew's, so every filter, sort and lane treats them as it treats the rest.
+  const shared = useSharedRows({ slots: slotsProp, folders: allFolders, onSelectSlot })
+  const allRows = useMemo(() => (shared.rows.length === 0 ? ownRows : [...ownRows, ...shared.rows]), [ownRows, shared.rows])
   // Whether any row renders a runs-elsewhere chip, i.e. whether this sidebar
   // issues the ['instances'] read that RemoteCrewNamesError reports on.
   const hasRemoteExecutedRow = useMemo(
@@ -270,12 +277,14 @@ function ChatSidebarBody({
   const crewWindow = useCrewWindow()
   const onOpenPeerSessionRef = useRef(onOpenPeerSession)
   onOpenPeerSessionRef.current = onOpenPeerSession
+  const { openRow: openSharedRow, expand: expandSharedFolder } = shared
   const openPeerSession = useCallback((instanceId: string, remoteSlot: string) => {
+    if (openSharedRow(remoteSlot)) return
     // A host with no chat pane of its own (the embedded Sessions list) says
     // where the window opens; otherwise it opens over this page's pane.
     if (onOpenPeerSessionRef.current) onOpenPeerSessionRef.current(instanceId, remoteSlot)
     else openCrewWindow({ instanceId, key: remoteSlot })
-  }, [])
+  }, [openSharedRow])
   // Connected crews, for the "New chat on crew" entry. `warm` is the authority
   // on which peers hold a live tunnel (it holds the loopback port + minted
   // token); `instancesList` only supplies the display name, so a crew missing
@@ -398,10 +407,11 @@ function ChatSidebarBody({
   const bulkModel = useBulkModelSwitch({ localSlots, slots: bulkSlots })
   const resumeAll = useResumeAll({ localSlots, connected })
 
+  const pendingPinnedSortSave = useRef<Promise<boolean> | null>(null)
   const {
     pinned, pinnedOrder, pinnedRank, reorderPinned, pinAtDrop, pinnedOrderError, setPinnedOrderError,
     orderState: pinnedOrderState,
-  } = usePinnedSessionOrder({ localSlots, sortKey })
+  } = usePinnedSessionOrder({ localSlots, sortKey, pendingPinnedSortSave })
   // While a drag is in flight the row model keeps the filtered list it had when the
   // drag started, so the lanes hold still under the pointer.
   const [dragFrozen, setDragFrozen] = useState(false)
@@ -449,9 +459,23 @@ function ChatSidebarBody({
   // The manual order (sort "Manual"): the unpinned rows' places, the drop that
   // writes them in any sort, and the "Sorted by hand" undo it offers.
   const {
-    manualRank, drawnIndex, drawnOrder, reorderManual, pickSort, manualOrderError, setManualOrderError,
+    manualRank, drawnIndex, drawnOrder, sortedPins, reorderManual, sortPinnedByHand, notePinnedMove, pickSort, manualOrderError, setManualOrderError,
     offer: manualSortOffer, undo: undoManualSort, dismiss: dismissManualSort, bar: manualSortBar,
-  } = useManualSessionOrder({ localSlots, pinned, running: runningSet, unreadFirst, sortKey, setSortKey, frozen: dragFrozen })
+  } = useManualSessionOrder({ localSlots, pinned, running: runningSet, unreadFirst, sortKey, setSortKey, frozen: dragFrozen, pendingPinnedSortSave })
+  // The pinned rows in the order they are drawn: the stored order under Manual,
+  // the sort's otherwise. A pinned move and its insertion line read it.
+  const drawnPinnedOrder = sortKey === 'manual' ? pinnedOrder : sortedPins
+  const drawnPinnedRank = useMemo(() => (sortKey === 'manual' ? pinnedRank : new Map(sortedPins.map((key, index) => [key, index]))),
+    [sortKey, pinnedRank, sortedPins])
+  // Outside Manual, paint the move at once and save the sort before the order.
+  // A failed pin write restores the previous sort; pinned moves offer no Undo.
+  const reorderPinnedShown = useCallback((activeKey: string, overKey: string, shown?: readonly string[]) => {
+    if (sortKey === 'manual') {
+      if (reorderPinned(activeKey, overKey)) notePinnedMove()
+      return
+    }
+    reorderPinned(activeKey, overKey, sortedPins, sortPinnedByHand, shown)
+  }, [sortKey, sortedPins, reorderPinned, sortPinnedByHand, notePinnedMove])
 
   const {
     staleCollapseMs, setStaleCollapseMs, staleExpanded, setStaleExpanded, setStaleRecentlyMoved,
@@ -548,7 +572,7 @@ function ChatSidebarBody({
   const {
     slotFolders, foldersWithActiveSubtree, setRevealForcedVisible, isFolderHidden, filterHiddenSubtree, effectiveHiddenFolders, pinnedFolderSubtree, pinnedFolderAncestors,
   } = useFolderVisibility({
-    folders, localSlots, filterHiddenFolders,
+    folders, localSlots, filterHiddenFolders, teammateFolders: shared.teammateFolders, sharedFolderOf: shared.sharedFolderOf,
     // A dragged session needs every folder as a drop target, the empty ones too.
     hideEmptyFolders: hideEmptyFolders && activeDrag?.type !== 'session',
   })
@@ -632,7 +656,7 @@ function ChatSidebarBody({
   const sidebarRows = buildSidebarRows({
     rows: allRows,
     local: {
-      folderOf: slotFolders, pinned, pinnedRank, unread: unreadSet, running: runningSet, recent: recentSet,
+      folderOf: slotFolders, pinned, pinnedRank: drawnPinnedRank, unread: unreadSet, running: runningSet, recent: recentSet,
       searchRanks: searchRanked, manualRank, drawnIndex, openKey: chipOpenSlot ?? null, unreadFirst, unreadOpenKey: unreadSortOpenSlot ?? null,
     },
     filters: {
@@ -804,6 +828,9 @@ function ChatSidebarBody({
       const folders = shownCrewGroups.find(g => g.id === crew)?.folders ?? []
       expandSpaces(...crewSpaceChain(crew, folders, row?.peer_folder_id))
     }
+    // An open chat listed in a folder someone shared opens that folder.
+    const container = row ? slotFolders[row.key] : undefined
+    if (container && isSharedFolderRowId(container)) expandSharedFolder(container)
     expandConductorAncestors(identity)
     // The folder view folds a Slack code channel conductor's workers under its
     // row: a reveal aimed at one of them opens that fold (codeChannelCrew.ts).
@@ -813,7 +840,7 @@ function ChatSidebarBody({
       // itself resolves folders.
       && (slotFolders[s.key] ?? '') === (slotFolders[row!.key] ?? '')) : undefined
     if (creator) openConductor(sessionRowIdentity(creator))
-  }, [allRows, shownCrewRows, shownCrewGroups, expandCrew, expandSpaces, expandConductorAncestors, openConductor, slotFolders])
+  }, [allRows, shownCrewRows, shownCrewGroups, expandCrew, expandSpaces, expandConductorAncestors, openConductor, slotFolders, expandSharedFolder])
 
   const {
     availableLanes, nextLane, laneSwitchLabel, cycleLane,
@@ -938,13 +965,13 @@ function ChatSidebarBody({
   const rowStatusStore = useContext(RowStatusContext)
   const readOpenSlot = useCallback(() => rowStatusStore.get().activeSlot, [rowStatusStore])
   const { pin: pinSession } = sessionActions
-  const pinByDrop = useCallback((key: string, overKey: string, place: 'before' | 'after') => (
+  const pinByDrop = useCallback((key: string, overKey: string, place: 'before' | 'after') => {
     pinAtDrop(key, overKey, place, pinSession)
-  ), [pinAtDrop, pinSession])
+  }, [pinAtDrop, pinSession])
   const {
     handleSidebarDragStart, reportDndActive, handleSidebarDragEnd, handleSidebarDragCancel,
     handleSidebarDragOver,
-  } = useSidebarDragHandlers({ releaseHoverPin, setDragFrozen, hideFolderReorderHint, setActiveDrag, activeDrag, dragFrozen, folderReorderable, folderSortRead, showFolderReorderHint: reorderHintShown, moveFolderByDrag, reorderFolders, searchRanked, pinned, reorderPinned, pinByDrop, reorderManual: reorderManualShown, localSlots, readOpenSlot, onDropSessionRef, moveByDrag, folders, boardFolderCollapsed, updateFolderMutation, clearBoardCollapse })
+  } = useSidebarDragHandlers({ releaseHoverPin, setDragFrozen, hideFolderReorderHint, setActiveDrag, activeDrag, dragFrozen, folderReorderable, folderSortRead, showFolderReorderHint: reorderHintShown, moveFolderByDrag, reorderFolders, searchRanked, pinned, reorderPinned: reorderPinnedShown, pinByDrop, reorderManual: reorderManualShown, localSlots, readOpenSlot, onDropSessionRef, moveByDrag, folders, boardFolderCollapsed, updateFolderMutation, clearBoardCollapse })
   const {
     folderCreateError, setFolderCreateError, createChatInFolder, refuseCreateOffline,
   } = useFolderChatCreate({ folders, mode, dispatch, dropSlotMutation, onOpenSlotInNewTab, onSelectSlot, updateFolderMutation, clearBoardCollapse, connected, setFolderOfflineNotice })
@@ -961,7 +988,7 @@ function ChatSidebarBody({
 
   const {
     startsAutomaticSection, reorderPinnedByKeyboard,
-  } = usePinnedKeyboardReorder({ searchRanked, isPinned: sidebarRows.isPinned, pinnedOrder, slotFolders, reorderPinned })
+  } = usePinnedKeyboardReorder({ searchRanked, isPinned: sidebarRows.isPinned, pinnedOrder: drawnPinnedOrder, sortKey, slotFolders, reorderPinned: reorderPinnedShown, releaseHoverPin })
   const reorderManualByKeyboard = useManualKeyboardReorder({ searchRanked, drawnOrder, slotFolders, reorderManual: reorderManualShown })
 
   // A row whose session belongs to another page (a crew member's own DM thread,
@@ -1001,7 +1028,7 @@ function ChatSidebarBody({
   // that rebuilds `activeDrag` with the same session leaves the rows alone.
   const dragInFlight = !!activeDrag
   const activeDraggedKey = activeDrag?.type === 'session' ? activeDrag.id : null
-  const activeDraggedPinnedIndex = activeDraggedKey !== null ? (pinnedRank.get(activeDraggedKey) ?? -1) : -1
+  const activeDraggedPinnedIndex = activeDraggedKey !== null ? (drawnPinnedRank.get(activeDraggedKey) ?? -1) : -1
   const activeDraggedDrawnIndex = activeDraggedKey !== null ? (drawnIndex.get(activeDraggedKey) ?? -1) : -1
   const manualSort = sortKey === 'manual'
   const tintAgents = rowAgents ?? installedAgents
@@ -1029,7 +1056,7 @@ function ChatSidebarBody({
   const rowScene: RowScene = {
     crewWindow, shell: rowShell,
     local: {
-      recentRank, subagentCounts, subagentApprovalCounts, poppedOut,
+      recentRank, subagentCounts, subagentApprovalCounts, poppedOut, sharedChats: shared.sharedChats,
       digits: digitModifierHeld ? shortcutDigitByKey : null,
       renaming: { key: renamingSlot, scope: renameScope, value: renameValue },
       revealFlash, nativeDragKey: nativeSessionDrag,
@@ -1133,7 +1160,7 @@ function ChatSidebarBody({
     folderCompare, folderConductorPin, countSubfolderContents, folderCreateError, folderDragWithheld, folderEditInputRef, folderCancelEscapeRef,
     folderFilterRows, folderModeCompare, folderNameMatchIds, folderReorderable, folderReorderHint, folderReorderHintRef,
     folderRowsDrawn, folders, allFolders, foldersError, foldersFailed, folderSortMode, folderSortMut, folderSortRead,
-    foldersShelved, foldersUnreadFirst, groupByKind, kindSections, toggleGroupByKind, folderSubtrees, foldersHoldingSessions, foldersWithActiveSubtree, pinnedFolderSubtree, pinnedFolderAncestors, handleSidebarDragCancel, handleSidebarDragEnd,
+    foldersShelved, foldersUnreadFirst, groupByKind, kindSections, toggleGroupByKind, folderSubtrees, foldersHoldingSessions, foldersWithActiveSubtree, shared, pinnedFolderSubtree, pinnedFolderAncestors, handleSidebarDragCancel, handleSidebarDragEnd,
     handleSidebarDragOver, handleSidebarDragStart, hasRemoteExecutedRow, heldDisplacedRef, heldLane,
     hiddenByContainer, hiddenFilters, hiddenFolderCount, hideEmptyFolderBody, hideEmptyFolders, history, historyDragging,
     historyFilter, historyHasMore, historyHeight, historyOpen, historyResize, historySearchFailed, historySearchResults,
@@ -1165,7 +1192,7 @@ function ChatSidebarBody({
   const searchDock = renderSearchDock(scope)
   const laneRows = createLaneRows(scope)
   const folderBlocks = createFolderBlocks({ ...scope, ...laneRows })
-  const lanes = createListLanes({ ...scope, ...laneRows, ...folderBlocks })
+  const lanes = createListLanes({ ...scope, ...laneRows, ...folderBlocks, ...createSharedFolderBlocks({ ...scope, ...laneRows }) })
   const board = createBoardLane({ ...scope, ...laneRows, ...folderBlocks })
 
   return (
@@ -1227,6 +1254,9 @@ function ChatSidebarBody({
           (1px border + mt-0.5 + 6px of the h-10 row around the h-7 button). */}
       {renderSidebarHeader(scope)}
       {creatorView.noticesAvailable && <SharedCrewReadNotices />}
+      {shared.openError !== null && (
+        <div className="px-2 pb-1"><ErrorNotice variant="inline" message={shared.openError} testId="shared-open-error" askAgent onDismiss={shared.clearOpenError} className="flex-wrap w-full" /></div>
+      )}
 
       {/* Split View (session grid) has no entry here on purpose: this sidebar is a
        *  navigation surface, and the grid's own affordances live next to the
@@ -1349,6 +1379,7 @@ function ChatSidebarBody({
 
 type ChatSidebarBodyProps = Omit<ChatSidebarProps, 'activeSlot' | 'unreadSlots' | 'canStageSessionRef' | 'chatDropTarget'>
 const ChatSidebarBodyMemo = memo(ChatSidebarBody)
+const NO_FORKING: string[] = []
 
 /**
  * The sessions sidebar. This outer layer takes the open session and the unread
@@ -1368,10 +1399,15 @@ function ChatSidebar({ activeSlot, unreadSlots, canStageSessionRef, chatDropTarg
   // The caller recomputes the unread keys on every chat switch; the set keeps its
   // identity while they hold.
   const unread = useStableKeySet(unreadSlots)
+  // In the row store like `unread`, so a fork starting or settling repaints its one row.
+  const forking = useStableKeySet(useAppSelector(s => s.chat.forkingSources ?? NO_FORKING))
   // A worker in the pane is not listed, so its root's row is marked as its parent.
   // Through the conductor mode read (`crewMode` above re-renders on the edition lock).
   const crewParent = (crewMode && activeSlot && crewRootOf(body.slots.find(s => s.key === activeSlot))) || null
-  const store = useRowStatusStore({ activeSlot, crewWindow, crewParent, splitMode: !!body.splitMode, openFailed, unread })
+  // Settings -> Chat -> Side panel can turn the open row's side-panel click off.
+  // Only a stored false does: the loader coerces anything else to on.
+  const reclickOff = useChatSetting('sidePanelReclick') === false
+  const store = useRowStatusStore({ activeSlot, crewWindow, crewParent, splitMode: !!body.splitMode, openFailed, reclickOff, unread, forking })
   return (
     <SessionRefStageContext.Provider value={!!canStageSessionRef}>
       <ChatDropTargetContext.Provider value={chatDropTarget ?? null}>

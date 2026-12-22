@@ -255,9 +255,6 @@ export function agentChoiceSaved(error: unknown): boolean {
  *
  * - `unprobed`: no row (query in flight, 403/404, or the payload omits it).
  * - `unselectable`: this build or policy refuses it; a switch would be rejected.
- * - `hosted_unavailable`: this Crew is hosted by a Private Shared Crews server and
- *   no sign-in the harness offers can finish from a browser on another machine
- *   (`remote_sign_in.supported === false`); the gateway refuses the switch.
  * - `sandbox_refused`: every session start refuses it on this host (the row's
  *   `sandbox_refusal`), so installing, restarting or re-checking cannot help.
  * - `missing`: its components are not installed on this machine.
@@ -274,7 +271,7 @@ export function agentChoiceSaved(error: unknown): boolean {
 export type AcpProbeState =
   | 'unprobed'
   | 'unselectable'
-  | 'hosted_unavailable'
+  | 'policy_denied'
   | 'sandbox_refused'
   | 'missing'
   | 'restart_required'
@@ -284,7 +281,9 @@ export type AcpProbeState =
 export function acpProbeState(probe: AcpBackendProbe | undefined): AcpProbeState {
   if (!probe) return 'unprobed'
   if (probe.selectable === false) return 'unselectable'
-  if (hostedUnavailable(probe)) return 'hosted_unavailable'
+  // Listed only as the placeholder of a policy that denies every harness: its
+  // spawn refuses, so no surface may read the row as able to start.
+  if (probe.policy_denied === true) return 'policy_denied'
   if (probe.sandbox_refusal) return 'sandbox_refused'
   if (probe.installed === 'missing') return 'missing'
   if (probe.restart_required) return 'restart_required'
@@ -302,7 +301,7 @@ export function acpProbeBlocksUse(probe: AcpBackendProbe | undefined): boolean {
   const state = acpProbeState(probe)
   return (
     state === 'unselectable' ||
-    state === 'hosted_unavailable' ||
+    state === 'policy_denied' ||
     state === 'sandbox_refused' ||
     state === 'missing' ||
     state === 'restart_required'
@@ -319,76 +318,9 @@ export function acpProbeConfirmsUse(probe: AcpBackendProbe | undefined): boolean
 }
 
 /**
- * True only when the row says this hosted Crew cannot sign the harness in
- * (`remote_sign_in.supported === false`). Absent on a Crew no server hosts and
- * from an older gateway, which is never a block.
- */
-export function hostedUnavailable(probe: AcpBackendProbe | undefined): boolean {
-  return probe?.remote_sign_in?.supported === false
-}
-
-/**
- * "Not available on this hosted Crew", for a badge. `''` when the harness is available.
- * It names no host: an unbranded server's host name (`localhost` on a trial) read
- * as a fault on the person's own machine.
- */
-export function hostedUnavailableLabel(probe: AcpBackendProbe | undefined): string {
-  if (!hostedUnavailable(probe)) return ''
-  return i18nT('pages.developer.agentBackendTab.hosted_unavailable')
-}
-
-/** Whether this hosted Crew offers the harness's limited sign-in (`limited_token`):
- *  its owner mints or pastes a token Settings > Agent Harness keeps on the Crew. */
-export function offersLimitedLogin(probe: AcpBackendProbe | undefined): boolean {
-  return Boolean(probe?.remote_sign_in?.methods?.includes('limited_token'))
-}
-
-/**
- * The credential a service account would carry for a harness, as the object of
- * "an admin can add …". A variable the catalog has no phrase for is named as is.
- */
-export function serverCredentialPhrase(env: string | undefined): string {
-  switch (env) {
-    case 'KIRO_API_KEY': return i18nT('pages.developer.agentBackendTab.server_credential_kiro')
-    case 'ANTHROPIC_API_KEY': return i18nT('pages.developer.agentBackendTab.server_credential_anthropic')
-    default: return env || i18nT('pages.developer.agentBackendTab.server_credential_generic')
-  }
-}
-
-/**
- * The sentence that says why a hosted Crew cannot sign the harness in, led by the
- * label, one catalog string per reason. `''` when the harness is available.
- */
-export function hostedUnavailableLine(probe: AcpBackendProbe | undefined): string {
-  if (!probe || !hostedUnavailable(probe)) return ''
-  const vars = { name: acpBackendName(probe) }
-  switch (probe.remote_sign_in?.reason) {
-    case 'local_browser_only':
-      return i18nT('pages.developer.agentBackendTab.hosted_line_local_browser_only', vars)
-    case 'no_terminal':
-      return i18nT('pages.developer.agentBackendTab.hosted_line_no_terminal', vars)
-    case 'server_managed':
-      return i18nT('pages.developer.agentBackendTab.hosted_line_server_managed', vars)
-    case 'needs_service_account':
-      return i18nT('pages.developer.agentBackendTab.hosted_line_needs_service_account', {
-        ...vars,
-        credential: serverCredentialPhrase(probe.remote_sign_in?.server_credential),
-      })
-    case 'service_account_lacks_key':
-      return i18nT('pages.developer.agentBackendTab.hosted_line_service_account_lacks_key', {
-        ...vars,
-        credential: serverCredentialPhrase(probe.remote_sign_in?.server_credential),
-      })
-    default:
-      return i18nT('pages.developer.agentBackendTab.hosted_line_generic', vars)
-  }
-}
-
-/**
  * Put ONE re-checked row into the `['acpBackends']` answer, replacing the row with
- * its id or appending it. Every other field of that answer stays as read: `hosted`
- * decides whether a hosted Crew's sign-in choices show at all, and the Kiro-on-KAS
- * flags decide what the harness panel offers, so a row update has no business
+ * its id or appending it. Every other field of that answer stays as read: the
+ * Kiro-on-KAS flags decide what the harness panel offers, so a row update has no business
  * clearing them. With no answer cached yet (the recheck cancelled the first read),
  * the row is seeded so it shows at once and the whole answer is read again.
  */

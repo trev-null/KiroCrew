@@ -369,8 +369,7 @@ export function ShellNavRail({ shell }: { shell: AppShell }) {
             whatever room is left. */}
         {(() => {
           const s = NAV_ITEMS.find(n => n.id === 'settings')!
-          // From the advertised list: the white label may hide Customize.
-          const cap = advertisedNavItems.find(n => n.id === 'capabilities')
+          const cap = NAV_ITEMS.find(n => n.id === 'capabilities')!
           return (
             <div className="shrink-0 grid grid-cols-[minmax(0,1fr)] gap-0.5 px-2 pt-1 pb-2">
               {terminalEnabled && (
@@ -426,7 +425,7 @@ export function ShellNavRail({ shell }: { shell: AppShell }) {
                   {...uiLocation('shell.menu-search')}
                 />
               )}
-              {cap && <div>{renderNavRow(cap)}</div>}
+              <div>{renderNavRow(cap)}</div>
               {/* Phone only: the capsule's quiet "Sign in to Kiro" segment. */}
               {isMobile && kiroSignInPrompt && (
                 <NavItem

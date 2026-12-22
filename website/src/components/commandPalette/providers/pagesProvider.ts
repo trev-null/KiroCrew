@@ -21,7 +21,6 @@ import { fuzzyMatch, makeScoreThenNameComparator } from '../../../utils/fuzzyMat
 import { readPreviewFlag } from '../../../utils/previewFlags'
 import { EXTRA_PAGES, EXTRA_PAGE_TITLE_KEY } from './pagesData'
 import { i18nT } from '../../../i18n/t'
-import { hiddenSurfaceForPath, isSurfaceHidden, readWhiteLabel } from '../../../whiteLabel/whiteLabel'
 import type { ResourceProvider, Result } from '../types'
 
 /**
@@ -95,7 +94,7 @@ const EXTRA_PAGE_ICON: Record<string, typeof LayoutGrid> = {
  * always reflected — which is also what makes it the right place to resolve
  * titles for the current language.
  */
-function collectPages(config: unknown, hidden: readonly string[]): PageEntry[] {
+function collectPages(config: unknown): PageEntry[] {
   const byRoute = new Map<string, PageEntry>()
   // `getAdvertisedSurfaces()`, not `getBuiltinSurfaces()`: a preview-gated
   // surface is not released yet, so it must not be reachable from Search
@@ -104,8 +103,6 @@ function collectPages(config: unknown, hidden: readonly string[]): PageEntry[] {
   for (const s of getAdvertisedSurfaces()) {
     // A surface its setting turned off has no rail row, so it has no result here.
     if (!surfaceSwitchedOn(s, config)) continue
-    // Nor does one the white label hides; its route redirects home.
-    if (isSurfaceHidden(s.navId, hidden)) continue
     byRoute.set(s.route, {
       key: s.navId,
       // `surfaceLabel(s)`, not `s.label`: the registry's `label` is a frozen
@@ -118,16 +115,12 @@ function collectPages(config: unknown, hidden: readonly string[]): PageEntry[] {
       icon: s.icon,
     })
   }
-  // Read once, and only when something is hidden.
-  const surfaces = hidden.length > 0 ? getAdvertisedSurfaces() : []
   for (const p of EXTRA_PAGES) {
     // Same gate the `getAdvertisedSurfaces()` loop above applies to registry
     // surfaces: an unreleased page must not be one ⌘K away either.
     if (p.previewFlag && !readPreviewFlag(p.previewFlag)) continue
     // And the setting gate: an alias of a page its setting turned off leaves with it.
     if (!surfaceSwitchedOn(p, config)) continue
-    // And an alias under a surface the white label hides (`/apps/library`).
-    if (hiddenSurfaceForPath(p.route, hidden, surfaces)) continue
     if (!byRoute.has(p.route)) {
       byRoute.set(p.route, {
         key: p.key,
@@ -155,8 +148,6 @@ export function createPagesProvider(
   navigate: NavigateFunction,
   /** Reads the `['kirocrewConfig']` cache a surface's `configSwitch` is judged by. */
   readConfig: () => unknown = () => undefined,
-  /** Nav ids the white label hides (`white_label.hidden_surfaces`). */
-  readHidden: () => readonly string[] = () => [],
 ): ResourceProvider {
   return {
     id: PROVIDER_ID,
@@ -171,7 +162,7 @@ export function createPagesProvider(
     icon: inlineIcon(LayoutGrid),
     search(query: string): Result[] {
       const results: Result[] = []
-      for (const page of collectPages(readConfig(), readHidden())) {
+      for (const page of collectPages(readConfig())) {
         const match = fuzzyMatch(query, page.title)
         if (!match) continue
         const route = page.route
@@ -206,12 +197,7 @@ export function usePagesProvider(): ResourceProvider {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   return useMemo(
-    () => createPagesProvider(
-      navigate,
-      () => queryClient.getQueryData(['kirocrewConfig']),
-      // The same `['branding']` read BrandingProvider keeps.
-      () => readWhiteLabel(queryClient.getQueryData<{ white_label?: unknown }>(['branding'])?.white_label).hiddenSurfaces,
-    ),
+    () => createPagesProvider(navigate, () => queryClient.getQueryData(['kirocrewConfig'])),
     [navigate, queryClient],
   )
 }

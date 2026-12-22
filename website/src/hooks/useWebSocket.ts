@@ -5,7 +5,7 @@ import { isLookPreviewFrame } from '../utils/lookPreview'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { applyBackgroundTaskMessage, clearWakeTurn, refetchAllBackgroundTasks } from '../pages/chat/backgroundTasks/backgroundTasksData'
 import { useAppDispatch } from '../store'
-import { sseTodoUpdate, sseMcpReportUpdate, sseSlotTitle, triggerRefresh, triggerRefreshExceptCatalog, triggerLiveRefresh, triggerCronRefresh, fetchSlots, remoteSlotRead } from '../store/dashboardSlice'
+import { sseTodoUpdate, sseMcpReportUpdate, sseSlotTitle, markSlotUnread, triggerRefresh, triggerRefreshExceptCatalog, triggerLiveRefresh, triggerCronRefresh, fetchSlots, remoteSlotRead } from '../store/dashboardSlice'
 import { addNotification, ackNotificationByTs, unackNotificationByTs, applyNotificationDismiss, clearAllNotifications } from '../store/notificationsSlice'
 import { dispatchMcNotification, dispatchLiveNotification } from './notificationEvent'
 import { NOTIFICATION_DND_KEY, notificationDndQueryOptions, parseNotificationDnd } from './useNotificationDnd'
@@ -46,6 +46,8 @@ import {
   seedFoldedProjection,
   takeFoldedSlotProjection,
 } from './websocket/slotProjection'
+import { attendArrival } from './websocket/attention'
+import { appsMutingSessions, isSlotMuted } from './sessionMute'
 import { useSocketConnection } from './websocket/connection'
 import { markGatewayConnected } from './websocket/gatewayConnectivity'
 import { createFoldWatch, FOLD_HELLO_FRAME, type FoldWatch } from './websocket/foldWatch'
@@ -55,7 +57,6 @@ import { catchupSlots, createChunkWatch, type ChunkWatch } from './websocket/chu
 import { spawnApprovalParts } from '../utils/spawnApprovalText'
 import { SilenceWatchdog, type SilenceWatchdogHost } from '../utils/socketSilenceWatchdog'
 import { decodeFrame } from './websocket/frames'
-import { applyCrewRestartFrame } from '../utils/crewRestart'
 import { useStreamBuffers } from './websocket/streamBuffers'
 import { useVoicePlayback } from './websocket/voicePlayback'
 import { useRowDeliveryWatchdog } from './websocket/rowDeliveryWatchdog'
@@ -90,7 +91,7 @@ import { browserLiveStore } from './useBrowserLive'
 import { computerUseLiveStore } from './useComputerUseLive'
 import { DESKTOP_AGENT_STATE_FRAME, handleDesktopAgentStateFrame } from './websocket/desktopAgentState'
 import { applySharedCrewFrame, onSharedCrewSocketOpen, setSharedCrewSender } from './sharedCrew/sharedCrewSocket'
-import { batchedUnlessOpen } from '../lib/streamBatch'
+import { autoBatched, batchedUnlessAnyOpen, batchedUnlessOpen } from '../lib/streamBatch'
 import { ackRead } from '../lib/readOutbox'
 import { noteShownHere } from '../lib/slotReadRelay'
 import { noteCrewSteerReceipt } from '../lib/crewSteerNotice'
@@ -354,10 +355,6 @@ export function useWebSocket() {
             slotList.onSlotsDiff(data, e.data as string, () => {
               if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'slots_resync' }))
             })
-            break
-          case 'crew_restart':
-            // A hosted Crew draining before its sandbox stops (shell banner).
-            applyCrewRestartFrame(data)
             break
           case 'credential_redaction_changed':
             handleCredentialRedactionChanged(queryClient, msg.data as { enabled?: unknown; changed_at?: unknown } | undefined)
@@ -623,6 +620,7 @@ export function useWebSocket() {
             })
             if (!othersNow) dispatch(triggerLiveRefresh())
             if (kinds.includes('history')) dispatch(fetchHistory(false))
+            if (kinds.includes('voice')) voice.followVoiceConfig()
             break
           }
           case 'slot_clear': {
@@ -794,13 +792,20 @@ export function useWebSocket() {
             // started for it (no chat spawned, so no `spawned` frame came).
             queryClient.invalidateQueries({ queryKey: ['available-models'] })
             break
+          // Every per-slot sub-agent arm defers its store notification for a
+          // session that is not open (lib/streamBatch.ts), as the chat-stream
+          // frames beside them do: a busy install runs sub-agents in several
+          // sessions at once, and `subagent_tool` alone fires per tool call AND
+          // per refinement of each. The reducer still runs at dispatch, so
+          // `getState()` is current at once; only subscribers hear about it at
+          // the next frame, and only for sessions nobody is looking at.
           case 'subagent_spawn':
-            dispatch(sseSubagentSpawn(data as { slot: string; id: string; task: string; agent: string; label?: string; model?: string; requested_model?: string; batch_id?: string }))
+            dispatch(batchedUnlessOpen(data.slot, sseSubagentSpawn(data as { slot: string; id: string; task: string; agent: string; label?: string; model?: string; requested_model?: string; batch_id?: string })))
             break
           case 'subagent_queued':
             // The count plus the gate's optional `reason` label (absent from an
             // older gateway); the reducer parses the label.
-            dispatch(sseSubagentQueued(data as { slot: string; queued: number; reason?: string; available_gb?: number; required_gb?: number }))
+            dispatch(batchedUnlessOpen(data.slot, sseSubagentQueued(data as { slot: string; queued: number; reason?: string; available_gb?: number; required_gb?: number })))
             break
           case 'subagent_chunk': {
             // Buffer and flush per-frame, mirroring chat_chunk.
@@ -815,26 +820,30 @@ export function useWebSocket() {
             break
           }
           case 'subagent_tool':
-            dispatch(sseSubagentTool(data as { slot: string; id: string; tool: string; tool_kind?: string; turns?: number; tool_count?: number; tool_call_id?: string; is_update?: boolean }))
+            dispatch(batchedUnlessOpen(data.slot, sseSubagentTool(data as { slot: string; id: string; tool: string; tool_kind?: string; turns?: number; tool_count?: number; tool_call_id?: string; is_update?: boolean })))
             break
           case 'subagent_tool_result':
-            dispatch(sseSubagentToolResult(data as SubagentToolCallRecord & { slot: string; id: string }))
+            dispatch(batchedUnlessOpen(data.slot, sseSubagentToolResult(data as SubagentToolCallRecord & { slot: string; id: string })))
             break
           case 'subagent_stalled':
-            dispatch(sseSubagentStalled(data as { slot: string; id: string; stalled: boolean; idle_secs?: number }))
+            dispatch(batchedUnlessOpen(data.slot, sseSubagentStalled(data as { slot: string; id: string; stalled: boolean; idle_secs?: number })))
             break
           case 'subagent_retrying':
           case 'subagent_recovering':
             // Flush any buffered chunks before the retry event, so a stale
             // chunk flush cannot land after the retry dispatch and clear it.
             buffers.flushSubagentChunks()
-            dispatch(sseSubagentRetrying(data as { slot: string; id: string; attempt?: number }))
+            dispatch(batchedUnlessOpen(data.slot, sseSubagentRetrying(data as { slot: string; id: string; attempt?: number })))
             break
           case 'subagent_done':
             // Flush any buffered chunks before the done event, so the final
             // streaming text is visible before the agent transitions to done.
             buffers.flushSubagentChunks()
-            dispatch(sseSubagentDone(data as { slot: string; id: string; elapsed: number; credits?: number; error?: string; stopped?: boolean; outcome?: 'completed' | 'failed' | 'stopped'; task?: string; agent?: string; label?: string; model?: string; requested_model?: string; batch_id?: string; result?: string }))
+            // The flush above is a dispatch of its own, so the chunks reach the
+            // reducer before this transition whether or not either is deferred;
+            // deferring both only moves when subscribers are told, and they are
+            // told once, after both have run.
+            dispatch(batchedUnlessOpen(data.slot, sseSubagentDone(data as { slot: string; id: string; elapsed: number; credits?: number; error?: string; stopped?: boolean; outcome?: 'completed' | 'failed' | 'stopped'; task?: string; agent?: string; label?: string; model?: string; requested_model?: string; batch_id?: string; result?: string })))
             break
           case 'app_reload':
             emitAppReload(data as { app: string })
@@ -856,7 +865,7 @@ export function useWebSocket() {
             // field is authoritative and already includes any in-flight text.
             const snapData = data as { id: string; slot: string; task: string; agent: string; label?: string; model?: string; requested_model?: string; batch_id?: string; streaming: string; last_tool: string; last_tool_call_id?: string; started: number; tool_count?: number; stalled?: boolean }
             buffers.dropSubagentKey(snapData.slot, snapData.id)
-            dispatch(sseSubagentSnapshot(snapData))
+            dispatch(batchedUnlessOpen(snapData.slot, sseSubagentSnapshot(snapData)))
             break
           }
           case 'subagent_batch_update': {
@@ -866,18 +875,27 @@ export function useWebSocket() {
             for (const u of updates) {
               if (typeof u.attempt === 'number' && u.slot && u.id) buffers.flushSubagentKey(u.slot, u.id)
             }
-            dispatch(sseSubagentBatchUpdate(data as { updates: { id: string; slot: string; tool?: string; tool_count?: number; stalled?: boolean; attempt?: number }[] }))
+            // One action spanning several sessions: deferred only when none of
+            // its entries is the open one.
+            dispatch(batchedUnlessAnyOpen(updates.map(u => u.slot), sseSubagentBatchUpdate(data as { updates: { id: string; slot: string; tool?: string; tool_count?: number; stalled?: boolean; attempt?: number }[] })))
             break
           }
-          case 'subagent_batch_chunks':
+          case 'subagent_batch_chunks': {
             // chunks must dispatch before newer server-batched chunks arrive.
             buffers.flushSubagentChunks()
-            dispatch(sseSubagentBatchChunks(data as { chunks: { id: string; slot: string; text: string; thinking?: string }[] }))
+            const chunks = (data as { chunks?: { id: string; slot: string; text: string; thinking?: string }[] }).chunks || []
+            dispatch(batchedUnlessAnyOpen(chunks.map(c => c.slot), sseSubagentBatchChunks(data as { chunks: { id: string; slot: string; text: string; thinking?: string }[] })))
             break
+          }
           case 'subagent_snapshot_batch': {
             // Reconnect replay collapsed into one frame at scale — fan the
             // items into the existing snapshot/done reducers (React 18
             // batches all dispatches from one message into a single render).
+            //
+            // Each item defers its notification unconditionally: this frame is
+            // a reconnect burst over every session at once, and the
+            // `subagent_replay_done` that closes the replay is untagged, so the
+            // whole set reaches subscribers together on the frame it lands.
             const items = (data as { items?: { type: string; data: Record<string, unknown> }[] }).items || []
             for (const item of items) {
               if (item.type === 'subagent_snapshot') {
@@ -885,14 +903,14 @@ export function useWebSocket() {
                 // field is authoritative and already includes any in-flight text.
                 const snapItem = item.data as { slot?: string; id?: string }
                 if (snapItem.slot && snapItem.id) buffers.dropSubagentKey(snapItem.slot, snapItem.id)
-                dispatch(sseSubagentSnapshot(item.data as unknown as Parameters<typeof sseSubagentSnapshot>[0]))
+                dispatch(autoBatched(sseSubagentSnapshot(item.data as unknown as Parameters<typeof sseSubagentSnapshot>[0])))
               }
               else if (item.type === 'subagent_done') {
                 // Per-key flush: emit only this agent's chunk, not all agents'.
                 // A whole-buffer flush would race with later snapshot items.
                 const doneItem = item.data as { slot?: string; id?: string }
                 if (doneItem.slot && doneItem.id) buffers.flushSubagentKey(doneItem.slot, doneItem.id)
-                dispatch(sseSubagentDone(item.data as unknown as Parameters<typeof sseSubagentDone>[0]))
+                dispatch(autoBatched(sseSubagentDone(item.data as unknown as Parameters<typeof sseSubagentDone>[0])))
               }
             }
             break
@@ -1226,6 +1244,18 @@ export function useWebSocket() {
               const retired = data.retired as { mids?: unknown; approval_ids?: unknown } | undefined
               if (retired) dispatch(retireSwappedRows({ slot: data.slot, mids: retired.mids, approvalIds: retired.approval_ids }))
               dispatch(refreshSlot(data.slot))
+            }
+            break
+          case 'chat_rows_added':
+            // A teammate's turns of a shared chat, written by the gateway: read
+            // them, and badge the chat when it is not on screen.
+            if (typeof data.slot === 'string') {
+              dispatch(refreshSlot(data.slot))
+              attendArrival(data.slot, data.ts, reconnectingRef.current, slot => {
+                if (!isSlotMuted(store.getState().dashboard.slots, slot, appsMutingSessions(queryClient.getQueryData(['kirocrewConfig'])))) {
+                  dispatch(markSlotUnread({ slot, ts: data.ts || undefined }))
+                }
+              })
             }
             break
           case 'chat_done': {

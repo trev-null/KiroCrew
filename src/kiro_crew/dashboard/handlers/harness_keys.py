@@ -11,16 +11,12 @@ stores the key in the secret vault and maps it into the harness's env map
 * ``POST /api/harness-keys`` ``{"name", "value"}``: store *value* under a
   harness-owned *name*. Nothing is ever read back.
 
-These routes, not ``/api/secrets``, because the relay refuses the vault's routes to
-every relayed caller (``kiro_relay.limits``): a Crew hosted by a Private Shared
-Crews server is reached only through the relay, and its owner must still be able to
-type the key a harness signs in with. The vault's listing, reading and arbitrary
+These routes, not ``/api/secrets``: the vault's listing, reading and arbitrary
 names stay where they are; what crosses here is one key, inbound, under a name only
 a harness card uses.
 
-Who may: the machine owner, or a hosted Crew's owner through the relay
-(:func:`kiro_crew.hosted_sign_in.may_manage_sign_in`). A Shared Crew teammate is
-refused, as the vault refuses them.
+Who may: the machine owner (``is_host_owner_dashboard_request``). A Shared Crew
+teammate is refused, as the vault refuses them.
 """
 
 from __future__ import annotations
@@ -32,7 +28,7 @@ from typing import Any
 
 from aiohttp import web
 
-from kiro_crew.config.loader import config_dir
+from kiro_crew.config.paths import data_home
 from kiro_crew.secrets import SecretVault
 
 logger = logging.getLogger(__name__)
@@ -75,9 +71,9 @@ async def audit_request(
 
 
 async def _refuse(request: web.Request, operation: str) -> web.Response | None:
-    from kiro_crew.hosted_sign_in import may_manage_sign_in
+    from kiro_crew.dashboard.handlers.source_providers import is_host_owner_dashboard_request
 
-    if may_manage_sign_in(request):
+    if is_host_owner_dashboard_request(request):
         return None
     await audit_request(request, operation, "denied", CODE_NOT_ALLOWED)
     return web.json_response(
@@ -106,7 +102,7 @@ def _referenced_names() -> set[str]:
 
 def _listed_names() -> list[str]:
     """Stored harness-owned and harness-referenced vault names, sorted. Blocking."""
-    stored = SecretVault(config_dir()).list_names()
+    stored = SecretVault(data_home()).list_names()
     referenced = _referenced_names()
     return sorted(n for n in stored if HARNESS_KEY_NAME_RE.match(n) or n in referenced)
 
@@ -147,7 +143,7 @@ async def api_harness_keys_set(request: web.Request) -> web.Response:
             {"error": "The key is empty or too long.", "code": CODE_INVALID_VALUE}, status=400
         )
     try:
-        await SecretVault(config_dir()).set(name, value)
+        await SecretVault(data_home()).set(name, value)
     except OSError as exc:
         logger.warning("harness key %s not stored: %s", name, exc)
         await audit_request(request, "harness_keys.set", "failed", "vault_write_failed")

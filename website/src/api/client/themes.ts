@@ -6,10 +6,8 @@
 
 import type { ClientTransport } from './transport'
 import type { TranslucentPanelsStored } from '../../utils/liquidGlass'
-import type { WhiteLabelWire } from '../../whiteLabel/whiteLabel'
-import type { WhiteLabelAssetKind, WhiteLabelPatch, WhiteLabelSettings } from '../../whiteLabel/settingsTypes'
 
-export function createThemesEndpoints({ get, post, put, del, j, jfetch: fetch, sessionKeyHeader: _sk }: ClientTransport) {
+export function createThemesEndpoints({ post, put, del, j, jfetch: fetch, sessionKeyHeader: _sk }: ClientTransport) {
   const branding = {
     branding: () => fetch('/api/dashboard/branding').then(j) as Promise<{
       bot_name: string
@@ -22,25 +20,7 @@ export function createThemesEndpoints({ get, post, put, del, j, jfetch: fetch, s
       desktop_launcher?: boolean
       /** `dashboard.remote_editor`, each value the schema refuses already read as "". */
       remote_editor?: { editor?: string; host?: string }
-      /** `dashboard.white_label`, read through `readWhiteLabel`; absent on an older gateway. */
-      white_label?: WhiteLabelWire
     }>,
-  }
-
-  /** The owner's Settings > Branding: `dashboard.white_label` and its uploaded images. */
-  const whiteLabel = {
-    whiteLabelSettings: () => get('/api/white-label').then(j) as Promise<WhiteLabelSettings>,
-    updateWhiteLabel: (patch: WhiteLabelPatch) =>
-      put('/api/white-label', patch).then(j) as Promise<WhiteLabelSettings>,
-    /** The body is the image itself; the gateway sniffs its type from the bytes. */
-    uploadWhiteLabelAsset: (kind: WhiteLabelAssetKind, file: Blob) =>
-      fetch('/api/white-label/assets/' + encodeURIComponent(kind), {
-        method: 'PUT',
-        headers: { 'Content-Type': file.type || 'application/octet-stream', ..._sk },
-        body: file,
-      }).then(j) as Promise<unknown>,
-    deleteWhiteLabelAsset: (kind: WhiteLabelAssetKind) =>
-      del('/api/white-label/assets/' + encodeURIComponent(kind)).then(j) as Promise<unknown>,
   }
 
   const themeList = {
@@ -93,5 +73,5 @@ export function createThemesEndpoints({ get, post, put, del, j, jfetch: fetch, s
       put('/api/config/theme', body).then(j),
   }
 
-  return { branding, whiteLabel, themeList, themeEditing }
+  return { branding, themeList, themeEditing }
 }

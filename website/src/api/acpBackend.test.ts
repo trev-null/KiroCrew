@@ -195,22 +195,20 @@ describe('kasInUse', () => {
 describe('spliceAcpBackendRow', () => {
   const row = (id: string, installed: AcpBackendProbe['installed']): AcpBackendProbe =>
     ({ id, installed } as unknown as AcpBackendProbe)
-  const hosted = { server_name: 'Acme Crews', kind: 'private', service_account: false, may_sign_in: false }
 
-  it('keeps the hosted answer, so a teammate still reads "owner only" after a recheck', () => {
+  it('keeps the answer\'s other fields when it replaces a row', () => {
     const qc = new QueryClient()
-    qc.setQueryData(['acpBackends'], { backends: [row('kas', 'missing'), row('goose', 'missing')], hosted, kiro_cli_runs_on_kas: true })
+    qc.setQueryData(['acpBackends'], { backends: [row('kas', 'missing'), row('goose', 'missing')], kiro_selection_runs_on_kas: true })
     spliceAcpBackendRow(qc, row('kas', 'installed'))
     expect(qc.getQueryData(['acpBackends'])).toEqual({
       backends: [row('kas', 'installed'), row('goose', 'missing')],
-      hosted,
-      kiro_cli_runs_on_kas: true,
+      kiro_selection_runs_on_kas: true,
     })
   })
 
   it('appends a row the list did not hold', () => {
     const qc = new QueryClient()
-    qc.setQueryData(['acpBackends'], { backends: [row('kas', 'installed')], hosted })
+    qc.setQueryData(['acpBackends'], { backends: [row('kas', 'installed')] })
     spliceAcpBackendRow(qc, row('goose', 'installed'))
     expect(qc.getQueryData<{ backends: AcpBackendProbe[] }>(['acpBackends'])?.backends.map(b => b.id)).toEqual(['kas', 'goose'])
   })

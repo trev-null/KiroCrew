@@ -22,7 +22,6 @@ from urllib.parse import quote, unquote_to_bytes
 # under it, and only on a request it hands over; the relay drops any a client
 # sends, and the client-sent strip drops any that arrive any other way.
 from kiro_crew.dashboard.relay_headers import RELAY_HEADER_PREFIX
-from kiro_crew.relay_client.access_token import EmbedGrant
 from kiro_crew.relay_client.protocol import is_display_email, is_display_name
 from kiro_crew.shared_crew.contracts import Provenance, Transport
 
@@ -36,10 +35,6 @@ RELAY_USER_EMAIL_HEADER = RELAY_HEADER_PREFIX + "user-email"
 #: The person's name, always in the RFC 8187 ``UTF-8''`` form
 #: (:func:`encode_display_name`). Display only, like the email.
 RELAY_USER_NAME_HEADER = RELAY_HEADER_PREFIX + "user-name"
-#: The embed grant of the person's verified access token (``EmbedGrant.header_value``):
-#: the console that may frame this request. Stamped only from a token that verified,
-#: and honored only while the Crew's own ``dashboard.embedding`` allows it.
-RELAY_EMBED_HEADER = RELAY_HEADER_PREFIX + "embed"
 #: The one form :func:`encode_display_name` writes and :func:`decode_display_name` reads.
 _RFC8187_PREFIX = "UTF-8''"
 #: RFC 8187 ``attr-char`` besides letters and digits; every other byte is ``%HH``.
@@ -75,8 +70,7 @@ class RelayCallerKind(str, enum.Enum):
     """What a relayed caller is to this Crew."""
 
     OWNER = "owner"
-    #: A person with a grant to a team Crew who is not its hosted owner
-    #: (:attr:`HostBinding.hosted_owner_user_id`). Never the owner, on any surface.
+    #: A person with a grant to a team Crew. Never the owner, on any surface.
     TEAMMATE = "teammate"
 
 
@@ -154,9 +148,6 @@ class RelayCaller:
     #: equality, an owner check, admission, a log line or a metric.
     email: str = field(default="", compare=False, repr=False)
     display_name: str = field(default="", compare=False, repr=False)
-    #: The console the verified access token lets frame this request, if any.
-    #: Narrows what the caller may reach (``embedding.policy``); never widens it.
-    embed: EmbedGrant | None = field(default=None, compare=False)
 
     def __post_init__(self) -> None:
         if not is_kiro_user_id(self.kiro_user_id):
@@ -183,14 +174,6 @@ class RelayCaller:
         return self.audit_label
 
 
-def _same_id(a: str, b: str) -> bool:
-    """Exact, constant-time ID equality. Bytes, so a non-ASCII value is an ordinary
-    mismatch, never a TypeError."""
-    return hmac.compare_digest(
-        a.encode("utf-8", "surrogatepass"), b.encode("utf-8", "surrogatepass")
-    )
-
-
 @dataclass(frozen=True)
 class HostBinding:
     """What the relay client knows about the host connection it holds.
@@ -200,18 +183,10 @@ class HostBinding:
     separate Kiro user, so a person reaches a personal Crew only from the same
     provider and the same user as the Crew's computer: the comparison is exact, on
     the stable ID, with no case folding and no email or display name involved.
-
-    ``hosted_owner_user_id`` is set only on a team Crew a Private Shared Crews
-    server launched and whose host connection that same server issued
-    (``hosted_sign_in.hosted_relay_owner``): the relay user ID the launch names as
-    the Crew's owner. That one person is the relayed owner; everyone else the
-    relay delivers stays a teammate. A team Crew on the Kiro relay never has one,
-    so every relayed person there is a teammate, as before.
     """
 
     crew_kind: CrewKind
     owner_user_id: str = ""
-    hosted_owner_user_id: str = ""
 
     def __post_init__(self) -> None:
         if not isinstance(self.crew_kind, CrewKind):
@@ -220,18 +195,9 @@ class HostBinding:
             raise ValueError("a personal Crew needs its owner's Kiro user ID")
         if self.crew_kind is CrewKind.TEAM and self.owner_user_id:
             raise ValueError("a team Crew has no relayed owner")
-        if self.hosted_owner_user_id and (
-            self.crew_kind is not CrewKind.TEAM or not is_kiro_user_id(self.hosted_owner_user_id)
-        ):
-            raise ValueError("only a hosted team Crew names a hosted owner, by a Kiro user ID")
 
     def caller_for(
-        self,
-        kiro_user_id: str,
-        *,
-        email: str = "",
-        display_name: str = "",
-        embed: EmbedGrant | None = None,
+        self, kiro_user_id: str, *, email: str = "", display_name: str = ""
     ) -> RelayCaller | None:
         """The caller for *kiro_user_id*, or ``None`` when this Crew does not honor them.
 
@@ -243,20 +209,19 @@ class HostBinding:
         relay sends the token on every frame (``relay_client.ingress``).
 
         A personal Crew honors the ID only for its signed-in owner. A team Crew makes
-        the person a teammate: the relay minted their token only after checking
-        their grant. On a hosted team Crew the person whose ID is the hosted owner's
-        is the owner instead. *email* and *display_name* are labels only and play no part in the
-        decision. *embed* is the verified token's embed grant, carried on the caller
-        for token auth to narrow the request with.
+        the person a teammate: Kiro minted their token only after checking their
+        grant. *email* and *display_name* are labels only and play no part in the
+        decision.
         """
         if not is_kiro_user_id(kiro_user_id):
             return None
         if self.crew_kind is CrewKind.TEAM:
-            hosted_owner = bool(self.hosted_owner_user_id) and _same_id(
-                kiro_user_id, self.hosted_owner_user_id
-            )
-            kind = RelayCallerKind.OWNER if hosted_owner else RelayCallerKind.TEAMMATE
-        elif _same_id(kiro_user_id, self.owner_user_id):
+            kind = RelayCallerKind.TEAMMATE
+        # Bytes, so a non-ASCII value is an ordinary mismatch, never a TypeError.
+        elif hmac.compare_digest(
+            kiro_user_id.encode("utf-8", "surrogatepass"),
+            self.owner_user_id.encode("utf-8", "surrogatepass"),
+        ):
             kind = RelayCallerKind.OWNER
         else:
             return None
@@ -265,7 +230,6 @@ class HostBinding:
             kind=kind,
             email=display_email(email),
             display_name=display_name if is_display_name(display_name) else "",
-            embed=embed,
         )
 
 

@@ -19,7 +19,7 @@ is the agent workspaces'. The dashboard labels the feature **Projects**.
 | Widget manifest seam | `src/kiro_crew/apps/manifest_project_widgets.py` (`contributes.projectWidgets`) |
 | Frontend page | `website/src/pages/projectSpaces/`, routed at `/project-spaces/*` |
 | Frontend API | `website/src/api/projectSpaces.ts` |
-| App SDK | `useProjectSpace()` in `website/src/app-sdk/projectSpace.ts` (App Kit seam level 101) |
+| App SDK | `useProjectSpace()` in `website/src/app-sdk/projectSpace.ts` (App Kit seam level 105) |
 | Default apps | `docs/app-kit/examples/ui-review/`, `docs/app-kit/examples/experiments/` and `docs/app-kit/examples/project-pulse/` |
 
 ## Model

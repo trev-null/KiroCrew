@@ -66,8 +66,8 @@ function readPanel(file: string): string {
  * an unlisted file fails, so the choice is always conscious.
  */
 const UNMAPPED_PANELS: Record<string, string> = {
+  'ConnectedServerEnvironments.tsx': "the Session Environments page's Kiro Crew Server choice: servers you signed in to, their harness sign-ins and runners, saved through the connected-server routes, not config settings",
   'SecurityPanelApprovalFlow.tsx': "the Security tab's How approvals work explainer: eight fixed example cases stepped through a drawing; it reads none of the user's rules and holds no setting",
-  'RunnerPoolsCard.tsx': "the Session Environments page's runner pool and profile editor: rows of pools, runners and fallback rules the gateway's /api/runners routes save as records, not config settings",
   'MemoryPanel.tsx': 'Settings > Memory, the memory page for Global memory and each bot: records, profile docs and backups, no config setting',
   'remoteCrewTunnelError.tsx': "a Remote Crew row's connect-failure text (one sentence, the raw error folded under it); zero controls, no setting",
   'BrowserEngineSection.tsx': "the Browser tab's Engine row under More (Harness and Chromium versions) with a Redownload action; status and one action, no setting of its own",
@@ -229,18 +229,6 @@ type BareCounts = Partial<Record<(typeof BARE_CONTROL_TAGS)[number], number>>
  * settingsManual.ts entry; "transient" means it is not a persistent setting.
  */
 const WAIVED_BARE_CONTROLS: Record<string, { counts: BareCounts; reason: string }> = {
-  'BrandingAssetField.tsx': {
-    counts: { input: 1 },
-    reason: 'the hidden file picker behind the Upload/Replace button of the logo and favicon fields; manual: branding.logo and branding.favicon anchor on their SettingsField',
-  },
-  'BrandingPanel.tsx': {
-    counts: { Checkbox: 1 },
-    reason: 'one checkbox per navigation page in the hidden-pages list (dashboard.white_label.hidden_surfaces); manual: branding.hidden-pages anchors on its SettingsField',
-  },
-  'EmbeddingPanel.tsx': {
-    counts: { Checkbox: 1 },
-    reason: 'one checkbox per catalogue component (dashboard.embedding.components); manual: embedding.components anchors on its SettingsField',
-  },
   'BrowserCredentialDomains.tsx': {
     counts: { Input: 1 },
     reason: "the chip editor's entry field for a new sign-in domain -- part of the browser.credentials.domains composite the extractor indexes whole (the list carries the configKey)",
@@ -252,10 +240,6 @@ const WAIVED_BARE_CONTROLS: Record<string, { counts: BareCounts; reason: string 
   'AboutPanel.tsx': {
     counts: { SegmentedControl: 2 },
     reason: 'the two channel SegmentedControls share manual: about.update-channel',
-  },
-  'RunnerPoolsCard.tsx': {
-    counts: { Checkbox: 1, SimpleSelect: 6, Input: 10 },
-    reason: 'fields of the pool, runner and fallback-rule rows the runner pool editor saves as records through its own Save buttons; none is a config setting',
   },
   'SessionEnvironmentsCard.tsx': {
     counts: { input: 1, Input: 1 },
@@ -296,6 +280,12 @@ const WAIVED_BARE_CONTROLS: Record<string, { counts: BareCounts; reason: string 
   'CustomSoundsSection.tsx': {
     counts: { Input: 4 },
     reason: 'add-a-custom-sound forms (tone card: name + per-tone number fields; audio-file card: name + file picker) — they create entries, not persistent settings',
+  },
+  'NotificationsBatteryLevel.tsx': {
+    counts: { Select: 1 },
+    reason:
+      'the Host battery level Select renders on the runtime-fetched system.battery ' +
+      'channel row and writes power.low_battery_pct (manual: notifications.sources)',
   },
   'NotificationsBridgeRoute.tsx': {
     counts: { Select: 1, input: 1 },
@@ -515,14 +505,6 @@ describe('settings coverage gate — bare controls', () => {
  * skipped"; this pins each one so a new silent skip fails the build.
  */
 const EXPECTED_DYNAMIC_SKIPS: Record<string, { count: number; reason: string }> = {
-  'BrandingPanel.tsx': {
-    count: 1,
-    reason:
-      'the powered-by switch names the upstream product through {{upstream}}, which stays ' +
-      'the stock name while a white label renames everything else, so the label cannot be a ' +
-      'bare key; it carries configKey dashboard.white_label.show_powered_by, so a SettingRef ' +
-      'or key link still lands on it, and it sits in the indexed Branding tab',
-  },
   'ChatRuntimeSharingHarnessRows.tsx': {
     count: 1,
     reason:
@@ -572,12 +554,13 @@ const EXPECTED_DYNAMIC_SKIPS: Record<string, { count: number; reason: string }> 
       'mounting wrapper); the static-label primitives in the same file fan out per channel',
   },
   'DecisionsPointPanel.tsx': {
-    count: 2,
+    count: 3,
     reason:
-      "the per-point scope switch and model.route's tier pickers take their label " +
-      'from a Record keyed by the SERVER id (the scope name, the tier), which is what ' +
-      'lets a gateway ship another point or scope with no edit here — the same ' +
-      'arrangement AgentBackendTab uses for capability labels. Both are one level ' +
+      "the per-point scope switch, the sub-agent task switch on model.route's panel and " +
+      "model.route's tier pickers take their label from the card's Record keyed by the " +
+      'SERVER id (the scope name, the tier), which is what lets a gateway ship another ' +
+      'point or scope with no edit here — the same arrangement AgentBackendTab uses for ' +
+      'capability labels. All are one level ' +
       'inside the card the developer.decisions entry deep-links to, and a manual ' +
       'entry would advertise a row the capabilities.decisions ceiling can withdraw',
   },

@@ -3,8 +3,8 @@
 A user-clicked restart (``updates_apply._restart_gateway``, behind the dashboard
 and desktop Restart buttons) is the only in-app path that cuts the process (the
 bind refresh, ``dashboard/bind_refresh.py``, calls it too, only once the gateway
-is idle; the overnight update, ``update_overnight``, calls it too, forced once its
-short grace ends).
+is idle; the overnight update, ``update_overnight``, calls it too, forced, without
+waiting).
 ``admit_restart`` is the sequence it takes before it saves slots and calls
 ``close_all()``:
 
@@ -151,10 +151,6 @@ def wire(state: Any, orchestrator: Any) -> None:
     )
     state._cron_claims = lambda: cron_claims(orchestrator)
     state._hold_cron_claims = lambda held: hold_cron_claims(orchestrator, held)
-    # A hosted Crew's drain holds this same pause (``hosted_drain``).
-    from kiro_crew import hosted_drain
-
-    hosted_drain.wire(state, orchestrator)
 
 
 def hold_cron_claims(orchestrator: Any, held: bool) -> None:

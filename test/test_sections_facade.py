@@ -29,9 +29,7 @@ _OWNERS = tuple(
         "session",
         "limits",
         "tailnet",
-        "embedding",
         "shared_crew",
-        "white_label",
         "dashboard",
         "dashboard_hosts",
         "slack",
@@ -40,9 +38,10 @@ _OWNERS = tuple(
         "stt",
         "browser",
         "computer_use",
+        "files",
         "decisions",
         "telemetry",
-        "private_servers",
+        "connected_servers",
     )
 )
 

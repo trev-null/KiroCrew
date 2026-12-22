@@ -84,8 +84,13 @@ SLOT_CREATORS: dict[tuple[str, str], str] = {
         "excluded: origin=SlotOrigin.DESKTOP_AGENT at birth; the owner is also stamped as "
         "created_by"
     ),
-    ("dashboard/handlers/members_thread.py", "api_member_thread"): (
+    ("dashboard/handlers/members_thread.py", "open_member_thread"): (
         "excluded: mode=members_mod.DM_SLOT_MODE ('member') at birth"
+    ),
+    ("dashboard/handlers/runner_host.py", "_slot_for"): (
+        "no kept model: a runner chat's own gateway keeps the chat for the person's computer "
+        "and passes no model=; the model is that computer's to choose, and the session host "
+        "answers a set_model from here without applying it"
     ),
     ("dashboard/handlers/taskrunner.py", "_open_result_slot"): (
         "no kept model: neither call passes model=, and a turn writes slot.model only from a "

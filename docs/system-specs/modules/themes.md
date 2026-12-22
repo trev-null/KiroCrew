@@ -93,30 +93,6 @@ the color theme and the mode, and it never rewrites the stored theme pick.
   swaps in its own storage facade, keeps the value it loaded with until it
   reloads.
 
-## Brand accent (white label)
-
-A hosted dashboard's Branding can repaint the accent family (`--accent`,
-`--accent-fg`, `--accent-hover`, `--accent-subtle`, `--accent-glow`, `--ring`)
-from its brand colour ([white-label](white-label.md), `brand_accent`). It is one
-`<style id="kc-brand-accent">` (`website/src/whiteLabel/brandAccent.ts`) with two
-rules, `html:not([data-mode="light"]):not([data-theme^="highcontrast-"])` and
-`html[data-mode="light"]:not([data-theme^="highcontrast-"])`, so the accent
-tokens resolve in this order, highest first:
-
-1. An embedding host's tokens: inline properties on `<html>`
-   (`embed/themeOverrides.ts`), which outrank every stylesheet.
-2. The Contrast setting: while High Contrast is painted neither brand rule
-   matches, so its palette keeps its own accent.
-3. The brand accent: specificity (0,2,1), above every palette, a pack's injected
-   `[data-theme="custom-…"]` block and a pack's root-level `overrides.css` token
-   (each (0,1,0)). A pack override that sets an accent token on a descendant
-   element still wins there, as it does over any root palette.
-4. The painted theme's palette.
-
-Before `useTheme` has set `data-mode` the dark rule matches, as the shell's own
-`data-theme="dark"` does, so the meta-painted accent (applied in `main.tsx`)
-holds from the first paint.
-
 ## Capability Tiers
 
 `theme.json` MUST declare `"formatVersion": 1` (required integer major,
@@ -278,6 +254,20 @@ rule. An installed pack cannot: `chat-drop-art` is not an `overrides.css` class
 hook, so `scopeOverridesCss` drops any rule that targets it, and palette tokens
 cannot reach the hardcoded shadow value.
 
+## Terminal text contrast
+
+The built-in terminal's 16 ANSI colours come from the active theme
+(`website/src/utils/terminalPalette.ts`), and ANSI white is the light end of
+that palette, so on a light theme it is the terminal background itself. Shells
+paint ordinary text in it (PowerShell's PSReadLine draws arguments as `\e[37m`).
+`CliPanel` therefore builds its one xterm with `minimumContrastRatio: 4.5`
+(`TERMINAL_MIN_CONTRAST_RATIO`, WCAG AA). xterm darkens or lightens a cell's
+foreground at render time only when it falls below that ratio against the cell's
+background, so the floor holds in both polarities and for every theme, an
+installed pack included. Backgrounds and colours that already pass the floor are
+unchanged. The option is set at construction and a theme change only swaps
+`options.theme`, so the floor stays in force across theme switches.
+
 ## Install Pipeline
 
 1. **Source** — a local directory (read in place, then copied into staging), an
@@ -332,15 +322,6 @@ cannot reach the hardcoded shadow value.
    serialized so staging never clobbers a live pack. **Re-install overwrites**
    (the update path); a `409` is returned only when a slug collides with an
    editor-created custom record.
-
-## Theme lock
-
-`dashboard.white_label.lock_theme` freezes the workspace look: while it is on,
-`PUT /api/config/theme` refuses 409 `theme_locked` a body that would change the
-stored `mode`, `schedule_light`, `schedule_dark` or `color`, and the dashboard hides
-its theme and mode pickers. Re-sending the stored values and the route's other keys
-(language, translucent panels, onboarding and acknowledgement flags) still write.
-Owner: [white-label.md](white-label.md), section 6.
 
 ## HTTP Routes
 

@@ -173,6 +173,15 @@ _CREW_HIDDEN_LEAVES: tuple[str, ...] = (
     # that one child. A TOP-LEVEL leaf: a mask covers the leaf, not its ancestors, and an
     # agent-writable ancestor could be renamed out from under it mid-transfer.
     "transfer-staging",
+    # The file viewer's diff cache and whole-file snapshot store
+    # (``dashboard/file_diff/cache.CACHE_DIR_LEAF``, ``blob_store.STORE_DIR_LEAF``):
+    # the gateway stages both sides of a diff here, reads them back and serves them,
+    # outside any sandbox. Masked so a same-UID agent cannot swap a staged file for a
+    # link the gateway then writes through or publishes, nor read a side copied
+    # unredacted for the owner's own view. TOP-LEVEL leaves, for the
+    # ``transfer-staging`` reason.
+    "file-diff-cache",
+    "file-snapshots",
     # The staging leaf the AWS Control app's own copies stage under, with exactly the
     # disposition above, so a host that holds files there keeps them masked. It stays
     # until a later change confirms no host still holds data under it.
@@ -474,12 +483,6 @@ _CREW_HIDDEN_LEAVES: tuple[str, ...] = (
     # ``isdir`` guard would otherwise skip the mask and let an agent read the key or
     # plant an endpoint.
     "web-push",
-    # Crew Anywhere host keys (``embedding/hosts.py``): ``hosts.json`` holds each host
-    # key's hash, and a key mints embed sessions as the owner. Owned by the gateway
-    # and the owner's CLI alone; no in-sandbox reader. Masked as a whole DIRECTORY so
-    # the store's lock and ``atomic_write`` temp are covered at every name, and in
-    # ``_CREW_PRECREATE_HIDDEN_DIR_LEAVES`` because the store is written on first use.
-    "embedding",
     # The mediated-secret request directory: per Custom secret, the exact https origin
     # the agent may reach with it, owner-signed. Read ONLY by the host gateway and the
     # owner CLI; the sandboxed tool forwards over loopback and never touches it.
@@ -727,14 +730,6 @@ _CREW_READONLY_LEAVES: tuple[str, ...] = (
     # writer, an empty directory reads as "no host allowed", and a directory bind
     # shows the gateway's later writes live.
     "redaction-allow",
-    # The Branding logo and favicon (``white_label.assets``). Not a credential, but
-    # the gateway serves these files to every visitor before sign-in, on the sign-in
-    # screen and as the favicon, so a writable directory lets a prompt-injected agent
-    # change what the operator's people see before they enter a password. A
-    # top-level DIRECTORY for the ``decisions`` reasons: the owner-only upload route
-    # in the gateway is the only writer, nothing in a sandbox reads it, an empty
-    # directory reads as "no asset", and a directory bind shows later uploads live.
-    "white_label",
     # Recorded consent to forward SSH_AUTH_SOCK into the sandbox. Same class as
     # ``aws_service_consent.json``: keeping the socket grants USE of the operator's
     # ssh-agent keys for the session, so a writable enable lets a prompt-injected
@@ -1033,6 +1028,15 @@ _CREW_READONLY_LEAVES: tuple[str, ...] = (
     # ``extra_writable_dirs`` carve-out (``sandbox_plan.writable_carveouts``), so
     # the other checkouts stay sealed while it runs.
     "app-sources",
+    # The channel host's state (``channel_host.boot.STATE_DIRNAME``): each bot's key
+    # file, the events cursors and each channel server's inbox, journal and log. A
+    # sandboxed writer could plant an event a server delivers after its next restart,
+    # move a cursor back or replace a key file. Read-only, not hidden: a bot's facade
+    # (``channel_host connect``) runs inside the sandbox and reads its own key file.
+    # Every writer (the gateway's host and auto events, the channel servers it starts)
+    # runs outside the sandbox. Pre-created and no-follow: the gateway creates it only
+    # once the preview runs, and a link at the name would leave the name replaceable.
+    "channel-host",
 )
 
 #: Crew-home leaves that MUST stay read-write for a sandboxed process. Every entry is
@@ -1313,9 +1317,6 @@ _CREW_CHILD_READABLE_LEAVES: tuple[str, ...] = (
     # Allowed hosts for the exfiltration check. Host names, not credentials; the
     # risk is a write, answered by the read-only seal.
     "redaction-allow",
-    # The Branding logo and favicon: public images, no credential. The risk is a
-    # write, answered by the read-only seal.
-    "white_label",
     # The steering files each chat switched off: resolved paths keyed by session key,
     # no credential and no consent. Unlike the withheld consent records it settles
     # nothing about the agent's own ceiling, and the gateway reads it outside the
@@ -1395,6 +1396,11 @@ _CREW_CHILD_READABLE_LEAVES: tuple[str, ...] = (
     # read-only seal. Off the read-gate floor, so the mask never covered it, and this
     # classification keeps what a child could already open.
     "connections-tool-aliases.json",
+    # The channel host's state. Each key file is a bearer capability, but the facade
+    # a bot's harness starts must read its own, as ``crew-oauth-bridge``'s tokens are
+    # read. Off the read-gate floor, so the mask never covered it, and this keeps what
+    # a child could already open.
+    "channel-host",
 )
 
 

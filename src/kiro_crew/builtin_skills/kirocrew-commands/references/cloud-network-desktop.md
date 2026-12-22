@@ -21,8 +21,8 @@ resolved by the `aws` CLI and never stored by Kiro Crew. All verbs accept
 | `kirocrew cloud connect` | Open the dashboard over an SSM tunnel |
 | `kirocrew cloud tunnel` | Open the dashboard SSM tunnel (standalone alias of connect) |
 | `kirocrew cloud connect --local-port N --no-browser` | Forward to a specific local port, no browser |
-| `kirocrew cloud login` | Sign kiro-cli in on the instance (fixes "not logged in" chat errors) |
-| `kirocrew cloud logout` | Sign kiro-cli out on the instance, to switch Kiro account |
+| `kirocrew cloud login` | Sign in to Kiro on the instance (fixes "not logged in" chat errors) |
+| `kirocrew cloud logout` | Sign out of Kiro on the instance, to switch Kiro account |
 | `kirocrew cloud stop` | Stop the instance (pause billing) |
 | `kirocrew cloud start` | Start a stopped instance |
 | `kirocrew cloud destroy` | Remove the instance and ALL its AWS resources |
@@ -43,24 +43,24 @@ reviewed; with no `--allow` the bundle carries the crew's persona and tools only
 | `kirocrew crew-bundle build --crew NAME --out DIR --allow PLAN` | Write the bundle into DIR from the signed plan (`build` is the default verb; `--allow` repeats); the last line is `SMC_BUNDLE_JSON=<report>` |
 | `kirocrew crew-bundle --help` | The builder's own options (`--source DIR` reads the crew from another crew home) |
 
-## Private Shared Crews (self-hosted server)
+## Kiro Crew Server (self-hosted server)
 
 Hosts your organization's Crews: people sign in with your own identity provider,
 Crews run in sandboxes you control, and owners share them with teammates. The
-server's home is `--home` (default `$KIROCREW_PRIVATE_CREWS_HOME`, else
-`~/.kiro/private-crews`). An operator command: it has no MCP twin.
+server's home is `--home` (default `$KIROCREW_SERVER_HOME`, else
+`~/.kiro/kirocrew-server`). An operator command: it has no MCP twin.
 
 | Command | Description |
 |---------|-------------|
-| `kirocrew private-crews` | Host your organization's Crews: sign-in, sandboxes and sharing (self-hosted) |
-| `kirocrew private-crews init --public-url URL --issuer URL --client-id ID` | Write a server config and create its signing key (`--dev` for a local trial with developer sign-in; `--force` replaces an existing config) |
-| `kirocrew private-crews serve` | Run the server in the foreground |
-| `kirocrew private-crews admin` | Administer the server from its own host |
-| `kirocrew private-crews admin registration-token [--label L] [--hours N]` | Print a one-time token that registers a runner, and the command to run with it |
-| `kirocrew private-crews admin promote EMAIL` | Make a member an admin by email (they must have signed in once) |
-| `kirocrew private-crews admin rotate-keys` | Make a new signing key; the old one stays published |
-| `kirocrew private-crews runner --server URL --token TOKEN` | Run a registered runner that starts Crews on this machine |
-| `kirocrew private-crews join` | Run a hosted Crew inside its sandbox (the sandbox's start command) |
+| `kirocrew server` | Run your organization's server: sign-in, and runner pools its desktop clients share (self-hosted) |
+| `kirocrew server init --public-url URL --issuer URL --client-id ID` | Write a server config (`--dev` for a local trial with developer sign-in; `--force` replaces an existing config) |
+| `kirocrew server serve` | Run the server in the foreground |
+| `kirocrew server admin` | Administer the server from its own host |
+| `kirocrew server admin setup-code` | Print the code that creates the first administrator |
+| `kirocrew server admin registration-token [--label L] [--hours N]` | Print a one-time token that registers a runner, and the command to run with it |
+| `kirocrew server admin promote EMAIL` | Make a member an admin by email (they must have signed in once) |
+| `kirocrew server runner --server URL --token TOKEN` | Run a registered runner that serves leases on this machine |
+| `kirocrew server scaler` | Set an ECS service's runner count from a runner pool's demand |
 
 ## Tailnet (Tailscale)
 

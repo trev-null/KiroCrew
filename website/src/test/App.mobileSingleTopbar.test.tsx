@@ -413,20 +413,22 @@ describe('phone chat page: one top bar', () => {
     expect(screen.queryByTestId('mobile-offline-strip')).toBeNull()
   })
 
-  it('stands down while a hosted Crew restarts, so it never covers the restart banner it would repeat', async () => {
+  it('announces not signed in, with no gateway or expiry claim, to a browser that never signed in', async () => {
     localStorage.setItem('mc-onboarded', '1')
-    const { store } = renderWithProviders(<App />, { route: '/settings' })
-    await screen.findByTestId('settings-page', undefined, LAZY_ROUTE_CHUNK)
-    // The strip hangs over the top 24px of the content column, exactly where
-    // the shell's restart banner sits: the banner says it, once.
-    act(() => { store.dispatch(sseDisconnected('restarting')) })
-    expect(screen.queryByTestId('mobile-offline-strip')).toBeNull()
-    expect(screen.getByTestId('crew-restart-banner')).toHaveAttribute('role', 'status')
-    // Any other drop keeps the strip.
-    await act(async () => { store.dispatch(sseConnected()) })
-    act(() => { store.dispatch(sseDisconnected()) })
-    expect(screen.getByTestId('mobile-offline-strip')).toBeInTheDocument()
-    await act(async () => { store.dispatch(sseConnected()) })
+    const { isAuthBannerShown } = await import('../api/client')
+    const { noteNotSignedIn } = await import('../api/signInState')
+    vi.mocked(isAuthBannerShown).mockReturnValue(true)
+    noteNotSignedIn(true)
+    try {
+      const { store } = renderWithProviders(<App />, { route: '/settings' })
+      await screen.findByTestId('settings-page', undefined, LAZY_ROUTE_CHUNK)
+      act(() => { store.dispatch(sseDisconnected()) })
+      const status = screen.getByTestId('mobile-offline-sr')
+      expect(status).toHaveTextContent(/not signed in/i)
+      expect(status.textContent).not.toMatch(/gateway|offline|expired/i)
+    } finally {
+      vi.mocked(isAuthBannerShown).mockReturnValue(false)
+    }
   })
 
   it('stays quiet while the socket is down for an expired session, which has its own banner', async () => {

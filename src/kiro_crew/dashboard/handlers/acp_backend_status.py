@@ -165,7 +165,7 @@ async def _deny_non_owner(
     )
 
 
-def _row(state: Any, selectable: set, hosted: "_Hosted | None" = None) -> Dict[str, Any]:
+def _row(state: Any, selectable: set) -> Dict[str, Any]:
     """One backend's wire row, from its install state and the selectable set.
 
     Shared by both verbs on purpose. The re-check returns the SAME shape the GET
@@ -180,16 +180,27 @@ def _row(state: Any, selectable: set, hosted: "_Hosted | None" = None) -> Dict[s
         card_payload,
         signs_in_separately,
     )
-    from kiro_crew.agent_sdk.backends import ACP_BACKENDS_INDEPENDENT_SETUP
+    from kiro_crew.agent_sdk.backends import (
+        ACP_BACKENDS_INDEPENDENT_SETUP,
+        FLOOR_DENIED_REFUSAL,
+        policy_denied_placeholder,
+    )
     from kiro_crew.agent_sdk.host_auth import sign_in_remedy
-    from kiro_crew.hosted_sign_in import remote_sign_in, server_name
 
+    policy_denied = policy_denied_placeholder(state.backend)
     return {
         # The config-file spelling, so a row id is exactly what the panel PATCHes
         # into ``agent.acp_backend`` (Kiro CLI is ``"kiro"``, never ``""``).
         "id": backend_to_stored(state.backend),
         "policy_id": state.policy_id,
         "selectable": state.backend in selectable,
+        # Apart from ``selectable``: a policy that denies every harness keeps the
+        # floor listed (so every reader gets an id) while its spawn refuses. Every
+        # setup surface reads this to show the refusal, never success.
+        # ``policy_refusal`` is the spawn's own sentence, rendered verbatim like
+        # ``sign_in_remedy``.
+        "policy_denied": policy_denied,
+        "policy_refusal": FLOOR_DENIED_REFUSAL if policy_denied else "",
         "independent_setup": state.backend in ACP_BACKENDS_INDEPENDENT_SETUP,
         "installed": state.installed,
         # Enforced here, not just by the probes: the contract makes this
@@ -221,12 +232,12 @@ def _row(state: Any, selectable: set, hosted: "_Hosted | None" = None) -> Dict[s
         # Apart from ``selectable``, which HIDES a row: a refused harness is shown
         # with its reason and a dead Use button.
         "sandbox_refusal": _sandbox_refusal(state.backend),
-        # ``sign_in_remedy`` is rendered VERBATIM by the panel and is
-        # deliberately untranslated. A per-harness sign-in string that went
-        # through i18n would be a per-harness edit to thirteen locale files
-        # by construction, and the harness that shipped selectable first is
-        # exactly the one nobody would remember to add -- so an untranslated
-        # remedy that is present beats a translated one that is missing.
+        # ``sign_in_remedy`` is a finished English sentence. The panel renders
+        # it as sent unless the catalog holds that exact English (its
+        # ``serverCopy.ts``). A per-harness sign-in string in i18n is a
+        # per-harness edit to thirteen locale files by construction, and a
+        # harness nobody adds rows for must still show its remedy -- so an
+        # untranslated remedy that is present beats a translated one that is missing.
         #
         # Two fields, because two are read. The panel renders the remedy and
         # branches on ``signs_in_separately``; the entitlement source's
@@ -238,42 +249,11 @@ def _row(state: Any, selectable: set, hosted: "_Hosted | None" = None) -> Dict[s
         },
         # The card. Every line is keyed by a machine id whose LABEL is the
         # panel's, phrased once per capability -- the opposite trade from
-        # ``sign_in_remedy`` above, and the reason it can be translated at
-        # all: a capability label is reused by every harness, so a new
+        # ``sign_in_remedy`` above, and the reason it is translated for every
+        # harness: a capability label is reused by every harness, so a new
         # harness costs no locale edit while a new LINE costs thirteen.
         **card_payload(state.backend),
-        # Only on a hosted Crew: whether a person can sign this harness in from
-        # their own browser here, and how (``kiro_crew.hosted_sign_in``).
-        **(
-            {}
-            if hosted is None
-            else {
-                "remote_sign_in": {
-                    **remote_sign_in(state.backend, hosted.host, terminal_on=hosted.terminal_on),
-                    "server_name": server_name(hosted.host, hosted.product_name),
-                }
-            }
-        ),
     }
-
-
-class _Hosted:
-    """What the rows of a hosted Crew are read against. Built off the loop."""
-
-    def __init__(self, host: Any, terminal_on: bool, product_name: str) -> None:
-        self.host = host
-        self.terminal_on = terminal_on
-        self.product_name = product_name
-
-
-def _hosted() -> "_Hosted | None":
-    """BLOCKING. ``None`` on a Crew no Private Shared Crews server hosts."""
-    from kiro_crew import hosted_sign_in
-
-    host = hosted_sign_in.hosting()
-    if host is None:
-        return None
-    return _Hosted(host, hosted_sign_in.terminal_on(), hosted_sign_in.product_name())
 
 
 def _sandbox_refusal(backend: str) -> str:
@@ -316,8 +296,7 @@ def _snapshot() -> List[Dict[str, Any]]:
     from kiro_crew.dashboard.handlers.core import _selectable_acp_backends
 
     selectable = set(_selectable_acp_backends())
-    hosted = _hosted()
-    return [_row(state, selectable, hosted) for state in probe_backends()]
+    return [_row(state, selectable) for state in probe_backends()]
 
 
 def _recheck(backend: str) -> Dict[str, Any]:
@@ -333,7 +312,7 @@ def _recheck(backend: str) -> Dict[str, Any]:
     from kiro_crew.dashboard.handlers.core import _selectable_acp_backends
 
     selectable = set(_selectable_acp_backends())
-    return _row(probe_backend(backend), selectable, _hosted())
+    return _row(probe_backend(backend), selectable)
 
 
 async def api_acp_backend_status(request: web.Request) -> web.Response:
@@ -342,12 +321,10 @@ async def api_acp_backend_status(request: web.Request) -> web.Response:
     if denial is not None:
         return denial
     backends = await asyncio.to_thread(_snapshot)
-    runs_on_kas, cli_runs_on_kas, crewmates = await asyncio.to_thread(_sign_in_fields)
+    runs_on_kas, crewmates = await asyncio.to_thread(_sign_in_fields)
     # ``kiro_selection_runs_on_kas``: the stored pick is Kiro CLI and sessions run it
-    # on KAS (``agent_sdk.backends.KIRO_SELECTION_BACKEND``). The panel offers the
-    # one-click save of KAS on it, so the setting says what runs.
-    # ``kiro_cli_runs_on_kas``: a Kiro CLI pick would run on KAS here, whatever is
-    # stored, so while KAS runs the panel offers no switch to Kiro CLI.
+    # on KAS (``agent_sdk.backends.KIRO_SELECTION_BACKEND``). The panel explains it
+    # and offers no save: the saved pick keeps the sandbox kiro-cli's sandbox gave it.
     # ``crewmate_harness``: what a Crew bot with no pin of its own runs on, and which
     # setting decided it (``crewmate_harness.inherited_harness_source``), plus the
     # Bots kept on KAS by their own settings and whether the Bots on KAS cannot
@@ -355,23 +332,14 @@ async def api_acp_backend_status(request: web.Request) -> web.Response:
     body: Dict[str, Any] = {
         "backends": backends,
         "kiro_selection_runs_on_kas": runs_on_kas,
-        "kiro_cli_runs_on_kas": cli_runs_on_kas,
     }
     if crewmates is not None:
         body["crewmate_harness"] = crewmates
-    # ``hosted``: present only on a Crew a Private Shared Crews server hosts. Names
-    # the host for "Not available on ..." and says whether this caller may sign the
-    # harness in (``hosted_sign_in.hosted_payload``).
-    hosted = await asyncio.to_thread(_hosted)
-    if hosted is not None:
-        from kiro_crew.hosted_sign_in import hosted_payload
-
-        body["hosted"] = hosted_payload(request, hosted.host, hosted.product_name)
     return web.json_response(body)
 
 
-def _sign_in_fields() -> Tuple[bool, bool, Dict[str, Any] | None]:
-    """BLOCKING: the reply's three fields that ask about the sign-in, from one read.
+def _sign_in_fields() -> Tuple[bool, Dict[str, Any] | None]:
+    """BLOCKING: the reply's two fields that ask about the sign-in, from one read.
 
     Each of them can read kiro-cli's sign-in store, and each read writes a
     synchronous SEL audit row; the dashboard polls this reply, so they share one
@@ -380,7 +348,7 @@ def _sign_in_fields() -> Tuple[bool, bool, Dict[str, Any] | None]:
     from kiro_crew.lts_sign_in import one_kiro_cli_store_read
 
     with one_kiro_cli_store_read():
-        return _kiro_selection_runs_on_kas(), _kiro_cli_runs_on_kas(), _crewmate_harness()
+        return _kiro_selection_runs_on_kas(), _crewmate_harness()
 
 
 def _crewmate_harness() -> Dict[str, Any] | None:
@@ -425,17 +393,6 @@ def _kiro_selection_runs_on_kas() -> bool:
         return kiro_selection_runs_on_kas()
     except Exception:
         logger.debug("could not read whether Kiro CLI runs on KAS", exc_info=True)
-        return False
-
-
-def _kiro_cli_runs_on_kas() -> bool:
-    """BLOCKING. ``False`` on any failure: the Kiro CLI row then offers its switch."""
-    try:
-        from kiro_crew.kiro_on_kas_notice import kiro_cli_runs_on_kas
-
-        return kiro_cli_runs_on_kas()
-    except Exception:
-        logger.debug("could not read whether a Kiro CLI pick would run on KAS", exc_info=True)
         return False
 
 

@@ -43,7 +43,6 @@ import { ThemeExperienceSettings } from './ThemeExperienceSettings'
 import { TaskRunnerSetting } from './TaskRunnerSetting'
 import { ThemeScheduleMethodSetting } from './ThemeScheduleMethodSetting'
 import { ChannelsSetting } from './ChannelsSetting'
-import { KeepBotsRosterOpenSetting } from './KeepBotsRosterOpenSetting'
 import ErrorNotice from '../../components/ErrorNotice'
 import { REMOTE_EDITORS } from '../../utils/remoteEditorUrl'
 import { useImeGuard } from '../../hooks/useImeGuard'
@@ -62,7 +61,6 @@ import { RadioChipGroup, radioChip } from '../../components/RadioChipGroup'
 import { LookPreview } from '../../components/LookPreview'
 import { canPickFolderNatively, hasNativeFolderPicker, pickFolderNatively } from '../../lib/electron'
 import { saveFailureText } from '../../api/apiError'
-import { ThemeLockedNotice, useThemeLocked } from '../../whiteLabel/ThemeLockedNotice'
 /**
  * Lightweight inline spinner (no modal / progress bar — matches the "status,
  * not ceremony" preference). Colors come from theme CSS vars via Tailwind
@@ -150,9 +148,6 @@ export function DisplayPanel({ basePath }: { basePath?: string } = {}) {
   const showThemeLoadError = installedThemeLoadFailed
   const isInstalledTheme = allThemes.find((t) => t.value === colorTheme)?.installed === true
   const editor = useThemeEditor()
-  // The organization fixed the theme (a hosted Crew's white label): the mode and
-  // theme pickers give way to a notice saying so.
-  const themeLocked = useThemeLocked()
   const { liquidGlass, setLiquidGlass } = useLiquidGlass()
   const { pref: contrast, active: contrastActive, setPref: setContrast } = useContrastPreference()
   // Nothing is paused when the stored pick already is the High Contrast theme.
@@ -662,7 +657,6 @@ export function DisplayPanel({ basePath }: { basePath?: string } = {}) {
       <>
       <SettingsSection title={i18nT('pages.settings.displayPanel.appearance')}>
         <SettingsCard>
-          {themeLocked ? <ThemeLockedNotice /> : (<>
           {/* The first-run "Pick your look" step's layout: the live preview
               beside the mode and Translucent panels, the theme chips below. */}
           <div className="flex flex-col gap-4 py-2 sm:flex-row sm:items-center">
@@ -746,7 +740,6 @@ export function DisplayPanel({ basePath }: { basePath?: string } = {}) {
               </div>
             </div>
           )}
-          </>)}
         </SettingsCard>
       </SettingsSection>
       <SettingsSection title={i18nT('pages.settings.displayPanel.zoom_font')}>
@@ -1060,7 +1053,6 @@ export function DisplayPanel({ basePath }: { basePath?: string } = {}) {
             checked={!discoverHidden}
             onChange={on => { if (on === discoverHidden) toggleAppNavHidden(BUILTIN_SURFACE_NAV.apps.navId) }}
           />
-          <KeepBotsRosterOpenSetting />
           <ChannelsSetting />
         </SettingsCard>
       </SettingsSection>

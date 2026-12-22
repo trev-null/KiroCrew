@@ -5,6 +5,7 @@
  */
 
 import { withDeadline } from '../../lib/withDeadline'
+import { asFrontRead } from '../readGate'
 import { isLookPreviewFrame } from '../../utils/lookPreview'
 import { lookPreviewSlotEnvironment } from '../../utils/lookPreviewFixtures'
 import type { ClientTransport } from './transport'
@@ -24,97 +25,6 @@ import type {
  *  it is unsettled, so a divergent bound here would only be a second number to
  *  explain. Rationale in the CR description. */
 export const SLASH_COMMANDS_TIMEOUT_MS = 15_000
-
-/** One runner of a pool: a saved Session Environment profile and its capacity. */
-export interface RunnerPoolRunner {
-  profile: string
-  capacity: number
-  weight: number
-  kind?: string
-  /** Live, from `GET /api/runners`: its provider, whether it is still saved, sessions on it. */
-  provider?: string
-  available?: boolean
-  load?: number
-}
-
-/** A runner pool shared by its members (everyone admitted when the list is empty). */
-export interface RunnerPool {
-  id: string
-  name: string
-  description: string
-  runners: RunnerPoolRunner[]
-  /** Most sessions one person may hold here at once; 0 is no cap. */
-  max_per_person: number
-  members: string[]
-  capacity?: number
-  load?: number
-}
-
-export type RunnerStrategy = 'first_free' | 'least_loaded' | 'round_robin' | 'weighted'
-
-/** One fallback rule of a runner profile. */
-export interface RunnerRule {
-  pool: string
-  strategy: RunnerStrategy
-  /** Pool utilisation, in percent, at which the next rule is tried instead. */
-  spill_at: number
-}
-
-export interface RunnerProfile {
-  id: string
-  name: string
-  description: string
-  /** "" for a shared profile, else the person it belongs to. */
-  owner: string
-  rules: RunnerRule[]
-  when_full: 'fail' | 'wait'
-  wait_secs: number
-  /** The caller authored it. */
-  mine?: boolean
-}
-
-/** One rule's outcome in a placement plan. */
-export interface RunnerPlanStep {
-  rule: number
-  pool: string
-  outcome: 'placed' | 'pool_missing' | 'not_member' | 'person_cap' | 'spill' | 'pool_full' | 'no_environment'
-  runner: string
-  load: number
-  capacity: number
-}
-
-export interface RunnerPlan {
-  placed: boolean
-  pool: string
-  runner: string
-  rule: number
-  steps: RunnerPlanStep[]
-}
-
-export interface RunnerLease {
-  session_key: string
-  pool: string
-  runner: string
-  person: string
-  profile: string
-  holders: number
-  acquired_at: number
-  host: string
-}
-
-/** What `GET /api/runners` answers; `{ enabled: false, off_reason }` while runner
- *  pools are off: `developer_flag` (Session Environments are off on the gateway)
- *  or `preview_off` (the Runner pools Feature Preview is off). */
-export interface RunnersOverview {
-  enabled: boolean
-  off_reason?: 'developer_flag' | 'preview_off' | null
-  person?: string
-  pools?: RunnerPool[]
-  profiles?: RunnerProfile[]
-  default_profile?: string
-  environments?: { id: string; provider: string }[]
-  leases?: RunnerLease[]
-}
 
 /** A session's turn time limit as `/api/chat/slots/{slot}/turn-timeout` reports it. */
 export interface SlotTurnTimeout {
@@ -154,7 +64,7 @@ export interface FollowDefaultCount {
   titles: string[]
 }
 
-export function createChatSlotSettingsEndpoints({ get, post, put, del, j, jfetch: fetch, jSlotEnvironment }: ClientTransport) {
+export function createChatSlotSettingsEndpoints({ get, post, put, j, jfetch: fetch, jSlotEnvironment }: ClientTransport) {
   const selection = {
     /** The configured backend's model list, or `backend`'s own (config spelling: `kiro`, `claude`, ...). */
     models: (backend?: string) =>
@@ -212,9 +122,10 @@ export function createChatSlotSettingsEndpoints({ get, post, put, del, j, jfetch
     // weakest initiator would otherwise decide whether the promise is bounded.
     /** `slot` adds what that chat's own session advertised (claude's project
      *  and user commands and skills). */
+    // Ahead of the background re-reads at the read gate: the `/` menu holds Enter until it lands.
     slashCommands: (signal?: AbortSignal, slot?: string) =>
-      withDeadline(SLASH_COMMANDS_TIMEOUT_MS, signal, s =>
-        fetch('/api/slash-commands' + (slot ? '?slot=' + encodeURIComponent(slot) : ''), { signal: s }).then(j)),
+      asFrontRead(() => withDeadline(SLASH_COMMANDS_TIMEOUT_MS, signal, s =>
+        fetch('/api/slash-commands' + (slot ? '?slot=' + encodeURIComponent(slot) : ''), { signal: s }).then(j))),
     /** `kind` names the namespace the user picked from. Omitted, the backend
      *  keeps its legacy name-first resolution; stated, a same-name template and
      *  member are told apart and an unresolvable choice is refused (409) rather
@@ -314,20 +225,8 @@ export function createChatSlotSettingsEndpoints({ get, post, put, del, j, jfetch
       put('/api/chat/slots/' + encodeURIComponent(slot) + '/environment/file', { path, content, ...(expected !== undefined ? { expected } : {}), ...(workdir !== undefined ? { workdir } : {}) }).then(j) as Promise<{ ok: boolean; path: string }>,
     /** Bind (or, with `null`, unbind) the slot's session to a profile. Applies at
      *  the session's next start; an idle runtime is reset so it cannot linger. */
-    setChatSlotEnvironment: (slot: string, profile: string | null) =>
-      put('/api/chat/slots/' + encodeURIComponent(slot) + '/environment', { profile }).then(j) as Promise<{ profile: string | null; applies: string }>,
-    /** Runner pools, the runner profiles the caller may use, live load and leases. */
-    runners: () => get('/api/runners').then(j) as Promise<RunnersOverview>,
-    /** Replace every runner pool (and, when given, the default runner profile). */
-    saveRunnerPools: (pools: RunnerPool[], defaultProfile?: string) =>
-      put('/api/runners/pools', { pools, ...(defaultProfile !== undefined ? { default_profile: defaultProfile } : {}) }).then(j) as Promise<RunnersOverview>,
-    /** Create or replace a runner profile; `shared` false keeps it the caller's own. */
-    saveRunnerProfile: (profile: Omit<RunnerProfile, 'owner' | 'mine'>, shared: boolean) =>
-      put('/api/runners/profiles/' + encodeURIComponent(profile.id), { ...profile, id: undefined, shared }).then(j) as Promise<RunnersOverview>,
-    deleteRunnerProfile: (id: string) =>
-      del('/api/runners/profiles/' + encodeURIComponent(id)).then(j) as Promise<RunnersOverview>,
-    /** Where the caller's next chat with a runner profile would start, rule by rule. */
-    runnerPlan: (profile: string) => post('/api/runners/plan', { profile }).then(j) as Promise<RunnerPlan>,
+    setChatSlotEnvironment: (slot: string, profile: string | null, folderSession?: string) =>
+      put('/api/chat/slots/' + encodeURIComponent(slot) + '/environment', { profile, ...(folderSession ? { folderSession } : {}) }).then(j) as Promise<{ profile: string | null; applies: string }>,
     chatSlotWorkspace: (slot: string, workspace: string) =>
       post('/api/chat/slots/' + encodeURIComponent(slot) + '/workspace', { workspace }).then(j),
     // Relaunch the slot's agent process in place (fresh agent spec, env, and MCP

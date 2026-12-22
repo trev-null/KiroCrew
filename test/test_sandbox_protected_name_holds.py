@@ -368,6 +368,17 @@ class TestLeafOnlyNamesHaveNoBetterHold:
             "~/.config/gcloud",
             "~/.config/gh",
             "~/.kiro/crew-auth-staging",
+            # The desktop app's data folder also holds the ``logs`` that ``kirocrew
+            # desktop`` reads, so only its ``Network`` cookie jar is held.
+            "~/.config/kirocrew-desktop/Network",
+            "~/.config/kirocrew-desktop-nightly/Network",
+            "~/.config/kirocrew-desktop-lts/Network",
+            "~/Library/Application Support/kirocrew-desktop/Network",
+            "~/Library/Application Support/kirocrew-desktop-nightly/Network",
+            "~/Library/Application Support/kirocrew-desktop-lts/Network",
+            "~/AppData/Roaming/kirocrew-desktop/Network",
+            "~/AppData/Roaming/kirocrew-desktop-nightly/Network",
+            "~/AppData/Roaming/kirocrew-desktop-lts/Network",
             # ``~/.kiro/settings`` holds kiro-cli's other settings, which it writes.
             "~/.kiro/settings/mcp.json",
             # ``~/.kiro`` also holds kiro-cli's agents, settings and state beside hooks.
@@ -460,7 +471,6 @@ class TestLeafOnlyNamesHaveNoBetterHold:
         "<crew>/decisions_consent.json": "standard",
         "<crew>/denied_commands.json": "standard",
         "<crew>/diag": "standard",
-        "<crew>/embedding": "standard",
         "<crew>/engines": "standard",
         "<crew>/extras": "standard",
         "<crew>/gateway_id": "standard",
@@ -529,7 +539,6 @@ class TestLeafOnlyNamesHaveNoBetterHold:
         "<crew>/vouched-executions": "standard",
         "<crew>/web-push": "standard",
         "<crew>/webhooks": "standard",
-        "<crew>/white_label": "standard",
         "<crew>/whatsapp": "standard",
         "<crew>/work": "standard",
         "<crew>/work-ledger": "standard",

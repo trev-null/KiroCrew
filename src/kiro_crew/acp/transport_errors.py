@@ -84,6 +84,7 @@ from kiro_crew.acp.runtime_models import (
 from kiro_crew.acp.structured_error_data import (
     CREDENTIALS_REFUSED_TEXT,
     OVERSIZE_REPLY_DATA,
+    SESSION_HOST_REFUSAL_DATA,
     _error_kind_from_frame,
     frame_is_unknown_session,
     frame_names_authentication_failure,
@@ -346,7 +347,13 @@ class AcpProcessDied(AcpError):  # noqa: N818
     An ambiguous death is never transient: a retry ladder that re-sends on a
     transient verdict would replay exactly the prompt that may have run, so the
     verdict is pinned False rather than left to the message's wording.
+
+    ``scope_start_refused`` is the client's twin of ``AcpRuntimeDead``'s: the
+    process exited during scope admission while the user manager was not up
+    (``acp.user_manager_exit``). Set only by the client's ``_admit_scope``.
     """
+
+    scope_start_refused = False
 
     def __init__(self, *args: object, ambiguous_delivery: bool = False, **kwargs: object) -> None:
         # Forward transient/code to AcpError so AcpRegistrationRateLimited (which
@@ -958,7 +965,10 @@ def _format_acp_error_worded(
     being raised to the dashboard / Slack / CLI surfaces.
     """
     worded = True
-    if isinstance(error, dict) and error.get("data") == OVERSIZE_REPLY_DATA:
+    if isinstance(error, dict) and error.get("data") in (
+        OVERSIZE_REPLY_DATA,
+        SESSION_HOST_REFUSAL_DATA,
+    ):
         formatted = str(error.get("message", "") or "")  # wire can send it: redact below
     elif isinstance(error, dict):
         data = provider_data_text(error)  # a structured `data` reads its prose from `message`
