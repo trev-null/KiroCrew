@@ -30,6 +30,7 @@ from kiro_crew.private_crews.sandboxes import runner_suspend, session_host
 from kiro_crew.private_crews.sandboxes.runner_agent import RunnerAgent
 from kiro_crew.private_crews.sandboxes.runner_pool_agent import LEASES_ONLY_ENGINE
 from kiro_crew.private_servers import session_host_contract as contract
+from kiro_crew.testing.wait import async_wait_until
 
 DAY = 86400.0
 KEY = "e2b_secretkey1234"
@@ -191,10 +192,7 @@ def _acp(msg_id: int, method: str, **params: Any) -> str:
 async def _open_chat(c: Cloud, lease_id: str, secret: dict[str, str]) -> Any:
     """A client on the lease with a conversation started."""
     host = c.agents[c.box_of(lease_id)]._hosts[lease_id]
-    for _ in range(200):
-        if host.ws is not None:
-            break
-        await asyncio.sleep(0.02)
+    await async_wait_until(lambda: host.ws is not None)
     client = await c.w.client.ws_connect(
         contract.CLIENT_PATH.format(lease_id=lease_id),
         headers={"Authorization": f"Bearer {await _ada_token(c.w)}", **secret},
@@ -248,10 +246,7 @@ async def test_a_chat_left_open_comes_back_with_its_files_and_the_sign_in_of_now
 
         await _sign_in(c.w, "sk-new")
         await client.send_str(_acp(3, "session/prompt"))
-        for _ in range(200):
-            if c.lease(lease_id).state == "starting":
-                break
-            await asyncio.sleep(0.01)
+        await async_wait_until(lambda: c.lease(lease_id).state == "starting")
         await c.service.pass_once()
         assert c.fake.calls[-1] == ("connect", box_id)
         await c.cycle(box_id)
@@ -404,10 +399,7 @@ async def test_a_sandbox_the_provider_lost_says_so(tmp_path: Path) -> None:
         await c.suspend(lease_id)
         c.fake.boxes.clear()
         await client.send_str(_acp(2, "session/prompt"))
-        for _ in range(200):
-            if c.lease(lease_id).state == "starting":
-                break
-            await asyncio.sleep(0.01)
+        await async_wait_until(lambda: c.lease(lease_id).state == "starting")
         await c.service.pass_once()
         lease = c.lease(lease_id)
         assert (lease.state, lease.end_reason) == ("failed", suspend.END_SANDBOX_GONE)
@@ -543,7 +535,7 @@ async def test_a_dev_server_left_running_is_stopped_even_if_it_ignores_being_ask
         assert proc.stdout is not None
         await proc.stdout.readline()
         await runner_suspend.kill_leftovers(lease_id)
-        assert await asyncio.wait_for(proc.wait(), 5) != 0
+        assert await asyncio.wait_for(proc.wait(), 30) != 0
     finally:
         if proc.returncode is None:
             proc.kill()

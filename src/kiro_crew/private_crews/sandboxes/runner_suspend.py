@@ -52,19 +52,27 @@ async def kill_leftovers(lease_id: str) -> None:
     sign-in, so the sandbox is not to be suspended with it.
     """
     from kiro_crew import platform_compat
+    from kiro_crew.runtime_ownership import authorize_runtime_kill
 
     if sys.platform != "linux":
         return
     loop = asyncio.get_running_loop()
     started = loop.time()
+    sent: set[tuple[int, int]] = set()
     while pids := await asyncio.to_thread(leftovers, lease_id):
         waited = loop.time() - started
         if waited > _KILL_WAIT_SECONDS:
             raise SandboxError(f"{len(pids)} of the chat's processes would not stop")
         sig = signal.SIGTERM if waited < _KILL_WAIT_SECONDS / 2 else platform_compat.SIGKILL
         for pid in pids:
-            with contextlib.suppress(OSError):
-                platform_compat.kill_process_tree(pid, sig)
+            if (pid, sig) in sent:
+                continue
+            sent.add((pid, sig))
+            if authorize_runtime_kill(
+                pid, reason="its sandbox is being suspended", caller="runner_suspend"
+            ):
+                with contextlib.suppress(OSError):
+                    await asyncio.to_thread(platform_compat.kill_process_tree, pid, sig)
         await asyncio.sleep(0.1)
 
 
