@@ -35,7 +35,9 @@ CREATE INDEX IF NOT EXISTS lease_suspensions_pool ON lease_suspensions (pool_id)
 
 #: The runner was asked to stop the lease's agents.
 QUIETING = "quieting"
-#: They stopped: the provider is asked to pause the sandbox.
+#: They stopped: the runner saves a snapshot of the lease's folder.
+COPYING = "copying"
+#: Saved, or not to be: the provider is asked to pause the sandbox.
 PAUSING = "pausing"
 #: Paused at the provider, its lease parked.
 SUSPENDED = "suspended"
@@ -46,7 +48,7 @@ WAKING = "waking"
 #: The lease runs again.
 AWAKE = "awake"
 #: Steps in which the sandbox is not an ordinary running one.
-SUSPENSION_BUSY = (QUIETING, PAUSING, SUSPENDED, RESUMING, WAKING)
+SUSPENSION_BUSY = (QUIETING, COPYING, PAUSING, SUSPENDED, RESUMING, WAKING)
 
 
 @dataclass(frozen=True)
@@ -134,8 +136,8 @@ class SuspensionRecords:
         """Note that a lease still being suspended is wanted back."""
         return (
             self._run(
-                "UPDATE lease_suspensions SET wanted = 1 WHERE lease_id = ? AND state IN (?, ?)",
-                (lease_id, QUIETING, PAUSING),
+                "UPDATE lease_suspensions SET wanted = 1 WHERE lease_id = ? AND state IN (?, ?, ?)",
+                (lease_id, QUIETING, COPYING, PAUSING),
             )
             > 0
         )
@@ -159,6 +161,7 @@ class SuspensionRecords:
 
 __all__ = [
     "AWAKE",
+    "COPYING",
     "PAUSING",
     "QUIETING",
     "RESUMING",

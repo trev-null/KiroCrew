@@ -22,7 +22,7 @@ const POOL = {
 
 const SAVED: PoolCloud = {
   provider: 'e2b', template: 'kirocrew-runner', api_url: 'https://api.e2b.app', sandbox_domain: '', connect_to: '',
-  cpu_count: 0, memory_mb: 0, max_lifetime_minutes: 60, suspend_days: 3, suspend_per_person: 3, enabled: true, key_set: true, key_hint: '…1234',
+  cpu_count: 0, memory_mb: 0, max_lifetime_minutes: 60, suspend_days: 3, suspend_per_person: 3, snapshot_days: 14, enabled: true, key_set: true, key_hint: '…1234',
   updated_at: NOW,
   status: {
     checked_at: NOW, error: null, running: 1, booting: 0, wanted: 1, suspended: 2, started: 2, stopped: 1,
@@ -120,9 +120,11 @@ describe('a pool\'s cloud sandboxes', () => {
     fireEvent.click(screen.getByTestId('pool-cloud-edit'))
     fireEvent.change(screen.getByLabelText('Keep idle chats (days)'), { target: { value: '0' } })
     fireEvent.change(screen.getByLabelText('Kept chats per person'), { target: { value: '5' } })
+    expect(screen.getByLabelText('Then keep their files (days)')).toHaveValue(14)
+    fireEvent.change(screen.getByLabelText('Then keep their files (days)'), { target: { value: '30' } })
     fireEvent.click(screen.getByTestId('pool-cloud-save'))
     await waitFor(() => expect(sent).not.toBeNull())
-    expect(sent).toMatchObject({ suspend_days: 0, suspend_per_person: 5 })
+    expect(sent).toMatchObject({ suspend_days: 0, suspend_per_person: 5, snapshot_days: 30 })
   })
 
   it('sends a self-hosted service\'s domain and loopback pin', async () => {

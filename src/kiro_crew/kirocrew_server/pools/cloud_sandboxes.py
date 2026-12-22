@@ -14,6 +14,7 @@ Agent security is the point of the defaults here:
   and the next pass kills the sandbox: no workspace, token or process outlives
   the lease that made it. A chat whose hold ran out is suspended with its sandbox
   for up to ``suspend_days`` first (:mod:`.suspend`), and only it comes back there.
+  Its files outlive the sandbox as an encrypted snapshot (``snapshot_days``).
 * **A dead man's switch.** A sandbox is created with a short provider timeout
   (:data:`KEEPALIVE_SECONDS`) that each pass extends while it is wanted, so a
   server that stops leaves nothing running past that timeout.
@@ -65,6 +66,9 @@ MAX_SUSPEND_DAYS = 30
 #: Suspended sandboxes one person keeps in a pool; the oldest is purged for another.
 DEFAULT_SUSPEND_PER_PERSON = 3
 MAX_SUSPEND_PER_PERSON = 20
+#: How long an idle chat's snapshot is kept once its sandbox is gone; 0 saves none.
+DEFAULT_SNAPSHOT_DAYS = 14
+MAX_SNAPSHOT_DAYS = 365
 MAX_CPU = 64
 MAX_MEMORY_MB = 256 * 1024
 #: The prefix of the enrollment token a sandbox gets; its name is this and the sandbox id.
@@ -144,6 +148,7 @@ class CloudSettings:
     max_lifetime_minutes: int = DEFAULT_LIFETIME_MINUTES
     suspend_days: int = DEFAULT_SUSPEND_DAYS
     suspend_per_person: int = DEFAULT_SUSPEND_PER_PERSON
+    snapshot_days: int = DEFAULT_SNAPSHOT_DAYS
 
     @property
     def domain(self) -> str:
@@ -184,6 +189,7 @@ class CloudSettings:
             "max_lifetime_minutes": self.max_lifetime_minutes,
             "suspend_days": self.suspend_days,
             "suspend_per_person": self.suspend_per_person,
+            "snapshot_days": self.snapshot_days,
         }
 
 
@@ -294,6 +300,7 @@ def parse_settings(raw: Mapping[str, Any]) -> CloudSettings:
         suspend_per_person=_whole(
             raw, "suspend_per_person", DEFAULT_SUSPEND_PER_PERSON, 1, MAX_SUSPEND_PER_PERSON
         ),
+        snapshot_days=_whole(raw, "snapshot_days", DEFAULT_SNAPSHOT_DAYS, 0, MAX_SNAPSHOT_DAYS),
     )
 
 

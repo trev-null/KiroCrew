@@ -327,9 +327,11 @@ export interface PoolCloud {
   cpu_count: number
   memory_mb: number
   max_lifetime_minutes: number
-  /** Days an idle chat's sandbox stays suspended; 0 ends it instead. */
+  /** Days an idle chat's sandbox stays suspended; 0 suspends none. */
   suspend_days: number
   suspend_per_person: number
+  /** Days its snapshot is kept once the sandbox is gone; 0 saves none. */
+  snapshot_days: number
   enabled: boolean
   key_set: boolean
   key_hint: string | null
@@ -355,6 +357,7 @@ export interface PoolCloudChange {
   max_lifetime_minutes?: number
   suspend_days?: number
   suspend_per_person?: number
+  snapshot_days?: number
   enabled?: boolean
   /** Write-only; left out keeps the saved key. */
   api_key?: string
