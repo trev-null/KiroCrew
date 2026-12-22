@@ -4,7 +4,7 @@
  * signed in here with runner pools on, so a computer with no server shows no
  * dead entry. A thing already shared says so: "Shared…".
  */
-import { Share2, Users } from 'lucide-react'
+import { Share2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { openShareDialog, useSharing, type ShareTarget } from './ShareDialog'
 
@@ -18,7 +18,7 @@ export default function ShareMenuItem({ Item, target, testId }: { Item: ErrorNot
   return (
     <Item onSelect={() => openShareDialog(target)}>
       <span className="contents" data-testid={testId}>
-        {shared ? <Users size={13} /> : <Share2 size={13} />} {shared ? t('components.share.menu_shared') : t('components.share.menu')}
+        <Share2 size={13} /> {shared ? t('components.share.menu_shared') : t('components.share.menu')}
       </span>
     </Item>
   )

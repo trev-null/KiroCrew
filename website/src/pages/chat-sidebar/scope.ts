@@ -21,7 +21,6 @@ import type { useConductorLane } from './conductor'
 import type { useFolderChatCreate, useSessionCreate } from './create'
 import type { useFolderDropOps, useNativeSessionDrag, useSidebarDragHandlers, useSidebarMoveUndo } from './dnd/useSidebarDrag'
 import type { useSessionFilterState, useSessionStatusFilters } from './filters'
-import type { useTeammateChats } from '../../components/TeammateChats'
 import type { useFolderFilterReveal, useFolderFilterRows, useFolderMutations, useFolderSort, useFolderTree, useFolderVisibility, useRootFolderLanes, useUnfiledAboveFolders } from './folders'
 import type { useHistoryPane } from './history'
 import type { useHoverHold } from './hoverHold'
@@ -38,6 +37,7 @@ import type { useSearchMatches } from './search'
 import type { SearchScope } from './searchScope'
 import type { useSessionCleanup } from './sessionCleanup'
 import type { SessionSortError } from './sessionSort'
+import type { useSharedRows } from './sharedRows'
 import type { useSessionSources } from './sessionSources'
 import type { useStaleCollapse } from './stale'
 import type { useHoldPinnedHeaderOnCollapse } from './stickyCollapse'
@@ -487,8 +487,8 @@ export interface SidebarScope {
   // From `useFolderVisibility`
   slotFolders: ReturnType<typeof useFolderVisibility>['slotFolders']
   foldersWithActiveSubtree: ReturnType<typeof useFolderVisibility>['foldersWithActiveSubtree']
-  /** Chats other people started in the folders shared from here, by folder id. */
-  teammateChats: ReturnType<typeof useTeammateChats>
+  /** What is shared through a server: other people's folders, and which of yours are. */
+  shared: ReturnType<typeof useSharedRows>
   isFolderHidden: ReturnType<typeof useFolderVisibility>['isFolderHidden']
   pinnedFolderSubtree: ReturnType<typeof useFolderVisibility>['pinnedFolderSubtree']
   pinnedFolderAncestors: ReturnType<typeof useFolderVisibility>['pinnedFolderAncestors']

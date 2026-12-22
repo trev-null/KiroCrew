@@ -8805,16 +8805,13 @@
       "signed_in_as_who": "Sesión iniciada como {{who}}",
       "harness_heading": "Inicios de sesión para chats en {{name}}",
       "harness_kept_hint": "{{name}} …{{hint}}",
-      "folders_no_sessions": "Aún no hay chats en esta carpeta.",
-      "folders_session_last": "{{name}} · {{when}}",
       "folders_session_started": "Iniciado por {{name}}",
       "harness_none": "Todavía no hay nada configurado en este equipo.",
       "harness_set_up": "Configurar en Agent Harness",
       "share_sign_ins": "Compartir mis inicios de sesión de agente",
       "harness_sync": "Sincronizar",
       "harness_not_shared": "No compartido",
-      "share_notice": "Al conectar todavía no se comparte nada. Si activas el uso compartido, tus inicios de sesión de agente de Agent Harness (claves de API y tokens de cuenta) se envían a {{name}}, para que los chats en sus runners inicien sesión como tú.",
-      "folders_new_chat_in": "Nuevo chat en {{name}}"
+      "share_notice": "Al conectar todavía no se comparte nada. Si activas el uso compartido, tus inicios de sesión de agente de Agent Harness (claves de API y tokens de cuenta) se envían a {{name}}, para que los chats en sus runners inicien sesión como tú."
     },
     "privateServerDesktopRunner": {
       "label": "Ejecutar mi trabajo en este equipo",
@@ -8848,7 +8845,7 @@
       "stop_body_session": "Se elimina del servidor para todas las personas con quienes se comparte. Tu chat aquí se mantiene.",
       "menu": "Compartir…",
       "menu_shared": "Compartido…",
-      "shared_with_you": "Compartido contigo",
+      "shared": "Compartido",
       "no_runners": "Este servidor aún no tiene runners donde compartir.",
       "suggestions": "Personas para añadir",
       "add_email": "Añadir {{email}}"

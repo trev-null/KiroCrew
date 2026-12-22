@@ -36,7 +36,7 @@ import type { LaneRows } from './laneRows'
 import type { SidebarScope } from './scope'
 import { KindSectionHeader, sectionHeaders, sectionRankOf, sectionRows } from './kindSections'
 import OfflineMenuReason from '../../components/OfflineMenuReason'
-import { TeammateChatRows } from '../../components/TeammateChats'
+import SharedMark from '../../components/SharedMark'
 import ShareMenuItem from '../../components/ShareMenuItem'
 import { offlineMenuRow, offlineProps } from '../../utils/offline'
 
@@ -52,11 +52,7 @@ export function createFolderBlocks(shell: SidebarScope & LaneRows) {
     searchRanked, setEditName, setEditScope, setEditingId, setFolderCleanupRoot, setFolderCloseAllRoot, setFolderCreateError, setFolderModal, setFolderOfflineNotice, sidebarRows,
     slotFilter, slotFolders, splitStale, staleExpanded, startsAutomaticSection, suppressMenuRestore, kindSections,
     toggleCollapse, toggleFolderFilter, toggleReveal, unreadSet, updateFolderMutation,
-    conductorExpanded, subagentApprovalCounts, searchScope, teammateChats } = shell
-  /** The chats other people started in *folder*, which is shared from here. They
-   *  are not sessions of this gateway, so a filter has nothing to match on them
-   *  and a narrowed list leaves them out. */
-  const teammateChatsIn = (folder: ChatFolder) => (listNarrowed ? undefined : teammateChats.get(folder.id))
+    conductorExpanded, subagentApprovalCounts, searchScope, shared } = shell
   /** The signals a folded crew's line reads: the same ones each worker's own row
    *  renders from, so the line and the rows it stands for agree. */
   /** Whether the person's menu on *folder* is its Delete-only menu: an empty
@@ -441,7 +437,7 @@ export function createFolderBlocks(shell: SidebarScope & LaneRows) {
     // With "Include Subfolder Contents in Folder Counts" on, each drawable
     // subfolder's total is added in, by the same two predicates, so the number
     // is the sum of the numbers on the rows under it.
-    const chatsIn = (f: ChatFolder) => sidebarRows.folderTree.rowsIn(f.id).length + (teammateChatsIn(f)?.sessions.length ?? 0)
+    const chatsIn = (f: ChatFolder) => sidebarRows.folderTree.rowsIn(f.id).length
     const count = countSubfolderContents
       ? countWithSubfolders(folder, drawableChildFolders, chatsIn)
       : chatsIn(folder) + childFolders.length
@@ -646,6 +642,7 @@ export function createFolderBlocks(shell: SidebarScope & LaneRows) {
                 <span className="shrink-0 opacity-80" aria-hidden><ChannelBrandIcon channel={folder.channel} size={11} /></span>
               )}
               {folder.project_dir && <span className="text-[10px] text-accent/60 shrink-0" title={folder.project_dir}><Link2 size={9} /></span>}
+              {shared.sharedLocalFolders.has(folder.id) && <SharedMark testId={`folder-shared-${folder.id}`} />}
               {/* The folder pin, on the folder header only: the rows under it carry
                *  no pin glyph, because they are not pinned -- the folder is. Same
                *  colour and size as a pinned session row's glyph, so the two pins
@@ -1025,8 +1022,6 @@ export function createFolderBlocks(shell: SidebarScope & LaneRows) {
       const workerNodes = crew ? crewWorkerNodes(s, treeChildScope, treeChildContainer) : null
       if (workerNodes) childNodes.push(workerNodes)
     })
-    const fromTeammates = teammateChatsIn(folder)
-    if (fromTeammates) childNodes.push(<TeammateChatRows key={`teammate-chats-${folder.id}`} folderId={folder.id} chats={fromTeammates} />)
     if (!searchRanked && staleExpanded.has(folder.id)
       && staleChildSlots.length > 0 && freshChildSlots.length > 0
       && pinned.has(freshChildSlots[freshChildSlots.length - 1].key)) {

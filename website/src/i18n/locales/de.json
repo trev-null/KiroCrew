@@ -8644,16 +8644,13 @@
       "signed_in_as_who": "Angemeldet als {{who}}",
       "harness_heading": "Anmeldungen für Chats auf {{name}}",
       "harness_kept_hint": "{{name}} …{{hint}}",
-      "folders_no_sessions": "Noch keine Chats in diesem Ordner.",
-      "folders_session_last": "{{name}} · {{when}}",
       "folders_session_started": "Gestartet von {{name}}",
       "harness_none": "Auf diesem Computer ist noch nichts eingerichtet.",
       "harness_set_up": "In Agent Harness einrichten",
       "share_sign_ins": "Meine Agent-Anmeldungen teilen",
       "harness_sync": "Synchronisieren",
       "harness_not_shared": "Nicht geteilt",
-      "share_notice": "Beim Verbinden wird noch nichts geteilt. Wenn du das Teilen einschaltest, werden deine Agent-Anmeldungen aus Agent Harness (API-Schlüssel und Konto-Tokens) an {{name}} gesendet, damit Chats auf seinen Runnern als du angemeldet sind.",
-      "folders_new_chat_in": "Neuer Chat in {{name}}"
+      "share_notice": "Beim Verbinden wird noch nichts geteilt. Wenn du das Teilen einschaltest, werden deine Agent-Anmeldungen aus Agent Harness (API-Schlüssel und Konto-Tokens) an {{name}} gesendet, damit Chats auf seinen Runnern als du angemeldet sind."
     },
     "privateServerDesktopRunner": {
       "label": "Meine Arbeit auf diesem Computer ausführen",
@@ -8687,7 +8684,7 @@
       "stop_body_session": "Sie wird für alle, mit denen sie geteilt wurde, vom Server entfernt. Dein Chat hier bleibt.",
       "menu": "Teilen…",
       "menu_shared": "Geteilt…",
-      "shared_with_you": "Mit dir geteilt",
+      "shared": "Geteilt",
       "no_runners": "Dieser Server hat noch keine Runner, auf denen geteilt werden kann.",
       "suggestions": "Personen zum Hinzufügen",
       "add_email": "{{email}} hinzufügen"

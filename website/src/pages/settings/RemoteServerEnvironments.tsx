@@ -15,7 +15,7 @@
  * again and Connect a server all open in the page (`ConnectPrivateServerDialog`
  * inline), never over it. Sharing is not here: a folder or a chat is shared from
  * its own right-click Share (`ShareDialog`), and folders others shared show in
- * the sidebar's Shared with you (`SharedWithYou`).
+ * the sidebar's sessions list (`chat-sidebar/sharedRows`).
  */
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'

@@ -9,13 +9,16 @@ Spec: ``docs/system-specs/modules/private-crews.md``, "Shared folders".
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from typing import Any
+from unittest.mock import MagicMock
 
 import pytest
 from private_crews_helpers import Browser
 from private_crews_pool_helpers import LINUX, World, enroll_token, pool_of, world
 
+from kiro_crew.dashboard.handlers import private_server_share
 from kiro_crew.private_servers import folder_client, mirror, runner_session, shares, sharing
 from kiro_crew.private_servers import store as server_store
 from kiro_crew.private_servers.store import Connection
@@ -325,3 +328,40 @@ async def test_the_owner_sees_the_chats_others_start_in_a_folder_they_share(
 
         monkeypatch.setattr(folder_client, "list_folders", refuse)
         assert await sharing.teammate_chats([]) == {}
+
+
+@pytest.mark.asyncio
+async def test_the_shares_read_names_the_session_each_chat_talks_in(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def allowed(_request: Any, _operation: str) -> None:
+        return None
+
+    monkeypatch.setattr(private_server_share, "_gate", allowed)
+    monkeypatch.setattr(shares, "path", lambda: tmp_path / "shares.json")
+    monkeypatch.setattr(server_store, "servers", lambda: [{"id": SERVER}])
+    monkeypatch.setattr(server_store, "connection", lambda _id: Connection("t", "", "Ada", ""))
+    shares.link_folder("local-1", SERVER, "f-" + "a" * 16)
+    shares.link_session("own-chat", SERVER, "f-" + "b" * 16, "fs-" + "b" * 16, own=True)
+    shares.join_session("opened-chat", SERVER, "f-" + "c" * 16, "fs-" + "c" * 16)
+
+    async def read() -> dict[str, Any]:
+        resp = await private_server_share.api_shares_get(MagicMock())
+        return json.loads(resp.text or "")
+
+    monkeypatch.setattr(private_server_share, "_enabled", lambda: True)
+    assert await read() == {
+        "enabled": True,
+        "folders": ["local-1"],
+        "sessions": ["own-chat"],
+        "joined": {
+            "own-chat": {"server": SERVER, "folder": "f-" + "b" * 16, "session": "fs-" + "b" * 16},
+            "opened-chat": {
+                "server": SERVER,
+                "folder": "f-" + "c" * 16,
+                "session": "fs-" + "c" * 16,
+            },
+        },
+    }
+    monkeypatch.setattr(private_server_share, "_enabled", lambda: False)
+    assert await read() == {"enabled": False, "folders": [], "sessions": [], "joined": {}}

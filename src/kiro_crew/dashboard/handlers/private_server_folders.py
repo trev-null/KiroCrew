@@ -2,7 +2,7 @@
 
 A shared folder lives on the server's runner pool and is shared with people and
 groups there (``private_crews.api_folders``); these routes are how the sidebar's
-Shared with you lists the folders shared with the person and a folder's
+The sidebar lists the folders shared with the person and a folder's
 sessions, so they can open one (a chat bound to it with ``PUT
 /api/chat/slots/{slot}/environment`` naming the folder and ``folderSession``).
 Making, sharing and deleting one is the right-click Share of a sidebar folder or

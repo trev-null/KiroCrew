@@ -4,8 +4,10 @@ The right-click Share of a folder or a chat (``ShareDialog.tsx``) talks to these
 routes; the flow itself is :mod:`kiro_crew.private_servers.sharing`:
 
 * ``GET /api/private-servers/shares``: whether sharing can work here (runner
-  pools on and a server signed in), and which folders and chats are shared
-  (``{"enabled", "folders", "sessions"}``), for the menus' Share entry.
+  pools on and a server signed in), which folders and chats are shared, and the
+  server session each chat here talks in (``{"enabled", "folders", "sessions",
+  "joined": {slot: {server, folder, session}}}``), for the menus' Share entry and
+  the sidebar's shared marks.
 * ``GET /api/private-servers/shares/one?kind=folder|session&id=<id>``: who it is
   shared with, or ``{"share": null}``.
 * ``PUT /api/private-servers/shares/one`` ``{"kind", "id", "serverId", "people"}``:
@@ -117,13 +119,17 @@ async def api_shares_get(request: web.Request) -> web.Response:
         return any(store.connection(row["id"]) is not None for row in store.servers())
 
     if not _enabled() or not await asyncio.to_thread(signed_in):
-        return _ok({"enabled": False, "folders": [], "sessions": []})
+        return _ok({"enabled": False, "folders": [], "sessions": [], "joined": {}})
     links = await asyncio.to_thread(shares.links)
     return _ok(
         {
             "enabled": True,
             "folders": sorted(links["folders"]),
             "sessions": sorted(k for k, v in links["sessions"].items() if v.get("own")),
+            "joined": {
+                key: {name: link[name] for name in ("server", "folder", "session")}
+                for key, link in links["sessions"].items()
+            },
         }
     )
 

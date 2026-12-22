@@ -8483,16 +8483,13 @@
       "signed_in_as_who": "已以 {{who}} 身份登录",
       "harness_heading": "{{name}} 上聊天的登录",
       "harness_kept_hint": "{{name}} …{{hint}}",
-      "folders_no_sessions": "此文件夹中还没有对话。",
-      "folders_session_last": "{{name}} · {{when}}",
       "folders_session_started": "由 {{name}} 发起",
       "harness_none": "这台电脑上还没有设置任何内容。",
       "harness_set_up": "在 Agent Harness 中设置",
       "share_sign_ins": "共享我的智能体登录",
       "harness_sync": "同步",
       "harness_not_shared": "未共享",
-      "share_notice": "仅连接不会共享任何内容。开启共享后，你在 Agent Harness 里设置的智能体登录凭据（API 密钥和账户令牌）会发送到 {{name}}；其运行器上的聊天将以你的身份登录。",
-      "folders_new_chat_in": "在 {{name}} 中新建聊天"
+      "share_notice": "仅连接不会共享任何内容。开启共享后，你在 Agent Harness 里设置的智能体登录凭据（API 密钥和账户令牌）会发送到 {{name}}；其运行器上的聊天将以你的身份登录。"
     },
     "privateServerDesktopRunner": {
       "label": "在这台电脑上运行我的工作",
@@ -8526,7 +8523,7 @@
       "stop_body_session": "它将从服务器上移除，所有共享对象都将无法访问。你在这里的聊天会保留。",
       "menu": "共享…",
       "menu_shared": "已共享…",
-      "shared_with_you": "与你共享",
+      "shared": "已共享",
       "no_runners": "此服务器还没有可用于共享的运行器。",
       "suggestions": "要添加的人员",
       "add_email": "添加 {{email}}"

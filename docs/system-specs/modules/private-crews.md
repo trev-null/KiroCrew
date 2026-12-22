@@ -972,11 +972,18 @@ A member whose status is not `active` can do neither.
   or temporary chat is never shared or posted. Changing who replaces the
   server's list; Stop sharing deletes the shared folder there and the links
   here. Disconnecting a server drops its links.
-- **On the client: shared with you.** The sidebar's Shared with you
-  (`components/SharedWithYou.tsx`, the `/api/private-servers/{server}/folders`
-  proxy in `dashboard/handlers/private_server_folders.py`) lists the
-  sessions others shared with the person, each opened with a click, then the
-  folders, each unfolding to its sessions. The composer's environment picker lists
+- **On the client: what others shared, in the sessions list.** There is no
+  separate section. `pages/chat-sidebar/sharedRows.ts` (over the
+  `/api/private-servers/{server}/folders` proxy in
+  `dashboard/handlers/private_server_folders.py`) lists a session someone shared
+  as an ordinary row, sorted, dated, filtered and searched with the rest in every
+  lane, with who started it where a row names its agent. A folder someone shared
+  is a folder in the folders view after the person's own
+  (`sharedFolderBlocks.tsx`): its owner's name, its sessions, the chats opened
+  from it, and a new chat button; it has no menu, takes no drop, and hides while
+  a narrowed list matches nothing in it. A session a chat open here is already in
+  is not listed twice (`joined` in `GET /api/private-servers/shares`, the server
+  session each chat here talks in). The composer's environment picker lists
   a shared session only for a chat already in it, since no new chat starts there.
   Opening a session starts a chat whose session environment is the folder (provider `private_server_folder`
   in `coder/session_launch.CHOICE_PROVIDERS`, `private_servers.folder_choices`),
@@ -999,15 +1006,19 @@ A member whose status is not `active` can do neither.
   `effective_session_key`), as the environment choices are kept; its link and
   `origin` go by the slot key.
 - **On the client: teammates' chats in a folder you share.** The sidebar folder
-  itself lists the sessions other people started in it, after its own chats, each
-  with who started it (`components/TeammateChats.tsx`, `GET
+  itself lists the sessions other people started in it among its own chats, each
+  with who started it (`sharedRows.ts`, `GET
   /api/private-servers/shares/chats`, `sharing.teammate_chats`, asked every 15
-  seconds while a folder is shared). A click opens one as Shared with you does,
+  seconds while a folder is shared). A click opens one as any shared session does,
   but files the chat in that folder. A session the owner started, and one a chat
   open here is already in, is not listed: that chat is in the sidebar itself, and
   closing it lists a teammate's session again. The rows count toward the folder's
-  number and keep it from hiding as empty; a search or a filter leaves them out,
-  and so do the flat list and the board, which draw only this gateway's chats.
+  number and keep it from hiding as empty.
+- **On the client: the shared mark.** A share icon (`components/SharedMark.tsx`)
+  marks every session and folder other people can open: a chat or folder shared
+  from here, a chat in a shared folder or in a folder under it, a chat in a
+  session someone else shared, and everything others shared. An incognito or
+  temporary chat never has it.
 - **On the client: teammates' turns come back** (`private_servers/incoming.py`).
   Every `POLL_SECONDS` (15) while sharing is on, the gateway lists the sessions of
   each shared folder a chat open here is linked to. A session whose `last_seq` is

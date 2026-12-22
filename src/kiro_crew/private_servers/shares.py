@@ -11,7 +11,7 @@ people it is shared with. One JSON file under the data home holds the links:
   folder session the chat posts to, and the ``ts`` of the newest row it posted.
   A chat shared on its own carries ``own: true``; one shared through its folder
   is linked here on its first turn after the folder was shared, and one opened from
-  *Shared with you* when it is opened. ``seen`` is the
+  the sessions list when it is opened. ``seen`` is the
   newest entry of that session copied into the chat, and ``told`` the newest its
   agent was handed (:mod:`.incoming`).
 

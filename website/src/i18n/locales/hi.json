@@ -8644,16 +8644,13 @@
       "signed_in_as_who": "{{who}} के रूप में साइन इन",
       "harness_heading": "{{name}} पर चैट के साइन-इन",
       "harness_kept_hint": "{{name}} …{{hint}}",
-      "folders_no_sessions": "इस फ़ोल्डर में अभी कोई चैट नहीं है।",
-      "folders_session_last": "{{name}} · {{when}}",
       "folders_session_started": "{{name}} ने शुरू की",
       "harness_none": "इस कंप्यूटर पर अभी कुछ सेट नहीं है।",
       "harness_set_up": "Agent Harness में सेट करो",
       "share_sign_ins": "मेरे एजेंट साइन-इन साझा करो",
       "harness_sync": "सिंक करो",
       "harness_not_shared": "साझा नहीं",
-      "share_notice": "कनेक्ट करने से अभी कुछ साझा नहीं होता। साझा करना चालू करने पर Agent Harness के तुम्हारे एजेंट साइन-इन (API कुंजियाँ और खाता टोकन) {{name}} को भेजे जाते हैं, ताकि उसके रनर पर चैट तुम्हारे नाम से साइन इन करें।",
-      "folders_new_chat_in": "{{name}} में नई चैट"
+      "share_notice": "कनेक्ट करने से अभी कुछ साझा नहीं होता। साझा करना चालू करने पर Agent Harness के तुम्हारे एजेंट साइन-इन (API कुंजियाँ और खाता टोकन) {{name}} को भेजे जाते हैं, ताकि उसके रनर पर चैट तुम्हारे नाम से साइन इन करें।"
     },
     "privateServerDesktopRunner": {
       "label": "मेरा काम इस कंप्यूटर पर चलाएँ",
@@ -8687,7 +8684,7 @@
       "stop_body_session": "जिन लोगों के साथ यह साझा है, उन सभी के लिए यह सर्वर से हट जाता है। यहाँ तुम्हारी चैट बनी रहती है।",
       "menu": "साझा करें…",
       "menu_shared": "साझा है…",
-      "shared_with_you": "आपके साथ साझा",
+      "shared": "शेयर किया गया",
       "no_runners": "इस सर्वर पर अभी साझा करने के लिए कोई runner नहीं है।",
       "suggestions": "जोड़ने के लिए लोग",
       "add_email": "{{email}} जोड़ें"

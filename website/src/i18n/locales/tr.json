@@ -8624,16 +8624,13 @@
       "signed_in_as_who": "{{who}} olarak oturum açıldı",
       "harness_heading": "{{name}} üzerindeki sohbetler için oturumlar",
       "harness_kept_hint": "{{name}} …{{hint}}",
-      "folders_no_sessions": "Bu klasörde henüz sohbet yok.",
-      "folders_session_last": "{{name}} · {{when}}",
       "folders_session_started": "Başlatan: {{name}}",
       "harness_none": "Bu bilgisayarda henüz hiçbir şey ayarlanmadı.",
       "harness_set_up": "Agent Harness'ta ayarla",
       "share_sign_ins": "Ajan oturumlarımı paylaş",
       "harness_sync": "Eşitle",
       "harness_not_shared": "Paylaşılmadı",
-      "share_notice": "Bağlanmak henüz hiçbir şey paylaşmaz. Paylaşımı açınca Agent Harness'taki ajan oturumların (API anahtarları ve hesap belirteçleri) {{name}} sunucusuna gönderilir; böylece oradaki çalıştırıcılardaki sohbetler senin adına oturum açar.",
-      "folders_new_chat_in": "{{name}} içinde yeni sohbet"
+      "share_notice": "Bağlanmak henüz hiçbir şey paylaşmaz. Paylaşımı açınca Agent Harness'taki ajan oturumların (API anahtarları ve hesap belirteçleri) {{name}} sunucusuna gönderilir; böylece oradaki çalıştırıcılardaki sohbetler senin adına oturum açar."
     },
     "privateServerDesktopRunner": {
       "label": "İşimi bu bilgisayarda çalıştır",
@@ -8667,7 +8664,7 @@
       "stop_body_session": "Paylaşıldığı herkes için sunucudan kaldırılır. Buradaki sohbetin kalır.",
       "menu": "Paylaş…",
       "menu_shared": "Paylaşıldı…",
-      "shared_with_you": "Seninle paylaşılanlar",
+      "shared": "Paylaşıldı",
       "no_runners": "Bu sunucuda henüz paylaşım yapılacak runner yok.",
       "suggestions": "Eklenecek kişiler",
       "add_email": "{{email}} ekle"

@@ -19,6 +19,7 @@ import { useTranslation } from 'react-i18next'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Users, X } from 'lucide-react'
 import { api, type PrivateServerFolderShare, type ShareKind, type SharedOnServer } from '../api/client'
+import type { JoinedSession } from '../api/client/instances'
 import { privateServerErrorCode, privateServerRefusalText, usePrivateServers } from '../hooks/usePrivateServers'
 import Modal from './Modal'
 import { useConfirm } from './ConfirmDialog'
@@ -54,19 +55,25 @@ function closeShareDialog(): void {
 /**
  * Whether Share belongs in a menu: a server is signed in here and the gateway
  * shares (runner pools on), as the gateway answers. Also says which folders and
- * chats are shared. Any refusal (not the owner, the feature off) is "no".
+ * chats are shared, and the server session each chat here talks in (`joined`).
+ * Any refusal (not the owner, the feature off) is "no". `refreshMs` asks again
+ * that often while sharing works here.
  */
-export function useSharing(): { available: boolean; folders: ReadonlySet<string>; sessions: ReadonlySet<string> } {
+export function useSharing(refreshMs?: number): {
+  available: boolean; folders: ReadonlySet<string>; sessions: ReadonlySet<string>; joined: Readonly<Record<string, JoinedSession>>
+} {
   const q = useQuery({
     queryKey: SHARES_KEY,
     queryFn: () => api.privateServerShares(),
     retry: false,
     staleTime: 30_000,
+    refetchInterval: refreshMs ? query => (query.state.data?.enabled ? refreshMs : false) : undefined,
   })
   return useMemo(() => ({
     available: q.data?.enabled === true,
     folders: new Set(q.data?.folders ?? []),
     sessions: new Set(q.data?.sessions ?? []),
+    joined: q.data?.joined ?? {},
   }), [q.data])
 }
 

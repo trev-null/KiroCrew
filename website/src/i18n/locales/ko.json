@@ -8483,16 +8483,13 @@
       "signed_in_as_who": "{{who}}(으)로 로그인됨",
       "harness_heading": "{{name}}의 채팅용 로그인",
       "harness_kept_hint": "{{name}} …{{hint}}",
-      "folders_no_sessions": "이 폴더에 아직 채팅이 없습니다.",
-      "folders_session_last": "{{name}} · {{when}}",
       "folders_session_started": "{{name}} 님이 시작함",
       "harness_none": "이 컴퓨터에 아직 설정된 것이 없습니다.",
       "harness_set_up": "Agent Harness에서 설정",
       "share_sign_ins": "내 에이전트 로그인 공유",
       "harness_sync": "동기화",
       "harness_not_shared": "공유 안 됨",
-      "share_notice": "연결만으로는 아무것도 공유되지 않습니다. 공유를 켜면 Agent Harness의 에이전트 로그인(API 키와 계정 토큰)이 {{name}}(으)로 전송되어, 그 러너의 채팅이 내 계정으로 로그인합니다.",
-      "folders_new_chat_in": "{{name}}에서 새 채팅"
+      "share_notice": "연결만으로는 아무것도 공유되지 않습니다. 공유를 켜면 Agent Harness의 에이전트 로그인(API 키와 계정 토큰)이 {{name}}(으)로 전송되어, 그 러너의 채팅이 내 계정으로 로그인합니다."
     },
     "privateServerDesktopRunner": {
       "label": "이 컴퓨터에서 내 작업 실행",
@@ -8526,7 +8523,7 @@
       "stop_body_session": "공유된 모든 사람에게서 서버에서 삭제됩니다. 여기 있는 채팅은 그대로 남습니다.",
       "menu": "공유…",
       "menu_shared": "공유 중…",
-      "shared_with_you": "나와 공유됨",
+      "shared": "공유됨",
       "no_runners": "이 서버에는 아직 공유에 쓸 러너가 없습니다.",
       "suggestions": "추가할 사용자",
       "add_email": "{{email}} 추가"
