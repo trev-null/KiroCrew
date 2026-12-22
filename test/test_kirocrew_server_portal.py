@@ -20,7 +20,7 @@ from aiohttp import web
 from aiohttp.test_utils import TestClient, TestServer
 
 from kiro_crew.kirocrew_server import portal
-from kiro_crew.kirocrew_server.config import ServerConfig
+from kiro_crew.kirocrew_server.config import EmbedSettings, ServerConfig
 from kiro_crew.kirocrew_server.context import ServerContext
 
 STATIC = portal.STATIC_DIR
@@ -31,6 +31,7 @@ def make_ctx(tmp_path: Path, *, hosted_ui: bool = True) -> ServerContext:
         home=tmp_path,
         public_url="https://crews.example.com",
         hosted_ui=hosted_ui,
+        embed=EmbedSettings(allowed_origins=("https://console.example.com",)),
     )
     return ServerContext(config=config, store=cast(Any, None))
 
@@ -130,7 +131,7 @@ def test_the_page_policy_allows_only_its_own_scripts(tmp_path: Path) -> None:
         assert directives["connect-src"] == "'self'"
         assert directives["object-src"] == "'none'"
         assert directives["img-src"] == "'self' data: blob:"
-        assert directives["frame-ancestors"] == "'self'"
+        assert directives["frame-ancestors"] == "'self' https://console.example.com"
 
     run(page_app(tmp_path), check)
 

@@ -30,6 +30,7 @@ from pathlib import Path
 from typing import Any, Mapping, Optional, Protocol, Union
 from urllib.parse import urlsplit
 
+from kiro_crew.kirocrew_server.origins import OriginError, normalize_origin_list
 from kiro_crew.relay_client.protocol import is_loopback_host
 
 logger = logging.getLogger(__name__)
@@ -227,6 +228,17 @@ class AuthConfig:
 
 
 @dataclass(frozen=True)
+class EmbedSettings:
+    """The consoles that may frame the portal in an iframe.
+
+    Exact origins, the rule of :mod:`.origins`. An access decision,
+    not a look, so it is never part of the public ``/api/v1/info``.
+    """
+
+    allowed_origins: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
 class ConnectSettings:
     """``connect`` (:mod:`.config_connect`): where a client sign-in may return to."""
 
@@ -244,6 +256,7 @@ class ServerConfig:
     tls_key: str = ""
     trusted_proxies: tuple[str, ...] = ()
     hosted_ui: bool = True
+    embed: EmbedSettings = EmbedSettings()
     auth: AuthConfig = AuthConfig()
     connect: ConnectSettings = ConnectSettings()
     #: The decoded document this config was read from, for merging saved settings.
@@ -456,6 +469,16 @@ def _auth(raw: object, *, loopback: bool) -> AuthConfig:
     )
 
 
+def _embed(raw: object) -> EmbedSettings:
+    data = _obj(raw, "embed")
+    _known(data, "embed", ("allowed_origins",))
+    try:
+        origins = normalize_origin_list(data.get("allowed_origins", []))
+    except OriginError as exc:
+        raise ConfigError(f"embed.allowed_origins: {exc}") from None
+    return EmbedSettings(allowed_origins=tuple(origins))
+
+
 def _trusted_proxies(data: Mapping[str, Any]) -> tuple[str, ...]:
     entries = _strings(data, "trusted_proxies", "config")
     for entry in entries:
@@ -473,6 +496,7 @@ _TOP_KEYS = (
     "tls",
     "trusted_proxies",
     "hosted_ui",
+    "embed",
     "auth",
     "connect",
 )
@@ -520,6 +544,7 @@ def _parse(raw: object, home: Path) -> ServerConfig:
         tls_key=tls_key,
         trusted_proxies=_trusted_proxies(data),
         hosted_ui=_bool(data, "hosted_ui", "config", True),
+        embed=_embed(data.get("embed")),
         auth=auth,
         connect=connect,
         source=copy.deepcopy(data),
