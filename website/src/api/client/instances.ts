@@ -266,7 +266,7 @@ export interface SharedOnServer {
 }
 
 /** `GET /api/private-servers/{id}/harness-profile`. `suggested` and `onThisComputer` map a harness id to variable names. */
-/** A harness's account sign-in for remote profiles, run on this computer. */
+/** A harness's account sign-in for remote servers, run on this computer. */
 export interface HarnessRemoteLogin {
   id: string
   harness: string
@@ -385,7 +385,7 @@ export function createInstancesEndpoints({ get, post, put, del, patch, j, jfetch
       get('/api/private-servers/' + encodeURIComponent(id) + '/idle').then(j) as Promise<PrivateServerIdle>,
     privateServerSetIdle: (id: string, minutes: number) =>
       put('/api/private-servers/' + encodeURIComponent(id) + '/idle', { minutes }).then(j) as Promise<PrivateServerIdle>,
-    // Settings > Agent Harness: a harness's account sign-in for remote profiles, kept in this computer's vault.
+    // Settings > Agent Harness: a harness's account sign-in for remote servers, kept in this computer's vault.
     harnessRemoteLogins: () =>
       get('/api/harness-remote-login').then(j) as Promise<{ harnesses: Record<string, { env: string; signedIn: boolean }> }>,
     harnessRemoteLoginStart: (harness: string) =>

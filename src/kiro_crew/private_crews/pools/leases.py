@@ -17,7 +17,7 @@ Placed, the server queues ``lease_start`` for the runner (the runner work
 queue) and the lease is ``starting`` until the runner reports it
 up, then ``active``. Released, a lease is ``held`` for its hold (the pool's
 ``hold.minutes`` unless the request asked for less or more, within
-``hold.max_minutes``): its runner and disk stay, so the same thread resumes
+``hold.max_minutes``): its runner and disk stay, so the same chat resumes
 there; the pool's ``hold.per_person`` caps how many one person holds at once,
 and a release past the cap ends the lease. A held lease past ``hold_until``
 ends (``hold_expired``); an active lease idle past ``idle_minutes`` is released
@@ -375,7 +375,7 @@ class LeaseService:
         if missing:
             raise LeaseError(404, "pool_not_found", f"No pool {missing[0]}.")
         if kind == LEASE_AUX and from_groups:
-            # A group's pools that lend no runner to threads are left out of a
+            # A group's pools that lend no runner for steps are left out of a
             # borrow, not refused; a pool named outright is checked below.
             kept = [
                 (p, pool)
@@ -384,15 +384,15 @@ class LeaseService:
             ]
             if not kept:
                 raise LeaseError(
-                    403, "aux_disabled", "No pool in this group lends runners to threads."
+                    403, "aux_disabled", "No pool in this group lends runners to agents for a step."
                 )
             pools, found = tuple(p for p, _ in kept), [pool for _, pool in kept]
         first = found[0]
         assert first is not None
         settings = pool_settings(first)
         if kind == LEASE_AUX:
-            # A thread on a lease ties what it borrows to that lease, so the borrow
-            # ends with it; a thread on its own gateway borrows with no parent.
+            # A chat on a lease ties what it borrows to that lease, so the borrow
+            # ends with it; a chat on its own gateway borrows with no parent.
             parent = store.runner_lease(parent_id) if parent_id else None
             if parent_id and (parent is None or parent.owner_id != member.id or not parent.live):
                 raise LeaseError(
@@ -408,7 +408,9 @@ class LeaseService:
                 aux = pool_settings(pool)
                 if not aux.aux_enabled:
                     raise LeaseError(
-                        403, "aux_disabled", f"{pool.name} does not lend runners to threads."
+                        403,
+                        "aux_disabled",
+                        f"{pool.name} does not lend runners to agents for a step.",
                     )
                 if aux.aux_per_person and len(mine) >= aux.aux_per_person:
                     raise LeaseError(

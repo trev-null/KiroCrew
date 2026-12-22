@@ -14,7 +14,7 @@ and the chat's crew log is opened under that id: the board and every other recor
 tools write go there, with no turn of this gateway's own.
 
 ``GET /api/runner-host/activity`` answers whether this gateway has work going, so
-the server does not take the runner back while a thread or a check-in loop started
+the server does not take the runner back while a session or a check-in loop started
 here is still at it.
 """
 
@@ -101,9 +101,9 @@ async def api_runner_host_activity(request: web.Request) -> web.Response:
 
 
 async def _take_env(state: DashboardState, env: dict[str, str]) -> None:
-    """Run the threads started here on the sign-in and secrets the chat runs on now.
+    """Run the sessions started here on the sign-in and secrets the chat runs on now.
 
-    A name the host stopped giving is taken back. A thread already running on an
+    A name the host stopped giving is taken back. A session already running on an
     older value starts its harness again, with its conversation: at once, or when
     its turn ends.
     """
@@ -213,7 +213,7 @@ async def _agent_for(asked: str) -> str:
 
 
 async def _set_mode(state: DashboardState, slot: Any, mode: str) -> None:
-    """Give ``slot`` the approval mode the person set on the chat, and its threads after it."""
+    """Give ``slot`` the approval mode the person set on the chat, and the sessions it opens after it."""
     from kiro_crew.dashboard.approval_inheritance import held_posture
     from kiro_crew.dashboard.chat_api.slot_approval import apply_approval_mode
 

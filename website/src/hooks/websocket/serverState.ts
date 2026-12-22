@@ -185,7 +185,7 @@ const ALL_TARGETS: readonly RefreshTarget[] = [
  *  `artifact_folders` is pushed when an artifact folder is deleted, so every
  *  open library drops it: no `artifact_update` frame names a folder.
  *  `instances` is pushed when a runner chat's own Kiro Crew comes, goes or is
- *  renamed, so the sidebar lists its threads without waiting for the poll.
+ *  renamed, so the sidebar lists its sessions without waiting for the poll.
  *
  *  Every other kind invalidates everything, and so do a kind this client does
  *  not know and a frame with no kinds. That includes `turn_end`, pushed at the

@@ -78,13 +78,6 @@ export interface Stat { label: string; value: string | number | null | undefined
  */
 const TONE: Partial<Record<NonNullable<Stat['tone']>, string>> = { warn: 'text-warn', danger: 'text-danger-ink' }
 
-/**
- * A two-column row on a 320px screen leaves a card about 105px for its label,
- * and ADMINISTRATORS at the card's own size needs 114px: the smaller step keeps
- * a one-word label on one line until the row has room for the full size.
- */
-export const statLabelNarrow = 'text-[11px] @[22rem]/stats:text-[13px]'
-
 /** A row of the dashboard's `StatCard`s, rising in one after another. */
 export function StatRow({ stats, testId = 'stat-row' }: { stats: Stat[]; testId?: string }) {
   return (
@@ -105,7 +98,11 @@ export function StatRow({ stats, testId = 'stat-row' }: { stats: Stat[]; testId?
             colorClass={s.tone ? TONE[s.tone] : undefined}
             title={s.hint}
             delay={i * 60}
-            labelClassName={statLabelNarrow}
+            // A two-column row on a 320px screen leaves a card about 105px for
+            // its label, and ADMINISTRATORS at the card's own size needs 114px:
+            // the smaller step keeps a one-word label on one line until the row
+            // has room for the full size.
+            labelClassName="text-[11px] @[22rem]/stats:text-[13px]"
           />
         ))}
       </div>

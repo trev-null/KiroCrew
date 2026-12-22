@@ -1,4 +1,4 @@
-"""``runner_targets`` and ``runner_run``: a thread borrows a pool runner for a step.
+"""``runner_targets`` and ``runner_run``: an agent borrows a pool runner for a step.
 
 Thin calls to the gateway (``/api/private-servers/runner-targets`` and
 ``/runner-run``, :mod:`kiro_crew.dashboard.handlers.private_server_runners`),

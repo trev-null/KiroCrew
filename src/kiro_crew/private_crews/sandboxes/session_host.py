@@ -38,7 +38,7 @@ What the host does to the ACP it carries:
 * A chat that asks for its own Kiro Crew on the runner (``crew``) gets one
   (:mod:`.session_crew`), and its tools come from it. That gateway attaches to the
   conversation as one more client (:mod:`.session_attach`), so a turn it starts, such
-  as a thread's report, runs on the same harness. One prompt runs at a time: another
+  as a session's report, runs on the same harness. One prompt runs at a time: another
   client's waits for the running turn to end.
 
 The sign-in lives only in this process's memory, the harness's environment and, for

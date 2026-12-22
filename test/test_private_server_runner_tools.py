@@ -99,7 +99,7 @@ async def _call(gateway: TestClient, path: str, body: Any) -> tuple[int, Any]:
 
 @pytest.mark.asyncio
 @pytest.mark.skipif(sys.platform == "win32", reason="the command is a POSIX shell line")
-async def test_a_thread_borrows_a_runner_sends_files_and_gets_results_back(
+async def test_an_agent_borrows_a_runner_sends_files_and_gets_results_back(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     async with world(tmp_path / "server") as w:
@@ -112,7 +112,7 @@ async def test_a_thread_borrows_a_runner_sends_files_and_gets_results_back(
             [row] = body["pools"]
             # The pool is offered through the Default compute group that shares it.
             assert row["pool"] == "Default" and row["lends_runners"] is True
-            assert row["machines"][0]["kind"].startswith("x86_64 · linux")
+            assert row["machines"][0]["kind"].startswith("x86_64 · Linux")
 
             work = tmp_path / "thread"
             (work / "src").mkdir(parents=True)
@@ -248,3 +248,9 @@ def test_a_label_names_one_chat_and_one_requirement() -> None:
     assert one != runner_run.label_for("b", {"os": "macos"}, "")
     assert one != runner_run.label_for("a", {"os": "linux"}, "")
     assert one.startswith(runner_run.LABEL_PREFIX) and len(one) <= 120
+
+
+def test_a_runners_facts_read_the_way_a_person_writes_them() -> None:
+    facts = {"arch": "arm64", "os": "macos", "os_version": "15.6", "cpu": 10, "memory_gb": 32.0}
+    assert runner_run.facts_text(facts) == "arm64 · macOS 15.6 · 10 CPU · 32 GB"
+    assert runner_run.facts_text({"os": "linux", "memory_gb": 15.5}) == "Linux · 15.5 GB"

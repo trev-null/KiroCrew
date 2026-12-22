@@ -146,7 +146,7 @@ async def prepare_folder_session(
     if row is None:
         raise SessionEnvironmentUnavailable(
             "the Private Shared Crews server this folder is on is no longer connected; "
-            "connect it again in Settings > Remote Crew"
+            "connect it again in Settings > Session Environments"
         )
     token = await _token(server_id)
     placement = await asyncio.to_thread(choices.placement, owner_key)

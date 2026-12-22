@@ -9,8 +9,8 @@
  *      apart from hand-added ones by correlating each SSM instance's target id
  *      with a launch job's `instance_id`, so cloud rows can offer the cloud
  *      lifecycle (Stop / Delete-by-tag) that a plain tunnel row cannot.
- *   2. "Shared with me" and "Private servers" — the Shared Crews this person can
- *      open over the relay, then the private servers' Crews (`SharedAndPrivateCrews`).
+ *   2. "Shared with me" — the Shared Crews this person can open over the relay
+ *      (`SharedCrewsCards`).
  *   3. "Settings" — Auto-connect crews and the default destination crew.
  *
  * "+ Add Crew" opens a modal with two choices: "Set up a new Crew" (an AWS
@@ -32,8 +32,7 @@
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { PersonalRelayCrewRows, usePersonalRelayCrews } from '../../components/SharedCrewsCards'
-import SharedAndPrivateCrews from '../../components/SharedAndPrivateCrews'
+import SharedCrewsCards, { PersonalRelayCrewRows, usePersonalRelayCrews } from '../../components/SharedCrewsCards'
 import { subscribeRemoteCrewPanelAdd } from '../../components/remoteCrewsWindowStore'
 import {
   Server,
@@ -1269,7 +1268,7 @@ export function RemoteCrewPanel({ openAdd = false, onAddClosed, onAddOpenChange 
     return (
       <div className="space-y-4">
         <StatusNotice tone="info" testId="remote-crews-owner-only" message={i18nT('pages.settings.instancesPanel.owner_only')} />
-        <SharedAndPrivateCrews />
+        <SharedCrewsCards />
       </div>
     )
   }
@@ -1294,7 +1293,7 @@ export function RemoteCrewPanel({ openAdd = false, onAddClosed, onAddOpenChange 
           </div>
           <ErrorNotice message={actionErr} askAgent className="mt-2" />
         </Card>
-        <SharedAndPrivateCrews />
+        <SharedCrewsCards />
       </div>
     )
   }
@@ -1704,7 +1703,7 @@ export function RemoteCrewPanel({ openAdd = false, onAddClosed, onAddOpenChange 
         </Card>
       </CrewSection>
 
-      <SharedAndPrivateCrews pageListsPersonalCrews />
+      <SharedCrewsCards pageListsPersonalCrews />
 
       <RemoteCrewSettingsSection instances={instances} defaultDestination={instancesQuery.data?.default_destination ?? ''} />
 

@@ -713,7 +713,7 @@ async def test_a_local_terminal_for_a_remote_chat_is_refused_without_remote_slot
     # unknown, so no local shell, and a code the tab redials on.
     why, code = await terminal._local_terminal_refusal(request, "ghost")
     assert "not loaded yet" in why and code == "terminal_placement_unavailable"
-    # Bound to a remote profile: the gateway refuses the local shell itself.
+    # Bound to a remote server: the gateway refuses the local shell itself.
     se._choices().set("dashboard:main", "dev")
     why, code = await terminal._local_terminal_refusal(request, "main")
     assert "remote environment" in why and code == "terminal_wrong_machine"
@@ -1048,7 +1048,7 @@ async def test_a_failing_pty_test_leaves_no_shell_running(tmp_path, monkeypatch)
 @sync
 async def test_the_git_views_are_unreachable_with_the_developer_flag_off(tmp_path, monkeypatch):
     """The Git panel's three reads go through the real browse path and choices
-    gate: with KIROCREW_DEV_MODE off a chat bound to a remote profile reads as
+    gate: with KIROCREW_DEV_MODE off a chat bound to a remote server reads as
     local, so every git op answers ``not_remote`` and nothing reaches a guest.
     Removing the flag check from the choices gate fails this test."""
     async with _client(tmp_path, monkeypatch) as client:

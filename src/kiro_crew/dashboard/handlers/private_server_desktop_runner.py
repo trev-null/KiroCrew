@@ -1,6 +1,6 @@
 """Whether a connected Private Shared Crews server may run your work on this computer.
 
-A server's desktops' pool sends a chat or a thread's step to its person's own
+A server's desktops' pool sends a chat or an agent's step to its person's own
 connected desktop (:mod:`kiro_crew.private_servers.desktop_runner`). It is on for
 every connected server; these routes are the switch on that server's card:
 

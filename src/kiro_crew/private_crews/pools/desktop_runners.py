@@ -1,8 +1,8 @@
 """A member's own desktop client as a runner for their own work.
 
 A desktop Kiro Crew client connected to this server runs, by default, the work
-its person sends to their desktop: a chat (``workspace`` lease) or a step a
-thread borrows a runner for (``aux`` lease) that asked for the desktops' pool
+its person sends to their desktop: a chat (``workspace`` lease) or a step an
+agent borrows a runner for (``aux`` lease) that asked for the desktops' pool
 (:mod:`.desktop_pool`). The client turns it off per server in its own settings.
 These routes are how it registers and leaves, with the member's own API token:
 

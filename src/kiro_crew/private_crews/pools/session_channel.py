@@ -26,8 +26,9 @@ frame (:meth:`SessionChannel.recheck`, called when a folder's shares change). A
 lease handed out with a secret also takes it here (:mod:`.lease_access`).
 
 The host leg counts as activity: while the host reports a session running, or work
-going in the chat's own Kiro Crew there (a thread, a check-in loop), the lease's last activity is refreshed, so a turn that runs while every client is
-offline is not held or saved under it. A client's harness work counts too: it
+going in the chat's own Kiro Crew there (a session, a check-in loop), the lease's
+last activity is refreshed, so a turn that runs while every client is offline is
+not held or saved under it. A client's harness work counts too: it
 refreshes an active lease and takes a held one back (:meth:`SessionChannel._keep_placed`).
 On a lease whose cloud sandbox is suspended (:mod:`.suspend`) a client may stay
 attached, and harness work it sends brings the sandbox back: the frame waits, with

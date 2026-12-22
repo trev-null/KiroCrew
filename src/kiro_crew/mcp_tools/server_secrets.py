@@ -1,4 +1,4 @@
-"""``server_secrets``: a thread manages the secrets its person keeps on their server.
+"""``server_secrets``: an agent manages the secrets its person keeps on their server.
 
 A thin call to the gateway (``/api/private-servers/chat-secrets``,
 :mod:`kiro_crew.dashboard.handlers.private_server_secrets`) for the strictly

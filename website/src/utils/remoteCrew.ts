@@ -38,7 +38,7 @@ export const crewTransportLabel = (inst: { connection_method?: string }): string
 export const hasDashboardPane = (inst: { connection_method?: string }): boolean =>
   inst.connection_method !== 'fargate' && !isRunnerChat(inst)
 
-/** Whether this is a runner chat's own Kiro Crew: the threads that chat started,
+/** Whether this is a runner chat's own Kiro Crew: the sessions that chat opened,
  *  running beside it. Nobody configured it, so only the session list shows it;
  *  the gateway lists these apart, as `runner_chats`. */
 export const isRunnerChat = (inst: { connection_method?: string }): boolean =>

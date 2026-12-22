@@ -8835,7 +8835,7 @@
       "sensitive": false,
       "tags": [],
       "label": "Private Servers",
-      "help": "Private Shared Crews servers this Kiro Crew lists remote Crews from.",
+      "help": "Private Shared Crews servers this Kiro Crew is connected to.",
       "hasChildren": true,
       "enumValues": null,
       "defaultValue": {
@@ -8881,7 +8881,7 @@
       "sensitive": false,
       "tags": [],
       "label": "Servers that may not run work here",
-      "help": "Ids (ps-...) of connected servers this computer does not run work for. A connected server may send your own chats and your threads' steps to run on this computer when you or your agent ask for your desktop; that is on for each server until its id is listed here. Set from the server's card in Settings > Session Environments > Kiro Crew Server. Read within a minute; no restart.",
+      "help": "Ids (ps-...) of connected servers this computer does not run work for. A connected server may send your own chats and your agents' steps to run on this computer when you or your agent ask for your desktop; that is on for each server until its id is listed here. Set from the server's card in Settings > Session Environments > Kiro Crew Server. Read within a minute; no restart.",
       "hasChildren": true,
       "enumValues": null,
       "defaultValue": []

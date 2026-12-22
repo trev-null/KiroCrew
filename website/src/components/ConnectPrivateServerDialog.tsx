@@ -1,5 +1,5 @@
 /**
- * Connect to a private server: Settings → Remote Crew → Private servers.
+ * Connect to a private server: Settings → Session Environments.
  *
  * Three steps, in a modal or in place (`inline`). The person types the server's address and the
  * gateway reads what the server calls itself (name, logo). *Sign in* opens the
@@ -75,7 +75,7 @@ export default function ConnectPrivateServerDialog({ onClose, initialUrl = '', i
   /** Connect again to a server already listed: its address, read at once. */
   initialUrl?: string
   /** Render the steps in place, in the page that opened them, instead of in a
-   *  modal (Settings → Session Environments → Remote profiles). */
+   *  modal (Settings → Session Environments). */
   inline?: boolean
   /** In place with nothing to go back to (no profile yet): no Cancel. */
   hideCancel?: boolean

@@ -45,7 +45,7 @@ const catalog = {
   'signin.signing_in': 'Signing in…',
 
   'setup.title': 'Set up {product}',
-  'setup.subtitle': 'Create the first administrator. You will add sign-in providers, people and sandboxes next.',
+  'setup.subtitle': 'Create the first administrator. You will add sign-in providers, people and runners next.',
   'setup.form_label': 'Create the first administrator',
   'setup.code': 'Setup code',
   'setup.code_hint': 'The server printed it when it started. Print it again on the server with:',
@@ -114,7 +114,7 @@ const catalog = {
   'members.empty': 'No members match.',
 
   'runners.title': 'Runners',
-  'runners.subtitle': 'Machines your organization runs for threads to borrow. A runner registers once with a one-time token, then picks up work.',
+  'runners.subtitle': 'Machines your organization runs for agents to borrow. A runner registers once with a one-time token, then picks up work.',
   'runners.register': 'Register runner',
   'runners.labels': 'Labels',
   'runners.labels_hint': 'Comma-separated. The runner carries these, never a label you did not grant.',
@@ -135,7 +135,7 @@ const catalog = {
   'runners.remove_body': 'The runner’s token stops working. Work running on it is stopped.',
   'runners.removed': '{name} was removed.',
   'runners.empty_title': 'No runners registered',
-  'runners.empty_body': 'Threads borrow runners. Register a machine, or a pool on EKS or ECS, to start one.',
+  'runners.empty_body': 'Agents borrow runners. Register a machine, or a pool on EKS or ECS, to start one.',
 
   'audit.title': 'Audit log',
   'audit.subtitle': 'Every decision that changes access, with who made it.',

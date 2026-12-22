@@ -71,13 +71,13 @@ Host to client:
 * ``{"type": "state", "sessions": {<key>: {"harness", "running"}}, "clients": <n>,
   "crew_running": <bool>}``: ``crew_running`` (:data:`FIELD_CREW_RUNNING`) once the
   chat's own Kiro Crew (below) serves on the runner, and ``"crew_busy": true``
-  (:data:`FIELD_CREW_BUSY`) while a thread or a loop started there is at work. Sent
+  (:data:`FIELD_CREW_BUSY`) while a session or a loop started there is at work. Sent
   on every change, and again every half minute while a turn or that work goes on, which
   is what keeps the lease from counting as idle.
 * ``{"type": "error", "code": ..., "message": ...}``.
 
 **Tool servers** (``mcp`` frames, :data:`TYPE_MCP`). The agent's MCP servers
-(Kiro Crew's own: threads, subagents, the board, memory, artifacts; and the
+(Kiro Crew's own: sessions, subagents, the board, memory, artifacts; and the
 person's connectors) are programs on the person's computer, so they run there,
 under the chat's own sandbox, and their stdio is carried over the channel. A
 client's ``session/new`` and ``session/load`` name each such server as a
@@ -98,7 +98,7 @@ A chat may ask for **its own Kiro Crew on the runner** (:data:`FIELD_CREW` on it
 the chat's title, whether it is trusted, its governance files). The host then runs
 one small gateway in the lease (:mod:`.lease_gateway`) and gives the harness that
 gateway's own tool servers in place of the ``kirocrew-*`` placeholders, so they
-work with no client attached. A chat whose board and threads are on the person's
+work with no client attached. A chat whose board and sessions are on the person's
 computer says ``"tools": "computer"`` (:data:`FIELD_TOOLS`) on its start frames
 instead, and the host gives its harness that computer's tools, opening the
 conversation again when it held others. The person's connectors stay on their computer, and

@@ -1,6 +1,6 @@
 """Whether runner pools are on: they are part of Session Environments.
 
-Runner pools (this gateway's environment groups, and a connected Private Shared
+Runner pools (this gateway's compute groups, and a connected Private Shared
 Crews server's runner pools) are an option inside Session Environments, not a
 preview of their own, so they follow Session Environments' two switches:
 

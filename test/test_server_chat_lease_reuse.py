@@ -1,7 +1,7 @@
-"""A server chat keeps one lease across its messages, and a thread's borrows end with it.
+"""A server chat keeps one lease across its messages, and a sub-agent's borrows end with it.
 
 Spec: ``docs/system-specs/modules/private-crews.md``, Runner pools, "A chat on a
-runner pool" and "A thread borrows a pool runner".
+runner pool" and "An agent borrows a pool runner".
 """
 
 from __future__ import annotations
@@ -101,7 +101,7 @@ async def test_a_prompt_on_an_attached_leg_takes_its_held_lease_back(
         await host.close()
 
 
-# -- a finished thread gives back what it borrowed ------------------------------------------
+# -- a finished sub-agent gives back what it borrowed ------------------------------------------
 
 
 @pytest.mark.asyncio

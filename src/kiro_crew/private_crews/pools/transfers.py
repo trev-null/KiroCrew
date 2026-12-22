@@ -1,6 +1,6 @@
 """Files into and out of a lease's folder, one command at a time.
 
-A thread that borrows a runner for a step (``runner_run`` on the gateway) sends
+An agent that borrows a runner for a step (``runner_run`` on the gateway) sends
 the files the step needs and brings back the ones it makes:
 
 1. ``POST /api/v1/leases/{id}/uploads`` stores a gzip tar the lease's owner sends

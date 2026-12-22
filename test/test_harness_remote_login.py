@@ -1,4 +1,4 @@
-"""A harness's account sign-in for remote profiles (``private_servers.remote_login``).
+"""A harness's account sign-in for remote servers (``private_servers.remote_login``).
 
 The command's terminal is a scripted stand-in fed with output captured from
 ``claude setup-token`` 2.1.x, so these tests read the address and the token from

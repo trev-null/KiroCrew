@@ -21,7 +21,7 @@ talks to this server. What the server does:
   runners from them as themselves.
 * **Runners and runner pools.** Machines the organization deploys register as
   runners and serve leases from runner pools (section 4): a chat's workspace,
-  or a runner a thread borrows for a step. The server provisions compute only
+  or a runner an agent borrows for a step. The server provisions compute only
   for a pool an admin points at a cloud sandbox provider (section 4, "Cloud
   sandbox pools").
 * **Harness profiles.** Each member keeps the sign-ins their chats on runner
@@ -229,9 +229,9 @@ and the runner-side routes) and `api` (the HTTP routes).
   id). The answer carries the lease's secret once (below). The runner's report turns it
   `active`. `release` holds it for the pool's `hold.minutes` (or ends it past
   `hold.per_person`), `resume` makes it active on the same runner, `DELETE` ends
-  it, queueing `lease_end`. An `aux` lease is a runner a thread borrows for a step:
+  it, queueing `lease_end`. An `aux` lease is a runner an agent borrows for a step:
   it is capped by `aux.per_person`, and when it names a parent (a live lease of
-  the same person, the thread's own) it ends with it (`parent_ended`); a thread
+  the same person, the chat's own) it ends with it (`parent_ended`); a chat
   on its own gateway borrows with no parent.
 - **The sweep** (`LeaseService.sweep`, run by the `lease-sweeper` leader every
   `SWEEP_SECONDS` and on every change) ends expired holds, holds leases idle past
@@ -390,7 +390,7 @@ and the runner-side routes) and `api` (the HTTP routes).
   from the client's environment) or folder (on Windows the harness name is looked
   up on the lease's PATH, and an npm `.cmd` shim runs through `cmd /d /c`,
   `windows_launchable`), with `cwd` the folder and no file or terminal client
-  capabilities. Its Kiro Crew **tool servers** (threads, subagents, the board,
+  capabilities. Its Kiro Crew **tool servers** (sessions, subagents, the board,
   memory, artifacts) run on the runner, on the chat's own Kiro Crew ("A runner
   chat's own Kiro Crew" below). The person's connectors, and Kiro Crew's own
   servers for a chat with none there (a shared folder's, an older runner), run on
@@ -495,7 +495,7 @@ and the runner-side routes) and `api` (the HTTP routes).
   - **Chats that keep their tools on the computer.** A runner's Kiro Crew starts
     empty, so a chat with records on the computer stays with them
     (`RunnerCrewRows.keeps`, asked as its runtime starts): one started before
-    `TOOLS_ON_RUNNER_SINCE`, one with a board or threads there, and one another
+    `TOOLS_ON_RUNNER_SINCE`, one with a board or opened sessions there, and one another
     chat there opened, which reports to that chat's board. Its start frames say
     `"tools": "computer"`, on which the host drops the chat's own Kiro Crew and
     opens the conversation again with the computer's tools. Every other chat is
@@ -504,7 +504,7 @@ and the runner-side routes) and `api` (the HTTP routes).
     for the conversation (`conversation`) once the harness opened it. The gateway
     opens the chat's crew log under that id
     (`runner_host._open_log`), and `crew_log.resolve` names it while no turn of
-    the gateway's own has attached, so the board and the threads' lineage are
+    the gateway's own has attached, so the board and the sessions' lineage are
     recorded from the chat's first tool call.
   - **Policy.** The computer's `security_policy.json`, `admission_policy.json`,
     `denied_commands.json` and `profiles/` are written into the gateway's home
@@ -512,13 +512,13 @@ and the runner-side routes) and `api` (the HTTP routes).
     YOLO on the computer is not passed on.
   - **Sandbox.** The lease is the boundary, as for the chat's own harness:
     `lease_gateway.write_settings` sets `agent.sandbox_allow_unsandboxed_exec` in
-    the gateway's own config, so its threads start in a container that has no
+    the gateway's own config, so its sessions start in a container that has no
     sandbox inside. Nothing on the computer changes, and a policy that requires a
     sandbox still refuses them.
   - **Sign-in and secrets.** `adopt` carries the chat's harness sign-in and
-    "Secrets for chats" variables, so its threads run on them. A changed set
-    replaces the old one, and threads restart their harness when idle.
-  - **Threads.** Sessions the chat opens run in the same lease. Loops and
+    "Secrets for chats" variables, so its sessions run on them. A changed set
+    replaces the old one, and sessions restart their harness when idle.
+  - **Sessions it opens.** They run in the same lease. Loops and
     `set_project` apply in the lease as their tool is called
     (`hosted_sessions.RUNNER_DIRECTIVES`); other directives reach the computer
     on the chat's stream.
@@ -530,14 +530,14 @@ and the runner-side routes) and `api` (the HTTP routes).
     sandboxes"). A permission ask nobody is there to answer is decided by the
     gateway's own approval path.
   - **Idle.** The host says `crew_busy` in `state` every `BEAT_SECONDS` while a
-    turn, a thread, a background task or a loop goes on
+    turn, a session, a background task or a loop goes on
     (`GET /api/runner-host/activity`), which keeps the lease. A schedule alone
     does not.
   - **Shown on the computer.** `crew` frames carry byte streams and sign-ins to
     the gateway's port over a client leg that takes no conversation and is asked
     nothing. The server passes them only for the lease's owner and says so with
     `"crew": true` on `state`; a shared folder's lease drops them
-    (`folders.admit_for`). The computer lists the threads through a `runner`
+    (`folders.admit_for`). The computer lists the sessions through a `runner`
     instance row (`instances.md` section 13).
 - **Picking another runner for a started chat** waits for the person's next
   message, so the running reply and subagents finish on the runner they are on.
@@ -680,7 +680,7 @@ and the runner-side routes) and `api` (the HTTP routes).
   serves it.
 - **Desktops** (`pools.desktop_pool`, `pools.desktop_runners`, schema step 7).
   A member's own connected desktop client runs that member's own work: a
-  chat (`workspace` lease) or a thread's step (`aux` lease) that asked for the
+  chat (`workspace` lease) or an agent's step (`aux` lease) that asked for the
   pool named *Desktops*, which the server makes at the first desktop
   registration (its id in `meta.desktop_pool_id`, `everyone` on). The client
   registers with the member's API token (`POST /api/v1/me/desktops`
@@ -893,7 +893,7 @@ Sandbox API has no public reference yet, so it is not a provider.
 
 ### Forked sandboxes (`pools.fork_leases`, `pools.cloud_forks`, `pools.store_forks`, `sandboxes.fork_prepare`)
 
-A chat on a cloud sandbox sets its disk up once, then starts threads that each get
+A chat on a cloud sandbox sets its disk up once, then opens sessions that each get
 a copy of it (`session_create` with `fork_sandbox`, `session-control.md`). It uses
 E2B's `POST /sandboxes/{id}/fork` with `count: 1` and an `Idempotency-Key`, so any
 service that speaks it works; a self-hosted one may copy the disk only.
@@ -940,7 +940,7 @@ service that speaks it works; a self-hosted one may copy the disk only.
 - **From inside a sandbox.** The lease's own gateway has no sign-in to the server, so
   `session_create` with `fork_sandbox` runs on the person's computer
   (`computer_tools`), which must be connected; it fails with that reason otherwise.
-  The thread it opens is that computer's, reached with `computer_tool_call`.
+  The session it opens is that computer's, reached with `computer_tool_call`.
 
 ### Compute groups (`pools.compute_groups`, `pools.store_compute_groups`, `pools.api_compute_groups`)
 
@@ -1650,7 +1650,7 @@ server's own web page shows no sign-ins and has no form to type one.
 cancel, forget; owner-only behind the same gate) runs a harness's account
 sign-in for remote servers on this computer and keeps the token in the vault.
 
-**A thread borrows a pool runner.** The same stored sign-in reaches the server's
+**An agent borrows a pool runner.** The same stored sign-in reaches the server's
 runner pools for a chat's agent, through `runner_targets` and `runner_run`
 ([mcp](../../architecture/mcp.md)). Their gateway legs,
 `POST /api/private-servers/runner-targets` and `/runner-run`
@@ -1663,7 +1663,7 @@ a held `aux` lease whose `label` names this chat and requirement
 (`POST /api/v1/leases`, every pool that lends runners or the one named); wait
 for it to be placed; upload the archive the tool packed; run the command with
 `collect`; read the collected archive back; and release the lease with its hold
-(`keep: false` ends it). When a thread (subagent) finishes, every lease it
+(`keep: false` ends it). When a sub-agent finishes, every lease it
 still borrows on each signed-in server, held or not, is ended in the background
 (`runner_run.release_chat_borrows_soon`, matched by the label's chat hash), so
 its runners go back to the pool at once. A call waits at most 280 s and otherwise answers
@@ -2062,7 +2062,7 @@ the person has no connected desktop or asks to connect another, with the steps
 in the desktop's own labels and *Copy address* (`info.public_url`, also a chip in
 the header); *Running for you*, the person's live leases from
 `GET /api/v1/leases` (titled by the shared folder whose lease it is, else the
-label a thread gave it; its state, pool, facts and runner, and how long a kept
+label an agent gave it; its state, pool, facts and runner, and how long a kept
 one stays) with *Release* on an active lease that has a hold, *Resume* on a kept
 or saved one and *End* (confirmed) on any live one (each a worded button), and a
 waiting lease says why in words, by pool name (its `detail`, `<pool id>:

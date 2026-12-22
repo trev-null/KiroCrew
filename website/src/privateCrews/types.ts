@@ -387,7 +387,7 @@ export interface NewPoolToken {
 
 export type LeaseState = 'waiting' | 'starting' | 'active' | 'held' | 'saving' | 'parked' | 'ended' | 'failed'
 
-/** A runner a person (or one of their threads) asked for. */
+/** A runner a person (or one of their agents) asked for. */
 export interface RunnerLease {
   id: string
   kind: 'crew' | 'workspace' | 'aux'

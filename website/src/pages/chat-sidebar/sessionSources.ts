@@ -68,7 +68,7 @@ export function useSessionSources({ historyFilter, slotTitleDigest, localSlots, 
   const instancesData = instancesQuery.data?.instances
   // The runners behind this person's own runner chats. Read from the same cache
   // (the viewport's poll fills it, whatever `enabled` says here), and listed with
-  // the preview off too: the threads belong to a chat already in this list.
+  // the preview off too: the sessions belong to a chat already in this list.
   const runnerChats = instancesQuery.data?.runner_chats
   const instancesList = useMemo(
     () => (runnerChats?.length ? [...(instancesData ?? []), ...runnerChats] : instancesData ?? []),

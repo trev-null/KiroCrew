@@ -1,6 +1,6 @@
 """A workspace lease's tool servers: the harness's MCP stdio, carried to the person's computer.
 
-A chat's MCP servers (Kiro Crew's own: threads, subagents, the board, memory,
+A chat's MCP servers (Kiro Crew's own: sessions, subagents, the board, memory,
 artifacts; and the person's connectors) are programs on the computer the chat
 was started from, run there under the chat's own sandbox. Its ``session/new``
 names each one as a placeholder entry (``contract.TUNNEL_COMMAND``, its one

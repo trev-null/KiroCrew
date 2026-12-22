@@ -50,7 +50,7 @@ async def test_a_desktop_serves_only_its_own_members_leases(tmp_path: Path) -> N
         )
         assert status == 409 and body["error"]["code"] == "unsatisfiable"
 
-        # Ada's thread borrows her desktop for a step: it lands there.
+        # Ada's agent borrows her desktop for a step: it lands there.
         status, body, _ = await w.ada.post("/api/v1/leases", {"kind": "aux", "pools": [pool["id"]]})
         assert status == 201, body
         assert body["lease"]["runner_id"] == mine["desktop"]["id"]
