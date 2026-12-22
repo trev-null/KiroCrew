@@ -309,12 +309,17 @@ and the runner-side routes) and `api` (the HTTP routes).
   it owns, with `purge` when that lease's pool purges; the agent clears it as
   it would at `lease_end`.
 - **Snapshots** (`pools.snapshots`, the runner's `sandboxes.runner_snapshots`).
-  With `snapshots.enabled`, an expired hold makes the lease `saving`: the server
+  Off by default on a runner pool (`snapshots.enabled`) and on by default for the
+  chats in cloud sandboxes, whose setting's `snapshot_days` decides there instead
+  (`LeaseService._snapshot_days`). Where on, a `workspace` lease that would end
+  because it is idle (an expired hold, no hold, or past `hold.per_person`) is
+  `saving` instead: the server
   mints a key, seals it (`lease_snapshots.key_sealed`, context
   `lease-snapshot:<id>`) and queues `lease_save`; the key rides only in the
   claimed item's `secrets`. The runner packs and encrypts the folder and uploads
   it with `PUT /runner/v1/snapshots/{id}` (the saving runner only, while pending,
-  at most `MAX_SNAPSHOT_BYTES`); the server hashes it into
+  at most `MAX_SNAPSHOT_BYTES`, and never into the server's last `MIN_FREE_BYTES`
+  of disk, `507`); the server hashes it into
   `<home>/snapshots/<id>.snap`. A good report parks the lease (`parked`, no
   runner, until `parked_until`) and queues `lease_end` for the folder; so does a
   failed one whose upload the server has. After any other failure the lease is
@@ -844,7 +849,9 @@ Sandbox API has no public reference yet, so it is not a provider.
   `https://api.e2b.app`), `sandbox_domain` (`host` or `host:port`; default:
   `api_url`'s host without `api.`), `connect_to` (see below), `cpu_count` and `memory_mb` (0 is the template's), and
   `max_lifetime_minutes` (5 to 1440, default 60), `suspend_days` (0 to 30,
-  default 3) and `suspend_per_person` (1 to 20, default 3; both below),
+  default 3), `suspend_per_person` (1 to 20, default 3) and `snapshot_days` (0 to
+  365, default 14, 0 saves none; all three below, and each its default in a setting
+  saved without it),
   `enabled`, and `api_key`,
   needed the first time and kept when left out. The key is sealed
   (`secret_box`, context `pool-cloud-key:<pool id>`) in `pool_cloud`, never
@@ -907,15 +914,16 @@ Sandbox API has no public reference yet, so it is not a provider.
 - **Suspend and resume** (`pools.suspend`, `pools.store_suspend`, the runner's
   `sandboxes.runner_suspend`). A `workspace` lease whose hold ends (or that is
   released with no hold, or past `hold.per_person`) is suspended with its
-  sandbox instead of ended, unless `suspend_days` is 0. It goes before a
+  sandbox instead of ended, unless `suspend_days` is 0, when it is only saved to a
   snapshot. An explicit end, and an `aux` lease, end as ever. Only E2B's own
   calls are used (`POST /sandboxes/{id}/pause`, `/connect`, `/timeout`, `PUT
   /sandboxes/{id}/paused-retention`), so any E2B-compatible service will do; one
   that answers `paused-retention` with 404, 405 or 501 has the sandbox's timeout
   set instead, which SPACE applies to a paused one.
   - *Steps.* A `lease_suspensions` row binds the lease, its sandbox and its
-    runner: `quieting` (lease `saving`, `lease_suspend` queued), `pausing` (the
-    runner reported), `suspended` (lease `parked` with no runner until
+    runner: `quieting` (lease `saving`, `lease_suspend` queued), `copying` (the
+    runner reported; `lease_save` queued, unless `snapshot_days` is 0), `pausing`
+    (saved, or not to be), `suspended` (lease `parked` with no runner until
     `parked_until`, `suspend_days` on), then on a resume `resuming` and `waking`
     (lease `starting` on the runner it had) and `awake`. The loop makes each
     provider call and tries again every pass, 600 s at most, passes that could not
@@ -926,6 +934,11 @@ Sandbox API has no public reference yet, so it is not a provider.
     its files. A lease `pausing` while the provider has been out of reach for 600 s
     parks too: its sandbox may be paused already, and the first pass that reaches the
     provider pauses it if not.
+  - *The snapshot.* It is what is left of the chat once its sandbox goes, so it is
+    saved before every suspension, and the one before stays until it is in. A folder
+    that cannot be saved, or not within 900 s (`COPY_SECONDS`), is suspended without
+    a new one. A chat asked for meanwhile is not kept waiting: the save is dropped.
+    A suspension given up after the save parks on it.
   - *What is kept.* The disk, so the chat's folder and its conversation. The
     chat's processes are not: at `lease_suspend` the runner cancels its
     commands, stops its session host (agents, the chat's own Kiro Crew, tool
@@ -950,10 +963,13 @@ Sandbox API has no public reference yet, so it is not a provider.
     Its own sandbox does not count: one that a failed connect brought up all the
     same (SPACE stops waiting after 45 s, and restoring one from storage takes
     longer) is connected on the next pass, however full the pool is.
-  - *Purging.* A lease parked past `parked_until` ends `suspend_expired`; when a
-    person has more than `suspend_per_person` in a pool, the longest suspended
-    ends `suspend_limit`; one whose sandbox the provider no longer has, or whose
-    pool's setting was turned off or removed, fails `sandbox_gone`.
+  - *Purging.* A sandbox goes when its lease is parked past `parked_until`, when it
+    is the longest suspended of more than `suspend_per_person` a person has in a
+    pool, when the provider no longer has it, or when the pool's setting is turned
+    off or removed. The lease then goes on `parked` on its snapshot for
+    `snapshot_days` more, and one its owner was waiting for goes on to a new sandbox
+    at once. Without a snapshot it ends `suspend_expired` or `suspend_limit`, or fails
+    `sandbox_gone`.
   - *Lifetime.* `max_lifetime_minutes` bounds one run: 120 s before it, a chat
     in use is suspended too (its cut turn is answered), and a resumed sandbox's
     counts from when it came back (`run_since`).
@@ -975,7 +991,7 @@ Sandbox API has no public reference yet, so it is not a provider.
 - **Portal.** Each pool's panel on *Runners* carries *Cloud sandboxes* inline:
   *Use E2B sandboxes* opens the form in place (template, key, API address,
   sandbox domain, *Connect to*, lifetime, size, *Keep idle chats (days)*, *Kept
-  chats per person*, and *Build a template* with the file and command); once set,
+  chats per person*, *Then keep their files (days)*, and *Build a template* with the file and command); once set,
   the card shows the template, the key's hint, what runs, what is suspended, the last stops with
   their reasons, an on/off switch, *Edit* and *Remove* (confirmed in place).
 
@@ -1608,7 +1624,7 @@ that both registers the routes and generates `openapi.json`):
   `product_name` is always the stock name (`config.DEFAULT_PRODUCT_NAME`).
   SAML providers are listed like OIDC ones; the portal shows a button per
   provider, each starting at `/auth/login`. It is public, so it never carries
-  an access decision such as the embedding origins.
+  an access decision.
 * `GET /api/v1/me` → `{member:{id,email,name,role,status,provider,groups,local_groups}, auth,
   csrf}`, `auth` being `session` or `api_token` (`csrf` null for a token).
 * `GET /api/v1/directory?q=` → `{members:[{id,name,email}], groups}`, each group
@@ -1794,19 +1810,12 @@ agent and removes the desktop there first. `runner_run` never picks the
 desktops' pool unless the call names it, since a step sent there runs on the
 person's computer, which may be this one.
 
-### Embed (`server.json`)
+### Branding and framing
 
-The server has no organization branding: the product name, colour, logo,
-mascot and white-label fields it once took under `branding` are gone. A
-`server.json` that still holds `branding` loads with a warning and the key is
-ignored (`config.REMOVED_KEYS`), and a `branding` section saved in the database
-before the upgrade stays there unread.
-
-`embed.allowed_origins` (in `server.json` only; no settings section edits
-it) lists the consoles that may frame the portal and its components, validated
-by `kirocrew_server.origins` (scheme, host and
-port only, `https` unless loopback). It feeds the `frame-ancestors` of every
-public-host response (`server.frame_ancestors`).
+The server has no organization branding and no setting that lets another site
+frame its pages: every public-host response carries `frame-ancestors 'self'`.
+A `server.json` with a `branding` or `embed` section is refused as having an
+unknown key.
 
 ### Assembly (`kirocrew_server.server`)
 
@@ -1830,10 +1839,8 @@ batches, yielding between them. The order is the seam each part codes against:
    already on the request.
 
 Every `install` is `install(app, ctx) -> None`. Public-host responses get their
-security headers from one place (`content_security_policy`, with
-`default-src 'self'` and `frame-ancestors` from `frame_ancestors`: `'self'` plus
-`embed.allowed_origins`, so a listed console can frame the portal's
-elements), plus HSTS on an `https://` server. Request bodies are capped at
+security headers from one place (`server.CONTENT_SECURITY_POLICY`, with
+`default-src 'self'` and `frame-ancestors 'self'`), plus HSTS on an `https://` server. Request bodies are capped at
 1 MiB.
 
 Runner API, authenticated by the runner's own token: `POST /runner/v1/register`,
@@ -1929,8 +1936,8 @@ Tests: `test/test_kirocrew_server_*.py`.
 ### Where a setting lives (`kirocrew_server.settings`)
 
 `server.json` holds what the server needs before anyone can sign in, and only
-it: `public_url`, `listen`, `tls`, `trusted_proxies`, `hosted_ui`, `connect`,
-`embed` and `auth.dev_login`. The portal shows `public_url`, `listen`,
+it: `public_url`, `listen`, `tls`, `trusted_proxies`, `hosted_ui`, `connect`
+and `auth.dev_login`. The portal shows `public_url`, `listen`,
 `tls`, `trusted_proxies`, `hosted_ui` and `connect` read-only
 (`api_settings.BOOTSTRAP_KEYS`).
 

@@ -486,7 +486,9 @@ async def _go_idle(f: Forks, lease_id: str) -> None:
 @pytest.mark.parametrize("untagged", [False, True])
 async def test_an_idle_copy_is_suspended_and_comes_back(tmp_path: Path, untagged: bool) -> None:
     async with forks(tmp_path, hold={"minutes": 60}) as f:
-        await put_cloud(f.w, f.pool["id"], template="t", max_lifetime_minutes=24 * 60)
+        await put_cloud(
+            f.w, f.pool["id"], template="t", max_lifetime_minutes=24 * 60, snapshot_days=0
+        )
         f.fake.untagged = untagged
         lease_id = await _on_copy(f)
         await _go_idle(f, lease_id)
@@ -521,7 +523,9 @@ async def test_an_idle_copy_is_suspended_and_comes_back(tmp_path: Path, untagged
 @pytest.mark.asyncio
 async def test_a_suspended_copy_whose_chat_ends_is_stopped(tmp_path: Path) -> None:
     async with forks(tmp_path, hold={"minutes": 60}) as f:
-        await put_cloud(f.w, f.pool["id"], template="t", max_lifetime_minutes=24 * 60)
+        await put_cloud(
+            f.w, f.pool["id"], template="t", max_lifetime_minutes=24 * 60, snapshot_days=0
+        )
         lease_id = await _on_copy(f)
         await _go_idle(f, lease_id)
         await f.serve("sbx2")
@@ -536,7 +540,9 @@ async def test_a_suspended_copy_whose_chat_ends_is_stopped(tmp_path: Path) -> No
 @pytest.mark.parametrize("hold", [0, 60])
 async def test_a_sandbox_is_not_suspended_while_it_is_copied(tmp_path: Path, hold: int) -> None:
     async with forks(tmp_path, hold={"minutes": hold}) as f:
-        await put_cloud(f.w, f.pool["id"], template="t", max_lifetime_minutes=24 * 60)
+        await put_cloud(
+            f.w, f.pool["id"], template="t", max_lifetime_minutes=24 * 60, snapshot_days=0
+        )
         source_id = f.source["lease"]["id"]
         status, asked = await f.ask()
         assert status == 201, asked

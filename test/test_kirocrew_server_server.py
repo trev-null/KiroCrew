@@ -30,8 +30,8 @@ from kirocrew_server_helpers import (
 from kiro_crew.kirocrew_server import server
 from kiro_crew.kirocrew_server.config import NEVER_EXPIRES_SECONDS
 from kiro_crew.kirocrew_server.server import (
+    CONTENT_SECURITY_POLICY,
     AccessLogger,
-    content_security_policy,
     forwarded_client,
     is_public_host,
 )
@@ -148,7 +148,7 @@ async def test_a_loopback_trial_sends_no_hsts(tmp_path: Path) -> None:
     async with running(ctx) as client:
         _s, _b, headers = await Browser(client).get("/api/v1/info")
     assert "Strict-Transport-Security" not in headers
-    assert headers["Content-Security-Policy"] == content_security_policy(ctx.config)
+    assert headers["Content-Security-Policy"] == CONTENT_SECURITY_POLICY
 
 
 @pytest.mark.asyncio

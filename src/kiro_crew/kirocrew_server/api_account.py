@@ -4,7 +4,7 @@
 needs before anyone signs in: the product's name, the sign-in providers,
 whether password, developer sign-in and the hosted portal are on, and whether
 the server still needs its first administrator. Nothing that decides
-access (the embedding origins among them) is ever part of it.
+access is ever part of it.
 
 A member API token (``pcs_pat_...``) is shown once, when it is made, and stored
 as a digest only. Making one needs a browser session: a token that could mint
