@@ -15,7 +15,7 @@ import { portalApi } from '../api'
 import { notify } from '../notify'
 import { QK, errorText } from '../queries'
 import { ago, until } from '../time'
-import { LeaseStateBadge, factsLabel, waitingReason } from '../pools/poolModel'
+import { LeaseStateBadge, factsLabel, leaseTitle, waitingReason } from '../pools/poolModel'
 import type { RunnerLease, SharedFolder } from '../types'
 import { SharedIcon } from './SharedSections'
 import { EmptyLine, RowCard, RowIcon, SectionTitle, TAP } from './parts'
@@ -23,13 +23,6 @@ import { EmptyLine, RowCard, RowIcon, SectionTitle, TAP } from './parts'
 type LeaseAction = 'release' | 'resume' | 'end'
 
 const LIVE = new Set(['active', 'held', 'waiting', 'starting', 'parked'])
-
-export function leaseTitle(lease: RunnerLease): string {
-  if (lease.label) return lease.label
-  if (lease.kind === 'aux') return i18nT('privateCrews.machines.kind_aux')
-  if (lease.kind === 'crew') return i18nT('privateCrews.machines.kind_crew')
-  return i18nT('privateCrews.machines.kind_workspace')
-}
 
 function leaseLine(lease: RunnerLease): string {
   if (lease.state === 'held' && lease.hold_until) return i18nT('privateCrews.machines.kept_until', { when: until(lease.hold_until) })

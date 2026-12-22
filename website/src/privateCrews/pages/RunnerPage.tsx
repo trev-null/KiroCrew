@@ -23,7 +23,7 @@ import { notify } from '../notify'
 import { QK, errorText } from '../queries'
 import { POOLS_SECTION, ROUTES } from '../routes'
 import { ago, when } from '../time'
-import { LeaseStateBadge, factsLabel } from '../pools/poolModel'
+import { LeaseStateBadge, factsLabel, leaseTitle } from '../pools/poolModel'
 import { LabelEditor, labelsInUse } from '../pools/LabelEditor'
 import { ISOLATIONS, isolationHint, isolationLabel, nestedLabel } from '../pools/runnerIsolation'
 import type { Runner, RunnerChange, RunnerIsolation } from '../types'
@@ -263,7 +263,7 @@ export function RunnerPage() {
                 {(r.leases ?? []).map(lease => (
                   <div key={lease.id} className="flex items-center gap-3" data-testid="runner-lease">
                     <div className="min-w-0 flex-1">
-                      <div className="truncate text-[13px] text-text-strong">{lease.label || lease.id}</div>
+                      <div className="truncate text-[13px] text-text-strong">{leaseTitle(lease)}</div>
                       <div className="truncate text-[12px] text-muted">
                         {[lease.owner_label, lease.started_at ? i18nT('privateCrews.runners.started', { when: ago(lease.started_at) }) : ''].filter(Boolean).join(' · ')}
                       </div>

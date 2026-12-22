@@ -222,14 +222,17 @@ describe('SessionEnvironmentChip', () => {
   })
 
   it("lists a connected server's runner pool with the server mark, its machines and what is free", async () => {
-    const pool = { id: 'ps-aaaaaaaaaaaa_p-build', name: 'Build', provider: 'private_server_pool', workdir: '', server: 'Example Crews', free: 2, machines: 'x86_64 · Linux' }
+    const pool = { id: 'ps-aaaaaaaaaaaa_p-build', name: 'Build', provider: 'private_server_pool', workdir: '', server: 'Example Crews', free: 2, machines: 'arm64 · macOS, x86_64 · Linux' }
     mockEnv(envResponse('dev', [DEV, pool]))
     const u = userEvent.setup()
     chip()
     await u.click(await button('Runs on Coder MicroVM'))
     const row = await radio(/Build/)
     expect(row).toHaveTextContent('Example Crews')
-    expect(row).toHaveTextContent('x86_64 · Linux')
+    expect(row).toHaveTextContent('Example Crews · arm64 · macOS, x86_64 · Linux · 2 free')
+    // Long details wrap instead of being cut off.
+    expect(row.querySelector('.truncate')).toBeNull()
+    expect(row.textContent).toContain('2\u00A0free')
     expect(row.querySelector('.lucide-server')).not.toBeNull()
   })
 

@@ -117,6 +117,8 @@ async def test_a_chat_asks_for_a_copy_with_its_sources_secret_until_it_has_one(
     await _prepare(choices)
     body, secret = server.asked[-1]
     assert "fork_from" not in body and secret == ""
+    # Administrators read a lease's label, so nothing about the chat is sent as one.
+    assert all("label" not in b for b, _ in server.asked)
 
 
 @pytest.mark.asyncio
