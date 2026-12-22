@@ -7,6 +7,8 @@ E2B's platform API and its sandbox daemon on loopback.
 
 from __future__ import annotations
 
+import asyncio
+import contextlib
 import json
 import struct
 from pathlib import Path
@@ -26,7 +28,7 @@ from kiro_crew.private_crews.pools.cloud_e2b import (
     PinnedResolver,
     ProviderError,
     pin_key,
-    pinned_session,
+    provider_session,
 )
 from kiro_crew.private_crews.pools.cloud_runners import (
     ENROLLMENT_TOKEN_ENV,
@@ -535,7 +537,7 @@ async def test_the_e2b_client_speaks_to_a_self_hosted_service_by_its_names() -> 
                 "cpu_count": 2,
             }
         )
-        async with pinned_session(settings) as http:
+        async with provider_session(settings) as http:
             provider = E2BProvider(http, settings, "e2b_key_1234")
             assert provider.envd_url("sbxA", settings.domain) == (
                 f"http://49983-sbxA.local.e2b.test:{port}"
@@ -617,7 +619,7 @@ async def test_the_e2b_client_copies_a_sandbox() -> None:
                 "connect_to": "127.0.0.1",
             }
         )
-        async with pinned_session(settings) as http:
+        async with provider_session(settings) as http:
             provider = E2BProvider(http, settings, "e2b_key_1234")
             assert await provider.access("sbxA") == (f"local.e2b.test:{port}", "acc2")
             assert await provider.fork("sbxA", 600, "k-1") == "sbxC"
@@ -645,8 +647,90 @@ async def test_the_e2b_client_copies_a_sandbox() -> None:
         await stand_in.server.close()
 
 
+class Forwarder:
+    """A TCP port proxy: each connection goes to where ``port`` was when it was made."""
+
+    def __init__(self, port: int) -> None:
+        self.port = port
+        self._writers: list[asyncio.StreamWriter] = []
+
+    async def start(self) -> int:
+        self.server = await asyncio.start_server(self._serve, "127.0.0.1", 0)
+        return int(self.server.sockets[0].getsockname()[1])
+
+    async def _serve(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        up_reader, up_writer = await asyncio.open_connection("127.0.0.1", self.port)
+        self._writers += [writer, up_writer]
+        await asyncio.gather(self._pipe(reader, up_writer), self._pipe(up_reader, writer))
+
+    async def _pipe(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        with contextlib.suppress(OSError):
+            while data := await reader.read(65536):
+                writer.write(data)
+                await writer.drain()
+        writer.close()
+
+    async def close(self) -> None:
+        self.server.close()
+        for writer in self._writers:
+            writer.close()
+        await self.server.wait_closed()
+
+
 @pytest.mark.asyncio
-async def test_the_loop_keeps_one_pinned_session_per_pin() -> None:
+async def test_the_loop_reaches_a_restarted_service_behind_a_port_proxy() -> None:
+    """While SPACE starts, its port proxy may tie a connection to something else, whose
+    404s must not outlast the restart."""
+    space, other = StandInE2B(), TestServer(web.Application())
+    await space.server.start_server()
+    await other.start_server()
+    assert space.server.port and other.port
+    proxy = Forwarder(other.port)
+    port = await proxy.start()
+    runners = CloudRunners(ctx=MagicMock(), leases=MagicMock())  # only its sessions are used
+    settings = cloud.parse_settings(
+        {
+            "template": "t",
+            "api_url": f"http://api.local.e2b.test:{port}",
+            "connect_to": "127.0.0.1",
+        }
+    )
+    provider = E2BProvider(runners._client(settings), settings, "e2b_key_1234")
+    try:
+        with pytest.raises(ProviderError, match="not the sandbox service") as wrong:
+            for _ in range(2):
+                await provider.list({})
+        assert wrong.value.status == 404
+        proxy.port = space.server.port
+        assert len(await provider.list({})) == 2
+    finally:
+        await provider.http.close()
+        await proxy.close()
+        await space.server.close()
+        await other.close()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("answer", ['{"ok": true}', "<html>starting</html>"])
+async def test_an_answer_that_is_no_list_is_not_read_as_no_sandboxes(answer: str) -> None:
+    async def hello(_request: web.Request) -> web.Response:
+        return web.Response(text=answer)
+
+    app = web.Application()
+    app.router.add_get("/v2/sandboxes", hello)
+    server = TestServer(app)
+    await server.start_server()
+    settings = cloud.parse_settings({"template": "t", "api_url": f"http://127.0.0.1:{server.port}"})
+    try:
+        async with provider_session(settings) as http:
+            with pytest.raises(ProviderError, match="malformed"):
+                await E2BProvider(http, settings, "e2b_key_1234").list({})
+    finally:
+        await server.close()
+
+
+@pytest.mark.asyncio
+async def test_the_loop_keeps_one_session_per_pin() -> None:
     runners = CloudRunners(ctx=MagicMock(), leases=MagicMock())  # only its sessions are used
     hosted = cloud.parse_settings({"template": "t"})
     space = cloud.parse_settings(
@@ -658,6 +742,7 @@ async def test_the_loop_keeps_one_pinned_session_per_pin() -> None:
         assert pinned is not shared
         assert isinstance(pinned.connector._resolver, PinnedResolver)  # type: ignore[union-attr]
         assert not isinstance(shared.connector._resolver, PinnedResolver)  # type: ignore[union-attr]
+        assert shared.connector.force_close and pinned.connector.force_close  # type: ignore[union-attr]
     finally:
         await shared.close()
         await pinned.close()

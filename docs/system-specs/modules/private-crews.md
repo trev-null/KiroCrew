@@ -776,7 +776,7 @@ Sandbox API has no public reference yet, so it is not a provider.
   no DNS lookup, like curl's `--resolve`, so the service still routes on the
   `Host` header and no hosts file is needed. An `http://` setting is always
   pinned (`CloudSettings.pin`: `connect_to`, the loopback address itself, or
-  `127.0.0.1` for `localhost`), and its session (`cloud_e2b.pinned_session`,
+  `127.0.0.1` for `localhost`), and its session (`cloud_e2b.provider_session`,
   one per pin, no proxy from the environment) refuses every other name, so the
   key never crosses a network in clear and no DNS answer that changes later can
   move it; an address `api_url` (`http://10.0.0.5`) is never pinned and so is
@@ -786,6 +786,14 @@ Sandbox API has no public reference yet, so it is not a provider.
   answers. No provider call follows a redirect (a 3xx is a failure), so the
   key reaches only the address set. Hosted E2B is unchanged: `https://` with
   DNS.
+- **When the service restarts.** Every provider call connects anew
+  (`cloud_e2b.provider_session`, `force_close`): the loop calls more often than a
+  kept connection times out, so one that a port proxy had tied to something else
+  while the service was down would never be dropped. A list answered with a 404,
+  or with anything but a list, fails the pass and is never read as no sandboxes.
+  A chat's sandbox, or a copy, is taken for gone only once the provider has said
+  so pass after pass for 120 s (`cloud_sandboxes.Absences`: a break of over 60 s
+  starts the count again) and `GET /sandboxes/{id}` then says it too.
 - **The loop** (`CloudRunners`, `ctx.extras["pool_cloud_runners"]`) runs every
   10 s on the holder of the `cloud-sandboxes` leader lease. Per pool it lists
   the sandboxes carrying `kirocrew_pool=<id>` and `kirocrew_server=<sha256 of
@@ -820,7 +828,8 @@ Sandbox API has no public reference yet, so it is not a provider.
     runner reported), `suspended` (lease `parked` with no runner until
     `parked_until`, `suspend_days` on), then on a resume `resuming` and `waking`
     (lease `starting` on the runner it had) and `awake`. The loop makes each
-    provider call and tries again every pass, 600 s at most. A runner that does
+    provider call and tries again every pass, 600 s at most, passes that could not
+    reach the provider included. A runner that does
     not stop its agents within 300 s, or does not know the work (an older
     template), falls back to a snapshot or an end; a sandbox that does not come
     back in time parks again, keeping its files.
@@ -854,7 +863,7 @@ Sandbox API has no public reference yet, so it is not a provider.
   - *Time the server was off* moves every step's start on by the lapse
     (`give_back_suspension_time`, on the cloud loop's lead), as `parked_until` is.
     A lease parked past what the provider was last asked for (`kept_until`) has
-    the provider asked again.
+    the provider asked again, and so has one it answered 404, 429 or 5xx for.
   - Audit: `lease.suspend`, `lease.resume` (both with `sandbox`).
 - **Agent security.** Each sandbox serves one lease (ephemeral) and is killed
   on the pass after it ends, with its token and runner revoked, so no workspace,
