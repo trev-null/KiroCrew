@@ -798,8 +798,16 @@ class RunnerAgent:
     async def _stop_for(
         self, lease_id: str, payload: dict[str, Any], http: Optional[aiohttp.ClientSession]
     ) -> str:
-        """Stop what runs in the lease for a member who was disabled; its folder stays."""
+        """Stop what runs in the lease for a member who was disabled; its folder stays.
+
+        With ``held``, only the agents that hold a sign-in themselves, as when a folder is
+        shared.
+        """
         host = self._hosts.get(lease_id)
+        if payload.get("held") is True:
+            if host is not None:
+                await host.stop_held()
+            return "agents with a sign-in of their own stopped"
         if payload.get("alone") is not True:
             if host is not None:
                 await host.stop_member(str(payload.get("member") or ""))

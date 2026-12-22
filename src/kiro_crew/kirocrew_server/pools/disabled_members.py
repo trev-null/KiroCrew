@@ -23,7 +23,8 @@ if TYPE_CHECKING:
     from kiro_crew.kirocrew_server.pools.leases import LeaseService
 
 #: Stop work on a lease and leave its folder. Its payload names the ``member`` it is
-#: for, and with ``alone`` false only their agents stop.
+#: for, and with ``alone`` false only their agents stop; with ``held`` true, only the
+#: agents that hold a sign-in themselves (:mod:`.held_sign_ins`).
 ACTION_LEASE_STOP = "lease_stop"
 
 

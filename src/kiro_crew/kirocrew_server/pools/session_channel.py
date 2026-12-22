@@ -65,6 +65,7 @@ from kiro_crew.kirocrew_server.api_common import (
     not_found,
 )
 from kiro_crew.kirocrew_server.context import ServerContext
+from kiro_crew.kirocrew_server.pools import held_sign_ins
 from kiro_crew.kirocrew_server.pools.lease_access import opens
 from kiro_crew.kirocrew_server.pools.model_relay import ModelRelay
 from kiro_crew.kirocrew_server.pools.session_wake import Wakes
@@ -509,7 +510,10 @@ class SessionChannel:
                     await _send(client.ws, _error(contract.CODE_NOT_RUNNING, _ENDED_MESSAGE))
                     return
                 frame[contract.FIELD_SECRETS] = await self._secrets(lease, slot, member)
-                await self._sign_in(lease, member, frame)
+                problem = await self._sign_in(lease, member, frame)
+                if problem:
+                    await _send(client.ws, _failed(frame, problem))
+                    return
         client.shut_out = False
         frame["client"], frame["member"] = client_id, member.id
         if slot.host is None:
@@ -526,15 +530,23 @@ class SessionChannel:
         self.models.turns.asked(lease.id, frame)
         await _send(slot.host, json.dumps(frame))
 
-    async def _sign_in(self, lease: RunnerLease, member: Member, frame: dict[str, Any]) -> None:
-        """Add ``member``'s sign-in for the frame's harness, by name where that will do."""
+    async def _sign_in(self, lease: RunnerLease, member: Member, frame: dict[str, Any]) -> str:
+        """Add ``member``'s sign-in for the frame's harness, by name where that will do.
+
+        Answers why it cannot be used on this lease, or nothing.
+        """
         harness = frame.get("harness")
         env = await self.env_for(member.id, harness) if isinstance(harness, str) else None
         others = member_secrets.variables(frame[contract.FIELD_SECRETS])
         if env and sign_in_relay.relays(str(harness), env, others):
             env = self.models.grant(lease.id, frame["session"], member.id, str(harness), env)
             frame[contract.FIELD_RELAYED] = True
+        elif env and not await self.ctx.store.call(
+            member_secrets.alone, self.ctx, lease, member.id
+        ):
+            return held_sign_ins.refusal(str(harness), env)
         frame[contract.FIELD_ENV] = env or {}
+        return ""
 
     async def _bring_back(self, lease: RunnerLease, slot: _Lease, member: Member) -> None:
         """Resume the lease's sandbox, then pass on what its clients sent meanwhile."""
