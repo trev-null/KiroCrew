@@ -79,8 +79,19 @@ async def list_leases(url: str, token: str, state: str = "") -> list[dict[str, A
 
 
 async def request_lease(url: str, token: str, body: dict[str, Any]) -> dict[str, Any]:
-    """``POST /api/v1/leases``: the new lease, its secret kept (:mod:`.lease_secrets`). A 409 ``unsatisfiable`` keeps its message."""
-    status, payload = await _request("POST", url + API_PREFIX + "/leases", token=token, body=body)
+    """``POST /api/v1/leases``: the new lease, its secret kept (:mod:`.lease_secrets`).
+
+    A 409 ``unsatisfiable`` keeps its message. A body with ``fork_from`` shows that
+    lease's secret, which copying its sandbox takes.
+    """
+    source = str(body.get("fork_from") or "")
+    status, payload = await _request(
+        "POST",
+        url + API_PREFIX + "/leases",
+        token=token,
+        body=body,
+        headers=await _secret(url, source) if source else None,
+    )
     if status != 201:
         raise _refused_with_message(status, payload, "borrow")
     lease = _field(payload, "lease", status, "borrow")

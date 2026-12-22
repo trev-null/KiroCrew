@@ -165,11 +165,11 @@ async def prepare_runner_session(
             from kiro_crew.private_servers import idle
 
             asked = await asyncio.to_thread(idle.lease_fields, server_id)
-            lease = await pool_client.request_lease(
-                row["url"],
-                token,
-                {"kind": "workspace", "pools": [pool_id], "label": _label(owner_key), **asked},
-            )
+            body = {"kind": "workspace", "pools": [pool_id], "label": _label(owner_key), **asked}
+            if placement.get("fork_from"):
+                # A thread asked to start in a copy of its starter's sandbox.
+                body["fork_from"] = placement["fork_from"]
+            lease = await pool_client.request_lease(row["url"], token, body)
             lease_id = str(lease.get("id") or "")
             created = True
             await asyncio.to_thread(
@@ -185,6 +185,21 @@ async def prepare_runner_session(
         if lease.get("state") == "held" or lease.get("state") == "parked":
             lease = await pool_client.change_lease(row["url"], token, lease_id, "resume")
         lease = await _wait_placed(row["url"], token, lease_id, lease, session_key)
+        if placement.get("fork_from"):
+            # It has its copy. Until here a lease that failed asks for one again, so
+            # the chat never starts in an empty sandbox instead.
+            await asyncio.to_thread(
+                choices.set,
+                owner_key,
+                choice_id,
+                "private_server_pool",
+                placement={
+                    **{k: v for k, v in placement.items() if k != "fork_from"},
+                    "server": server_id,
+                    "pool": pool_id,
+                    "lease": lease_id,
+                },
+            )
     except ServerRefused as exc:
         raise SessionEnvironmentUnavailable(
             f"{row['name']} would not run this chat: {exc}"
@@ -252,9 +267,9 @@ async def _wait_placed(
         if state not in _WAITING:
             detail = str(lease.get("detail") or lease.get("end_reason") or state)
             raise SessionEnvironmentUnavailable(f"the chat's runner lease {state}: {detail}")
-        report_start_stage(
-            session_key, "waiting_for_runner" if state == "waiting" else "provisioning"
-        )
+        # One waiting for a copy of a sandbox waits on no runner: its own is being made.
+        in_line = state == "waiting" and not lease.get("forked_from")
+        report_start_stage(session_key, "waiting_for_runner" if in_line else "provisioning")
         availability = availability_of(lease) if state == "waiting" else None
         if availability is not None:
             # Read on every poll, so the chat says at once that the pool is empty

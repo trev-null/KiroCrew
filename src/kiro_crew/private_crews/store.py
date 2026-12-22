@@ -63,6 +63,7 @@ from kiro_crew.private_crews.pools.store_compute_groups import (
     ComputeGroupRecords,
 )
 from kiro_crew.private_crews.pools.store_execs import ExecRecords
+from kiro_crew.private_crews.pools.store_forks import LEASE_FORKS_SCHEMA, ForkRecords
 from kiro_crew.private_crews.pools.store_metrics import METRICS_SCHEMA, MetricRecords
 from kiro_crew.private_crews.pools.store_pools import (
     LEASE_SECRETS_SCHEMA,
@@ -364,6 +365,9 @@ MIGRATIONS: tuple[str, ...] = (
     # Each member's secrets for the chats they run on runners
     # (``store_member_secrets``).
     MEMBER_SECRETS_SCHEMA,
+    # Leases that start as a copy of another lease's cloud sandbox
+    # (``pools.store_forks``).
+    LEASE_FORKS_SCHEMA,
 )
 SCHEMA_VERSION = len(MIGRATIONS)
 
@@ -540,6 +544,7 @@ class Store(
     RunnerRecords,
     PoolRecords,
     CloudRecords,
+    ForkRecords,
     ComputeGroupRecords,
     MemberGroupRecords,
     MemberSecretRecords,

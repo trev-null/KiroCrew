@@ -211,6 +211,7 @@ def test_runner_and_scaler_pass_the_rest_of_the_line_through(
     calls: list[tuple[str, list[str]]] = []
     for verb, module in (
         ("runner", cli_private_crews.RUNNER_MODULE),
+        ("runner-fork", cli_private_crews.RUNNER_FORK_MODULE),
         ("scaler", cli_private_crews.SCALER_MODULE),
     ):
         fake = types.ModuleType(module)
@@ -222,9 +223,11 @@ def test_runner_and_scaler_pass_the_rest_of_the_line_through(
         fake.main = main  # type: ignore[attr-defined]
         monkeypatch.setitem(sys.modules, module, fake)
     assert run("runner", "--server", "https://crews.example.com", "--token", "pcreg_x") == 7
+    assert run("runner-fork", "adopt", "--from", "l-x") == 7
     assert run("scaler", "--once") == 7
     assert calls == [
         ("runner", ["--server", "https://crews.example.com", "--token", "pcreg_x"]),
+        ("runner-fork", ["adopt", "--from", "l-x"]),
         ("scaler", ["--once"]),
     ]
 

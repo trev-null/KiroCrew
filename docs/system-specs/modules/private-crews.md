@@ -504,7 +504,8 @@ and the runner-side routes) and `api` (the HTTP routes).
     `computer-tools` (`private_servers.computer_tools`) lists and calls any Kiro
     Crew tool on the computer when the person asks for it, and the core tools
     that need the person (`PERSON_TOOLS`) act there while it is connected, else
-    in the lease. A permission ask nobody is there to answer is decided by the
+    in the lease. A `session_create` with `fork_sandbox` acts only there ("Forked
+    sandboxes"). A permission ask nobody is there to answer is decided by the
     gateway's own approval path.
   - **Idle.** The host says `crew_busy` in `state` every `BEAT_SECONDS` while a
     turn, a thread, a background task or a loop goes on
@@ -795,6 +796,50 @@ Sandbox API has no public reference yet, so it is not a provider.
   sandbox domain, *Connect to*, lifetime, size, and *Build a template* with the file and command); once set,
   the card shows the template, the key's hint, what runs, the last stops with
   their reasons, an on/off switch, *Edit* and *Remove* (confirmed in place).
+
+### Forked sandboxes (`pools.fork_leases`, `pools.cloud_forks`, `pools.store_forks`, `sandboxes.fork_prepare`)
+
+A chat on a cloud sandbox sets its disk up once, then starts threads that each get
+a copy of it (`session_create` with `fork_sandbox`, `session-control.md`). It uses
+E2B's `POST /sandboxes/{id}/fork` with `count: 1` and an `Idempotency-Key`, so any
+service that speaks it works; a self-hosted one may copy the disk only.
+
+- **Asking.** `POST /api/v1/leases` with `fork_from`, a lease id. The caller must own
+  that lease and show its secret in `X-Kirocrew-Lease-Secret`. It must be an active
+  workspace lease on a runner the pool's cloud sandboxes started (`409
+  lease_not_running`, `fork_unsupported`); a shared folder's lease is never copied.
+  The new lease is in the source's pool, waits as `waiting` with `forked_from` in
+  its view and no `availability`, and takes only the runner its copy enrolls. When
+  no copy can be made it fails with `fork_failed` and the reason; it never starts
+  empty. Audit: `lease.fork`.
+- **Limits.** A source has at most `MAX_COPIES_PER_SOURCE` (8) copies at once, and
+  copies count against the pool's `autoscale.max` and per-person cap (`409
+  fork_limit`).
+- **Making one** (`SandboxForks`, run by the cloud loop, one at a time per pool, beside
+  its passes). `runner-fork freeze` stops the source's processes and flushes its
+  files, the provider copies, `runner-fork thaw` resumes them; a watchdog in the
+  sandbox resumes them after 30 s on its own. A failed copy is asked for up to
+  `ATTEMPTS` (3) times: with the same key while the first ask may still succeed,
+  with a new one after an answer. Exit 127 or 2 from `runner-fork` means the pool's
+  template is too old and must be rebuilt.
+- **A copy is never its source.** The first command run in it is `runner-fork adopt`,
+  before it holds any credential. It ends every process the copy came with; removes
+  the source's runner identity, `work/.kirocrew-host` (the chat's sign-in and own
+  Kiro Crew), the member's secrets and their links, and other leases' folders; and
+  renames the lease folder, leaving the old path as a link because installed tools
+  keep absolute paths. Only then does the server mint an enrollment token for it and
+  start its runner. A copy that `adopt` cannot clean is killed. Files the agent wrote
+  in its workspace stay, a credential it saved there included: they reach only the
+  same member. Audit: `pool.cloud_sandbox_fork`.
+- **Ending.** A copy is killed as any sandbox of the pool is: its lease ended, its
+  runner gone, past `max_lifetime_minutes` counted from the copy, never enrolled, or
+  the setting turned off. It is followed by its id in `lease_forks`, not by the
+  metadata listing, because a service need not copy metadata; one nobody extends
+  ends at its 600 s timeout.
+- **From inside a sandbox.** The lease's own gateway has no sign-in to the server, so
+  `session_create` with `fork_sandbox` runs on the person's computer
+  (`computer_tools`), which must be connected; it fails with that reason otherwise.
+  The thread it opens is that computer's, reached with `computer_tool_call`.
 
 ### Compute groups (`pools.compute_groups`, `pools.store_compute_groups`, `pools.api_compute_groups`)
 
@@ -1637,6 +1682,9 @@ the lease transfers under `/runner/v1/leases/{id}/`; the session host's
 * A cloud sandbox pool's provider key is sealed, write-only and never leaves
   the server; a sandbox gets only a one-use enrollment token, serves one lease
   and is killed when it ends (section 4, "Cloud sandbox pools").
+* A copy of a sandbox goes only to the member whose lease it copies, on proof of
+  that lease's secret, and is stripped of the source's identity, sign-ins and
+  secrets before it gets a token of its own (section 4, "Forked sandboxes").
 * A snapshot's key is sealed on the server and travels only in the claimed
   work item that needs it; a lease's files live owner-only and go when the lease
   ends.
@@ -1666,7 +1714,9 @@ server, printing the setup code while it has no administrator;
 server (`tls_cert`, `tls_key`) or by a proxy in front of it
 (`trusted_proxies`); only the public host needs a name and a certificate.
 `kirocrew private-crews runner` runs a runner (section 4) and
-`kirocrew private-crews scaler` a pool's scaler.
+`kirocrew private-crews scaler` a pool's scaler. `kirocrew private-crews
+runner-fork` is run by the server inside a sandbox it copies, never by a person
+(section 4, "Forked sandboxes").
 
 `deploy/private-crews/` carries the server image (`Dockerfile.server`), the
 runner image (`Dockerfile.runner`, section 4), a Compose file with the server
@@ -1861,7 +1911,9 @@ member's `local_groups_json` (section 2, "Groups kept on the server"). Step 15
 or one chat. Step 16 (`pools.store_pools.LEASE_SECRETS_SCHEMA`) is where lease
 secrets start being checked (section 4). Step 17
 (`store_member_secrets.MEMBER_SECRETS_SCHEMA`) adds `member_secrets` (section 4,
-"Secrets for chats"). A new table or
+"Secrets for chats"). Step 18 (`pools.store_forks.LEASE_FORKS_SCHEMA`) adds
+`lease_forks`, the sandbox copy a lease was made on (section 4, "Forked
+sandboxes"). A new table or
 column is a new step at the end, never an edit to a released one. A database
 from a newer server (more steps than this one knows) is refused.
 

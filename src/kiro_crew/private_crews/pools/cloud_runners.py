@@ -14,6 +14,9 @@ sandboxes) walks each pool whose cloud setting is on:
    starts. A start creates the sandbox, mints its one-use enrollment token and
    runs the runner in it; a runner that fails to start takes its sandbox down.
 
+A lease asked for as a copy of another's sandbox gets it from :mod:`.cloud_forks`,
+which each pass hands the pool to first; the plan never touches those copies.
+
 A pool whose setting is turned off or removed (or the pool deleted) has every
 sandbox of its stopped on the next pass, with the key the loop last used. What
 each pool's last pass did is :attr:`CloudRunners.status`, which the admin route
@@ -40,9 +43,11 @@ from kiro_crew.private_crews.pools.cloud_e2b import (
     pin_key,
     pinned_session,
 )
+from kiro_crew.private_crews.pools.cloud_forks import SandboxForks, not_copies
 from kiro_crew.private_crews.pools.cloud_sandboxes import CloudSettings, Sandbox, SandboxRunner
-from kiro_crew.private_crews.pools.leases import ONLINE_SECONDS
+from kiro_crew.private_crews.pools.leases import ONLINE_SECONDS, LeaseService, pool_settings
 from kiro_crew.private_crews.pools.runner_routes import demand_of
+from kiro_crew.private_crews.pools.store_forks import LeaseFork
 from kiro_crew.private_crews.pools.store_pools import LEASE_PLACED, TOKEN_ENROLL
 from kiro_crew.private_crews.secret_box import SecretBoxError
 from kiro_crew.private_crews.store import StoreError
@@ -71,6 +76,10 @@ class Provider(Protocol):
     async def create(
         self, metadata: dict[str, str], timeout_seconds: int, now: float
     ) -> tuple[Sandbox, str, str]: ...
+
+    async def access(self, sandbox_id: str) -> tuple[str, str]: ...
+
+    async def fork(self, sandbox_id: str, timeout_seconds: int, request_key: str) -> str: ...
 
     async def extend(self, sandbox_id: str, seconds: int) -> None: ...
 
@@ -126,6 +135,8 @@ class _PoolState:
     #: Sandboxes holding a live enrollment token: a start handed them the runner.
     handed: frozenset[str]
     labels: tuple[str, ...]
+    #: The leases on, or waiting for, a copy of another's sandbox.
+    forks: tuple[LeaseFork, ...] = ()
 
 
 def _sandbox_of(token_name: str) -> str:
@@ -135,8 +146,14 @@ def _sandbox_of(token_name: str) -> str:
 class CloudRunners:
     """The cloud sandbox loop for one server process; see the module docstring."""
 
-    def __init__(self, ctx: ServerContext, factory: Optional[ProviderFactory] = None) -> None:
+    def __init__(
+        self,
+        ctx: ServerContext,
+        leases: LeaseService,
+        factory: Optional[ProviderFactory] = None,
+    ) -> None:
         self.ctx = ctx
+        self.leases = leases
         self.factory: ProviderFactory = factory or E2BProvider
         self.holder = "cloud-" + secrets.token_hex(6)
         self.status: dict[str, PoolStatus] = {}
@@ -149,6 +166,9 @@ class CloudRunners:
         #: Client sessions by :func:`pin_key`: the shared one under ``("", "", "")``.
         self._http: dict[tuple[str, str, str], aiohttp.ClientSession] = {}
         self._closing = False
+        self.actor = ACTOR
+        self.sleep = asyncio.sleep
+        self.forks = SandboxForks(self)
 
     # -- the loop --------------------------------------------------------------------------
     def wake(self) -> None:
@@ -167,6 +187,7 @@ class CloudRunners:
             task.cancel()
             with contextlib.suppress(asyncio.CancelledError):
                 await task
+        await self.forks.close()
         sessions, self._http = self._http, {}
         for session in sessions.values():
             await session.close()
@@ -252,8 +273,9 @@ class CloudRunners:
 
     async def _stop_all(self, pool_id: str, settings: CloudSettings, key: str, reason: str) -> None:
         provider = self.factory(self._client(settings), settings, key)
+        await self.forks.stop_all(provider, pool_id)
         for box in await provider.list(self._tags(pool_id)):
-            await self._kill(provider, pool_id, box.id, reason)
+            await self.kill(provider, pool_id, box.id, reason)
         status = self.status.get(pool_id)
         if status is not None:
             status.running = status.booting = status.wanted = 0
@@ -266,9 +288,10 @@ class CloudRunners:
         state = await self.ctx.store.call(self._read, pool_id, {b.id for b in boxes})
         if state is None:
             return
+        copies = await self.forks.tend(provider, pool_id, settings, boxes, state.runners)
         now = self.ctx.clock()
         planned = cloud.plan(
-            sandboxes=boxes,
+            sandboxes=not_copies(boxes, state.forks, {*state.runners, *state.handed}),
             runners=state.runners,
             desired=state.desired,
             others_online=state.others_online,
@@ -277,12 +300,12 @@ class CloudRunners:
             handed=state.handed,
         )
         for box_id, reason in planned.kill:
-            await self._kill(provider, pool_id, box_id, reason)
+            await self.kill(provider, pool_id, box_id, reason)
         for box_id, seconds in planned.extend:
             await provider.extend(box_id, seconds)
-        status.running = planned.running - planned.booting
+        status.running = planned.running - planned.booting + copies
         status.booting = planned.booting
-        status.wanted = max(0, state.desired - state.others_online)
+        status.wanted = max(0, state.desired - state.others_online) + len(state.forks)
         for _ in range(planned.start):
             await self._start(provider, pool_id, state.labels, status)
 
@@ -294,6 +317,12 @@ class CloudRunners:
         if pool is None or demand is None:
             return None
         now = self.ctx.clock()
+        forks = tuple(store.open_forks(pool_id))
+        listed = listed | {f.sandbox_id for f in forks}
+        desired, most = demand.desired_runners, pool_settings(pool).autoscale.max
+        if most:
+            # The copies are sandboxes of the pool too: together they stay within its maximum.
+            desired = min(desired, max(0, most - len(forks)))
         tokens = {
             t.id: t
             for t in store.pool_tokens(pool_id)
@@ -338,14 +367,15 @@ class CloudRunners:
                 active=True, online=online, busy=runner.id in busy, draining=runner.draining
             )
         return _PoolState(
-            desired=demand.desired_runners,
+            desired=desired,
             others_online=others,
             runners=runners,
             handed=frozenset(_sandbox_of(t.name) for t in tokens.values() if t.live(now)),
             labels=(),
+            forks=forks,
         )
 
-    async def _kill(self, provider: Provider, pool_id: str, box_id: str, reason: str) -> None:
+    async def kill(self, provider: Provider, pool_id: str, box_id: str, reason: str) -> None:
         await provider.kill(box_id)
         store = self.ctx.store
         await store.call(self._forget, pool_id, box_id, reason)
@@ -371,29 +401,48 @@ class CloudRunners:
             self._tags(pool_id), cloud.KEEPALIVE_SECONDS, now
         )
         try:
-            _token, secret = await store.call(
-                store.create_pool_token,
-                pool_id,
-                TOKEN_ENROLL,
-                name=cloud.TOKEN_NAME_PREFIX + box.id,
-                labels=(),
-                ttl=cloud.TOKEN_TTL_SECONDS,
-                created_by=ACTOR,
-            )
-            command = cloud.runner_command(self.ctx.config.public_url, box.id, labels)
-            code = await provider.run(
-                box.id, domain, access, command, {ENROLLMENT_TOKEN_ENV: secret}
-            )
-            if code == 127:
-                raise ProviderError(
-                    "the template has no kirocrew command; rebuild it from the Dockerfile shown"
-                )
-            if code != 0:
-                raise ProviderError(f"the runner did not start in the sandbox (exit {code})")
+            await self.start_runner(provider, pool_id, box.id, domain, access, labels)
         except BaseException:
             with contextlib.suppress(Exception):
-                await self._kill(provider, pool_id, box.id, cloud.KILL_NEVER_ENROLLED)
+                await self.kill(provider, pool_id, box.id, cloud.KILL_NEVER_ENROLLED)
             raise
         await store.call(self.ctx.audit, ACTOR, "pool.cloud_sandbox_start", pool_id, sandbox=box.id)
         status.started += 1
         status.booting += 1
+
+    async def start_runner(
+        self,
+        provider: Provider,
+        pool_id: str,
+        box_id: str,
+        domain: str,
+        access: str,
+        labels: tuple[str, ...] = (),
+    ) -> None:
+        """Mint the sandbox's one enrollment token and run its runner with it."""
+        store = self.ctx.store
+
+        def mint() -> str:
+            name = cloud.TOKEN_NAME_PREFIX + box_id
+            for token in store.pool_tokens(pool_id):
+                if token.name == name:
+                    store.revoke_pool_token(token.id, runners=True)
+            _token, secret = store.create_pool_token(
+                pool_id,
+                TOKEN_ENROLL,
+                name=name,
+                labels=(),
+                ttl=cloud.TOKEN_TTL_SECONDS,
+                created_by=ACTOR,
+            )
+            return secret
+
+        secret = await store.call(mint)
+        command = cloud.runner_command(self.ctx.config.public_url, box_id, labels)
+        code = await provider.run(box_id, domain, access, command, {ENROLLMENT_TOKEN_ENV: secret})
+        if code == 127:
+            raise ProviderError(
+                "the template has no kirocrew command; rebuild it from the Dockerfile shown"
+            )
+        if code != 0:
+            raise ProviderError(f"the runner did not start in the sandbox (exit {code})")

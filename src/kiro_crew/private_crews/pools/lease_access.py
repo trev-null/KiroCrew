@@ -47,9 +47,13 @@ def opens(lease: RunnerLease, request: web.Request) -> bool:
 
 async def owned_lease(request: web.Request) -> RunnerLease:
     """The lease the path names, when the caller owns it (never an admin) and holds its secret."""
+    return await lease_opened(request, request.match_info["lease_id"])
+
+
+async def lease_opened(request: web.Request, lease_id: str) -> RunnerLease:
+    """``lease_id``'s lease, on the same terms as :func:`owned_lease`."""
     ctx = ctx_of(request)
     member = member_of(request)
-    lease_id = request.match_info["lease_id"]
     lease = (
         await call(ctx, ctx.store.runner_lease, lease_id)
         if ids.LEASE_ID_RE.fullmatch(lease_id)
@@ -62,4 +66,4 @@ async def owned_lease(request: web.Request) -> RunnerLease:
     return lease
 
 
-__all__ = ["SECRET_PARAMETER", "opens", "owned_lease"]
+__all__ = ["SECRET_PARAMETER", "lease_opened", "opens", "owned_lease"]

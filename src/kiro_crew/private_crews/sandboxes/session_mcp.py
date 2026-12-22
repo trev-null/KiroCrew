@@ -45,8 +45,8 @@ from typing import Any, Awaitable, Callable, Optional
 
 from kiro_crew.private_crews.sandboxes.runner_lease_shell import LeaseShell
 from kiro_crew.private_servers import session_host_contract as contract
+from kiro_crew.private_servers.computer_tools import CARRIED_SERVERS
 from kiro_crew.private_servers.session_mcp_bridge import TOKEN_ENV
-from kiro_crew.session_directive import CORE_MCP_SERVER
 
 logger = logging.getLogger(__name__)
 
@@ -189,8 +189,8 @@ class McpTunnels:
             if local is None:
                 return self._bridge_entry(session, entry, name)
             remote[str(name)] = str(entry["args"][0])
-            if name == CORE_MCP_SERVER:
-                local = self._beside_computer(session, local, remote[name])
+            if name in CARRIED_SERVERS:
+                local = self._beside_computer(session, local, str(name), remote[str(name)])
             return _local_entry(entry, local)
 
         out["mcpServers"] = [
@@ -216,10 +216,12 @@ class McpTunnels:
             argv += ["--server", f"{name}={server}"]
         return argv
 
-    def _beside_computer(self, session: str, local: dict[str, Any], server: str) -> dict[str, Any]:
-        """``local`` with the tools that reach the person on their computer
-        (``computer_tools.PERSON_TOOLS``)."""
-        argv = self._computer_argv(session, {CORE_MCP_SERVER: server})
+    def _beside_computer(
+        self, session: str, local: dict[str, Any], name: str, server: str
+    ) -> dict[str, Any]:
+        """``local`` with the calls that act on the person's computer sent there
+        (``computer_tools.Beside``)."""
+        argv = self._computer_argv(session, {name: server})
         return {
             "command": argv[0],
             "args": [*argv[1:], "--", local["command"], *local["args"]],

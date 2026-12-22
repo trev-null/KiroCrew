@@ -380,6 +380,52 @@ def kill_pid_pinned(pid: int, expected_start_time: str, sig: int = SIGTERM) -> b
         _close_process_handle(handle)
 
 
+def _signal_matching(pid: int, start_id: str, sig: int) -> bool | None:
+    """True when *sig* was delivered, None when the target is gone, False when refused."""
+    if not IS_LINUX:
+        return False
+    # Imported here: a module-level binding would become a name the facade serves.
+    from kiro_crew import _process_group_supervisor
+
+    try:
+        fd = _process_group_supervisor._pidfd_open(pid)
+    except ProcessLookupError:
+        return None
+    except OSError:
+        return False
+    try:
+        if get_process_start_id(pid) != start_id:
+            return None
+        try:
+            _process_group_supervisor._pidfd_send_signal(fd, sig)
+        except ProcessLookupError:
+            return None
+        except OSError:
+            return False
+        return True
+    finally:
+        with contextlib.suppress(OSError):
+            os.close(fd)
+
+
+def set_pids_paused_pinned(targets: list[tuple[int, str]], paused: bool) -> int:
+    """Stop (SIGSTOP) or resume (SIGCONT) identity-bound *targets*; how many took it.
+
+    Pinned as :func:`terminate_pids_pinned` is, so a recycled PID is never signalled
+    and a host other than Linux signals nothing. It ends no process.
+    """
+    if not IS_LINUX:
+        return 0
+    import signal
+
+    sig = signal.SIGSTOP if paused else signal.SIGCONT
+    return sum(
+        _signal_matching(pid, start_id, sig) is True
+        for pid, start_id in targets
+        if pid > 1 and pid != os.getpid() and start_id
+    )
+
+
 def terminate_pids_pinned(
     targets: list[tuple[int, str]],
     *,
@@ -421,35 +467,8 @@ def terminate_pids_pinned(
     term_sent: set[tuple[int, str]] = set()
     terminated: set[tuple[int, str]] = set()
 
-    def signal_matching(pid: int, start_id: str, sig: int) -> bool | None:
-        """True when *sig* was delivered, None when the target is gone, False when refused."""
-        if not IS_LINUX:
-            return False
-        # Imported here: a module-level binding would become a name the facade serves.
-        from kiro_crew import _process_group_supervisor
-
-        try:
-            fd = _process_group_supervisor._pidfd_open(pid)
-        except ProcessLookupError:
-            return None
-        except OSError:
-            return False
-        try:
-            if get_process_start_id(pid) != start_id:
-                return None
-            try:
-                _process_group_supervisor._pidfd_send_signal(fd, sig)
-            except ProcessLookupError:
-                return None
-            except OSError:
-                return False
-            return True
-        finally:
-            with contextlib.suppress(OSError):
-                os.close(fd)
-
     for pid, start_id in ordered:
-        if signal_matching(pid, start_id, SIGTERM) is True:
+        if _signal_matching(pid, start_id, SIGTERM) is True:
             term_sent.add((pid, start_id))
     if not term_sent:
         return 0
@@ -468,7 +487,7 @@ def terminate_pids_pinned(
             continue
         # An exited target its parent has not reaped yet still reads as alive
         # above; the SIGKILL then finds it gone, which counts as ended after a SIGTERM.
-        killed = signal_matching(pid, start_id, SIGKILL)
+        killed = _signal_matching(pid, start_id, SIGKILL)
         if killed or (killed is None and identity in term_sent):
             terminated.add(identity)
     return len(terminated)
