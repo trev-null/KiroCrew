@@ -29,6 +29,7 @@ from kiro_crew.private_crews.api_common import (
     read_body,
     read_page,
 )
+from kiro_crew.private_crews.pools.api import leases_of
 from kiro_crew.private_crews.pools.commands import cli_command, docker_command
 from kiro_crew.private_crews.store import (
     AUDIT_PAGE_MAX,
@@ -112,6 +113,7 @@ async def update_member(request: web.Request) -> web.Response:
     if "status" in body and body["status"] != target.status:
         updated = await call(ctx, ctx.store.set_member_status, target.id, body["status"])
         await call(ctx, ctx.audit, actor, "member.status", target.id, status=body["status"])
+        await leases_of(ctx).member_changed(target.id)
     return json_ok({"member": updated.to_public()})
 
 
