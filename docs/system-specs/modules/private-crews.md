@@ -940,7 +940,9 @@ service that speaks it works; a self-hosted one may copy the disk only.
 - **From inside a sandbox.** The lease's own gateway has no sign-in to the server, so
   `session_create` with `fork_sandbox` runs on the person's computer
   (`computer_tools`), which must be connected; it fails with that reason otherwise.
-  The session it opens is that computer's, reached with `computer_tool_call`.
+  The session it opens is that computer's, reached with `computer_tool_call`. A
+  sub-agent (`spawn_run`) is no such session: it runs in the chat's own sandbox and
+  needs room there, and is refused at once where it can never fit (`subagent.md`).
 
 ### Compute groups (`pools.compute_groups`, `pools.store_compute_groups`, `pools.api_compute_groups`)
 
