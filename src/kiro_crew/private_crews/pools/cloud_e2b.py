@@ -6,8 +6,9 @@ Two surfaces, both over HTTPS with the pool's API key or the sandbox's own token
 * the platform API (``https://api.e2b.app`` or an E2B-compatible service's):
   ``POST /sandboxes`` starts one from a template with a timeout and metadata,
   ``GET /v2/sandboxes?metadata=...`` lists the pool's, ``POST
-  /sandboxes/{id}/timeout`` extends one and ``DELETE /sandboxes/{id}`` kills it,
-  each with ``X-API-Key``;
+  /sandboxes/{id}/timeout`` extends one, ``POST /sandboxes/{id}/pause`` suspends
+  one, ``POST /sandboxes/{id}/connect`` brings it back and ``DELETE
+  /sandboxes/{id}`` kills it, each with ``X-API-Key``;
 * the sandbox's own daemon (envd, ``<scheme>://49983-<id>.<domain>``, the
   domain carrying a port when the setting gives one), whose
   ``process.Process/Start`` runs a command: a Connect server stream, sent as one
@@ -210,6 +211,7 @@ class E2BProvider:
                         id=item["sandboxID"],
                         started_at=_when(item.get("startedAt")),
                         end_at=_when(item.get("endAt")),
+                        paused=item.get("state") == "paused",
                     )
                 )
             if not next_token:
@@ -254,15 +256,61 @@ class E2BProvider:
         return box, domain, token if isinstance(token, str) else ""
 
     async def extend(self, sandbox_id: str, seconds: int) -> None:
-        async with self.http.post(
-            self._url(f"/sandboxes/{quote(sandbox_id, safe='')}/timeout"),
-            json={"timeout": int(seconds)},
+        await self._ask(sandbox_id, "timeout", {"timeout": int(seconds)}, "extending a sandbox")
+
+    async def _ask(
+        self, sandbox_id: str, what: str, body: Mapping[str, Any], doing: str, method: str = "POST"
+    ) -> None:
+        async with self.http.request(
+            method,
+            self._url(f"/sandboxes/{quote(sandbox_id, safe='')}/{what}"),
+            json=dict(body),
+            headers=self._headers,
+            timeout=_START_TIMEOUT,
+            allow_redirects=False,
+        ) as resp:
+            if resp.status >= 300:
+                raise await _fail(resp, doing)
+
+    async def pause(self, sandbox_id: str) -> None:
+        """Suspend a sandbox, keeping its disk and memory."""
+        await self._ask(sandbox_id, "pause", {}, "suspending a sandbox")
+
+    async def keep_paused(self, sandbox_id: str, seconds: int) -> None:
+        """Have the provider keep a paused sandbox for ``seconds`` from now.
+
+        A service without E2B's paused retention applies the sandbox's timeout to
+        a paused one instead, so that is what it is asked to set.
+        """
+        try:
+            await self._ask(
+                sandbox_id,
+                "paused-retention",
+                {"pausedRetentionSeconds": int(seconds)},
+                "keeping a suspended sandbox",
+                "PUT",
+            )
+        except ProviderError as exc:
+            if exc.status not in (404, 405, 501):
+                raise
+            await self.extend(sandbox_id, seconds)
+
+    async def connect(self, sandbox_id: str, seconds: int) -> None:
+        """Bring a paused sandbox back; one that runs is left running."""
+        await self._ask(sandbox_id, "connect", {"timeout": int(seconds)}, "bringing a sandbox back")
+
+    async def exists(self, sandbox_id: str) -> bool:
+        async with self.http.get(
+            self._url(f"/sandboxes/{quote(sandbox_id, safe='')}"),
             headers=self._headers,
             timeout=_TIMEOUT,
             allow_redirects=False,
         ) as resp:
+            if resp.status == 404:
+                return False
             if resp.status >= 300:
-                raise await _fail(resp, "extending a sandbox")
+                raise await _fail(resp, "reading a sandbox")
+            return True
 
     async def kill(self, sandbox_id: str) -> None:
         """Kill a sandbox; one already gone is not an error."""

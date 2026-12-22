@@ -14,6 +14,10 @@ sandboxes) walks each pool whose cloud setting is on:
    starts. A start creates the sandbox, mints its one-use enrollment token and
    runs the runner in it; a runner that fails to start takes its sandbox down.
 
+A chat whose hold ran out has its sandbox suspended rather than killed when the
+setting says so: :mod:`.suspend` moves each of those on between steps 1 and 2, and
+the plan never sees a sandbox that is asleep or on its way there or back.
+
 A pool whose setting is turned off or removed (or the pool deleted) has every
 sandbox of its stopped on the next pass, with the key the loop last used. What
 each pool's last pass did is :attr:`CloudRunners.status`, which the admin route
@@ -27,7 +31,7 @@ import contextlib
 import hashlib
 import logging
 import secrets
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any, Callable, Optional, Protocol
 
 import aiohttp
@@ -41,9 +45,16 @@ from kiro_crew.private_crews.pools.cloud_e2b import (
     pinned_session,
 )
 from kiro_crew.private_crews.pools.cloud_sandboxes import CloudSettings, Sandbox, SandboxRunner
-from kiro_crew.private_crews.pools.leases import ONLINE_SECONDS
+from kiro_crew.private_crews.pools.leases import ONLINE_SECONDS, LeaseService, pool_settings
 from kiro_crew.private_crews.pools.runner_routes import demand_of
 from kiro_crew.private_crews.pools.store_pools import LEASE_PLACED, TOKEN_ENROLL
+from kiro_crew.private_crews.pools.store_suspend import (
+    RESUMING,
+    SUSPENDED,
+    SUSPENSION_BUSY,
+    WAKING,
+)
+from kiro_crew.private_crews.pools.suspend import Suspender
 from kiro_crew.private_crews.secret_box import SecretBoxError
 from kiro_crew.private_crews.store import StoreError
 
@@ -76,6 +87,14 @@ class Provider(Protocol):
 
     async def kill(self, sandbox_id: str) -> None: ...
 
+    async def pause(self, sandbox_id: str) -> None: ...
+
+    async def keep_paused(self, sandbox_id: str, seconds: int) -> None: ...
+
+    async def connect(self, sandbox_id: str, seconds: int) -> None: ...
+
+    async def exists(self, sandbox_id: str) -> bool: ...
+
     async def run(
         self, sandbox_id: str, domain: str, access_token: str, command: str, env: dict[str, str]
     ) -> int: ...
@@ -99,6 +118,8 @@ class PoolStatus:
     running: int = 0
     booting: int = 0
     wanted: int = 0
+    #: Asleep at the provider, each waiting for its chat.
+    suspended: int = 0
     started: int = 0
     stopped: int = 0
     recent_stops: list[dict[str, Any]] = field(default_factory=list)
@@ -110,6 +131,7 @@ class PoolStatus:
             "running": self.running,
             "booting": self.booting,
             "wanted": self.wanted,
+            "suspended": self.suspended,
             "started": self.started,
             "stopped": self.stopped,
             "recent_stops": list(self.recent_stops),
@@ -126,6 +148,8 @@ class _PoolState:
     #: Sandboxes holding a live enrollment token: a start handed them the runner.
     handed: frozenset[str]
     labels: tuple[str, ...]
+    #: Sandboxes :mod:`.suspend` sees to, by the step each is at.
+    asleep: dict[str, str]
 
 
 def _sandbox_of(token_name: str) -> str:
@@ -230,8 +254,7 @@ class CloudRunners:
             managed.add(row.pool_id)
             self._known[row.pool_id] = (settings, key)
             try:
-                await self._pool_pass(row.pool_id, settings, key, status)
-                status.error = ""
+                status.error = await self._pool_pass(row.pool_id, settings, key, status)
             except (ProviderError, StoreError, aiohttp.ClientError, asyncio.TimeoutError) as exc:
                 status.error = str(exc) or "the provider did not answer"
             status.checked_at = self.ctx.clock()
@@ -254,28 +277,49 @@ class CloudRunners:
         provider = self.factory(self._client(settings), settings, key)
         for box in await provider.list(self._tags(pool_id)):
             await self._kill(provider, pool_id, box.id, reason)
+        store = self.ctx.store
+        for row in await store.call(store.suspensions, pool_id):
+            self.suspender.lost(row.sandbox_id, pool_id)
         status = self.status.get(pool_id)
         if status is not None:
-            status.running = status.booting = status.wanted = 0
+            status.running = status.booting = status.wanted = status.suspended = 0
 
     async def _pool_pass(
         self, pool_id: str, settings: CloudSettings, key: str, status: PoolStatus
-    ) -> None:
+    ) -> str:
+        """One pool's pass; what went wrong suspending or resuming, or ``""``."""
         provider = self.factory(self._client(settings), settings, key)
+        lifetime = settings.max_lifetime_minutes * 60.0
         boxes = await provider.list(self._tags(pool_id))
-        state = await self.ctx.store.call(self._read, pool_id, {b.id for b in boxes})
+        store = self.ctx.store
+        pool = await store.call(store.pool, pool_id)
+        if pool is None:
+            return ""
+        most = pool_settings(pool).autoscale.max
+        woke = await store.call(self._woke, pool_id)
+        boxes = [replace(b, started_at=max(b.started_at, woke.get(b.id, 0.0))) for b in boxes]
+        await store.call(self.suspender.before_lifetime, pool_id, boxes, lifetime)
+        problem = await self.suspender.step(provider, pool_id, settings, boxes, most)
+        state = await store.call(self._read, pool_id, {b.id for b in boxes})
         if state is None:
-            return
+            return problem
         now = self.ctx.clock()
+        for box in boxes:
+            if box.paused and box.id not in state.asleep and box.id not in woke:
+                # Its chat ended while it was suspended.
+                await self._kill(provider, pool_id, box.id, cloud.KILL_LEASE_ENDED)
+        coming = sum(1 for step in state.asleep.values() if step in (RESUMING, WAKING))
         planned = cloud.plan(
-            sandboxes=boxes,
+            sandboxes=[b for b in boxes if not b.paused and b.id not in state.asleep],
             runners=state.runners,
-            desired=state.desired,
+            # A chat coming back brings its own sandbox.
+            desired=max(0, state.desired - coming),
             others_online=state.others_online,
             now=now,
-            lifetime_seconds=settings.max_lifetime_minutes * 60.0,
+            lifetime_seconds=lifetime,
             handed=state.handed,
         )
+        status.suspended = sum(1 for step in state.asleep.values() if step == SUSPENDED)
         for box_id, reason in planned.kill:
             await self._kill(provider, pool_id, box_id, reason)
         for box_id, seconds in planned.extend:
@@ -285,6 +329,23 @@ class CloudRunners:
         status.wanted = max(0, state.desired - state.others_online)
         for _ in range(planned.start):
             await self._start(provider, pool_id, state.labels, status)
+        return problem
+
+    @property
+    def suspender(self) -> Suspender:
+        """The suspended chats, which the lease service keeps."""
+        from kiro_crew.private_crews.pools.api import LEASES_KEY
+
+        service: LeaseService = self.ctx.extras[LEASES_KEY]
+        return service.suspender
+
+    def _woke(self, pool_id: str) -> dict[str, float]:
+        """When each sandbox that was suspended once last came back (under the store)."""
+        return {
+            row.sandbox_id: row.run_since
+            for row in self.ctx.store.suspensions(pool_id)
+            if row.state not in SUSPENSION_BUSY
+        }
 
     def _read(self, pool_id: str, listed: set[str]) -> Optional[_PoolState]:
         """The pool's demand and sandbox runners; tidies the sandbox tokens (under the store)."""
@@ -307,6 +368,11 @@ class CloudRunners:
             lease.runner_id
             for lease in store.runner_leases(pool_id=pool_id, states=LEASE_PLACED, limit=10000)
         }
+        asleep = {
+            row.sandbox_id: row.state
+            for row in store.suspensions(pool_id)
+            if row.state in SUSPENSION_BUSY
+        }
         runners: dict[str, SandboxRunner] = {}
         others = 0
         for runner in store.runners():
@@ -318,6 +384,8 @@ class CloudRunners:
                 others += 1 if online else 0
                 continue
             box_id = _sandbox_of(token.name)
+            if box_id in asleep and runner.name == box_id:
+                continue
             if runner.status != "active":
                 # Revoked or retired: its sandbox goes on this pass.
                 if runner.name == box_id:
@@ -343,6 +411,7 @@ class CloudRunners:
             runners=runners,
             handed=frozenset(_sandbox_of(t.name) for t in tokens.values() if t.live(now)),
             labels=(),
+            asleep=asleep,
         )
 
     async def _kill(self, provider: Provider, pool_id: str, box_id: str, reason: str) -> None:
@@ -360,6 +429,7 @@ class CloudRunners:
         for token in store.pool_tokens(pool_id):
             if token.name == cloud.TOKEN_NAME_PREFIX + box_id:
                 store.revoke_pool_token(token.id, runners=True)
+        self.suspender.lost(box_id, pool_id)
         self.ctx.audit(ACTOR, "pool.cloud_sandbox_stop", pool_id, sandbox=box_id, reason=reason)
 
     async def _start(

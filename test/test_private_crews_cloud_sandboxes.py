@@ -9,8 +9,9 @@ from __future__ import annotations
 
 import json
 import struct
+from dataclasses import replace
 from pathlib import Path
-from typing import Any
+from typing import Any, Optional
 
 import aiohttp
 import pytest
@@ -242,6 +243,9 @@ class FakeProvider:
         self.killed: list[str] = []
         self.keys: list[str] = []
         self.exit_code = 0
+        #: The suspend and resume calls, in order, and the error the next ones raise.
+        self.calls: list[tuple[str, str]] = []
+        self.fails: dict[str, Exception] = {}
         self._n = 0
 
     def __call__(self, _http: Any, _settings: CloudSettings, key: str) -> "FakeProvider":
@@ -265,6 +269,28 @@ class FakeProvider:
     async def kill(self, sandbox_id: str) -> None:
         self.killed.append(sandbox_id)
         self.boxes.pop(sandbox_id, None)
+
+    def _call(self, name: str, sandbox_id: str, paused: Optional[bool] = None) -> None:
+        self.calls.append((name, sandbox_id))
+        if name in self.fails:
+            raise self.fails[name]
+        if sandbox_id not in self.boxes:
+            raise ProviderError("no such sandbox", 404)
+        if paused is not None:
+            box, tags = self.boxes[sandbox_id]
+            self.boxes[sandbox_id] = (replace(box, paused=paused), tags)
+
+    async def pause(self, sandbox_id: str) -> None:
+        self._call("pause", sandbox_id, True)
+
+    async def keep_paused(self, sandbox_id: str, seconds: int) -> None:
+        self._call("keep", sandbox_id)
+
+    async def connect(self, sandbox_id: str, seconds: int) -> None:
+        self._call("connect", sandbox_id, False)
+
+    async def exists(self, sandbox_id: str) -> bool:
+        return sandbox_id in self.boxes
 
     async def run(
         self, sandbox_id: str, domain: str, access_token: str, command: str, env: dict[str, str]
@@ -475,10 +501,15 @@ class StandInE2B:
         self.headers: list[dict[str, str]] = []
         self.hosts: list[str] = []
         self.redirect = False
+        #: ``(method, what, body)`` of each suspend and resume call; ``what`` answered 501.
+        self.asked: list[tuple[str, str, Any]] = []
+        self.unsupported: set[str] = set()
         app = web.Application(middlewares=[self._seen])
         app.router.add_post("/sandboxes", self.create)
         app.router.add_get("/v2/sandboxes", self.list)
         app.router.add_post("/sandboxes/{id}/timeout", self.timeout)
+        app.router.add_get("/sandboxes/{id}", self.show)
+        app.router.add_route("*", "/sandboxes/{id}/{what}", self.ask)
         app.router.add_delete("/sandboxes/{id}", self.kill)
         app.router.add_post("/process.Process/Start", self.start)
         self.server = TestServer(app)
@@ -508,6 +539,7 @@ class StandInE2B:
                         "sandboxID": "sbxA",
                         "startedAt": "2027-01-15T08:00:00Z",
                         "endAt": "2027-01-15T08:10:00Z",
+                        "state": "paused",
                     }
                 ],
                 headers={"x-next-token": "p2"},
@@ -524,6 +556,18 @@ class StandInE2B:
 
     async def timeout(self, request: web.Request) -> web.Response:
         self.timeouts.append((request.match_info["id"], (await request.json())["timeout"]))
+        return web.Response(status=204)
+
+    async def show(self, request: web.Request) -> web.Response:
+        if request.match_info["id"] == "gone":
+            return web.json_response({"code": 404, "message": "not found"}, status=404)
+        return web.json_response({"sandboxID": request.match_info["id"], "state": "paused"})
+
+    async def ask(self, request: web.Request) -> web.Response:
+        what = request.match_info["what"]
+        if what in self.unsupported:
+            return web.json_response({"code": 501, "message": "not supported"}, status=501)
+        self.asked.append((request.method, what, await request.json()))
         return web.Response(status=204)
 
     async def kill(self, request: web.Request) -> web.Response:
@@ -584,6 +628,7 @@ async def test_the_e2b_client_speaks_to_a_self_hosted_service_by_its_names() -> 
             assert [b.id for b in listed] == ["sbxA", "sbxB"]
             assert stand_in.headers[0]["metadata"] == "kirocrew_pool=p-1"
             assert listed[0].end_at - listed[0].started_at == 600
+            assert [b.paused for b in listed] == [True, False]
 
             code = await provider.run("sbxA", domain, access, "echo hi", {"T": "secret"})
             assert code == 0
@@ -597,6 +642,20 @@ async def test_the_e2b_client_speaks_to_a_self_hosted_service_by_its_names() -> 
             await provider.kill("sbxA")
             await provider.kill("gone")
             assert stand_in.timeouts == [("sbxA", 300)]
+
+            await provider.pause("sbxA")
+            await provider.keep_paused("sbxA", 900)
+            await provider.connect("sbxA", 600)
+            assert stand_in.asked == [
+                ("POST", "pause", {}),
+                ("PUT", "paused-retention", {"pausedRetentionSeconds": 900}),
+                ("POST", "connect", {"timeout": 600}),
+            ]
+            assert await provider.exists("sbxA") and not await provider.exists("gone")
+            # A service without paused retention keeps a paused one for its timeout.
+            stand_in.unsupported.add("paused-retention")
+            await provider.keep_paused("sbxA", 900)
+            assert stand_in.timeouts.pop() == ("sbxA", 900)
             assert stand_in.killed == ["sbxA", "gone"]
             api = {h for h in stand_in.hosts if not h.startswith("49983-")}
             assert api == {f"api.local.e2b.test:{port}"}

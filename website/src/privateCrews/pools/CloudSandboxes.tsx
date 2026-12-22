@@ -1,7 +1,7 @@
 /**
  * A pool's cloud sandboxes, inline on its panel: an E2B template and key that
  * start the pool's runners on demand, one lease per sandbox, each stopped when
- * its lease ends. The key is write-only; the panel shows its last four
+ * its lease ends, an idle chat's kept suspended for some days first. The key is write-only; the panel shows its last four
  * characters, what runs now and what was stopped recently, and why.
  */
 import { useEffect, useState, type FormEvent } from 'react'
@@ -33,6 +33,8 @@ interface CloudForm {
   domain: string
   connectTo: string
   lifetime: string
+  suspendDays: string
+  suspendPerPerson: string
   cpu: string
   memory: string
 }
@@ -45,6 +47,8 @@ function formOf(cloud: PoolCloud | null): CloudForm {
     domain: cloud?.sandbox_domain ?? '',
     connectTo: cloud?.connect_to ?? '',
     lifetime: String(cloud?.max_lifetime_minutes ?? 60),
+    suspendDays: String(cloud?.suspend_days ?? 3),
+    suspendPerPerson: String(cloud?.suspend_per_person ?? 3),
     cpu: String(cloud?.cpu_count ?? 0),
     memory: String(cloud?.memory_mb ?? 0),
   }
@@ -60,6 +64,8 @@ function changeOf(form: CloudForm, enabled: boolean): PoolCloudChange {
     sandbox_domain: form.domain.trim(),
     connect_to: form.connectTo.trim(),
     max_lifetime_minutes: whole(form.lifetime),
+    suspend_days: whole(form.suspendDays),
+    suspend_per_person: whole(form.suspendPerPerson),
     cpu_count: whole(form.cpu),
     memory_mb: whole(form.memory),
     enabled,
@@ -167,6 +173,7 @@ export function CloudSandboxes({ pool }: { pool: Pool }) {
                   i18nT('privateCrews.pools.cloud.key_saved', { hint: cloud.key_hint ?? '' }),
                   i18nT('privateCrews.pools.cloud.lifetime_short', { n: fmtNumber(cloud.max_lifetime_minutes) }),
                   status ? i18nT('privateCrews.pools.cloud.summary', { running: fmtNumber(status.running), booting: fmtNumber(status.booting), wanted: fmtNumber(status.wanted) }) : '',
+                  status?.suspended ? i18nT('privateCrews.pools.cloud.suspended', { n: fmtNumber(status.suspended) }) : '',
                 ].filter(Boolean).join(' · ')}
               </div>
               {status?.error && <ErrorNotice message={status.error} noHandoffReason="the sandbox provider's answer, not an agent task" />}
@@ -211,6 +218,10 @@ export function CloudSandboxes({ pool }: { pool: Pool }) {
                 <NumberField id={`pcs-cloud-life-${pool.id}`} label={i18nT('privateCrews.pools.cloud.lifetime')} value={form.lifetime} onChange={set('lifetime')} />
                 <NumberField id={`pcs-cloud-cpu-${pool.id}`} label={i18nT('privateCrews.pools.cloud.cpu')} hint={i18nT('privateCrews.pools.cloud.size_hint')} value={form.cpu} onChange={set('cpu')} />
                 <NumberField id={`pcs-cloud-mem-${pool.id}`} label={i18nT('privateCrews.pools.cloud.memory')} hint={i18nT('privateCrews.pools.cloud.size_hint')} value={form.memory} onChange={set('memory')} />
+              </div>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <NumberField id={`pcs-cloud-suspend-${pool.id}`} label={i18nT('privateCrews.pools.cloud.suspend_days')} hint={i18nT('privateCrews.pools.cloud.suspend_days_hint')} value={form.suspendDays} onChange={set('suspendDays')} />
+                <NumberField id={`pcs-cloud-suspend-each-${pool.id}`} label={i18nT('privateCrews.pools.cloud.suspend_per_person')} hint={i18nT('privateCrews.pools.cloud.suspend_per_person_hint')} value={form.suspendPerPerson} onChange={set('suspendPerPerson')} />
               </div>
               {answer.data && (
                 <details className="text-[12px]" data-testid="pool-cloud-template-help">

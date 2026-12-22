@@ -52,6 +52,14 @@ CLOUD_BODY: dict[str, Any] = {
         "cpu_count": {"type": "integer"},
         "memory_mb": {"type": "integer"},
         "max_lifetime_minutes": {"type": "integer"},
+        "suspend_days": {
+            "type": "integer",
+            "description": "Days an idle chat's sandbox stays suspended; 0 ends it instead.",
+        },
+        "suspend_per_person": {
+            "type": "integer",
+            "description": "Suspended sandboxes one person keeps; the oldest goes for another.",
+        },
         "enabled": {"type": "boolean"},
         "api_key": {
             "type": "string",
@@ -67,7 +75,8 @@ _CLOUD = {
             "type": ["object", "null"],
             "description": (
                 "{provider, template, api_url, sandbox_domain, connect_to, cpu_count, memory_mb,"
-                " max_lifetime_minutes, enabled, key_set, key_hint, updated_at, status}"
+                " max_lifetime_minutes, suspend_days, suspend_per_person, enabled, key_set,"
+                " key_hint, updated_at, status}"
             ),
         },
         "template_file": {"type": "string", "description": "The e2b.Dockerfile to build."},
@@ -215,7 +224,10 @@ ROUTES: list[Route] = [
         tag="pools",
         body=CLOUD_BODY,
         response=_CLOUD,
-        description="Each sandbox serves one lease and is stopped when it ends.",
+        description=(
+            "Each sandbox serves one lease and is stopped when it ends. An idle chat's is"
+            " suspended for up to suspend_days first."
+        ),
     ),
     Route(
         "DELETE",

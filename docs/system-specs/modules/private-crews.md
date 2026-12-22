@@ -717,7 +717,7 @@ and the runner-side routes) and `api` (the HTTP routes).
   own or shared, and meeting its `requires`; its `position` is its place among
   the leases waiting on any of those pools.
 
-### Cloud sandbox pools (`pools.cloud_sandboxes`, `pools.cloud_runners`, `pools.cloud_e2b`, `pools.api_cloud`, `pools.store_cloud`)
+### Cloud sandbox pools (`pools.cloud_sandboxes`, `pools.cloud_runners`, `pools.cloud_e2b`, `pools.suspend`, `pools.api_cloud`, `pools.store_cloud`)
 
 An admin can point a pool (not the static or desktops' pool, `400 fixed_pool`)
 at a cloud sandbox provider, which then starts the pool's runners on demand:
@@ -728,12 +728,14 @@ Sandbox API has no public reference yet, so it is not a provider.
   `provider` (`e2b`), `template`, `api_url` (default
   `https://api.e2b.app`), `sandbox_domain` (`host` or `host:port`; default:
   `api_url`'s host without `api.`), `connect_to` (see below), `cpu_count` and `memory_mb` (0 is the template's), and
-  `max_lifetime_minutes` (5 to 1440, default 60), `enabled`, and `api_key`,
+  `max_lifetime_minutes` (5 to 1440, default 60), `suspend_days` (0 to 30,
+  default 3) and `suspend_per_person` (1 to 20, default 3; both below),
+  `enabled`, and `api_key`,
   needed the first time and kept when left out. The key is sealed
   (`secret_box`, context `pool-cloud-key:<pool id>`) in `pool_cloud`, never
   answered back: a view carries `key_set` and `key_hint` (its last four).
   `GET` answers `{cloud, template_file, template_command}`: the setting with the
-  loop's `status` (`running`, `booting`, `wanted`, `started`, `stopped`, `error`,
+  loop's `status` (`running`, `booting`, `wanted`, `suspended`, `started`, `stopped`, `error`,
   `recent_stops` with each reason), and the `e2b.Dockerfile` (`FROM` the Kiro
   Crew image) with the `e2b template create` command that builds it. `DELETE`
   removes it; its sandboxes are stopped on the next pass. Audit:
@@ -774,6 +776,52 @@ Sandbox API has no public reference yet, so it is not a provider.
   `kirocrew` in the template) or any other failure kills the sandbox and is the
   pool's `error`. Audit: `pool.cloud_sandbox_start`, `pool.cloud_sandbox_stop`
   (`reason`).
+- **Suspend and resume** (`pools.suspend`, `pools.store_suspend`, the runner's
+  `sandboxes.runner_suspend`). A `workspace` lease whose hold ends (or that is
+  released with no hold, or past `hold.per_person`) is suspended with its
+  sandbox instead of ended, unless `suspend_days` is 0. It goes before a
+  snapshot. An explicit end, and an `aux` lease, end as ever. Only E2B's own
+  calls are used (`POST /sandboxes/{id}/pause`, `/connect`, `/timeout`, `PUT
+  /sandboxes/{id}/paused-retention`), so any E2B-compatible service will do; one
+  that answers `paused-retention` with 404, 405 or 501 has the sandbox's timeout
+  set instead, which SPACE applies to a paused one.
+  - *Steps.* A `lease_suspensions` row binds the lease, its sandbox and its
+    runner: `quieting` (lease `saving`, `lease_suspend` queued), `pausing` (the
+    runner reported), `suspended` (lease `parked` with no runner until
+    `parked_until`, `suspend_days` on), then on a resume `resuming` and `waking`
+    (lease `starting` on the runner it had) and `awake`. The loop makes each
+    provider call and tries again every pass, 600 s at most. A runner that does
+    not stop its agents within 300 s, or does not know the work (an older
+    template), falls back to a snapshot or an end; a sandbox that does not come
+    back in time parks again, keeping its files.
+  - *What is kept.* The disk, so the chat's folder and its conversation. The
+    chat's processes are not: at `lease_suspend` the runner cancels its
+    commands, stops its session host (agents, the chat's own Kiro Crew, tool
+    bridges), kills what is left with the lease's id in its environment, and
+    takes its secrets back; a process that will not stop fails the suspension.
+    On a resume `lease_start` finds the folder and the agents start on the
+    sign-ins and secrets the server holds then, so one deleted meanwhile is not
+    there. The runner itself stays, so the saved memory holds its token (and may
+    hold freed memory of what it handled); the token is revoked with the sandbox.
+  - *Who gets it back.* Its own lease only: the sandbox's runner is spent and
+    takes no other, the owner must still be admitted to the pool
+    (`403 not_member`), and ending the lease deletes the row, which has the loop
+    kill the sandbox.
+  - *Asking for it back.* `resume`, opening the chat or its shared folder, or a
+    message on a session channel left open (`pools.session_wake`): the channel
+    takes a client on a suspended lease, keeps harness work it sends with the
+    frames after it (64), resumes the lease beside the socket and passes them on
+    once the host's leg is back, or answers `lease_not_running` after 300 s. One
+    asked for while still being suspended comes back once that is done. A resume
+    waits while the pool already runs `autoscale.max` sandboxes.
+  - *Purging.* A lease parked past `parked_until` ends `suspend_expired`; when a
+    person has more than `suspend_per_person` in a pool, the longest suspended
+    ends `suspend_limit`; one whose sandbox the provider no longer has, or whose
+    pool's setting was turned off or removed, fails `sandbox_gone`.
+  - *Lifetime.* `max_lifetime_minutes` bounds one run: 120 s before it, a chat
+    in use is suspended too (its cut turn is answered), and a resumed sandbox's
+    counts from when it came back (`run_since`).
+  - Audit: `lease.suspend`, `lease.resume` (both with `sandbox`).
 - **Agent security.** Each sandbox serves one lease (ephemeral) and is killed
   on the pass after it ends, with its token and runner revoked, so no workspace,
   process or token outlives its lease. Its provider timeout is extended only
@@ -786,8 +834,9 @@ Sandbox API has no public reference yet, so it is not a provider.
   left out of the pool's token list.
 - **Portal.** Each pool's panel on *Runners* carries *Cloud sandboxes* inline:
   *Use E2B sandboxes* opens the form in place (template, key, API address,
-  sandbox domain, *Connect to*, lifetime, size, and *Build a template* with the file and command); once set,
-  the card shows the template, the key's hint, what runs, the last stops with
+  sandbox domain, *Connect to*, lifetime, size, *Keep idle chats (days)*, *Kept
+  chats per person*, and *Build a template* with the file and command); once set,
+  the card shows the template, the key's hint, what runs, what is suspended, the last stops with
   their reasons, an on/off switch, *Edit* and *Remove* (confirmed in place).
 
 ### Compute groups (`pools.compute_groups`, `pools.store_compute_groups`, `pools.api_compute_groups`)
@@ -891,7 +940,7 @@ A member whose status is not `active` can do neither.
   that is not an email, a pool with no runner that could hold the lease) deletes that
   record before answering, so a retry does not list the folder twice, and
   audits `folder.create` only once the lease is held. Deleting a folder ends its lease (`cancelled`). The
-  folder's files are the lease's, so they live and park with it.
+  folder's files are the lease's, so they live, park and suspend with it.
 - **Its chats.** A folder session (`fs-...`) is one conversation in the folder,
   started by anyone who may open it (`POST /api/v1/folders/{id}/sessions`,
   audited `folder.session_start`). Its id is the wire session key on the lease's
@@ -1855,7 +1904,8 @@ member's `local_groups_json` (section 2, "Groups kept on the server"). Step 15
 or one chat. Step 16 (`pools.store_pools.LEASE_SECRETS_SCHEMA`) is where lease
 secrets start being checked (section 4). Step 17
 (`store_member_secrets.MEMBER_SECRETS_SCHEMA`) adds `member_secrets` (section 4,
-"Secrets for chats"). A new table or
+"Secrets for chats"). Step 18 (`pools.store_suspend.SUSPENSIONS_SCHEMA`) adds
+`lease_suspensions` (section 4, "Cloud sandbox pools"). A new table or
 column is a new step at the end, never an edit to a released one. A database
 from a newer server (more steps than this one knows) is refused.
 

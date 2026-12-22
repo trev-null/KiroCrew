@@ -28,7 +28,10 @@ lease handed out with a secret also takes it here (:mod:`.lease_access`).
 The host leg counts as activity: while the host reports a session running, or work
 going in the chat's own Kiro Crew there (a thread, a check-in loop), the lease's last activity is refreshed, so a turn that runs while every client is
 offline is not held or saved under it. A client's harness work counts too: it
-refreshes an active lease and takes a held one back (:meth:`SessionChannel._keep_placed`). Pairing is in memory, so one server
+refreshes an active lease and takes a held one back (:meth:`SessionChannel._keep_placed`).
+On a lease whose cloud sandbox is suspended (:mod:`.suspend`) a client may stay
+attached, and harness work it sends brings the sandbox back: the frame waits, with
+the ones after it, until the host's leg is there again (:mod:`.session_wake`). Pairing is in memory, so one server
 process holds every pair (private-crews.md, "One node per database").
 """
 
@@ -55,6 +58,7 @@ from kiro_crew.private_crews.api_common import (
 )
 from kiro_crew.private_crews.context import ServerContext
 from kiro_crew.private_crews.pools.lease_access import opens
+from kiro_crew.private_crews.pools.session_wake import Wakes
 from kiro_crew.private_crews.pools.store_pools import (
     LEASE_ACTIVE,
     LEASE_HELD,
@@ -76,6 +80,8 @@ CLOSE_REPLACED = 4409
 #: The lease's last activity is refreshed at most this often while the host runs a turn.
 TOUCH_SECONDS = 60.0
 _WS_LIMIT = contract.MAX_FRAME_BYTES + 4096
+#: Frames kept for a lease whose sandbox is coming back.
+_MAX_WAITING = 64
 #: The frames a client may send.
 _CLIENT_TYPES = (
     contract.TYPE_HELLO,
@@ -85,6 +91,11 @@ _CLIENT_TYPES = (
 )
 _SESSION_KEY_RE = re.compile(r"[A-Za-z0-9._-]{1,%d}" % contract.MAX_SESSION_KEY_CHARS)
 _ENDED_MESSAGE = "This chat's runner has ended."
+_BACKLOG_MESSAGE = "This chat's sandbox is still coming back. Try again in a moment."
+_CUT_MESSAGE = (
+    "This chat's sandbox reached its time limit and was suspended, which stopped the agent."
+    " Send a message to go on."
+)
 _STAMPED = ("client", "member", "to", contract.FIELD_ENV, contract.FIELD_SECRETS)
 
 #: ``admit(lease, member, frame)``: forward the frame (True) or refuse it. ``frame`` is
@@ -119,6 +130,9 @@ class _Lease:
     touched: float = 0.0
     #: The secrets last handed to the host, by id, so each change is audited once.
     secret_ids: tuple[str, ...] = ()
+    #: Client frames kept while the lease's sandbox comes back, with their client;
+    #: ``None`` when it is not on its way.
+    waiting: Optional[list[tuple[str, str]]] = None
 
 
 class SessionChannel:
@@ -137,6 +151,7 @@ class SessionChannel:
         self.admit = admit
         self.env_for = env_for or self._profile_env
         self._leases: dict[str, _Lease] = {}
+        self.wakes = Wakes(ctx, leases)
 
     def _slot(self, lease_id: str) -> _Lease:
         slot = self._leases.get(lease_id)
@@ -214,6 +229,12 @@ class SessionChannel:
         finally:
             if slot.host is ws:
                 slot.host = None
+                if self.wakes.asleep(lease.id):
+                    # A turn cut short would otherwise wait on an answer for good.
+                    waiting = {client_id for client_id, _raw in slot.waiting or ()}
+                    for client_id, client in list(slot.clients.items()):
+                        if client_id not in waiting and not client.shut_out:
+                            await _send(client.ws, _error(contract.CODE_NOT_RUNNING, _CUT_MESSAGE))
                 await self._broadcast(
                     slot, _error(contract.CODE_HOST_ABSENT, "The runner's session host left.")
                 )
@@ -359,7 +380,7 @@ class SessionChannel:
             # A frame, not a 403: a chat shows a frame's message, and only redials on a 403.
             await _close_with(ws, CODE_SECRET_REQUIRED, SECRET_REQUIRED_MESSAGE)
             return ws
-        if lease.state != LEASE_ACTIVE:
+        if lease.state != LEASE_ACTIVE and not self.wakes.asleep(lease.id):
             await _close_with(
                 ws,
                 contract.CODE_NOT_RUNNING,
@@ -395,8 +416,16 @@ class SessionChannel:
         return ws
 
     async def _from_client(
-        self, lease: RunnerLease, slot: _Lease, client_id: str, member: Member, raw: str
+        self,
+        lease: RunnerLease,
+        slot: _Lease,
+        client_id: str,
+        member: Member,
+        raw: str,
+        *,
+        kept: bool = False,
     ) -> None:
+        """Pass one client frame on; ``kept`` is one that waited for the sandbox."""
         client = slot.clients.get(client_id)
         frame = _parse(raw)
         if client is None:
@@ -420,6 +449,12 @@ class SessionChannel:
                     _error(contract.CODE_BAD_FRAME, f"An {frame['type']} frame names its session."),
                 )
                 return
+        if frame["type"] == contract.TYPE_ACP and slot.waiting is not None and not kept:
+            if len(slot.waiting) < _MAX_WAITING:
+                slot.waiting.append((client_id, raw))
+            else:
+                await _send(client.ws, _error(contract.CODE_TOO_MANY, _BACKLOG_MESSAGE))
+            return
         asked = None if frame["type"] == contract.TYPE_HELLO else frame
         if not await self._admits(lease, client, asked):
             if asked is not None and await self._admits(lease, client):
@@ -433,6 +468,10 @@ class SessionChannel:
             msg = frame.get("msg")
             method = msg.get("method") if isinstance(msg, dict) else None
             if method in contract.ENV_METHODS:
+                if self.wakes.asleep(lease.id) and not kept:
+                    slot.waiting = [(client_id, raw)]
+                    self.wakes.start(self._bring_back(lease, slot, member))
+                    return
                 if not await self._keep_placed(lease, slot, member):
                     await _send(client.ws, _error(contract.CODE_NOT_RUNNING, _ENDED_MESSAGE))
                     return
@@ -449,6 +488,24 @@ class SessionChannel:
             )
             return
         await _send(slot.host, json.dumps(frame))
+
+    async def _bring_back(self, lease: RunnerLease, slot: _Lease, member: Member) -> None:
+        """Resume the lease's sandbox, then pass on what its clients sent meanwhile."""
+        problem = await self.wakes.bring_back(
+            lease, member, lambda: slot.host is not None, lambda: bool(slot.clients)
+        )
+        try:
+            while slot.waiting:
+                client_id, raw = slot.waiting.pop(0)
+                client = slot.clients.get(client_id)
+                if client is None:
+                    continue
+                if problem:
+                    await _send(client.ws, _error(contract.CODE_NOT_RUNNING, problem))
+                else:
+                    await self._from_client(lease, slot, client_id, client.member, raw, kept=True)
+        finally:
+            slot.waiting = None
 
     def install(self, app: web.Application) -> None:
         app.router.add_get(contract.HOST_PATH, self.host)
