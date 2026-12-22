@@ -19,7 +19,7 @@ superseded-by: []
   2026-12-21; that is not an upstream maintainer's sign-off. A reference
   implementation is on the fork (`trev-null/KiroCrew`), read for this revision at
   `26050b3a1f` and described by its spec,
-  [private-crews](../system-specs/modules/private-crews.md) section 4.
+  [kirocrew-server](../system-specs/modules/kirocrew-server.md) section 4.
 - Depends on [rfc-private-shared-crews.md](rfc-private-shared-crews.md), which
   proposes the server itself; this document is its Phases 3 and 5.
 - Supersedes [rfc-runner-pools.md](rfc-runner-pools.md) before acceptance: a
