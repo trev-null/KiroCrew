@@ -291,7 +291,7 @@ async def test_a_runner_too_old_for_this_never_gets_the_credential(tmp_path: Pat
 async def test_a_request_waits_for_a_server_that_restarts(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(session_sign_ins, "_RETRY_SECONDS", 0.01)
+    monkeypatch.setattr(session_sign_ins, "_RETRY_SECONDS", 0.01)  # flake-ok: how soon it asks again; no bound
     with socket.socket() as probe:
         probe.bind(("127.0.0.1", 0))
         port = probe.getsockname()[1]
