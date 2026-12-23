@@ -19,7 +19,6 @@ export interface ServerInfo {
   dev_login: boolean
   local_login: boolean
   setup_required: boolean
-  hosted_ui: boolean
 }
 
 export interface Member {
@@ -153,7 +152,6 @@ export interface AuditEntry {
 export interface SettingsSectionInfo {
   id: string
   kind: 'config' | 'records'
-  component: string
   secret_paths: string[]
   source?: 'saved' | 'file' | 'default'
   file_sets?: boolean

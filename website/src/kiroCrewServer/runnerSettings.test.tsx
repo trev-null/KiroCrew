@@ -16,7 +16,7 @@ const NOW = 1_800_000_000
 const INFO: ServerInfo = {
   api_version: 1, product_name: 'Acme Crews',
   public_url: 'https://crews.example.com', providers: [], dev_login: false, local_login: true,
-  setup_required: false, hosted_ui: true,
+  setup_required: false,
 }
 const PLACEHOLDERS = { registration: '<REGISTRATION_TOKEN>', enrollment: '<ENROLLMENT_TOKEN>', scale: '<SCALE_TOKEN>' }
 function templates(pool = 'p-REPLACE-WITH-POOL-ID') {

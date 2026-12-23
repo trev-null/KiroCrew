@@ -16,7 +16,7 @@ import type { ServerInfo } from './types'
 const INFO: ServerInfo = {
   api_version: 1, product_name: 'Acme Crews',
   public_url: 'https://crews.example.com', providers: [{ id: 'okta', name: 'Okta' }],
-  dev_login: false, local_login: true, setup_required: false, hosted_ui: true,
+  dev_login: false, local_login: true, setup_required: false,
 }
 const ADA = { id: 'm1', email: 'ada@example.com', name: 'Ada Lovelace', role: 'admin', status: 'active', provider: 'local', groups: [] }
 
