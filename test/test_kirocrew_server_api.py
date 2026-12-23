@@ -85,7 +85,7 @@ async def test_info_is_public_and_names_the_providers(tmp_path: Path) -> None:
     body = answer["server"]
     assert status == 200
     assert body["providers"] == [{"id": "corp", "name": "Corp SSO"}]
-    assert body["dev_login"] is True and body["hosted_ui"] is True
+    assert body["dev_login"] is True
     assert body["product_name"] == "Kiro Crew" and body["api_version"] == 1
     assert headers["Cache-Control"] == "no-store"
 

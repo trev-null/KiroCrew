@@ -10,7 +10,7 @@ import { PortalSettingsSection, SectionFrame } from './fields'
 import { useSectionEditor } from './useSectionEditor'
 
 /** The values only `server.json` sets: shown, never edited here. */
-export const BOOTSTRAP_KEYS = ['public_url', 'listen', 'tls', 'trusted_proxies', 'hosted_ui', 'dev_login'] as const
+export const BOOTSTRAP_KEYS = ['public_url', 'listen', 'tls', 'trusted_proxies', 'dev_login'] as const
 
 export function ServerSection({ bootstrap }: { bootstrap: Record<string, unknown> }) {
   const shown = BOOTSTRAP_KEYS.filter(k => bootstrap[k] !== undefined && bootstrap[k] !== null && bootstrap[k] !== '')

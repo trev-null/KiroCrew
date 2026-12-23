@@ -1,8 +1,8 @@
 """Settings admins edit in the portal, merged over ``server.json``.
 
 Precedence. ``server.json`` holds what the server needs before anyone can sign
-in, and only it: ``public_url``, ``listen``, ``tls``, ``trusted_proxies``,
-``hosted_ui`` and ``auth.dev_login``. Everything else is a
+in, and only it: ``public_url``, ``listen``, ``tls``, ``trusted_proxies``
+and ``auth.dev_login``. Everything else is a
 *section* (:data:`SECTIONS`) the portal edits and the database keeps. Until a
 section is first saved in the portal it reads from ``server.json``, so a file an
 operator wrote keeps working; once saved, the saved document replaces the
@@ -84,8 +84,6 @@ class SettingsSection:
     #: Where credentials sit, as paths; ``*`` is every item of a list (named by
     #: its ``id``) or every key of an object.
     secret_paths: tuple[tuple[str, ...], ...] = ()
-    #: The portal element that edits it; empty means the generic JSON editor.
-    component: str = ""
 
     @property
     def is_config(self) -> bool:
@@ -95,7 +93,6 @@ class SettingsSection:
         return {
             "id": self.id,
             "kind": "config" if self.is_config else "records",
-            "component": self.component or None,
             "secret_paths": [".".join(p) for p in self.secret_paths],
         }
 
@@ -106,9 +103,8 @@ SECTIONS: tuple[SettingsSection, ...] = (
         root="auth",
         keys=("providers", "admins", "session_hours", "local_login"),
         secret_paths=(("providers", "*", "client_secret"),),
-        component="kc-settings-sign-in",
     ),
-    SettingsSection("users", component="kc-settings-users"),
+    SettingsSection("users"),
 )
 SECTIONS_BY_ID = {s.id: s for s in SECTIONS}
 
