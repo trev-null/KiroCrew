@@ -181,7 +181,7 @@ async def api_chat_secrets(request: web.Request) -> web.Response:
         return tools._error("name the secret", "invalid_request", 400)
     if action == "save" and not (isinstance(body.get("fields"), dict) and body["fields"]):
         return tools._error("save needs fields", "invalid_request", 400)
-    row, token, refused = await tools._server(request, body)
+    row, token, refused = await tools._server(body)
     if refused is not None:
         return refused
     try:

@@ -487,12 +487,20 @@ def session_attached_remotely(session_key: str | None) -> bool:
         return False
 
 
+#: Local-only core tools that a chat on a server runner may call all the same: its lease
+#: brings the files itself (``connected_servers.lease_borrow``), and the tool reads none
+#: here for it.
+RUNNER_CHAT_CORE_TOOLS: frozenset[str] = frozenset({"runner_run"})
+
+
 def refuse_local_only_tool(session_key: str | None, server: str, tool: str) -> str | None:
     """The refusal text when ``server``/``tool`` would act on the wrong machine."""
     local_only = server in LOCAL_ONLY_SERVERS or (
         server == "kirocrew-core" and tool in LOCAL_ONLY_CORE_TOOLS
     )
     if not local_only or not session_runs_remotely(session_key):
+        return None
+    if tool in RUNNER_CHAT_CORE_TOOLS and session_runs_on_server_runner(session_key):
         return None
     return (
         f"{tool} is not available in this session: it runs in a remote workspace, and "

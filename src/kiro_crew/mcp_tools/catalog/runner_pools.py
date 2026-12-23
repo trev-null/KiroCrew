@@ -7,7 +7,10 @@ only while those are on; :func:`schemas` declares them always (the registry's ha
 
 from __future__ import annotations
 
+import os
 from typing import Any
+
+from kiro_crew.connected_servers.computer_tools import ON_RUNNER_ENV
 
 _REQUIRES = {
     "type": "object",
@@ -112,7 +115,13 @@ def schemas() -> list[dict[str, Any]]:
 
 
 def advertised() -> list[dict[str, Any]]:
-    """Both tools while runner pools are on (Session Environments); none while readably off."""
+    """Both tools while runner pools are on (Session Environments); none while readably off.
+
+    A chat's own Kiro Crew on a runner has none of its own, but its calls go to the
+    person's computer (``connected_servers.computer_tools``), whose switch decides.
+    """
+    if os.environ.get(ON_RUNNER_ENV):
+        return schemas()
     try:
         from kiro_crew.connected_servers.flag import runner_pools_enabled
 

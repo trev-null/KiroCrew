@@ -21,11 +21,13 @@ from __future__ import annotations
 import asyncio
 import base64
 import binascii
+import dataclasses
 import time
 from typing import Any, Optional
 
 from aiohttp import web
 
+from kiro_crew.connected_servers import session_host_contract as contract
 from kiro_crew.dashboard.handlers._shared import read_bounded_json
 from kiro_crew.member_memory_auth import session_key_is_attested
 
@@ -110,7 +112,7 @@ def _refused(exc: Any) -> web.Response:
     return _error(str(exc), str(exc.code), status)
 
 
-async def _server(request: web.Request, body: dict[str, Any]) -> Any:
+async def _server(body: dict[str, Any]) -> Any:
     """``(row, token, None)`` for the server the call names, else ``(None, "", refusal)``."""
     row, refused = await asyncio.to_thread(_pick_server, body.get("server"))
     if row is None:
@@ -131,7 +133,7 @@ async def api_runner_targets(request: web.Request) -> web.Response:
     body, error = await read_bounded_json(request, allow_absent=True)
     if error is not None:
         return error
-    row, token, refused = await _server(request, body or {})
+    row, token, refused = await _server(body or {})
     if refused is not None:
         return refused
     try:
@@ -183,6 +185,20 @@ def _run_request(body: dict[str, Any]) -> Any:
     )
 
 
+async def _files_of(lease: Any, body: dict[str, Any]) -> Any:
+    """``(files, None)`` for a chat on a runner, signed in to that runner's own server,
+    else ``(None, refusal)``."""
+    from kiro_crew.connected_servers.chat_files import ChatFiles
+
+    own, token, refused = await _server({"server": lease.server_id})
+    if own is None:
+        return None, refused
+    files = ChatFiles.named(body.get(contract.CHAT_FILES), own["url"], token, lease.lease_id)
+    if files is None:
+        return None, _error("the call names no files of this chat", "invalid_request", 400)
+    return files, None
+
+
 def _audit(session_key: str, server: str, request: Any, outcome: str) -> None:
     from kiro_crew.sel import sel
 
@@ -195,7 +211,7 @@ def _audit(session_key: str, server: str, request: Any, outcome: str) -> None:
 
 
 async def api_runner_run(request: web.Request) -> web.Response:
-    from kiro_crew.connected_servers import runner_run
+    from kiro_crew.connected_servers import chat_files, runner_run
     from kiro_crew.connected_servers.client import ServerRefused
 
     session_key, refused = await _caller(request)
@@ -208,9 +224,21 @@ async def api_runner_run(request: web.Request) -> web.Response:
     made = _run_request(body)
     if isinstance(made, str):
         return _error(made, "invalid_request", 400)
-    row, token, refused = await _server(request, body)
+    try:
+        lease = await asyncio.to_thread(chat_files.lease_of, session_key)
+    except chat_files.FilesUnavailable as exc:
+        return _error(str(exc), "files_unavailable", 409)
+    if lease is not None and not body.get("server"):
+        # Of several connected servers, a chat on a runner means its own.
+        body["server"] = lease.server_id
+    row, token, refused = await _server(body)
     if refused is not None:
         return refused
+    if lease is not None:
+        files, refused = await _files_of(lease, body)
+        if files is None:
+            return refused
+        made = dataclasses.replace(made, archive=b"", chat=files)
     label = runner_run.label_for(session_key, made.requires, made.pool)
     try:
         outcome = await runner_run.run(row["url"], token, made, label, clock=time.monotonic)
