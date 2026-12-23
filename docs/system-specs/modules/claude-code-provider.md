@@ -282,7 +282,13 @@ carries none for the same reason (not run live here), and `SendMessage` and
 
 Claude's file tools ask before they touch a host credential path. Every seed carries a
 `permissions.ask` rule for `Read` and for `Edit` on each
-`security.sandbox_credential_targets()` entry, as itself and as everything under it
+`security.sandbox_credential_targets()` entry, and on each Windows profile-folder store
+under a folder `%APPDATA%` or `%LOCALAPPDATA%` moves off its default place, as the
+environment names it (fully qualified), and on each profile-folder store where root resolution
+finds its folder, moved or not (`security.credential_rule_targets()`, which builds them with the
+mask's list from one root lookup: no store is looked up, and a root
+held as written keeps its written spelling alone; the mask holds such a store where its folder
+resolves to only on the home folder's drive), as itself and as everything under it
 (`_claude_credential_ask_rules` in `acp/client_claude_session.py`), after the scheduler
 rules, so such a call reaches Crew's sensitive-path floor in every permission mode,
 `auto` included, and is refused there. In `default`, `plan` and `acceptEdits` a
@@ -2448,11 +2454,16 @@ asks for a steer. The refusal also counts for a turn that begins within `ASK_CAR
 of it, of the end of the turn it was refused in, or of the first turn that ended
 for it, because an agent's next frame can open one before the caller has queued the text
 or its turn has begun. A later end does not start that time again. The next prompted turn
-ends the wait, and so does cancelling the last waiting message on the dashboard
+ends the wait, and so does cancelling the last refused message on the dashboard, also
+when a message sent in Queue mode is still queued
 (`steer_retract.forget_refused_steer`). A refused message that a later try gets into the
-turn waits no more; any other refused one still does (`note_taken`). Known limit: who
-wrote a steer a turn accepted is not kept, so one of Crew's own that its turn did not run
-counts as a person's and can end one agent turn early.
+turn waits no more; any other refused one still does (`note_taken`). Known limits: who
+wrote a steer a turn accepted is not kept, so one of Crew's own that its turn did not
+run counts as a person's and can end one agent turn early. Which text it was is not kept
+either, so cancelling it, or one edited in the queue, ends the wait only when no other
+message is left. And a cancel made while no turn runs does not reach the client, so the
+wait goes on until `ASK_CARRY_SECS` is over and can end one agent turn early with no
+message waiting.
 
 **A Stop in a turn Claude Code started** ends the whole Workflow: Claude Code reports each
 running one as `killed`, its agents' open calls get a rejected result, and no agent
@@ -2554,8 +2565,8 @@ has no approver behind it, so it cannot inherit the gap below. It is started wit
 only the read built-ins (`tools`: Read, Grep, Glob, WebFetch, WebSearch), an empty
 `mcpServers` array and `strictMcpConfig`, inline settings that add a `permissions.ask`
 rule for each of those five tools (so an in-work-dir read asks too), deny the read tools every host sensitive path
-(`security.sandbox_credential_targets()`, as `Read(//<target>)` and
-`Read(//<target>/**)`) and set `disableAllHooks`, and bypass off; it is pinned
+(`security.sandbox_credential_targets()` and each Windows profile-folder store as configured and where its folder resolves, from one
+root lookup by `security.credential_rule_targets()`, as `Read(//<target>)` and `Read(//<target>/**)`) and set `disableAllHooks`, and bypass off; it is pinned
 like the exclusion path above, and refused below the same version floor. Its setting
 sources are not narrowed, because the user tier carries the provider routing and
 model ids the session needs: an allow rule or `additionalDirectories` entry there

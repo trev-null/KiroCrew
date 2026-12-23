@@ -431,10 +431,9 @@ class DashboardConfig:
             "Session-less internal calls",
             "What the gateway does with an internal call that names no session and comes "
             "from a process it cannot place outside the agent sandbox. 'log' admits it and "
-            "writes a security log row (one per caller and path every 10 minutes; an "
-            "'unchecked' row means the check was skipped while busy, so that caller is "
-            "not yet shown clear); "
-            "'enforce' refuses it. Stays 'log' until the log shows no Kiro Crew tool of "
+            "writes a security log row (one per caller and path every 10 minutes); "
+            "'enforce' refuses it. A caller whose process cannot be identified at all is "
+            "refused in both. Stays 'log' until the log shows no Kiro Crew tool of "
             "this shape. Takes effect on the next call; no restart.",
             enum=["log", "enforce"],
         ),
@@ -720,10 +719,9 @@ class DashboardConfig:
             "managed systemd/launchd service. An explicit value overrides both. "
             "Raise it on a host that does heavy subprocess work (long builds, "
             "test suites, many child reaps), which can wedge the loop briefly "
-            "without being genuinely dead. Clamped to 10s..300s. The desktop app's "
-            "liveness probe kills after about a minute independently, so a value "
-            "above that only takes effect for a headless gateway — the desktop "
-            "probe wins first and the stack dump is lost.",
+            "without being genuinely dead. Clamped to 10s..300s. The desktop app "
+            "waits up to about five minutes before it restarts a silent gateway "
+            "(about one minute on a Windows source install).",
             restart=True,
         ),
     )
