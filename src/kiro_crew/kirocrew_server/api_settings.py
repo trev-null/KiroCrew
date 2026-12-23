@@ -82,7 +82,6 @@ BOOTSTRAP_KEYS = (
     "listen",
     "tls",
     "trusted_proxies",
-    "hosted_ui",
     "connect",
 )
 

@@ -1,7 +1,7 @@
 """The ``/connect`` pages: sign in, then allow a Kiro Crew client to use the account.
 
-Server-rendered and script-free, so they work with the portal off
-(``hosted_ui: false``), on a phone, and under the server's
+Server-rendered and script-free, so they work without the web app's
+build, on a phone, and under the server's
 ``default-src 'self'`` policy: the look is one stylesheet this module serves at
 :data:`STYLE_PATH`, the mark is the dashboard's Kiro ghost. The flow and every check are :mod:`.connect`'s; this
 module only draws it.

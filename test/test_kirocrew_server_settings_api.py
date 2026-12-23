@@ -58,7 +58,7 @@ async def test_the_section_list_names_every_section_and_the_bootstrap_values(
     ids = [s["id"] for s in body["sections"]]
     assert ids == ["sign_in", "users"]
     sign_in = body["sections"][0]
-    assert sign_in["source"] == "file" and sign_in["component"] == "kc-settings-sign-in"
+    assert sign_in["source"] == "file"
     assert body["bootstrap"]["public_url"] == ctx.config.public_url
     assert body["bootstrap"]["dev_login"] is True
     assert not {"crew_domain", "region"} & set(body["bootstrap"])
