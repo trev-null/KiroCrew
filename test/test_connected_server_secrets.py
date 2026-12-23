@@ -18,7 +18,7 @@ from kirocrew_server_pool_helpers import World, world
 
 from kiro_crew.connected_servers import store
 from kiro_crew.connected_servers.store import Connection
-from kiro_crew.dashboard.handlers import connected_server_harness_profile as signed_in
+from kiro_crew.dashboard.handlers import connected_server_harness_sign_ins as signed_in
 from kiro_crew.dashboard.handlers import connected_server_runners as tools
 from kiro_crew.dashboard.handlers import connected_server_secrets as routes
 from kiro_crew.mcp_tools import server_secrets as tool

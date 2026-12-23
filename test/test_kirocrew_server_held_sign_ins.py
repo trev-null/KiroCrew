@@ -22,7 +22,7 @@ _HELD = {"ANTHROPIC_API_KEY": "sk-ada-held", "HTTPS_PROXY": "http://proxy.corp.e
 
 async def _sign_in(chat: _Chat, env: dict[str, str]) -> None:  # noqa: F811
     status, body, _ = await chat.w.ada.request(
-        "PUT", "/api/v1/me/harness-profile/claude", json_body={"env": env}
+        "PUT", "/api/v1/me/harness-sign-ins/claude", json_body={"env": env}
     )
     assert status == 200, body
 

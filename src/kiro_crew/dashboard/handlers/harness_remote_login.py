@@ -1,13 +1,13 @@
 """Settings > Agent Harness: a harness's account sign-in for Kiro Crew Servers.
 
 A chat on a Kiro Crew Server's runner signs its harness in with what
-the person keeps on that server (``kirocrew_server.harness_profiles``). For a
+the person keeps on that server (``kirocrew_server.harness_sign_ins``). For a
 harness that can sign another machine in with the person's own account rather
 than an API key (Claude Code's ``claude setup-token``,
 :func:`kiro_crew.agent_sdk.host_auth.remote_logins`), these routes run that
 sign-in on this computer and keep its token in this computer's vault under the
 variable's name, where a Kiro Crew Server's *Enable* finds it
-(``connected_servers.harness_profile.local_value``). This computer's own chats are
+(``connected_servers.harness_sign_ins.local_value``). This computer's own chats are
 untouched: the vault entry is mapped into no local harness.
 
 * ``GET /api/harness-remote-login``: ``{"harnesses": {id: {"env": NAME,

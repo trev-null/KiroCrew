@@ -22,7 +22,7 @@ AUDIT_PAGE = ROOT / "website" / "src" / "kiroCrewServer" / "pages" / "AuditPage.
 CATALOG = ROOT / "website" / "src" / "i18n" / "locales" / "en.json"
 
 _ACTION_RE = re.compile(
-    r"(auth|account|compute_group|member_group|connect|folder|harness_profile|lease|metrics_token|pool|member|runner|secret|settings|setup|token)\.[a-z_]+(\.[a-z_]+)*"
+    r"(auth|account|compute_group|member_group|connect|folder|harness_sign_in|lease|metrics_token|pool|member|runner|secret|settings|setup|token)\.[a-z_]+(\.[a-z_]+)*"
 )
 _ROW_RE = re.compile(r"^\s*'([a-z_.]+)': '(kiroCrewServer\.auditAction\.[a-z_]+)',$", re.M)
 

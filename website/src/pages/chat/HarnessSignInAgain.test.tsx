@@ -32,7 +32,7 @@ beforeEach(() => {
     http.get('*/api/harness-remote-login/claude/L1', () => HttpResponse.json({
       login: { id: 'L1', harness: 'claude', state, url: 'https://claude.ai/oauth/authorize?x' },
     })),
-    http.put('*/api/connected-servers/:id/harness-profile/:harness', async ({ params, request }) => {
+    http.put('*/api/connected-servers/:id/harness-sign-ins/:harness', async ({ params, request }) => {
       shares.push({ id: params.id, harness: params.harness, body: await request.json() })
       if (params.harness === 'codex') return HttpResponse.json({ error: 'codex is not set up on this computer.', code: 'NOTHING_LOCAL' }, { status: 409 })
       return HttpResponse.json({ harness: { harness: params.harness, variables: [] } })

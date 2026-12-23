@@ -42,7 +42,7 @@ def _stops(w: World) -> list[Any]:
 
 async def _store_sign_in(w: World) -> None:
     status, body, _ = await w.ada.request(
-        "PUT", "/api/v1/me/harness-profile/claude", json_body={"env": {"ANTHROPIC_API_KEY": "k"}}
+        "PUT", "/api/v1/me/harness-sign-ins/claude", json_body={"env": {"ANTHROPIC_API_KEY": "k"}}
     )
     assert status == 200, body
     secret = {"name": "Git", "kind": "github", "fields": {"token": github_classic()}}
@@ -53,7 +53,7 @@ async def _store_sign_in(w: World) -> None:
 def _stored(w: World) -> tuple[int, int]:
     counts = [
         len(w.ctx.store._all(f"SELECT 1 FROM {table}"))
-        for table in ("member_harness_profiles", "member_secrets")
+        for table in ("member_harness_sign_ins", "member_secrets")
     ]
     return counts[0], counts[1]
 

@@ -20,7 +20,7 @@ from aiohttp import web
 from aiohttp.test_utils import TestClient, TestServer
 
 from kiro_crew.agent_sdk.host_auth import CLAUDE_CODE_OAUTH_TOKEN_ENV, remote_logins
-from kiro_crew.connected_servers import harness_profile, remote_login
+from kiro_crew.connected_servers import harness_sign_ins, remote_login
 from kiro_crew.connected_servers.remote_login import (
     CANCELLED,
     DONE,
@@ -157,7 +157,7 @@ def test_a_remote_profile_finds_agent_harness_keys_and_the_kept_token(
     vault.set_sync(CLAUDE_CODE_OAUTH_TOKEN_ENV, token)
     vault.set_sync("DEEPSEEK_HARNESS_API_KEY", deepseek)
     monkeypatch.setattr(
-        harness_profile,
+        harness_sign_ins,
         "_agent_env_maps",
         lambda: {"deepseek": "deepseek_env"},
     )
@@ -174,16 +174,16 @@ def test_a_remote_profile_finds_agent_harness_keys_and_the_kept_token(
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
     monkeypatch.delenv("DEEPSEEK_API_KEY", raising=False)
 
-    names = harness_profile.sign_in_names({"claude": ["ANTHROPIC_API_KEY"]})
+    names = harness_sign_ins.sign_in_names({"claude": ["ANTHROPIC_API_KEY"]})
     assert names["claude"] == ["ANTHROPIC_API_KEY", CLAUDE_CODE_OAUTH_TOKEN_ENV]
     assert names["deepseek"] == ["DEEPSEEK_API_KEY"]
-    assert harness_profile.local_env("claude", names["claude"]) == {
+    assert harness_sign_ins.local_env("claude", names["claude"]) == {
         CLAUDE_CODE_OAUTH_TOKEN_ENV: token
     }
-    assert harness_profile.local_env("deepseek", names["deepseek"]) == {
+    assert harness_sign_ins.local_env("deepseek", names["deepseek"]) == {
         "DEEPSEEK_API_KEY": deepseek
     }
-    local = harness_profile.local_names(names)
+    local = harness_sign_ins.local_names(names)
     assert local["claude"] == [CLAUDE_CODE_OAUTH_TOKEN_ENV]
     assert local["deepseek"] == ["DEEPSEEK_API_KEY"]
     assert "kiro" not in local
