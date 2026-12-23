@@ -56,7 +56,7 @@ from kiro_crew.kirocrew_server.pools.store_compute_groups import (
     COMPUTE_GROUPS_SCHEMA,
     ComputeGroupRecords,
 )
-from kiro_crew.kirocrew_server.pools.store_execs import ExecRecords
+from kiro_crew.kirocrew_server.pools.store_execs import EXEC_RETENTION_SECONDS, ExecRecords
 from kiro_crew.kirocrew_server.pools.store_forks import LEASE_FORKS_SCHEMA, ForkRecords
 from kiro_crew.kirocrew_server.pools.store_metrics import METRICS_SCHEMA, MetricRecords
 from kiro_crew.kirocrew_server.pools.store_pools import (
@@ -876,13 +876,18 @@ class Store(
 
     # -- upkeep ---------------------------------------------------------------------
     def prune(self, batch: int = PRUNE_BATCH_ROWS) -> bool:
-        """Drop expired sessions, registration tokens and old audit rows.
+        """Drop expired sessions and tokens, old audit rows and finished runner work,
+        and the commands of leases that ended :data:`EXEC_RETENTION_SECONDS` ago.
 
         Deletes at most ``batch`` rows from each table per call and returns
         whether any table had more, so upkeep calls it again (yielding in
         between) until it returns ``False``.
         """
         now = self.clock()
+        lease_long_over = (
+            "EXISTS (SELECT 1 FROM runner_leases l WHERE l.id = lease_id"
+            " AND l.ended_at > 0 AND l.ended_at <= ?)"
+        )
         expired: tuple[tuple[str, str, tuple[Any, ...]], ...] = (
             ("web_sessions", "expires_at <= ?", (now,)),
             ("password_links", "expires_at <= ?", (now,)),
@@ -893,6 +898,13 @@ class Store(
                 "runner_work",
                 "state IN ('done', 'failed') AND created_at <= ?",
                 (now - 7 * 86400,),
+            ),
+            ("lease_execs", lease_long_over, (now - EXEC_RETENTION_SECONDS,)),
+            # A command a lost runner never reported: its work never finishes.
+            (
+                "runner_work",
+                f"action = 'lease_exec' AND {lease_long_over}",
+                (now - EXEC_RETENTION_SECONDS,),
             ),
         )
         more = False
