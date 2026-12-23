@@ -263,7 +263,7 @@ export interface SharedOnServer {
   people: { type: 'member' | 'group' | 'email'; id: string; name: string; email: string }[]
 }
 
-/** `GET /api/connected-servers/{id}/harness-profile`. `suggested` and `onThisComputer` map a harness id to variable names. */
+/** `GET /api/connected-servers/{id}/harness-sign-ins`. `suggested` and `onThisComputer` map a harness id to variable names. */
 /** A harness's account sign-in for Kiro Crew Servers, run on this computer. */
 export interface HarnessRemoteLogin {
   id: string
@@ -273,7 +273,7 @@ export interface HarnessRemoteLogin {
   error?: string
 }
 
-export interface ConnectedServerHarnessProfile {
+export interface ConnectedServerHarnessSignInList {
   harnesses: ConnectedServerHarnessSignIn[]
   suggested: Record<string, string[]>
   onThisComputer: Record<string, string[]>
@@ -337,11 +337,11 @@ export function createInstancesEndpoints({ get, post, put, del, patch, j, jfetch
     connectedServerDisconnect: (id: string) =>
       del('/api/connected-servers/' + encodeURIComponent(id)).then(j) as Promise<{ ok: boolean; revoked: boolean }>,
     // The harness sign-ins a server keeps for the person, used by chats on its runners.
-    connectedServerHarnessProfile: (id: string) =>
-      get('/api/connected-servers/' + encodeURIComponent(id) + '/harness-profile').then(j) as Promise<ConnectedServerHarnessProfile>,
+    connectedServerHarnessSignIns: (id: string) =>
+      get('/api/connected-servers/' + encodeURIComponent(id) + '/harness-sign-ins').then(j) as Promise<ConnectedServerHarnessSignInList>,
     // `env` sends typed values; `fromThisComputer` sends this computer's values for the harness's variables.
     connectedServerSetHarnessSignIn: (id: string, harness: string, body: { env: Record<string, string> } | { fromThisComputer: true }) =>
-      put('/api/connected-servers/' + encodeURIComponent(id) + '/harness-profile/' + encodeURIComponent(harness), body).then(j) as Promise<{ harness: ConnectedServerHarnessSignIn }>,
+      put('/api/connected-servers/' + encodeURIComponent(id) + '/harness-sign-ins/' + encodeURIComponent(harness), body).then(j) as Promise<{ harness: ConnectedServerHarnessSignIn }>,
     // The secrets a server keeps for the person's chats on its runners: never a value back.
     connectedServerSecrets: (id: string) =>
       get('/api/connected-servers/' + encodeURIComponent(id) + '/secrets').then(j) as Promise<{ secrets: ServerSecret[] }>,
@@ -373,7 +373,7 @@ export function createInstancesEndpoints({ get, post, put, del, patch, j, jfetch
     connectedServerStopShare: (kind: ShareKind, id: string) =>
       del('/api/connected-servers/shares/one?kind=' + kind + '&id=' + encodeURIComponent(id)).then(j) as Promise<{ stopped: boolean }>,
     connectedServerRemoveHarnessSignIn: (id: string, harness: string) =>
-      del('/api/connected-servers/' + encodeURIComponent(id) + '/harness-profile/' + encodeURIComponent(harness)).then(j) as Promise<{ removed: boolean }>,
+      del('/api/connected-servers/' + encodeURIComponent(id) + '/harness-sign-ins/' + encodeURIComponent(harness)).then(j) as Promise<{ removed: boolean }>,
     // Whether the server may run this person's own work on this computer (on by default).
     connectedServerDesktopRunner: (id: string) =>
       get('/api/connected-servers/' + encodeURIComponent(id) + '/desktop-runner').then(j) as Promise<ConnectedServerDesktopRunner>,

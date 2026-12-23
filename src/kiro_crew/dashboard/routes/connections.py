@@ -26,7 +26,7 @@ from kiro_crew.dashboard import (
 from kiro_crew.dashboard.handlers import (
     connected_server_desktop_runner,
     connected_server_folders,
-    connected_server_harness_profile,
+    connected_server_harness_sign_ins,
     connected_server_idle,
     connected_server_secrets,
     connected_server_share,
@@ -341,7 +341,7 @@ def register(app: web.Application) -> None:
         "/api/connected-servers/{server_id}", connected_servers.api_connected_server_delete
     )
     # The harness sign-ins a server keeps for this member, set from this computer.
-    connected_server_harness_profile.install(app)
+    connected_server_harness_sign_ins.install(app)
     # The secrets a server keeps for this member's chats on its runners.
     connected_server_secrets.install(app)
     # Settings > Agent Harness: a harness's account sign-in for Kiro Crew Servers.

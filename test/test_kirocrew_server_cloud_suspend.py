@@ -184,7 +184,7 @@ def _stand_in_harness(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
 async def _sign_in(w: World, key: str) -> None:
     status, body, _ = await w.ada.request(
         "PUT",
-        "/api/v1/me/harness-profile/claude",
+        "/api/v1/me/harness-sign-ins/claude",
         json_body={"env": {"ANTHROPIC_API_KEY": key}},
     )
     assert status == 200, body

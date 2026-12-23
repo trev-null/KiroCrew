@@ -1668,7 +1668,7 @@ started in a new process, runs on whatever account the vault holds then.
     with a copy button where no terminal here can run it); on a server's runner it
     shows the account sign-in for Kiro Crew Servers (`RemoteSignInCard`) when the
     harness has one and shares the new sign-in with that server as soon as it lands
-    (`PUT /api/connected-servers/{id}/harness-profile/{harness}`
+    (`PUT /api/connected-servers/{id}/harness-sign-ins/{harness}`
     `{"fromThisComputer": true}`), with Share again for a key changed in Agent
     Harness. A row that names no harness stays a plain error row. Claude Code's own signed-out words ("OAuth token has expired",
     "... has been revoked", "Please run /login") read as a session expiry

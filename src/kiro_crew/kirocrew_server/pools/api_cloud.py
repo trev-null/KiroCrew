@@ -144,7 +144,7 @@ async def get_cloud(request: web.Request) -> web.Response:
 
 
 async def set_cloud(request: web.Request) -> web.Response:
-    from kiro_crew.kirocrew_server.harness_profiles import box_of
+    from kiro_crew.kirocrew_server.harness_sign_ins import box_of
 
     ctx = ctx_of(request)
     actor = member_of(request)

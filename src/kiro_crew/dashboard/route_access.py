@@ -971,15 +971,15 @@ ROUTES: Final[dict[tuple[str, str], RouteAccess]] = {
         "connected_servers.idle.write", UNSTABLE
     ),
     # The harness sign-ins a connected server keeps for this member
-    # (handlers/connected_server_harness_profile.py): names only on the read.
-    ("GET", "/api/connected-servers/{server_id}/harness-profile"): RouteAccess(
-        "connected_servers.harness_profile.read", UNSTABLE
+    # (handlers/connected_server_harness_sign_ins.py): names only on the read.
+    ("GET", "/api/connected-servers/{server_id}/harness-sign-ins"): RouteAccess(
+        "connected_servers.harness_sign_ins.read", UNSTABLE
     ),
-    ("PUT", "/api/connected-servers/{server_id}/harness-profile/{harness}"): RouteAccess(
-        "connected_servers.harness_profile.write", UNSTABLE
+    ("PUT", "/api/connected-servers/{server_id}/harness-sign-ins/{harness}"): RouteAccess(
+        "connected_servers.harness_sign_ins.write", UNSTABLE
     ),
-    ("DELETE", "/api/connected-servers/{server_id}/harness-profile/{harness}"): RouteAccess(
-        "connected_servers.harness_profile.write", UNSTABLE
+    ("DELETE", "/api/connected-servers/{server_id}/harness-sign-ins/{harness}"): RouteAccess(
+        "connected_servers.harness_sign_ins.write", UNSTABLE
     ),
     # The secrets a server keeps for the person (handlers/connected_server_secrets.py):
     # never a value on the read.

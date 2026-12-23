@@ -2,7 +2,7 @@
 
 A chat placed on a server's runner pool runs its agent on the runner, signed in
 with the sign-in the person keeps on that server for the chat's harness
-(``kirocrew_server.harness_profiles``). The person sets it up from this computer,
+(``kirocrew_server.harness_sign_ins``). The person sets it up from this computer,
 when they connect the server or later from Settings: these are the calls this
 gateway makes for that, with the same transport and refusals as :mod:`.client`,
 plus what this computer could send for a harness: what Settings > Agent Harness
@@ -10,7 +10,7 @@ keeps for it (``agent.strands_env``, ``agent.deepseek_env``), and a vault secret
 of each variable's name (the Claude Code remote sign-in is kept so), else the
 gateway's environment.
 
-No value is ever logged or answered back; :func:`read_profile` returns names and
+No value is ever logged or answered back; :func:`read_sign_ins` returns names and
 hints only, as the server does.
 """
 
@@ -28,18 +28,18 @@ from kiro_crew.connected_servers.client import (
     _request,
 )
 
-PATH = API_PREFIX + "/me/harness-profile"
+PATH = API_PREFIX + "/me/harness-sign-ins"
 
 
-def _profile_path(harness: str) -> str:
+def _sign_in_path(harness: str) -> str:
     return PATH + "/" + quote(harness, safe="")
 
 
-async def read_profile(url: str, token: str) -> dict[str, Any]:
-    """``GET /api/v1/me/harness-profile``: ``{"harnesses": [...], "suggested": {h: [names]}}``."""
+async def read_sign_ins(url: str, token: str) -> dict[str, Any]:
+    """``GET /api/v1/me/harness-sign-ins``: ``{"harnesses": [...], "suggested": {h: [names]}}``."""
     status, payload = await _request("GET", url + PATH, token=token)
     if status != 200 or not isinstance(payload, dict):
-        raise _refused(status, payload, "harness profile")
+        raise _refused(status, payload, "harness sign-in")
     rows = payload.get("harnesses")
     suggested = payload.get("suggested")
     return {
@@ -56,29 +56,29 @@ async def read_profile(url: str, token: str) -> dict[str, Any]:
     }
 
 
-async def set_profile(url: str, token: str, harness: str, env: dict[str, str]) -> dict[str, Any]:
-    """``PUT /api/v1/me/harness-profile/{harness}``: the stored row, names and hints only."""
+async def set_sign_in(url: str, token: str, harness: str, env: dict[str, str]) -> dict[str, Any]:
+    """``PUT /api/v1/me/harness-sign-ins/{harness}``: the stored row, names and hints only."""
     status, payload = await _request(
-        "PUT", url + _profile_path(harness), token=token, body={"env": env}
+        "PUT", url + _sign_in_path(harness), token=token, body={"env": env}
     )
     stored = payload.get("harness") if isinstance(payload, dict) else None
     if status != 200 or not isinstance(stored, dict):
         if status == 200:
-            raise ServerRefused(SERVER_ERROR, "the profile answer has no harness", status=status)
+            raise ServerRefused(SERVER_ERROR, "the sign-in answer has no harness", status=status)
         raise _refused_with_message(status, payload)
     return stored
 
 
-async def remove_profile(url: str, token: str, harness: str) -> None:
-    """``DELETE /api/v1/me/harness-profile/{harness}``: the server keeps none after."""
-    status, payload = await _request("DELETE", url + _profile_path(harness), token=token)
+async def remove_sign_in(url: str, token: str, harness: str) -> None:
+    """``DELETE /api/v1/me/harness-sign-ins/{harness}``: the server keeps none after."""
+    status, payload = await _request("DELETE", url + _sign_in_path(harness), token=token)
     if status != 204:
-        raise _refused(status, payload, "harness profile")
+        raise _refused(status, payload, "harness sign-in")
 
 
 def _refused_with_message(status: int, payload: Any) -> ServerRefused:
     """The server's own sentence for a value it refused (a bad name, too long)."""
-    refused = _refused(status, payload, "harness profile")
+    refused = _refused(status, payload, "harness sign-in")
     error = payload.get("error") if isinstance(payload, dict) else None
     message = error if isinstance(error, str) else None
     if isinstance(error, dict) and isinstance(error.get("message"), str):
@@ -192,7 +192,7 @@ __all__ = [
     "local_value",
     "agent_harness_env",
     "sign_in_names",
-    "read_profile",
-    "remove_profile",
-    "set_profile",
+    "read_sign_ins",
+    "remove_sign_in",
+    "set_sign_in",
 ]
