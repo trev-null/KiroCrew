@@ -1932,8 +1932,9 @@ Secret). `pools/deploy_templates.py` serves them (`GET
 image and the pool's id filled in, and each target's deploy command with
 `<REGISTRATION_TOKEN>`, `<ENROLLMENT_TOKEN>` and `<SCALE_TOKEN>` placeholders. One
 more target, `sandbox-e2b`, of kind `sandbox` and with no token, builds a cloud sandbox
-template from files `pools/cloud_sandboxes.py` writes: `e2b.Dockerfile` (`FROM` the Kiro
-Crew image) and `build_template.py`, run with E2B's Python SDK against the service
+template from files `pools/cloud_sandboxes.py` writes: `e2b.Dockerfile` (Debian,
+Node, the tested Claude Code adapter with its native program, and a Kiro Crew wheel the
+admin puts beside it) and `build_template.py`, which stops without that wheel and is run with E2B's Python SDK against the service
 `E2B_API_URL` and `E2B_DOMAIN` name (hosted E2B's, until an address is typed in the portal).
 
 Tests: `test/test_kirocrew_server_*.py`.
