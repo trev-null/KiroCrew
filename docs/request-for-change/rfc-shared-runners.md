@@ -344,7 +344,7 @@ between two WebSockets. It runs no agent and hosts no Crew. The server's code is
   in its vault. `config.json` holds the server's id, address and name, and the person's
   idle time and desktop switch for it, never a token. A gateway on another machine uses a
   pasted one-time code.
-- **Administration.** A JSON API, and a web portal that `hosted_ui: false` removes.
+- **Administration.** A web portal and a JSON API, both always served.
 
 ### 5.3 Runners, pools and groups
 
@@ -783,7 +783,7 @@ written as assertions someone else can check.
 | 6. Cloud sandboxes | Sandbox pools, suspend and resume, copies | On hosted E2B and on SPACE: run, suspend, resume with files, copy, end, and no sandbox left |
 | 7. Desktops | The person's computer as their own runner | Another member's lease is never placed there; the switch removes it |
 | 8. Sharing | Shared folders and chats, transcripts | A second person continues a shared chat on their own sign-in; a removed person's next message is refused |
-| 9. Portal and SAML | The web portal, SAML 2.0 | `hosted_ui: false` serves the same API and no page; a replayed assertion is refused |
+| 9. Portal and SAML | The web portal, SAML 2.0 | An administrator sets up a pool and shares it from the portal, and a member who is not one is refused there and by the API; a replayed assertion is refused |
 
 Phases 1 to 3 are the smallest useful set. 4 and 5 build on 3, 6 on 5, 7 on 3, and 8 on 3.
 Phase 9 needs only 1.
