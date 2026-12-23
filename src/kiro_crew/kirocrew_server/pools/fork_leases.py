@@ -38,7 +38,7 @@ from kiro_crew.kirocrew_server.pools.store_pools import (
 
 if TYPE_CHECKING:
     from kiro_crew.kirocrew_server.pools.leases import LeaseService
-    from kiro_crew.kirocrew_server.store import Member
+    from kiro_crew.kirocrew_server.store import Member, Store
 
 #: The copies one lease's sandbox may have at once.
 MAX_COPIES_PER_SOURCE = 8
@@ -53,9 +53,8 @@ def new_request_key(lease_id: str) -> str:
     return f"{lease_id}-{secrets.token_hex(6)}"
 
 
-def _source_sandbox(service: "LeaseService", source: RunnerLease) -> str:
+def _source_sandbox(store: "Store", source: RunnerLease) -> str:
     """The cloud sandbox ``source`` runs in, or ``""`` when no provider started its runner."""
-    store = service.ctx.store
     runner = store.runner(source.runner_id) if source.runner_id else None
     token = store.pool_token(runner.token_id) if runner is not None and runner.token_id else None
     setting = store.pool_cloud(source.pool_id) if source.pool_id else None
@@ -64,6 +63,13 @@ def _source_sandbox(service: "LeaseService", source: RunnerLease) -> str:
     if token.name != TOKEN_NAME_PREFIX + runner.name or token.pool_id != source.pool_id:
         return ""
     return runner.name
+
+
+def copyable(store: "Store", lease: RunnerLease) -> bool:
+    """Whether a lease may be asked for with ``fork_from`` set to ``lease``."""
+    return (
+        lease.kind == LEASE_WORKSPACE and lease.needs_secret and bool(_source_sandbox(store, lease))
+    )
 
 
 def begin(
@@ -95,7 +101,7 @@ def begin(
             "The sandbox to copy is not running. Send its chat a message to bring it back, then"
             " try again.",
         )
-    sandbox = _source_sandbox(service, source)
+    sandbox = _source_sandbox(store, source)
     pool = store.pool(source.pool_id)
     if not sandbox or pool is None:
         raise LeaseError(409, "fork_unsupported", UNSUPPORTED_MESSAGE)

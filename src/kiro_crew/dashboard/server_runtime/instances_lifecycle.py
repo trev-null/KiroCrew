@@ -221,6 +221,9 @@ def _register_instances_hooks(app: web.Application, state: DashboardState, port:
         # First, and with instances off too: a runner chat's tools run on its runner
         # whether or not its sessions are listed here.
         RunnerCrewRows(state).install()
+        from kiro_crew.dashboard.runner_approvals import RunnerApprovals
+
+        RunnerApprovals(state).install()
         _cfg = KiroCrewConfig.load()
         if not _cfg.instances.enabled:
             return

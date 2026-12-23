@@ -92,10 +92,12 @@ async def _restore_dashboard_sessions(state: DashboardState, cfg: KiroCrewConfig
         # Session restores spawn a kiro-cli process per restored tab — the last
         # large group of the startup battery, so it too gets a cautious-boot window.
         await cautious_boot.pause_before("session restore")
+        from kiro_crew.history_first_lines import hold_first_lines
         from kiro_crew.shared_crew.host_hooks import mark_sessions_restored
 
         try:
-            with state.suspend_slots_push():
+            # Both restores and the listing between them need every first line.
+            with hold_first_lines(state.conversation_log), state.suspend_slots_push():
                 await chat.restore_open_slots_async(state)
                 restored = await chat.restore_recent_sessions_async(
                     state,
@@ -126,6 +128,10 @@ async def _restore_dashboard_sessions(state: DashboardState, cfg: KiroCrewConfig
         # Give the kept ones their mode back, and tell the owner which came back
         # without it.
         await chat_trust_restart.restore_or_report(state, held_modes)
+        # A mode that ended while this gateway was down ends on the chats' runners now.
+        from kiro_crew.connected_servers import runner_crew
+
+        runner_crew.approvals_changed()
         from kiro_crew.dashboard import yolo_migration
 
         # An old YOLO the YOLO restore moved to Trust on all chats, once the chats

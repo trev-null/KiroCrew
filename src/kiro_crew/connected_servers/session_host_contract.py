@@ -98,8 +98,8 @@ bridge's lines travel as ``mcp`` frames:
 
 A chat may ask for **its own Kiro Crew on the runner** (:data:`FIELD_CREW` on its
 ``initialize``, ``session/new``, ``session/load`` and ``session/prompt`` frames:
-the chat's title, whether it is trusted, its governance files; a Kiro or DeepSeek chat's
-prompt adds its agent's own rules, :data:`CREW_RULES`). The host then runs
+the chat's title, its approval mode, how long its YOLO still has, its governance files; a
+Kiro or DeepSeek chat's prompt adds its agent's own rules, :data:`CREW_RULES`). The host then runs
 one small gateway in the lease (:mod:`.lease_gateway`) and gives the harness that
 gateway's own tool servers in place of the ``kirocrew-*`` placeholders, so they
 work with no client attached. A chat whose board and sessions are on the person's
@@ -113,8 +113,11 @@ one more server, :data:`CLIENT_TOOLS_SERVER`, calls a tool there on request.
 * client to host: ``{"type": "crew", "channel", "op": "open"}`` opens one byte
   stream to the gateway's port, ``"op": "data", "data": <base64>`` carries bytes,
   ``"op": "close"`` ends it, and ``"op": "token"`` asks for a sign-in to it.
+  ``"op": "about"`` (:data:`CREW_ABOUT`) with an ``id``, a ``session`` and its ``crew`` says
+  what the chat is now with no prompt, so turning Trust or YOLO on or off counts at once.
 * host to client: ``data`` and ``close`` for a channel that client opened, and
-  ``"op": "token"`` with ``token``, or ``error`` when the gateway is not up.
+  ``"op": "token"`` with ``token``, or ``error`` when the gateway is not up. ``"op":
+  "about"`` with the same ``id`` once what it said holds.
 
 The server passes ``crew`` frames on a chat's own lease, not a shared folder's, and says so with
 ``"crew": true`` on every ``state`` frame it forwards.
@@ -168,6 +171,7 @@ CREW_OPEN: Final[str] = MCP_OPEN
 CREW_DATA: Final[str] = MCP_DATA
 CREW_CLOSE: Final[str] = MCP_CLOSE
 CREW_TOKEN: Final[str] = "token"
+CREW_ABOUT: Final[str] = "about"
 #: The tool server that calls a tool on the client's computer, for a chat whose
 #: own Kiro Crew runs on the runner.
 CLIENT_TOOLS_SERVER: Final[str] = "computer-tools"
@@ -199,6 +203,13 @@ FIELD_CREW: Final[str] = "crew"
 #: harness itself enforces, ``{"agent", "agents"}`` (:mod:`kiro_crew.dashboard.runner_chat_rules`).
 #: ``None`` when the runner could not decide an ask as the computer would.
 CREW_RULES: Final[str] = "rules"
+#: Inside it: the seconds the chat's YOLO still has, from now, :data:`YOLO_NO_END` for one
+#: without an end, 0 for none. Its ``mode`` is what the chat holds beneath it.
+CREW_YOLO: Final[str] = "yolo"
+YOLO_NO_END: Final[int] = -1
+#: The field the server adds beside ``env``: true when a session can start on a copy of the
+#: lease's sandbox (``fork_from``), which only a cloud sandbox offers.
+FIELD_COPIES: Final[str] = "copies"
 #: What a chat whose Kiro Crew tools stay on its computer says on its start frames.
 FIELD_TOOLS: Final[str] = "tools"
 TOOLS_COMPUTER: Final[str] = "computer"
@@ -266,11 +277,13 @@ __all__ = [
     "CHAT_FILES",
     "CHAT_FILES_BACK",
     "CLIENT_TOOLS_SERVER",
+    "CREW_ABOUT",
     "CREW_CLOSE",
     "CREW_DATA",
     "CREW_OPEN",
     "CREW_RULES",
     "CREW_TOKEN",
+    "CREW_YOLO",
     "CLIENT_PATH",
     "CODE_BAD_FRAME",
     "CODE_HARNESS",
@@ -281,6 +294,7 @@ __all__ = [
     "HOST_PATH",
     "MAX_CLIENTS_PER_LEASE",
     "ENV_METHODS",
+    "FIELD_COPIES",
     "FIELD_CREW",
     "FIELD_CREW_BUSY",
     "FIELD_CREW_RUNNING",
@@ -318,4 +332,5 @@ __all__ = [
     "TYPE_STATE",
     "borrow_back",
     "borrow_sent",
+    "YOLO_NO_END",
 ]

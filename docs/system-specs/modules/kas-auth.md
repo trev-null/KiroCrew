@@ -1663,7 +1663,7 @@ started in a new process, runs on whatever account the vault holds then.
     says to sign in again here and share it with that server; it does not latch this
     computer's Kiro sign-in as signed out. The dashboard draws a `sign_in_required`
     row that names its harness as the inline `HarnessSignInAgain` card
-    (`pages/chat/HarnessSignInAgain.tsx`), on the newest row only, with Resume beside
+    (`pages/chat/HarnessSignInAgain.tsx`), on the newest row until the chat answers, with Resume beside
     it: on this machine it runs `signInCommand` in the Terminal panel (or shows it
     with a copy button where no terminal here can run it); on a server's runner it
     shows the account sign-in for Kiro Crew Servers (`RemoteSignInCard`) when the

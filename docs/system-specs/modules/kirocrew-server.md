@@ -451,7 +451,8 @@ and the runner-side routes) and `api` (the HTTP routes).
   `SessionChannel.admit` lets in: the lease's owner only, or for a shared
   folder's lease the rule under "Shared folders"; a held lease resumes; at most
   `MAX_CLIENTS_PER_LEASE`; audited `lease.session_attach`). The server strips
-  `client`, `member`, `to`, `env`, `relayed` and `secrets` from a client frame, stamps the
+  `client`, `member`, `to`, `env`, `relayed`, `secrets` and `copies` (whether `fork_from` can name this
+  lease, `fork_leases.copyable`) from a client frame, stamps the
   first two, and adds the sender's harness sign-in as `env` (or only what names it:
   "Sign-ins stay on the server" below) and their `secrets`
   ("Secrets for chats") to `initialize`,
@@ -515,7 +516,7 @@ and the runner-side routes) and `api` (the HTTP routes).
   lease and a new one is asked for.
 - **A runner chat's own Kiro Crew** (`sandboxes.session_crew.LeaseCrew`,
   `connected_servers.lease_gateway`). A chat that names itself in `crew` on its
-  start frames (title, agent, approval mode; with `session/new`, `session/load`
+  start frames (title, agent, approval mode, YOLO; with `session/new`, `session/load`
   and `initialize` also its computer's governance files) gets one headless
   `kirocrew gateway` in its lease, data in `.kirocrew-host/crew`, so its tools
   work with that computer off. It costs about 400 MB of memory. A gateway that
@@ -543,8 +544,22 @@ and the runner-side routes) and `api` (the HTTP routes).
     recorded from the chat's first tool call.
   - **Policy.** The computer's `security_policy.json`, `admission_policy.json`,
     `denied_commands.json` and `profiles/` are written into the gateway's home
-    before it starts; one that cannot be read stops the start. A gateway-wide
-    YOLO on the computer is not passed on.
+    before it starts; one that cannot be read stops the start.
+  - **Trust and YOLO.** A runner chat has the ones it has on the computer, there and
+    for the sessions and sub-agents opened in its lease. `crew` says the mode the
+    chat holds (`mode`) and, beside it, the seconds left of the YOLO that reaches it,
+    the gateway-wide one or its own (`yolo`, `runner_approvals.yolo_seconds`: -1 for
+    one without an end, 0 for none). The host keeps that as a deadline on its own
+    clock, so the YOLO ends there on time with the computer off, and the lease's
+    gateway arms its own grant for what is left (`runner_host._set_yolo`, source
+    `kept_yolo.RUNNER_SOURCE`, never restored by a restart: the host hands it over
+    again). What asks under YOLO on the computer asks there too, and the policy files
+    above can forbid it. A change counts at once: `RunnerApprovals` tells every awake
+    runner of a chat with its tools there (`crew` op `about`), again for some minutes
+    when it cannot be reached, and once as the computer's gateway starts. With that
+    computer off nothing can say a change, so a YOLO "until shutdown" goes on until
+    it is back. A shared folder's lease has no gateway and takes only the prompt's
+    `mode`.
   - **Sandbox.** The lease is the boundary, as for the chat's own harness:
     `lease_gateway.write_settings` sets `agent.sandbox_allow_unsandboxed_exec` in
     the gateway's own config, so its sessions start in a container that has no
