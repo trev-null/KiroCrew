@@ -44,8 +44,13 @@ from urllib.parse import urlsplit
 PROVIDER_E2B = "e2b"
 PROVIDERS = (PROVIDER_E2B,)
 DEFAULT_E2B_API_URL = "https://api.e2b.app"
-#: What an E2B template is built from: the Kiro Crew image, which has ``kirocrew`` on PATH.
-TEMPLATE_BASE_IMAGE = "ghcr.io/kirodotdev/kirocrew:stable"
+#: What a template is built from. E2B documents Debian-based images.
+TEMPLATE_BASE_IMAGE = "python:3.12-slim-bookworm"
+TEMPLATE_NODE_VERSION = "22.12.0"
+TEMPLATE_NODE_SHA256 = "22982235e1b71fa8850f82edd09cdae7e3f32df1764a9ec298c72d25ef2c164f"
+#: The Claude Code adapter at the release Kiro Crew is tested with
+#: (``acp.client_claude_session.CLAUDE_ACP_TESTED_VERSION``; a test holds them equal).
+TEMPLATE_CLAUDE_ACP = "@agentclientprotocol/claude-agent-acp@0.115.0"
 #: The template the build files make, and the files' own names.
 TEMPLATE_NAME = "kirocrew-runner"
 TEMPLATE_FILE = "e2b.Dockerfile"
@@ -463,17 +468,44 @@ def runner_command(public_url: str, sandbox_id: str, labels: Iterable[str] = ())
     )
 
 
-def template_dockerfile(image: str) -> str:
+def template_dockerfile() -> str:
     """The Dockerfile an admin builds their template from, on E2B or SPACE.
 
-    Its last line starts the runner and what a chat's tools start in the sandbox, so
-    an image that cannot run them fails to build instead of failing in a chat.
+    Debian, Claude Code and a Kiro Crew wheel the admin puts beside the file. The
+    lines only use what E2B's SDK takes from a Dockerfile (one stage; ``FROM``,
+    ``RUN``, ``COPY``; it prints a warning for a comment). npm can leave out the package holding Claude Code's own
+    program, so it is then fetched at the SDK's version. The last line starts the
+    runner and what a chat's tools start in the sandbox, so a wheel that cannot run
+    them fails the build instead of a chat.
     """
-    return (
-        f"FROM {image}\nUSER root\n"
-        "RUN kirocrew server runner --help >/dev/null"
-        " && python3 -I -m kiro_crew.connected_servers.lease_gateway --help >/dev/null\n"
-    )
+    node = f"node-v{TEMPLATE_NODE_VERSION}-linux-x64.tar.xz"
+    return f"""\
+FROM {TEMPLATE_BASE_IMAGE}
+
+RUN apt-get update \\
+ && apt-get install -y --no-install-recommends \\
+    ca-certificates curl git procps ripgrep xz-utils \\
+ && rm -rf /var/lib/apt/lists/*
+
+RUN curl -fsSLo /tmp/{node} https://nodejs.org/dist/v{TEMPLATE_NODE_VERSION}/{node} \\
+ && echo "{TEMPLATE_NODE_SHA256}  /tmp/{node}" | sha256sum -c - \\
+ && tar -xJf /tmp/{node} -C /usr/local --strip-components=1 \\
+ && rm /tmp/{node}
+
+RUN npm install -g {TEMPLATE_CLAUDE_ACP} \\
+ && cd /usr/local/lib/node_modules/@agentclientprotocol/claude-agent-acp/node_modules/@anthropic-ai \\
+ && VERSION="$(node -p "require('./claude-agent-sdk/package.json').version")" \\
+ && NATIVE=claude-agent-sdk-linux-x64 \\
+ && {{ [ -x "$NATIVE/claude" ] || {{ mkdir -p "$NATIVE" \\
+ && curl -fsSLo /tmp/native.tgz "https://registry.npmjs.org/@anthropic-ai/$NATIVE/-/$NATIVE-$VERSION.tgz" \\
+ && tar -xzf /tmp/native.tgz -C "$NATIVE" --strip-components=1 && rm /tmp/native.tgz; }}; }} \\
+ && "$NATIVE/claude" --version
+
+COPY kirocrew-*.whl /tmp/
+RUN pip install --no-cache-dir /tmp/kirocrew-*.whl && rm /tmp/kirocrew-*.whl
+RUN kirocrew server runner --help >/dev/null \\
+ && python3 -I -m kiro_crew.connected_servers.lease_gateway --help >/dev/null
+"""
 
 
 def template_command() -> str:
@@ -492,7 +524,11 @@ def template_command() -> str:
 def template_build_script() -> str:
     """The script :func:`template_command` runs; the SDK reads the address and key itself."""
     return (
+        "from pathlib import Path\n\n"
         "from e2b import Template\n\n"
+        "# Put one Kiro Crew wheel (kirocrew-<version>-py3-none-any.whl) beside this file.\n"
+        'if len(list(Path(".").glob("kirocrew-*.whl"))) != 1:\n'
+        '    raise SystemExit("Put one kirocrew-<version>-py3-none-any.whl in this folder.")\n\n'
         f'template = Template(file_context_path=".").from_dockerfile("{TEMPLATE_FILE}")\n'
         "Template.build(\n"
         "    template,\n"

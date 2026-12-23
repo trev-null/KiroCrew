@@ -141,9 +141,8 @@ _TOKENS = {"static": ["registration"], "pool": ["enrollment", "scale"], "sandbox
 def _files(target_id: str) -> tuple[tuple[str, str], ...]:
     """One target's files, as (path relative to its folder, text)."""
     if target_id == "sandbox-e2b":
-        dockerfile = cloud_sandboxes.template_dockerfile(cloud_sandboxes.TEMPLATE_BASE_IMAGE)
         return (
-            (cloud_sandboxes.TEMPLATE_FILE, dockerfile),
+            (cloud_sandboxes.TEMPLATE_FILE, cloud_sandboxes.template_dockerfile()),
             (cloud_sandboxes.TEMPLATE_BUILD_FILE, cloud_sandboxes.template_build_script()),
         )
     root = TEMPLATES_DIR / target_id

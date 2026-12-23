@@ -15,6 +15,9 @@ import yaml
 from kirocrew_server_pool_helpers import pool_of, world
 from yaml_helpers import load_with
 
+from kiro_crew.acp.client_claude_session import CLAUDE_ACP_TESTED_VERSION
+from kiro_crew.acp.harness.claude import CLAUDE_ACP_NPM_PKG
+from kiro_crew.kirocrew_server.pools import cloud_sandboxes
 from kiro_crew.kirocrew_server.pools import deploy_templates as dt
 
 SERVER = "https://crews.acme.test"
@@ -55,6 +58,16 @@ def test_a_sandbox_template_builds_with_a_script_that_names_no_service() -> None
     assert "E2B_API_URL=https://api.e2b.app E2B_DOMAIN=e2b.app\n" in target["command"]
     assert "python build_template.py" in target["command"]
     assert "e2b.app" not in script
+
+
+def test_a_sandbox_template_holds_claude_code_as_tested_and_the_admins_wheel() -> None:
+    dockerfile = cloud_sandboxes.template_dockerfile()
+    assert f"npm install -g {CLAUDE_ACP_NPM_PKG}@{CLAUDE_ACP_TESTED_VERSION} " in dockerfile
+    assert "COPY kirocrew-*.whl /tmp/" in dockerfile
+    # E2B's SDK takes one stage, and reads no other instruction these files need.
+    steps = re.sub(r"\\\n", "", dockerfile).splitlines()
+    assert {s.split()[0] for s in steps if s} == {"FROM", "RUN", "COPY"}
+    assert sum(s.startswith("FROM ") for s in steps) == 1
 
 
 def test_the_helm_values_take_the_whole_image_and_the_pool() -> None:

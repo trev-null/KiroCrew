@@ -10,9 +10,9 @@ What has been tried:
 
 | | Status |
 |---|---|
-| SPACE on one Linux machine (Kind), at commit `b1dc9a47c` | Chats ran on it, with the [template that worked](#a-template-that-worked-on-space) |
+| SPACE on one Linux machine (Kind), at commit `b1dc9a47c` | Chats ran on it, from a hand-made template with the same parts |
 | Hosted E2B | Not tried |
-| The template files the portal gives you | Not yet built on E2B or SPACE |
+| The template files the portal gives you | Built with Docker, both as they are and as E2B's Python SDK reads them. A runner started from each connected to a server. Not yet built on E2B or SPACE |
 
 ## Before you start
 
@@ -21,20 +21,45 @@ the `public_url` in `server.json`, and the server answers `421` to any other hos
 name. `http://127.0.0.1:…` works only on the server's own machine, so set
 `public_url` to an address the sandboxes can open, then restart the server.
 
+## Build the template
+
+Every sandbox starts from a template that holds Kiro Crew and Claude Code. The steps
+are the same for E2B and SPACE, and need Python 3.10 or later. The build itself runs on
+E2B or SPACE.
+
+1. **Get the files.** In the portal, open **Runners**, choose **Add pool**, pick
+   **E2B compatible**, open **Build a template** and choose **Download all**. For SPACE,
+   type its **API address** first. Unpack the files into an empty folder.
+2. **Add Kiro Crew.** Put one Kiro Crew wheel in the same folder. It needs the
+   `kirocrew server runner` command, which released versions do not have yet, so
+   build it from the source your server runs:
+
+   ```bash
+   make wheel
+   cp dist/kirocrew-*.whl <your folder>/
+   ```
+
+   Once a release has the command, download its wheel instead
+   ([install](install.md) names the address). A wheel without it stops the build.
+3. **Build.** In the folder, run the command the window shows, with your API key in place
+   of `...`. The template is called `kirocrew-runner`, which goes in **Template**.
+
+Build it again whenever you update the server, so both run the same version.
+
+What is in it: Debian with Python 3.12, `git`, `curl`, `ripgrep`, Node 22 and Claude Code
+at the version Kiro Crew is tested with. To add tools of your own, add `RUN` lines to
+`e2b.Dockerfile` before building. To check your changes first, run
+`docker build -f e2b.Dockerfile .` in the folder.
+
 ## E2B
 
-1. Copy an API key from your E2B dashboard.
+1. Copy an API key from your E2B dashboard and [build the template](#build-the-template)
+   with it.
 2. In the portal, open **Runners**, choose **Add pool**, name it and pick
    **E2B compatible**. Leave **API address** empty.
-3. Paste the key.
-4. Open **Build a template**, choose **Download all**, unpack the files into a folder and
-   run the command shown there with your key in place of `...`. Put the template's name,
-   `kirocrew-runner`, in **Template**.
-5. Set **Most sandboxes at once** and choose **Create pool**. The window then says whether
+3. Paste the key, and put `kirocrew-runner` in **Template**.
+4. Set **Most sandboxes at once** and choose **Create pool**. The window then says whether
    E2B answered.
-
-If the build fails on the base image, start from Debian, as the
-[template that worked](#a-template-that-worked-on-space) on SPACE does.
 
 ## SPACE
 
@@ -86,29 +111,12 @@ In the portal, open **Runners**, choose **Add pool**, name it and pick
 | Sandbox domain (shown once an address is typed) | `space.localtest.me:8090` |
 | Connect to | `127.0.0.1` |
 | API key | the key from step 3 |
-| Template | `kirocrew-runner`, the name the build below gives it |
+| Template | `kirocrew-runner`, once you have [built it](#build-the-template) |
 
 Plain `http` is accepted only with **Connect to** set to this machine. For a SPACE
 elsewhere, give its `https` address and leave **Connect to** empty.
 
-**Build a template** in the same window gives the files and the command, with your
-addresses filled in.
-
-### A template that worked on SPACE
-
-The portal's files start from the Kiro Crew image. The template chats have run on was
-built from Debian instead, with 2 CPUs and 2048 MB, and held:
-
-- `python:3.12-slim-bookworm`, with `git`, `curl` and `procps`
-- Node 22.12.0
-- `npm install -g @agentclientprotocol/claude-agent-acp@0.115.0`
-- the Kiro Crew wheel, installed with `pip`
-- Claude's native program. `npm` left out its package,
-  `@anthropic-ai/claude-agent-sdk-linux-x64`, so it was unpacked from the npm archive at
-  the SDK's own version and linked as `/usr/local/bin/claude`
-
-To build one, replace `e2b.Dockerfile` with your own and run the same
-`build_template.py`. It took about three minutes.
+**Build a template** in the same window puts these addresses into its command.
 
 ## Use the pool
 
@@ -123,6 +131,7 @@ which you can change under **Runners**.
 | The provider refused the API key | Choose **Change settings** and paste the key again. On SPACE, make a new one with step 3. |
 | Any other error listing sandboxes on SPACE | Check that the API address's host name is in `ecwHosts` in both charts. |
 | Sandboxes start and stop within five minutes, and no runner appears | The sandboxes cannot reach `public_url`, or call it by another name. |
-| `the template has no kirocrew command` | Build the template with Kiro Crew installed and `kirocrew` on its `PATH`. |
-| `Claude native binary not found for linux-x64` | Add Claude's native program to the template, as above. |
+| `the template has no kirocrew command` | [Build the template](#build-the-template) again and use its name in **Template**. |
+| `Claude native binary not found for linux-x64` | Build the template from the portal's files, which fetch it. |
+| `invalid choice: 'server'` or `'runner'` while building | The wheel is a release without the runner. Build one from source, as in step 2. |
 | Nothing starts | Set **Most sandboxes at once** above 0 and turn on **Start sandboxes on demand**. |
