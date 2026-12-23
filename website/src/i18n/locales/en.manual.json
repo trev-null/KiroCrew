@@ -13154,7 +13154,8 @@
       "title": "{{productName}} Servers",
       "pools": "Runners",
       "noPools": "No runners you can use on {{name}}.",
-      "free": "{{free}} free"
+      "free": "{{free}} free",
+      "refresh": "Refresh"
     }
   },
   "crewEditorNext": {

@@ -23040,7 +23040,8 @@
       "title": "{{productName}}-Server",
       "pools": "Runner",
       "noPools": "Keine Runner, die du auf {{name}} nutzen kannst.",
-      "free": "{{free}} frei"
+      "free": "{{free}} frei",
+      "refresh": "Aktualisieren"
     }
   },
   "crewEditorNext": {
