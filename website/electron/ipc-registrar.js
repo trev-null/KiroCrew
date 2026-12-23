@@ -385,7 +385,6 @@ function createIpcRegistrar({
       get detectWsl() { return detectWsl; },
       get dialog() { return dialog; },
       get downloadExpectations() { return downloadExpectations; },
-      get electron() { return electron; },
       get externalTerminal() { return externalTerminal; },
       get fetchFn() { return fetchFn; },
       get gateway() { return gateway; },
