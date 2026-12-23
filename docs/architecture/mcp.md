@@ -4506,8 +4506,16 @@ answers `tools/list` from):
   Strict session identity only, attested by the transport
   (`handlers/connected_server_runners.py`); listed and answered only while runner
   pools are on (the Session Environments switches). `runner_run` is local-only, since it
+<<<<<<< HEAD
   reads and writes this machine's disk. Contract:
   [rfc-shared-runners](../request-for-change/rfc-shared-runners.md) section 5.8)
+=======
+  reads and writes this machine's disk, except for a chat on a server runner, whose
+  lease sends and receives the files
+  ([kirocrew-server](../system-specs/modules/kirocrew-server.md), "An agent on a runner
+  borrows one"). Contract:
+  [rfc-private-crews-runner-pools](../request-for-change/rfc-private-crews-runner-pools.md) §4.9)
+>>>>>>> origin/main
 - **Secrets on a connected server:** `server_secrets` (`action`: `list`, `save`,
   `on`, `off`, `remove`; `name`, `kind`, `fields`, `server`) manages the secrets
   the person's chats on a server's runners start with. No action answers a

@@ -13,9 +13,13 @@ here, with one difference: the few tools that need the person or their accounts
 (:data:`PERSON_TOOLS`) act on their computer while it is connected, so a question
 shows up on the chat they are reading. A ``session_create`` with ``fork_sandbox``
 only ever acts there: that computer holds what asking for another sandbox takes,
-which nothing in this one does.
+which nothing in this one does. So do ``runner_targets`` and ``runner_run``, whose
+sign-in is there; ``runner_run`` sends the files that are here (:mod:`.lease_borrow`).
+For a chat whose Kiro Crew tools all run on the computer, the command is the bridge to
+its core server, and only ``runner_run`` is taken out of it.
 
-Stdlib only, as the bridge is: it runs in a lease container's Python.
+Stdlib only, as the bridge is: it runs in a lease container's Python. Only sending a
+chat's files takes the rest of Kiro Crew.
 """
 
 from __future__ import annotations
@@ -30,6 +34,7 @@ import sys
 import threading
 from typing import Any, Callable, Optional
 
+from kiro_crew.connected_servers import lease_borrow
 from kiro_crew.connected_servers.session_mcp_bridge import TOKEN_ENV, connect
 
 PROTOCOL = "2024-11-05"
@@ -49,9 +54,18 @@ PERSON_TOOLS = frozenset(
         "dismiss_notification",
     }
 )
+#: Core tools that borrow another runner, with the sign-in on the person's computer.
+BORROW_TOOLS = frozenset({"runner_targets", lease_borrow.RUN_TOOL})
 SESSION_SERVER = "kirocrew-dashboard"
+#: Set for a tool server run here whose calls can reach the computer this way.
+ON_RUNNER_ENV = "KIROCREW_TOOLS_BESIDE_COMPUTER"
+BRIDGE_MODULE = "kiro_crew.connected_servers.session_mcp_bridge"
 #: The servers with a tool :func:`_acts_there` sends to the person's computer.
-CARRIED_SERVERS = frozenset({"kirocrew-core", SESSION_SERVER})
+CARRIED_SERVERS = frozenset({lease_borrow.CORE_SERVER, SESSION_SERVER})
+BORROW_AWAY = (
+    "Another runner is borrowed through the person's computer, which is not connected "
+    "now ({reason}). Try again when it is, or do the step in this sandbox."
+)
 FORK_AWAY = (
     "A session in a copy of this sandbox is started from the person's computer, which "
     "is not connected now ({reason}). Try again when it is, or start one without "
@@ -116,6 +130,7 @@ class Computer:
         servers: dict[str, str],
         token: str,
         *,
+        home: str = "",
         seconds: Optional[float] = _CALL_SECONDS,
         notice: Optional[Callable[[dict[str, Any]], None]] = None,
     ) -> None:
@@ -123,6 +138,8 @@ class Computer:
         self.session = session
         self.servers = servers
         self.token = token
+        #: The lease's folder.
+        self.home = home
         self.seconds = seconds
         #: Takes what a server says while a call runs (its progress).
         self.notice = notice
@@ -205,12 +222,12 @@ class Computer:
 
     def reach(self, name: str) -> None:
         """Raise :class:`Unreachable` unless server ``name`` answers on the computer."""
-        self._connection(name)
-
-    def ask(self, name: str, method: str, params: dict[str, Any]) -> dict[str, Any]:
         if name not in self.servers:
             raise Unreachable(f"no tool server {name!r}; there are {', '.join(self.servers)}")
         self._connection(name)
+
+    def ask(self, name: str, method: str, params: dict[str, Any]) -> dict[str, Any]:
+        self.reach(name)
         return self._ask(name, method, params)
 
 
@@ -219,6 +236,17 @@ def _text(text: str, *, failed: bool = False) -> dict[str, Any]:
     if failed:
         out["isError"] = True
     return out
+
+
+def run_borrowed(computer: Computer, server: str, arguments: Any) -> dict[str, Any]:
+    """``runner_run`` on the computer, with the files that are in this lease."""
+
+    def ask(given: dict[str, Any]) -> dict[str, Any]:
+        params = {"name": lease_borrow.RUN_TOOL, "arguments": given}
+        return computer.ask(server, "tools/call", params)
+
+    given = arguments if isinstance(arguments, dict) else {}
+    return lease_borrow.borrow(ask, given, computer.home)
 
 
 def call(computer: Computer, name: Any, arguments: dict[str, Any]) -> dict[str, Any]:
@@ -236,6 +264,10 @@ def call(computer: Computer, name: Any, arguments: dict[str, Any]) -> dict[str, 
                 for n in names
             }
             return _text(json.dumps(listed))
+        if name == CALL_TOOL and arguments.get("tool") == lease_borrow.RUN_TOOL:
+            computer.reach(str(server or ""))
+            given = arguments.get("arguments")
+            return run_borrowed(computer, str(server or ""), given)
         if name == CALL_TOOL:
             params = {"name": str(arguments.get("tool") or "")}
             given = arguments.get("arguments")
@@ -287,8 +319,16 @@ def _forks(params: dict[str, Any]) -> bool:
     )
 
 
+def _away(params: dict[str, Any]) -> str:
+    """What a call that acts only on the computer says without it; ``""`` for one that
+    acts here then."""
+    if _forks(params):
+        return FORK_AWAY
+    return BORROW_AWAY if params.get("name") in BORROW_TOOLS else ""
+
+
 def _acts_there(params: dict[str, Any]) -> bool:
-    return params.get("name") in PERSON_TOOLS or _forks(params)
+    return params.get("name") in PERSON_TOOLS or bool(_away(params))
 
 
 class Beside:
@@ -297,7 +337,13 @@ class Beside:
     def __init__(self, command: list[str], server: str, computer: Callable[..., Computer]) -> None:
         self.server = server
         self.computer = computer
-        env = {k: v for k, v in os.environ.items() if k != TOKEN_ENV}
+        #: The command only carries the server on the computer here.
+        self.bridged = BRIDGE_MODULE in command
+        env = dict(os.environ)
+        if not self.bridged:
+            env.pop(TOKEN_ENV, None)
+            env[ON_RUNNER_ENV] = "1"
+        self._ending = False
         self.child = subprocess.Popen(
             command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=env
         )
@@ -323,24 +369,36 @@ class Beside:
         assert self.child.stdout is not None
         for line in self.child.stdout:
             self._to_harness(line)
+        if not self._ending:
+            # The server is gone, and the harness must see that, not wait on this.
+            os._exit(self.child.wait() & 0xFF)
+
+    def _diverts(self, params: dict[str, Any]) -> bool:
+        if self.bridged:
+            return params.get("name") == lease_borrow.RUN_TOOL
+        return _acts_there(params)
 
     def _call(self, line: bytes, msg: dict[str, Any]) -> None:
         key = json.dumps(msg["id"])
-        forks = _forks(msg["params"])
+        forks, gone = _forks(msg["params"]), _away(msg["params"])
         computer = self.computer(seconds=None, notice=lambda note: self._to_harness(_line(note)))
         self._calls[key] = computer
         try:
             try:
                 computer.reach(self.server)
             except Unreachable as exc:
-                if not forks:
+                if not gone:
                     self._to_child(line)
                     return
-                away = _text(FORK_AWAY.format(reason=exc), failed=True)
+                away = _text(gone.format(reason=exc), failed=True)
                 self._to_harness(_line({"jsonrpc": "2.0", "id": msg["id"], "result": away}))
                 return
             try:
-                result = computer.ask(self.server, "tools/call", msg["params"])
+                if msg["params"].get("name") == lease_borrow.RUN_TOOL:
+                    given = msg["params"].get("arguments")
+                    result = run_borrowed(computer, self.server, given)
+                else:
+                    result = computer.ask(self.server, "tools/call", msg["params"])
                 if forks and not result.get("isError"):
                     content = result.get("content")
                     note = {"type": "text", "text": FORK_NOTE}
@@ -364,7 +422,7 @@ class Beside:
             params = msg.get("params") if isinstance(msg, dict) else None
             if isinstance(params, dict):
                 if msg.get("method") == "tools/call" and msg.get("id") is not None:
-                    if _acts_there(params):
+                    if self._diverts(params):
                         threading.Thread(target=self._call, args=(line, msg), daemon=True).start()
                         continue
                 if msg.get("method") == "notifications/cancelled":
@@ -373,6 +431,7 @@ class Beside:
                         held.close()
             self._to_child(line)
         assert self.child.stdin is not None
+        self._ending = True
         with self._in:
             self.child.stdin.close()
         code = self.child.wait()
@@ -389,13 +448,14 @@ def main(argv: Optional[list[str]] = None) -> int:
     parser.add_argument("--connect", required=True)
     parser.add_argument("--session", required=True)
     parser.add_argument("--server", action="append", default=[], metavar="NAME=ID")
+    parser.add_argument("--home", default="")
     parser.add_argument("command", nargs="*")
     args = parser.parse_args(argv)
     servers = dict(pair.split("=", 1) for pair in args.server if "=" in pair)
     token = os.environ.get(TOKEN_ENV, "")
 
     def reach(**options: Any) -> Computer:
-        return Computer(args.connect, args.session, servers, token, **options)
+        return Computer(args.connect, args.session, servers, token, home=args.home, **options)
 
     if args.command:
         return Beside(args.command, next(iter(servers)), reach).run()

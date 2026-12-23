@@ -494,11 +494,12 @@ not accept that shares nothing, and cannot use a harness that needs a sign-in th
 ### 5.8 Borrowing a runner for one step
 
 An agent can see which runners it may borrow, send named files to one, run a command
-there and bring named files back. This works from any chat, including one on the
-person's own computer. The borrowed lease is kept for the chat's next call. It ends when
-its idle time and hold run out, or at once when the sub-agent or the runner chat that
-borrowed it ends. A borrowed runner gets no sign-in, no member secret and no member
-token.
+there and bring named files back. This works from a chat on the person's own computer,
+and from a chat on a runner while that computer is connected. A chat in a shared folder
+cannot borrow, and neither can a session that a chat opens inside its own lease. The
+borrowed lease is kept for the chat's next call. It ends when its idle time and hold run
+out, or at once when the sub-agent or the runner chat that borrowed it ends. A borrowed
+runner gets no sign-in, no member secret and no member token.
 
 ### 5.9 Scaling, and cloud sandbox pools
 
@@ -695,7 +696,7 @@ that a real harness picks up its own conversation.
   which then redial.
 - Snapshot storage outside the server's disk.
 - CPU, memory, disk or network limits per lease.
-- Moving files between runners.
+- Moving a chat's files when it switches to another runner.
 - Copying a sandbox while the person's computer is off.
 - Answering a Kiro or DeepSeek chat's permission requests while the person's computer is
   off (§5.6).

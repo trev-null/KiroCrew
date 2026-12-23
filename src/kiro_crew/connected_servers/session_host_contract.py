@@ -221,6 +221,16 @@ MAX_FRAME_BYTES: Final[int] = 4 << 20
 #: What the server may add to a client's frame (its stamps, ``env`` and ``secrets``)
 #: on its way to the host.
 MAX_ADDED_BYTES: Final[int] = 2 << 20
+#: Where in a lease's folder a chat's ``runner_run`` leaves the files it sends and finds
+#: the ones that came back (:mod:`.lease_borrow`, :mod:`.chat_files`).
+BORROW_DIR: Final[str] = ".kirocrew-host/borrow"
+#: The largest archive a chat on a runner sends: a little under what a lease transfer
+#: carries (``pool_client.MAX_ARCHIVE_BYTES``), since it travels inside another.
+MAX_BORROW_BYTES: Final[int] = 39 << 20
+#: The ``runner_run`` argument that names those files: ``{"id": <32 hex>, "sent": bool}``.
+CHAT_FILES: Final[str] = "chat_files"
+#: True in the answer once what came back is in the chat's lease.
+CHAT_FILES_BACK: Final[str] = "chat_files_back"
 #: How many clients one lease may have attached at once.
 MAX_CLIENTS_PER_LEASE: Final[int] = 16
 
@@ -233,8 +243,22 @@ CODE_NOT_SHARED: Final[str] = "not_shared"
 #: What the person reads for :data:`CODE_NOT_SHARED`.
 NOT_SHARED_MESSAGE: Final[str] = "This chat is no longer shared with you."
 
+
+def borrow_sent(files_id: str) -> str:
+    """The archive a call sends, relative to the lease's folder."""
+    return f"{BORROW_DIR}/{files_id}.sent.tgz"
+
+
+def borrow_back(files_id: str) -> str:
+    """The archive a call gets back, relative to the lease's folder."""
+    return f"{BORROW_DIR}/{files_id}.back.tgz"
+
+
 __all__ = [
     "ATTACH_SERVER",
+    "BORROW_DIR",
+    "CHAT_FILES",
+    "CHAT_FILES_BACK",
     "CLIENT_TOOLS_SERVER",
     "CREW_CLOSE",
     "CREW_DATA",
@@ -260,6 +284,7 @@ __all__ = [
     "FIELD_SECRETS",
     "FIELD_TOOLS",
     "MAX_ADDED_BYTES",
+    "MAX_BORROW_BYTES",
     "MAX_FRAME_BYTES",
     "MAX_NAME_CHARS",
     "MAX_SESSION_KEY_CHARS",
@@ -284,4 +309,6 @@ __all__ = [
     "TYPE_LEFT",
     "TYPE_MCP",
     "TYPE_STATE",
+    "borrow_back",
+    "borrow_sent",
 ]
