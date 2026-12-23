@@ -72,6 +72,7 @@ from kiro_crew.acp.kas_transport import (
     with_relay_endpoints,
 )
 from kiro_crew.acp.structured_error_data import SESSION_HOST_REFUSAL_DATA
+from kiro_crew.atomic_write import replace_with_retry
 from kiro_crew.connected_servers import session_host_contract as contract
 from kiro_crew.jsonl_util import bounded_records
 from kiro_crew.kirocrew_server.sandboxes import lease_kas_engine, session_open_state
@@ -1150,7 +1151,7 @@ class SessionHost:
         tmp = self.dir / f"{name}.{os.getpid()}.tmp"
         with open(tmp, "w", encoding="utf-8", opener=owner_only_opener) as f:
             json.dump(saved, f)
-        os.replace(tmp, self.dir / name)
+        replace_with_retry(tmp, self.dir / name)
 
     def _saved_sessions(self) -> dict[str, str]:
         return {str(k): str(v) for k, v in self._saved(SESSIONS_FILE).items()}

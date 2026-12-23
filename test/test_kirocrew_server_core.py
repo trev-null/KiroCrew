@@ -59,8 +59,6 @@ def test_minimal_config_takes_its_defaults(tmp_path: Path) -> None:
         ({"public_url": "http://crews.example.com"}, "public_url"),
         ({"public_url": "https://crews.example.com/path"}, "public_url"),
         ({"surprise": 1}, "unknown keys"),
-        ({"hosted_ui": False}, "unknown keys: hosted_ui"),
-        ({"embed": {"allowed_origins": ["https://console.example.com"]}}, "unknown keys: embed"),
         ({"auth": {"providers": [], "local_login": False}}, "auth.providers"),
         ({"auth": {"providers": [], "dev_login": True}}, "auth.dev_login"),
         ({"tls": {"cert": "/x"}}, "tls.cert"),

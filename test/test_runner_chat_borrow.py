@@ -106,7 +106,7 @@ async def _chat(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> AsyncIterato
                 asked = {"kind": "workspace", "pools": [pool["id"]]}
                 lease = await pool_client.request_lease(row["url"], conn.token, asked)
                 while lease["state"] != "active":
-                    await asyncio.sleep(0.05)
+                    await asyncio.sleep(0.05)  # flake-ok: asks the server again over HTTP
                     lease = await pool_client.get_lease(row["url"], conn.token, lease["id"])
                 session_environment._choices().set(
                     SESSION,

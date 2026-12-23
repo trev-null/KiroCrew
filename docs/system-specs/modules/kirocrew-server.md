@@ -1795,8 +1795,7 @@ person's computer, which may be this one.
 
 The server has no organization branding and no setting that lets another site
 frame its pages: every public-host response carries `frame-ancestors 'self'`.
-The portal is always served. A `server.json` with a `branding`, `embed` or
-`hosted_ui` key is refused as having an unknown key.
+The portal is always served.
 
 ### Assembly (`kirocrew_server.server`)
 
