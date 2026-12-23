@@ -558,7 +558,8 @@ and the runner-side routes) and `api` (the HTTP routes).
     Crew tool on the computer when the person asks for it, and the core tools
     that need the person (`PERSON_TOOLS`) act there while it is connected, else
     in the lease. A `session_create` with `fork_sandbox` acts only there ("Forked
-    sandboxes"). A permission ask nobody is there to answer is decided by the
+    sandboxes"), and so do `runner_targets` and `runner_run` ("An agent on a runner
+    borrows one"). A permission ask nobody is there to answer is decided by the
     gateway's own approval path.
   - **Idle.** The host says `crew_busy` in `state` every `BEAT_SECONDS` while a
     turn, a session, a background task or a loop goes on
@@ -1698,6 +1699,27 @@ its runners go back to the pool at once. A call waits at most 280 s and otherwis
 pick up the same lease and command. Each run is a SEL row
 (`connected_servers.runner_run`: server, pool, the command's first 200
 characters). Archives each way are capped at 40 MiB compressed.
+
+**An agent on a runner borrows one** (`connected_servers.lease_borrow`,
+`connected_servers.chat_files`), its person's desktop included, with its own files. The
+sign-in that borrows stays on the person's computer, so the call is made there and
+fails with that reason while it is not connected.
+- **In the lease**, `computer_tools` takes `runner_run` out of the chat's core server,
+  whether that runs in the lease or is the bridge to the computer's, and out of
+  `computer_tool_call`. It packs `send` as `runner_run` does on a computer, leaves the
+  archive in `.kirocrew-host/borrow` in the lease's folder (at most 39 MiB), names it in
+  the call as `chat_files`, and unpacks what comes back into `workdir`. Both archives
+  go when the call ends. `.kirocrew-host` itself is never sent.
+- **On the computer**, the tool reads and writes no file for such a chat: without
+  `chat_files` (an older runner) it asks for the runner to be updated. The gateway finds
+  the chat's lease by its own session record, never from the call, and moves the two
+  archives as ordinary transfers of that lease with its secret.
+- **What reaches a desktop** is unpacked there outside the sandbox its commands get, and
+  an agent on another machine wrote it. So the gateway passes on only plain files and
+  folders with paths inside the folder, never a link (`check_files`).
+- The borrowed lease has the chat's lease as its parent, so it ends with it.
+- A chat in a shared folder borrows nothing, since its files are other people's too. Nor
+  does a session the chat opened in its lease: it has no way to the computer.
 
 **The secrets of the leases it asked for** (`connected_servers.lease_secrets`).
 `pool_client.request_lease` keeps each lease's secret (section 4, "A lease's
