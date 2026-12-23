@@ -4,12 +4,12 @@ import { describe, expect, it } from 'vitest'
 import { server } from '../../integration/mocks/server'
 import { renderWithProviders } from '../test/helpers'
 import ConnectedServerHarnessSignIns from './ConnectedServerHarnessSignIns'
-import type { ConnectedServerHarnessProfile } from '../api/client'
+import type { ConnectedServerHarnessSignInList } from '../api/client'
 
 const SID = 'ps-aaaaaaaaaaaa'
-const BASE = `*/api/connected-servers/${SID}/harness-profile`
+const BASE = `*/api/connected-servers/${SID}/harness-sign-ins`
 
-function profile(over: Partial<ConnectedServerHarnessProfile> = {}): ConnectedServerHarnessProfile {
+function signIns(over: Partial<ConnectedServerHarnessSignInList> = {}): ConnectedServerHarnessSignInList {
   return {
     harnesses: [],
     suggested: { claude: ['ANTHROPIC_API_KEY'], kiro: ['KIRO_API_KEY'] },
@@ -23,7 +23,7 @@ describe('ConnectedServerHarnessSignIns', () => {
     let kept = false
     const bodies: [string, unknown][] = []
     server.use(
-      http.get(BASE, () => HttpResponse.json(profile({
+      http.get(BASE, () => HttpResponse.json(signIns({
         onThisComputer: { claude: ['CLAUDE_CODE_OAUTH_TOKEN'], kiro: ['KIRO_API_KEY'], codex: [] },
         ...(kept ? {
           harnesses: [
@@ -59,7 +59,7 @@ describe('ConnectedServerHarnessSignIns', () => {
   it('takes back every sign-in the server keeps when sharing is turned off', async () => {
     const removed: string[] = []
     server.use(
-      http.get(BASE, () => HttpResponse.json(profile({
+      http.get(BASE, () => HttpResponse.json(signIns({
         onThisComputer: { claude: [], kiro: [] },
         harnesses: removed.length ? [] : [{ harness: 'kiro', variables: [{ name: 'KIRO_API_KEY', hint: '9876' }], updated_at: 1 }],
       }))),
@@ -75,7 +75,7 @@ describe('ConnectedServerHarnessSignIns', () => {
   })
 
   it('points to Agent Harness when nothing is set up', async () => {
-    server.use(http.get(BASE, () => HttpResponse.json(profile({ onThisComputer: { claude: [], kiro: [] } }))))
+    server.use(http.get(BASE, () => HttpResponse.json(signIns({ onThisComputer: { claude: [], kiro: [] } }))))
     renderWithProviders(<ConnectedServerHarnessSignIns serverId={SID} serverName="Example Crews" />)
     const none = await screen.findByTestId('harness-sign-ins-none')
     expect(within(none).getByRole('link', { name: 'Set up in Agent Harness' })).toHaveAttribute('href', '/settings/agent')

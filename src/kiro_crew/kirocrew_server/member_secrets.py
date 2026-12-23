@@ -51,7 +51,7 @@ from kiro_crew.kirocrew_server.api_common import (
 )
 from kiro_crew.kirocrew_server.api_openapi import paged_list_of, ref, wrap
 from kiro_crew.kirocrew_server.context import ServerContext
-from kiro_crew.kirocrew_server.harness_profiles import box_of
+from kiro_crew.kirocrew_server.harness_sign_ins import box_of
 from kiro_crew.kirocrew_server.secret_box import SecretBoxError
 from kiro_crew.kirocrew_server.store_member_secrets import MemberSecret
 

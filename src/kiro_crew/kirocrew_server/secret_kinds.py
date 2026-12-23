@@ -30,7 +30,7 @@ from dataclasses import dataclass, field
 from typing import Any, Iterable, Mapping, Optional
 from urllib.parse import quote
 
-from kiro_crew.kirocrew_server.harness_profiles import NAME_RE, REFUSED_NAMES, REFUSED_PREFIXES
+from kiro_crew.kirocrew_server.harness_sign_ins import NAME_RE, REFUSED_NAMES, REFUSED_PREFIXES
 
 KIND_GITHUB = "github"
 KIND_AWS = "aws"

@@ -10,7 +10,7 @@ tokens), :mod:`.api_admin` (members, runner registration, audit),
 :mod:`.api_member_groups` (the groups admins keep by hand),
 :mod:`.api_runners` (the runner list, one runner and its settings),
 :mod:`.api_settings` (settings sections and local accounts, whose rows it keeps
-itself), :mod:`.harness_profiles` (the harness sign-ins a member keeps for chats on
+itself), :mod:`.harness_sign_ins` (the harness sign-ins a member keeps for chats on
 runner pools), :mod:`.member_secrets` (the secrets those chats start with), :mod:`.pools.api` (runner pools, rows kept there), :mod:`.setup`
 (first boot) and :mod:`.connect` (a client's connect code exchange). Authentication, CSRF and the
 member's status are checked before a handler runs, by
@@ -31,7 +31,7 @@ from kiro_crew.kirocrew_server import (
     api_runners,
     api_settings,
     connect,
-    harness_profiles,
+    harness_sign_ins,
     member_secrets,
     setup,
 )
@@ -315,7 +315,7 @@ ROUTES: list[Route] = [
 ROUTES += api_settings.ROUTES
 ROUTES += connect.ROUTES
 ROUTES += pools_api.ROUTES
-ROUTES += harness_profiles.ROUTES
+ROUTES += harness_sign_ins.ROUTES
 ROUTES += member_secrets.ROUTES
 ROUTES += api_member_groups.ROUTES
 ROUTES += api_folders.ROUTES

@@ -189,7 +189,7 @@ async def chat(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> AsyncIterator
             # Their own sign-ins, so the harness starts again for each other's turn.
             await browser.request(
                 "PUT",
-                "/api/v1/me/harness-profile/claude",
+                "/api/v1/me/harness-sign-ins/claude",
                 json_body={"env": {"ANTHROPIC_API_KEY": "key-" + who}},
             )
             _s, body, _ = await browser.post("/api/v1/me/tokens", {"name": "pc"})

@@ -311,7 +311,7 @@ async def test_the_chats_kiro_crew_works_signed_in_without_the_sign_in(
 ) -> None:
     status, body, _ = await trial.w.ada.request(
         "PUT",
-        "/api/v1/me/harness-profile/claude",
+        "/api/v1/me/harness-sign-ins/claude",
         json_body={"env": {"ANTHROPIC_API_KEY": "sk-ada"}},
     )
     assert status == 200, body

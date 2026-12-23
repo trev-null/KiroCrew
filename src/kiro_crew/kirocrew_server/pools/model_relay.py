@@ -33,7 +33,7 @@ from aiohttp import web
 
 from kiro_crew.connected_servers import session_host_contract as contract
 from kiro_crew.kirocrew_server import (
-    harness_profiles,
+    harness_sign_ins,
     ids,
     member_secrets,
     model_passage,
@@ -142,7 +142,7 @@ class ModelRelay:
         The same sign-in gives the same key, and another one another, so a host restarts
         its harness for a changed sign-in and for nothing else.
         """
-        box = harness_profiles.box_of(self.ctx)
+        box = harness_sign_ins.box_of(self.ctx)
         version = box.mark(json.dumps(dict(env), sort_keys=True), "sign-in-version")[:16]
         said = json.dumps([lease_id, session, member_id, harness, version]).encode("utf-8")
         text = base64.urlsafe_b64encode(said).decode("ascii")
@@ -152,7 +152,7 @@ class ModelRelay:
     def _opened(self, key: str) -> Optional[tuple[str, str, str, str]]:
         """The lease, chat, member and harness ``key`` names, when this server made it."""
         text, _, mark = key.partition(".")
-        good = harness_profiles.box_of(self.ctx).mark(text, _CONTEXT)
+        good = harness_sign_ins.box_of(self.ctx).mark(text, _CONTEXT)
         if not hmac.compare_digest(mark.encode("utf-8"), good.encode("ascii")):
             return None
         lease_id, session, member_id, harness, _version = json.loads(base64.urlsafe_b64decode(text))

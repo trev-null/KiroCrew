@@ -2,7 +2,7 @@
 
 Mixed into :class:`~kiro_crew.kirocrew_server.store.Store`. ``members.disabled_at``
 is when the member was disabled, 0 while they are active. A member's
-harness sign-ins (:mod:`.store_harness_profiles`) and secrets
+harness sign-ins (:mod:`.store_harness_sign_ins`) and secrets
 (:mod:`.store_member_secrets`) stay for :data:`KEPT_SECONDS`, so a member disabled by
 mistake loses nothing, and are deleted after that.
 """
@@ -48,7 +48,7 @@ class DisabledMemberRecords:
         before = self.clock() - KEPT_SECONDS
         forgotten: set[str] = set()
         with self._tx() as db:
-            for table in ("member_harness_profiles", "member_secrets"):
+            for table in ("member_harness_sign_ins", "member_secrets"):
                 theirs = (
                     f"FROM {table} WHERE member_id IN"
                     " (SELECT id FROM members WHERE status = 'disabled' AND disabled_at <= ?)"

@@ -46,7 +46,7 @@ A client that gives no name reads what any client of its member asked for.
 The server adds ``"env"`` (:data:`FIELD_ENV`) to the ``acp`` frames that start
 harness work (:data:`ENV_METHODS`: ``initialize``, which may start the harness,
 ``session/new``, ``session/load``, ``session/prompt``) and to no other: the sender's
-harness sign-in from their profile, as that harness's environment. For a harness that
+harness sign-in, as that harness's environment. For a harness that
 can work so (``kirocrew_server.sign_in_relay``) the credential itself stays on the
 server: each value is a key that only names it, ``"relayed": true``
 (:data:`FIELD_RELAYED`) says so, and the harness's model requests travel to the server

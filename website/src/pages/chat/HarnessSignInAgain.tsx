@@ -28,7 +28,7 @@ import { api } from '../../api/client'
 import { acpBackendName } from '../../api/acpBackend'
 import ErrorNotice from '../../components/ErrorNotice'
 import { useKiroCliCanRunHere } from '../../components/KiroCliSignInInTerminal'
-import { harnessProfileKey } from '../../components/ConnectedServerHarnessSignIns'
+import { harnessSignInsKey } from '../../components/ConnectedServerHarnessSignIns'
 import { useRunInTerminal } from '../../components/RunInTerminalBtn'
 import { SettingsLink } from '../../components/SettingsLink'
 import { CopyCommandButton } from '../../components/settingRef/CopyCommandButton'
@@ -102,7 +102,7 @@ function ServerSignIn({ signIn, resume }: { signIn: HarnessSignIn & { server: st
   })
   const share = useMutation({
     mutationFn: () => api.connectedServerSetHarnessSignIn(server, harness, { fromThisComputer: true }),
-    onSettled: () => void queryClient?.invalidateQueries({ queryKey: harnessProfileKey(server) }),
+    onSettled: () => void queryClient?.invalidateQueries({ queryKey: harnessSignInsKey(server) }),
   })
   const accountSignIn = !!remote.data?.harnesses[harness]
   const shareCode = share.error ? connectedServerErrorCode(share.error) : ''

@@ -1,12 +1,12 @@
 """Each member's harness sign-ins, for the agents their chats run on this server's runners.
 
-A person sets their profile up from their own desktop client when they connect
+A person sets them up from their own desktop client when they connect
 it to the server (and later in its Settings): for each agent harness they will
 run here, the environment that signs it in (``KIRO_API_KEY`` for Kiro,
 ``ANTHROPIC_API_KEY`` or ``CLAUDE_CODE_OAUTH_TOKEN`` for Claude Code,
 ``DEEPSEEK_API_KEY`` for DeepSeek, a provider key for another). The server keeps it sealed
 (:class:`~kiro_crew.kirocrew_server.secret_box.SecretBox`, context
-``harness-profile:<member id>:<harness>``) and adds it to the session-channel
+``harness-sign-in:<member id>:<harness>``) and adds it to the session-channel
 frames that start that member's harness work
 (:mod:`kiro_crew.kirocrew_server.pools.session_channel`), so whatever the person
 runs on a runner signs in as them, and nothing else ever reads it. Where the harness can
@@ -16,12 +16,12 @@ on the harness's model requests itself (:mod:`kiro_crew.kirocrew_server.pools.mo
 Routes, for the member themselves (a browser session or their API token, since
 the desktop client sets it up):
 
-* ``GET /api/v1/me/harness-profile``: each stored harness with its variable names
+* ``GET /api/v1/me/harness-sign-ins``: each stored harness with its variable names
   and a hint of each value; never a value. Plus ``suggested``: the variables each
   known harness signs in with.
-* ``PUT /api/v1/me/harness-profile/{harness}`` ``{"env": {NAME: value}}``: replace
+* ``PUT /api/v1/me/harness-sign-ins/{harness}`` ``{"env": {NAME: value}}``: replace
   that harness's sign-in.
-* ``DELETE /api/v1/me/harness-profile/{harness}``.
+* ``DELETE /api/v1/me/harness-sign-ins/{harness}``.
 
 Each write is an audit row naming the harness and the variable names, never a
 value. A variable name is an environment name a harness signs in with, never one
@@ -59,11 +59,11 @@ REFUSED_NAMES = frozenset(
     {"PATH", "HOME", "SHELL", "USER", "LOGNAME", "PWD", "TMPDIR", "IFS", "ENV", "BASH_ENV"}
 )
 REFUSED_PREFIXES = ("LD_", "DYLD_", "PYTHON", "NODE_", "KIROCREW_", "GIT_", "SSH_")
-_BOX_KEY = "kirocrew_server.harness_profiles.box"
+_BOX_KEY = "kirocrew_server.harness_sign_ins.box"
 
 
 def context_for(member_id: str, harness: str) -> str:
-    return f"harness-profile:{member_id}:{harness}"
+    return f"harness-sign-in:{member_id}:{harness}"
 
 
 def box_of(ctx: ServerContext) -> SecretBox:
@@ -113,7 +113,7 @@ def check_env(raw: Any) -> dict[str, str]:
     return env
 
 
-def store_profile(
+def store_sign_in(
     ctx: ServerContext, member_id: str, harness: str, env: dict[str, str]
 ) -> dict[str, Any]:
     """Seal and keep ``member_id``'s sign-in for ``harness`` (runs under the store)."""
@@ -121,14 +121,14 @@ def store_profile(
 
     sealed = box_of(ctx).seal(json.dumps(env, sort_keys=True), context_for(member_id, harness))
     hints = {name: secret_hint(value) for name, value in env.items()}
-    return ctx.store.set_harness_profile(member_id, harness, sealed, hints).to_public()
+    return ctx.store.set_harness_sign_in(member_id, harness, sealed, hints).to_public()
 
 
 def env_for(ctx: ServerContext, member_id: str, harness: str) -> Optional[dict[str, str]]:
     """``member_id``'s sign-in for ``harness``, or None (runs under the store)."""
     if not HARNESS_RE.fullmatch(harness or ""):
         return None
-    stored = ctx.store.harness_profile(member_id, harness)
+    stored = ctx.store.harness_sign_in(member_id, harness)
     if stored is None:
         return None
     try:
@@ -142,7 +142,7 @@ def env_for(ctx: ServerContext, member_id: str, harness: str) -> Optional[dict[s
 
 # -- routes ------------------------------------------------------------------------------
 
-PROFILE_BODY: dict[str, Any] = {
+SIGN_IN_BODY: dict[str, Any] = {
     "type": "object",
     "required": ["env"],
     "additionalProperties": False,
@@ -154,7 +154,7 @@ PROFILE_BODY: dict[str, Any] = {
         }
     },
 }
-_PROFILE: dict[str, Any] = {
+_SIGN_IN: dict[str, Any] = {
     "type": "object",
     "properties": {
         "harness": {"type": "string"},
@@ -177,49 +177,49 @@ def _harness(request: web.Request) -> str:
     return harness
 
 
-async def get_profile(request: web.Request) -> web.Response:
+async def list_sign_ins(request: web.Request) -> web.Response:
     ctx = ctx_of(request)
     member = member_of(request)
-    rows = await call(ctx, ctx.store.harness_profiles, member.id)
+    rows = await call(ctx, ctx.store.harness_sign_ins, member.id)
     return json_ok({"harnesses": [r.to_public() for r in rows], "suggested": suggested()})
 
 
-async def put_profile(request: web.Request) -> web.Response:
+async def put_sign_in(request: web.Request) -> web.Response:
     ctx = ctx_of(request)
     member = member_of(request)
     harness = _harness(request)
-    body = await read_body(request, PROFILE_BODY)
+    body = await read_body(request, SIGN_IN_BODY)
     env = check_env(body.get("env"))
-    stored = await call(ctx, store_profile, ctx, member.id, harness, env)
+    stored = await call(ctx, store_sign_in, ctx, member.id, harness, env)
     await call(
-        ctx, ctx.audit, member, "harness_profile.set", member.id, harness=harness, names=sorted(env)
+        ctx, ctx.audit, member, "harness_sign_in.set", member.id, harness=harness, names=sorted(env)
     )
     return json_ok({"harness": stored})
 
 
-async def delete_profile(request: web.Request) -> web.Response:
+async def delete_sign_in(request: web.Request) -> web.Response:
     ctx = ctx_of(request)
     member = member_of(request)
     harness = _harness(request)
-    removed = await call(ctx, ctx.store.delete_harness_profile, member.id, harness)
+    removed = await call(ctx, ctx.store.delete_harness_sign_in, member.id, harness)
     if removed:
-        await call(ctx, ctx.audit, member, "harness_profile.remove", member.id, harness=harness)
+        await call(ctx, ctx.audit, member, "harness_sign_in.remove", member.id, harness=harness)
     return no_content()
 
 
-_PATH = "/me/harness-profile"
+_PATH = "/me/harness-sign-ins"
 ROUTES: list[Route] = [
     Route(
         "GET",
         _PATH,
-        get_profile,
-        "getHarnessProfile",
+        list_sign_ins,
+        "listHarnessSignIns",
         "Your harness sign-ins on this server: names and hints, never values",
         tag="account",
         response={
             "type": "object",
             "properties": {
-                "harnesses": {"type": "array", "items": _PROFILE},
+                "harnesses": {"type": "array", "items": _SIGN_IN},
                 "suggested": {"type": "object"},
             },
         },
@@ -227,18 +227,18 @@ ROUTES: list[Route] = [
     Route(
         "PUT",
         _PATH + "/{harness}",
-        put_profile,
-        "setHarnessProfile",
+        put_sign_in,
+        "setHarnessSignIn",
         "Replace the environment one harness signs in with when it runs on this server",
         tag="account",
-        body=PROFILE_BODY,
-        response={"type": "object", "properties": {"harness": _PROFILE}},
+        body=SIGN_IN_BODY,
+        response={"type": "object", "properties": {"harness": _SIGN_IN}},
     ),
     Route(
         "DELETE",
         _PATH + "/{harness}",
-        delete_profile,
-        "deleteHarnessProfile",
+        delete_sign_in,
+        "deleteHarnessSignIn",
         "Forget one harness's sign-in",
         tag="account",
         status=204,
@@ -252,6 +252,6 @@ __all__ = [
     "context_for",
     "env_for",
     "name_problem",
-    "store_profile",
+    "store_sign_in",
     "suggested",
 ]
