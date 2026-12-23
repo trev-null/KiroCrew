@@ -237,22 +237,35 @@ async def test_a_chat_the_runner_can_decide_for_says_its_rules(nothing_kept_here
     assert await runner_chat_rules.chat_rules(slot, provider, KEY) is None
 
 
+def _always_asks(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(governance, "_operator_tool_lists", lambda: (("bash",), ()))
+
+
+def _unread_lists(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(governance, "_operator_tool_lists", lambda: ((), None))
+
+
+def _bound_profile(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(governance_profiles, "resolve_task_bound_profile", lambda _a: object())
+
+
+def _a_hook(patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(live_pre_tool_matchers, "live_pre_tool_matchers", lambda *_a, **_k: ("*",))
+
+
+def _an_unreadable_hook(patch: pytest.MonkeyPatch) -> None:
+    unread = MagicMock(side_effect=OSError)
+    patch.setattr(live_pre_tool_matchers, "live_pre_tool_matchers", unread)
+
+
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
-    "module,name,value",
-    [
-        (governance, "_operator_tool_lists", lambda: (("bash",), ())),
-        (governance, "_operator_tool_lists", lambda: ((), None)),
-        (governance_profiles, "resolve_task_bound_profile", lambda _a: object()),
-        (live_pre_tool_matchers, "live_pre_tool_matchers", lambda *_a, **_k: ("*",)),
-        (live_pre_tool_matchers, "live_pre_tool_matchers", MagicMock(side_effect=OSError)),
-    ],
-    ids=["confirm", "unread", "profile", "hook", "unreadable-hook"],
+    "kept", [_always_asks, _unread_lists, _bound_profile, _a_hook, _an_unreadable_hook]
 )
 async def test_a_rule_only_the_computer_can_apply_leaves_the_ask_waiting(
-    nothing_kept_here: Any, module: Any, name: str, value: Any
+    nothing_kept_here: Any, kept: Any
 ) -> None:
-    nothing_kept_here.setattr(module, name, value)
+    kept(nothing_kept_here)
     assert await runner_chat_rules.chat_rules(*_chat(), KEY) is None
 
 
