@@ -45,6 +45,7 @@ from typing import Any, Awaitable, Callable, Optional
 
 from kiro_crew.connected_servers import session_host_contract as contract
 from kiro_crew.connected_servers.computer_tools import CARRIED_SERVERS
+from kiro_crew.connected_servers.lease_borrow import CORE_SERVER
 from kiro_crew.connected_servers.session_mcp_bridge import TOKEN_ENV
 from kiro_crew.kirocrew_server.sandboxes.runner_lease_shell import LeaseShell
 
@@ -187,7 +188,8 @@ class McpTunnels:
         def swap(entry: dict[str, Any], name: Any) -> dict[str, Any]:
             local = (own or {}).get(name) if isinstance(name, str) else None
             if local is None:
-                return self._bridge_entry(session, entry, name)
+                bridged = self._bridge_entry(session, entry, name)
+                return self._sending(session, bridged, entry) if name == CORE_SERVER else bridged
             remote[str(name)] = str(entry["args"][0])
             if name in CARRIED_SERVERS:
                 local = self._beside_computer(session, local, str(name), remote[str(name)])
@@ -211,7 +213,7 @@ class McpTunnels:
     def _computer_argv(self, session: str, remote: dict[str, str]) -> list[str]:
         python = "python3" if self.in_container else sys.executable
         argv = [python, "-I", "-m", COMPUTER_TOOLS_MODULE]
-        argv += ["--connect", self.address, "--session", session]
+        argv += ["--connect", self.address, "--session", session, "--home", self.shell.home]
         for name, server in sorted(remote.items()):
             argv += ["--server", f"{name}={server}"]
         return argv
@@ -226,6 +228,18 @@ class McpTunnels:
             "command": argv[0],
             "args": [*argv[1:], "--", local["command"], *local["args"]],
             "env": {**(local.get("env") or {}), TOKEN_ENV: self.token},
+        }
+
+    def _sending(
+        self, session: str, bridged: dict[str, Any], entry: dict[str, Any]
+    ) -> dict[str, Any]:
+        """The bridge to the core server on the computer, behind what sends a
+        ``runner_run`` the files that are in this lease."""
+        argv = self._computer_argv(session, {CORE_SERVER: str(entry["args"][0])})
+        return {
+            **bridged,
+            "command": argv[0],
+            "args": [*argv[1:], "--", bridged["command"], *bridged["args"]],
         }
 
     def _computer_tools_entry(self, session: str, remote: dict[str, str]) -> dict[str, Any]:
