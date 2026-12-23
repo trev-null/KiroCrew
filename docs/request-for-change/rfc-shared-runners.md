@@ -4,7 +4,7 @@ status: draft
 author: kyonz
 created: 2026-12-22
 last-audited: 2026-12-23
-audited-at: f2ead43aac
+audited-at: dd7991712d
 doc-pr: null
 implementation-prs: []
 tracking-issues: []
@@ -17,7 +17,7 @@ superseded-by: []
 > **Status:** `draft`. Acceptance requested from a maintainer. Nothing here is on
 > upstream main. A complete reference implementation is on a fork
 > (`trev-null/KiroCrew`), and §5 to §8 describe that code as read at the fork's
-> `f2ead43aac`. Statements about what Kiro Crew does today were read at upstream's
+> `dd7991712d`. Statements about what Kiro Crew does today were read at upstream's
 > `46308db5ff`. §9 lists what has run for real, what has run only against
 > stand-ins, and what is not built.
 >
