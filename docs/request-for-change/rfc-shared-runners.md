@@ -698,8 +698,9 @@ that a real harness picks up its own conversation.
 - CPU, memory, disk or network limits per lease.
 - Moving a chat's files when it switches to another runner.
 - Copying a sandbox while the person's computer is off.
-- Answering a Kiro or DeepSeek chat's permission requests while the person's computer is
-  off (§5.6).
+- Answering a DeepSeek chat's permission requests while the person's computer is off
+  (§5.6). A Kiro chat's are answered, except those only that computer can decide, such as
+  a tool with one of the person's own hooks.
 - Reading or writing the person's memory from a runner chat while their computer is off.
 - Keeping an unread result longer than a read one (§2.3).
 - A time limit on shared transcripts.
