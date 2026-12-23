@@ -356,7 +356,11 @@ and the runner-side routes) and `api` (the HTTP routes).
   with `GET .../exec/{exec_id}?wait=`. The runner runs it in the background,
   lists it in each poll's `working` so the server does not reclaim it, and
   reports its exit code and the last 64 KiB of output; a timeout kills its
-  process tree. Ending the lease fails its open commands and stops them.
+  process tree. Ending the lease fails its open commands and stops them. A lease
+  keeps its newest 50 commands; they and their output stay readable for
+  `EXEC_RETENTION_SECONDS` (7 days) after it ends, then `store.prune` deletes
+  them, with any work a lost runner never reported. The audit entry, which holds
+  the command's first 200 characters and no output, stays as long as the audit.
   Where it runs is the tenant boundary: in a fresh container of the runner's
   `--lease-image` (only the folder mounted at `/workspace`, every capability
   dropped, no new privileges), or as the runner's own user with a scrubbed

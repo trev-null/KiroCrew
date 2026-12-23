@@ -6,7 +6,9 @@ the runner reports, the exit code and the tail of its output (at most
 :data:`MAX_OUTPUT_CHARS`). A command may also name an upload to unpack into the
 folder first (``upload_id``) and the paths to pack once it ends (``collect``);
 ``collected_bytes`` is ``-1`` until the runner stores that archive
-(:mod:`.transfers`). Mixed into :class:`~kiro_crew.kirocrew_server.store.Store`;
+(:mod:`.transfers`). A lease's rows stay readable for
+:data:`EXEC_RETENTION_SECONDS` after it ends, then ``Store.prune`` deletes them.
+Mixed into :class:`~kiro_crew.kirocrew_server.store.Store`;
 every method runs under the store.
 """
 
@@ -27,6 +29,9 @@ EXEC_FAILED = "failed"
 MAX_OUTPUT_CHARS = 65536
 #: Exec rows kept per lease; older ones go as new ones come.
 EXECS_KEPT_PER_LEASE = 50
+#: How long a lease's commands and their output stay once it ended, as long as
+#: finished runner work does. ``Store.prune`` deletes them.
+EXEC_RETENTION_SECONDS = 7 * 86400.0
 
 
 @dataclass(frozen=True)
@@ -214,6 +219,7 @@ __all__ = [
     "EXEC_DONE",
     "EXEC_FAILED",
     "EXEC_QUEUED",
+    "EXEC_RETENTION_SECONDS",
     "ExecRecords",
     "LeaseExec",
     "MAX_OUTPUT_CHARS",
