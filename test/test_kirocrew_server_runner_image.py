@@ -86,12 +86,10 @@ def test_an_engine_that_starts_but_never_answers_is_caught(image: Path) -> None:
 
 
 @pytest.mark.parametrize("broken", ["kirocrew", "python3"])
-def test_a_sandbox_template_is_not_built_from_an_image_that_cannot_run(
+def test_a_sandbox_template_is_not_built_with_a_wheel_that_cannot_run(
     image: Path, broken: str
 ) -> None:
-    lines = cloud_sandboxes.template_dockerfile("registry/kirocrew:1").splitlines()
-    assert lines[0] == "FROM registry/kirocrew:1"
-    [run] = [line.removeprefix("RUN ") for line in lines if line.startswith("RUN ")]
+    run = cloud_sandboxes.template_dockerfile().rpartition("\nRUN ")[2]
     assert _sh(image, "-c", run).returncode == 0
     _program(image, broken, "exit 1")
     assert _sh(image, "-c", run).returncode != 0

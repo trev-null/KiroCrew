@@ -1,7 +1,7 @@
 """Cloud sandbox pools: a provider starts a pool's runners on demand, one lease each.
 
 A pool an admin points at a cloud sandbox provider (E2B, or a service that
-speaks E2B's API) gets its runners from it: :mod:`.cloud_runners` reads the
+speaks E2B's API, such as SPACE) gets its runners from it: :mod:`.cloud_runners` reads the
 pool's demand (:func:`~.model.demand`) every pass, starts a sandbox from the
 admin's template for each runner it lacks, and runs ``kirocrew server
 runner --ephemeral`` in it with a one-use enrollment token. The sandbox is the
@@ -44,8 +44,19 @@ from urllib.parse import urlsplit
 PROVIDER_E2B = "e2b"
 PROVIDERS = (PROVIDER_E2B,)
 DEFAULT_E2B_API_URL = "https://api.e2b.app"
-#: What an E2B template is built from: the Kiro Crew image, which has ``kirocrew`` on PATH.
-TEMPLATE_BASE_IMAGE = "ghcr.io/kirodotdev/kirocrew:stable"
+#: What a template is built from. E2B documents Debian-based images.
+TEMPLATE_BASE_IMAGE = "python:3.12-slim-bookworm"
+TEMPLATE_NODE_VERSION = "22.12.0"
+TEMPLATE_NODE_SHA256 = "22982235e1b71fa8850f82edd09cdae7e3f32df1764a9ec298c72d25ef2c164f"
+#: The Claude Code adapter at the release Kiro Crew is tested with
+#: (``acp.client_claude_session.CLAUDE_ACP_TESTED_VERSION``; a test holds them equal).
+TEMPLATE_CLAUDE_ACP = "@agentclientprotocol/claude-agent-acp@0.115.0"
+#: The template the build files make, and the files' own names.
+TEMPLATE_NAME = "kirocrew-runner"
+TEMPLATE_FILE = "e2b.Dockerfile"
+TEMPLATE_BUILD_FILE = "build_template.py"
+TEMPLATE_CPUS = 2
+TEMPLATE_MEMORY_MB = 4096
 
 #: The provider timeout a sandbox is created with and extended to while wanted.
 KEEPALIVE_SECONDS = 600
@@ -457,22 +468,81 @@ def runner_command(public_url: str, sandbox_id: str, labels: Iterable[str] = ())
     )
 
 
-def template_dockerfile(image: str) -> str:
-    """The Dockerfile an admin builds their E2B template from.
+def template_dockerfile() -> str:
+    """The Dockerfile an admin builds their template from, on E2B or SPACE.
 
-    Its last line starts the runner and what a chat's tools start in the sandbox, so
-    an image that cannot run them fails to build instead of failing in a chat.
+    Debian, Claude Code and a Kiro Crew wheel the admin puts beside the file. The
+    lines only use what E2B's SDK takes from a Dockerfile (one stage; ``FROM``,
+    ``RUN``, ``COPY``; it prints a warning for a comment). npm can leave out the package holding Claude Code's own
+    program, so it is then fetched at the SDK's version. The last line starts the
+    runner and what a chat's tools start in the sandbox, so a wheel that cannot run
+    them fails the build instead of a chat.
+    """
+    node = f"node-v{TEMPLATE_NODE_VERSION}-linux-x64.tar.xz"
+    return f"""\
+FROM {TEMPLATE_BASE_IMAGE}
+
+RUN apt-get update \\
+ && apt-get install -y --no-install-recommends \\
+    ca-certificates curl git procps ripgrep xz-utils \\
+ && rm -rf /var/lib/apt/lists/*
+
+RUN curl -fsSLo /tmp/{node} https://nodejs.org/dist/v{TEMPLATE_NODE_VERSION}/{node} \\
+ && echo "{TEMPLATE_NODE_SHA256}  /tmp/{node}" | sha256sum -c - \\
+ && tar -xJf /tmp/{node} -C /usr/local --strip-components=1 \\
+ && rm /tmp/{node}
+
+RUN npm install -g {TEMPLATE_CLAUDE_ACP} \\
+ && cd /usr/local/lib/node_modules/@agentclientprotocol/claude-agent-acp/node_modules/@anthropic-ai \\
+ && VERSION="$(node -p "require('./claude-agent-sdk/package.json').version")" \\
+ && NATIVE=claude-agent-sdk-linux-x64 \\
+ && {{ [ -x "$NATIVE/claude" ] || {{ mkdir -p "$NATIVE" \\
+ && curl -fsSLo /tmp/native.tgz "https://registry.npmjs.org/@anthropic-ai/$NATIVE/-/$NATIVE-$VERSION.tgz" \\
+ && tar -xzf /tmp/native.tgz -C "$NATIVE" --strip-components=1 && rm /tmp/native.tgz; }}; }} \\
+ && "$NATIVE/claude" --version
+
+COPY kirocrew-*.whl /tmp/
+RUN pip install --no-cache-dir /tmp/kirocrew-*.whl && rm /tmp/kirocrew-*.whl
+RUN kirocrew server runner --help >/dev/null \\
+ && python3 -I -m kiro_crew.connected_servers.lease_gateway --help >/dev/null
+"""
+
+
+def template_command() -> str:
+    """What builds the template: E2B's Python SDK, at the version SPACE tests against.
+
+    ``E2B_API_URL`` and ``E2B_DOMAIN`` are hosted E2B's; the portal puts a service of
+    one's own in their place, so the same files do for both.
     """
     return (
-        f"FROM {image}\nUSER root\n"
-        "RUN kirocrew server runner --help >/dev/null"
-        " && python3 -I -m kiro_crew.connected_servers.lease_gateway --help >/dev/null\n"
+        f"export E2B_API_KEY=... E2B_API_URL={DEFAULT_E2B_API_URL} E2B_DOMAIN=e2b.app\n"
+        "pip install e2b==2.21.1\n"
+        f"python {TEMPLATE_BUILD_FILE}"
     )
 
 
-def template_command(name: str = "kirocrew-runner") -> str:
-    """The E2B command line that builds that Dockerfile into a template."""
+def template_build_script() -> str:
+    """The script :func:`template_command` runs; the SDK reads the address and key itself.
+
+    It puts the wheel's own name into the Dockerfile: SPACE looks for a ``COPY`` source
+    by its literal name, so ``kirocrew-*.whl`` fails there ("source path not found").
+    """
     return (
-        f"e2b template create {shlex.quote(name)} --dockerfile e2b.Dockerfile"
-        " --cpu-count 2 --memory-mb 4096"
+        "from pathlib import Path\n\n"
+        "from e2b import Template\n\n"
+        "# Put one Kiro Crew wheel (kirocrew-<version>-py3-none-any.whl) beside this file.\n"
+        'wheels = list(Path(".").glob("kirocrew-*.whl"))\n'
+        "if len(wheels) != 1:\n"
+        '    raise SystemExit("Put one kirocrew-<version>-py3-none-any.whl in this folder.")\n\n'
+        "# SPACE copies a file by its exact name, not by a pattern.\n"
+        f'dockerfile = Path("{TEMPLATE_FILE}").read_text(encoding="utf-8")\n'
+        'dockerfile = dockerfile.replace("kirocrew-*.whl", wheels[0].name)\n'
+        'template = Template(file_context_path=".").from_dockerfile(dockerfile)\n'
+        "Template.build(\n"
+        "    template,\n"
+        f'    "{TEMPLATE_NAME}",\n'
+        f"    cpu_count={TEMPLATE_CPUS},\n"
+        f"    memory_mb={TEMPLATE_MEMORY_MB},\n"
+        "    on_build_logs=print,\n"
+        ")\n"
     )

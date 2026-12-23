@@ -627,8 +627,7 @@ _LISTINGS: tuple[dict[str, Any], ...] = (
         "description": "Open a NEW chat session, pre-named and bound to the agent you pick, as a "
         "home for a separate workstream. It appears in the user's sidebar — they "
         "can read it, take it over and close it — so use it to run work alongside "
-        "this one, not to hide work. In a cloud sandbox, `fork_sandbox` gives it its "
-        "own copy of yours, with its own memory. Without `message` it starts empty. `message` "
+        "this one, not to hide work. Without `message` it starts empty. `message` "
         "starts its first turn in this same call, attributed to you as a "
         "session_send would be. An agent that auto-approves session_create but "
         "not session_send (conductor, team lead) must not pass it (refused, "
@@ -752,7 +751,8 @@ _LISTINGS: tuple[dict[str, Any], ...] = (
                         "you set up, instead of an empty one. Set up once, then start "
                         "several. Files only: no running process, sign-in or secret is "
                         "copied, and later changes on either side stay there. Your "
-                        "processes pause for some seconds during each copy. Refused "
+                        "processes pause for some seconds during each copy. The session has "
+                        "its own memory. Refused "
                         "(`fork_unsupported`) when you run in no cloud sandbox."
                     ),
                 },
