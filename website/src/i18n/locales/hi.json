@@ -23040,7 +23040,8 @@
       "title": "{{productName}} सर्वर",
       "pools": "रनर",
       "noPools": "{{name}} पर तुम्हारे उपयोग के लिए कोई रनर नहीं है।",
-      "free": "{{free}} खाली"
+      "free": "{{free}} खाली",
+      "refresh": "रीफ़्रेश करें"
     }
   },
   "crewEditorNext": {

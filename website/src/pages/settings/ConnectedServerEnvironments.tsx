@@ -13,7 +13,8 @@
  * (`ConnectedServerSecrets`). With no server yet the section opens on the
  * sign-in steps, in place, so there is nothing to add first. Sign-in, Connect
  * again and Connect a server all open in the page (`ConnectServerDialog`
- * inline), never over it. Sharing is not here: a folder or a chat is shared from
+ * inline), never over it. Runners are re-read every 15 seconds while a card is
+ * open; Refresh re-reads every card at once. Sharing is not here: a folder or a chat is shared from
  * its own right-click Share (`ShareDialog`), and folders others shared show in
  * the sidebar's sessions list (`chat-sidebar/sharedRows`).
  */
@@ -43,10 +44,20 @@ function serverHost(server: ConnectedServer): string {
 
 const poolsKey = (serverId: string) => ['connected-servers', serverId, 'pools'] as const
 
+/** How often an open card re-reads its runners: they come and go on the server,
+ *  which tells this gateway nothing. As the workspace list in `SessionEnvironmentsCard`. */
+const POOLS_POLL_MS = 15_000
+
 /** What the server lends you, read-only: its runners and how many are free. */
 function ServerRunners({ server }: { server: ConnectedServer }) {
   const { t } = useTranslation()
-  const pools = useQuery({ queryKey: poolsKey(server.id), queryFn: () => api.connectedServerPools(server.id) })
+  const pools = useQuery({
+    queryKey: poolsKey(server.id),
+    queryFn: () => api.connectedServerPools(server.id),
+    // Also re-read when the card opens again, over the list it last showed.
+    staleTime: 0,
+    refetchInterval: POOLS_POLL_MS,
+  })
   if (pools.isLoading) return null
   if (pools.isError || !pools.data) {
     // askAgent on: nothing here is a draft.
@@ -143,16 +154,28 @@ export default function ConnectedServerEnvironments() {
   const { t } = useTranslation()
   const { hidden, loading, servers, error } = useConnectedServers(true)
   const [adding, setAdding] = useState(false)
+  const queryClient = useQueryClient()
+  // Every read of every card sits under this key, so one press re-reads them all.
+  const refresh = useMutation({
+    mutationFn: () => queryClient.invalidateQueries({ queryKey: CONNECTED_SERVERS_KEY }),
+  })
   if (hidden || loading) return null
   const empty = servers.length === 0 && !error
-  const newButton = !empty && !adding && (
-    <Btn onClick={() => setAdding(true)} data-testid="connected-server-add">
-      <Plus className="lucide-inline" /> {t('components.connectedServers.connect_button')}
-    </Btn>
+  const actions = !empty && (
+    <>
+      <Btn type="button" onClick={() => refresh.mutate()} busy={refresh.isPending} aria-label={t('sessionEnvironments.connectedServer.refresh')} data-testid="connected-server-refresh">
+        <RefreshCw className="lucide-inline" /> <span className="hidden sm:inline">{t('sessionEnvironments.connectedServer.refresh')}</span>
+      </Btn>
+      {!adding && (
+        <Btn onClick={() => setAdding(true)} data-testid="connected-server-add">
+          <Plus className="lucide-inline" /> {t('components.connectedServers.connect_button')}
+        </Btn>
+      )}
+    </>
   )
   return (
     <section aria-label={t('sessionEnvironments.connectedServer.title')} className="space-y-3" data-testid="connected-server-environments">
-      <PanelSectionHeader label={t('sessionEnvironments.connectedServer.title')} count={servers.length} trailing={newButton || undefined} />
+      <PanelSectionHeader label={t('sessionEnvironments.connectedServer.title')} count={servers.length} trailing={actions || undefined} />
       {error ? <ErrorNotice variant="inline" message={t('components.connectedServers.list_failed')} askAgent /> : null}
       {empty && (
         <div className="space-y-3 rounded-lg border border-border p-3" data-testid="remote-profile-empty">
