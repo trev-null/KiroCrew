@@ -612,7 +612,7 @@ web portal. That is the reason for open question 1.
 | [rfc-hybrid-remote-execution](rfc-hybrid-remote-execution.md) | Asks how work leaves a local session and who owns memory then. This RFC follows its recommendations: placement is explicit, the remote side has its own memory, and nothing falls back to local silently. |
 | [rfc-conductor-remote-dispatch](rfc-conductor-remote-dispatch.md) | Sends workers to a connected crew, which is a whole Crew with its own owner. A runner has none. |
 | [rfc-remote-instance-on-fargate](rfc-remote-instance-on-fargate.md), [rfc-remote-instance-on-microvm](rfc-remote-instance-on-microvm.md) | Host one person's whole Crew in the cloud. A runner hosts a chat's agent and no Crew. |
-| [rfc-harness-profiles](https://github.com/kirodotdev/KiroCrew/blob/main/docs/request-for-change/rfc-harness-profiles.md) (accepted 2026-12-22) | Uses "harness profile" for a second sign-in of a harness on one machine. This RFC's shared sign-ins are a different thing and do not use that name. |
+| [rfc-harness-profiles](rfc-harness-profiles.md) (accepted 2026-12-22) | Uses "harness profile" for a second sign-in of a harness on one machine. This RFC's shared sign-ins are a different thing and do not use that name. |
 | [rfc-kiro-crew-drops-kiro-cli](rfc-kiro-crew-drops-kiro-cli.md) | Removes the Kiro CLI. A runner starts Kiro on Kiro Crew's own pinned engine: the one in the lease's image, or the runner's own, downloaded if missing. |
 
 ## 7. Backward compatibility

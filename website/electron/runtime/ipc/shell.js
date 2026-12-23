@@ -1171,6 +1171,7 @@ function registerShell(deps) {
       }
       return (0, deps.relayCrewOpener)().open(endpointId);
     });
+
     // Close every relay Crew window now: the dashboard calls this once its own
     // Sign out or Switch account has landed. Takes nothing from the renderer and
     // can only close. Gated like `relay-crew:open`. Reads the opener without

@@ -31,6 +31,7 @@ from pathlib import Path
 from typing import Any
 
 from aiohttp import web
+from spawn_test_helpers import unblocked_signals
 
 API_KEY = "stand-in-key"
 MARK = "KIROCREW_STAND_IN_SANDBOX"
@@ -214,9 +215,10 @@ class StandIn:
             "TMPDIR": str(box.folder),
             MARK: box.id,
         }
-        ran = await asyncio.create_subprocess_exec(
-            process["cmd"], *process["args"], cwd=box.folder, env=env
-        )
+        with unblocked_signals():
+            ran = await asyncio.create_subprocess_exec(
+                process["cmd"], *process["args"], cwd=box.folder, env=env
+            )
         code = await ran.wait()
         response = web.StreamResponse(headers={"Content-Type": "application/connect+json"})
         await response.prepare(request)
@@ -249,7 +251,7 @@ async def _serve(folder: Path, ready: Path) -> None:
         asyncio.get_running_loop().add_signal_handler(signum, ended.set)
     part = ready.with_suffix(".part")
     part.write_text(f"127.0.0.1:{port}", encoding="utf-8")
-    part.replace(ready)
+    part.replace(ready)  # rename-ok: runs on Linux only
     try:
         await ended.wait()
     finally:

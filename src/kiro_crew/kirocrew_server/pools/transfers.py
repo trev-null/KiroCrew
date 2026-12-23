@@ -24,13 +24,13 @@ from __future__ import annotations
 
 import contextlib
 import hashlib
-import os
 import posixpath
 from pathlib import Path
 from typing import Iterable, Optional
 
 from aiohttp import StreamReader, web
 
+from kiro_crew.atomic_write import replace_with_retry
 from kiro_crew.kirocrew_server import ids
 from kiro_crew.kirocrew_server.api_common import error_response
 from kiro_crew.kirocrew_server.context import ServerContext
@@ -110,7 +110,7 @@ async def receive(content: StreamReader, final: Path, cap: int) -> tuple[int, st
                     raise TooLarge()
                 digest.update(chunk)
                 out.write(chunk)
-        os.replace(partial, final)
+        replace_with_retry(partial, final)
     except BaseException:
         partial.unlink(missing_ok=True)
         raise
