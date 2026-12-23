@@ -10,8 +10,9 @@ from kirocrew_server_helpers import Clock
 from kirocrew_server_pool_helpers import LINUX, World, enroll_token, lease_secret, pool_of, world
 
 from kiro_crew.kirocrew_server.pools.leases import END_RUNNER_LOST
-from kiro_crew.kirocrew_server.pools.store_execs import EXEC_RETENTION_SECONDS
 from kiro_crew.kirocrew_server.store import Store
+
+WEEK = 7 * 86400.0
 
 
 def _count(store: Store, table: str, lease_id: str) -> int:
@@ -57,14 +58,14 @@ async def test_a_command_and_its_output_go_a_while_after_the_lease_ends(tmp_path
         assert store.finish_exec(exec_id, ok=True, exit_code=0, output="private", detail="")
 
         # However old, a command stays while its lease goes on.
-        w.pass_time(EXEC_RETENTION_SECONDS * 2)
+        w.pass_time(WEEK * 2)
         store.prune()
         assert _count(store, "lease_execs", lease_id) == 1
 
         lease = store.runner_lease(lease_id)
         assert lease is not None
         w.leases.finish(lease, "released", "test")
-        w.pass_time(EXEC_RETENTION_SECONDS - 1)
+        w.pass_time(WEEK - 1)
         store.prune()
         status, body, _ = await w.ada.get(f"{path}/{exec_id}", headers=secret)
         assert status == 200 and body["exec"]["output"] == "private", body
@@ -95,7 +96,7 @@ async def test_a_command_a_lost_runner_never_reported_goes_too(tmp_path: Path) -
         w.leases.finish(lease, END_RUNNER_LOST, "test", failed=True)
         store._run("DELETE FROM runner_work WHERE action != 'lease_exec'")
 
-        w.pass_time(EXEC_RETENTION_SECONDS - 1)
+        w.pass_time(WEEK - 1)
         store.prune()
         assert _count(store, "runner_work", lease_id) == 2
         w.pass_time(1)
@@ -113,7 +114,7 @@ def test_an_ended_leases_commands_go_in_bounded_batches(tmp_path: Path) -> None:
             for _ in range(3):
                 store.create_exec(lease_id, "m-ada", "true", 10)
         store.update_lease(over, state="ended", ended_at=clock.now)
-        clock.now += EXEC_RETENTION_SECONDS
+        clock.now += WEEK
         assert store.prune(batch=2) is True
         assert _count(store, "lease_execs", over) == 1
         assert store.prune(batch=2) is False
