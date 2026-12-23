@@ -522,14 +522,22 @@ def template_command() -> str:
 
 
 def template_build_script() -> str:
-    """The script :func:`template_command` runs; the SDK reads the address and key itself."""
+    """The script :func:`template_command` runs; the SDK reads the address and key itself.
+
+    It puts the wheel's own name into the Dockerfile: SPACE looks for a ``COPY`` source
+    by its literal name, so ``kirocrew-*.whl`` fails there ("source path not found").
+    """
     return (
         "from pathlib import Path\n\n"
         "from e2b import Template\n\n"
         "# Put one Kiro Crew wheel (kirocrew-<version>-py3-none-any.whl) beside this file.\n"
-        'if len(list(Path(".").glob("kirocrew-*.whl"))) != 1:\n'
+        'wheels = list(Path(".").glob("kirocrew-*.whl"))\n'
+        "if len(wheels) != 1:\n"
         '    raise SystemExit("Put one kirocrew-<version>-py3-none-any.whl in this folder.")\n\n'
-        f'template = Template(file_context_path=".").from_dockerfile("{TEMPLATE_FILE}")\n'
+        "# SPACE copies a file by its exact name, not by a pattern.\n"
+        f'dockerfile = Path("{TEMPLATE_FILE}").read_text(encoding="utf-8")\n'
+        'dockerfile = dockerfile.replace("kirocrew-*.whl", wheels[0].name)\n'
+        'template = Template(file_context_path=".").from_dockerfile(dockerfile)\n'
         "Template.build(\n"
         "    template,\n"
         f'    "{TEMPLATE_NAME}",\n'

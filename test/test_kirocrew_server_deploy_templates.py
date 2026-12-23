@@ -8,7 +8,9 @@ from __future__ import annotations
 import re
 import shutil
 import subprocess
+import sys
 from pathlib import Path
+from unittest.mock import MagicMock
 
 import pytest
 import yaml
@@ -52,12 +54,32 @@ def test_a_sandbox_template_builds_with_a_script_that_names_no_service() -> None
     target = _catalog()["sandbox-e2b"]
     files = {f["path"]: f["content"] for f in target["files"]}
     script = files["build_template.py"]
-    compile(script, "build_template.py", "exec")
-    assert 'from_dockerfile("e2b.Dockerfile")' in script and "FROM " in files["e2b.Dockerfile"]
+    assert "FROM " in files["e2b.Dockerfile"]
     # The portal swaps these two for the address of a service of one's own.
     assert "E2B_API_URL=https://api.e2b.app E2B_DOMAIN=e2b.app\n" in target["command"]
     assert "python build_template.py" in target["command"]
     assert "e2b.app" not in script
+
+
+def test_the_build_script_copies_the_wheel_by_its_exact_name(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    files = {f["path"]: f["content"] for f in _catalog()["sandbox-e2b"]["files"]}
+    (tmp_path / "e2b.Dockerfile").write_text(files["e2b.Dockerfile"], encoding="utf-8")
+    sdk = MagicMock()
+    monkeypatch.setitem(sys.modules, "e2b", sdk)
+    monkeypatch.chdir(tmp_path)
+    script = compile(files["build_template.py"], "build_template.py", "exec")
+    with pytest.raises(SystemExit, match="Put one kirocrew-"):
+        exec(script, {})
+    sdk.Template.build.assert_not_called()
+
+    wheel = "kirocrew-1.2.3-py3-none-any.whl"
+    (tmp_path / wheel).touch()
+    exec(script, {})
+    [dockerfile] = sdk.Template.return_value.from_dockerfile.call_args.args
+    assert f"COPY {wheel} /tmp/" in dockerfile and "*.whl" not in dockerfile
+    assert sdk.Template.build.call_args.args[1] == "kirocrew-runner"
 
 
 def test_a_sandbox_template_holds_claude_code_as_tested_and_the_admins_wheel() -> None:

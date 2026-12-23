@@ -12,7 +12,7 @@ What has been tried:
 |---|---|
 | SPACE on one Linux machine (Kind), at commit `b1dc9a47c` | Chats ran on it, from a hand-made template with the same parts |
 | Hosted E2B | Not tried |
-| The template files the portal gives you | Built with Docker, both as they are and as E2B's Python SDK reads them. A runner started from each connected to a server. Not yet built on E2B or SPACE |
+| The template files the portal gives you | Built with Docker, both as they are and as E2B's Python SDK reads them. A runner started from each connected to a server. Built on that SPACE too, with the wheel copied by its exact name, as `build_template.py` now does: the sandbox had Claude Code and the runner command and could reach the server. No chat has run on it yet. Not built on hosted E2B |
 
 ## Before you start
 
@@ -50,6 +50,10 @@ What is in it: Debian with Python 3.12, `git`, `curl`, `ripgrep`, Node 22 and Cl
 at the version Kiro Crew is tested with. To add tools of your own, add `RUN` lines to
 `e2b.Dockerfile` before building. To check your changes first, run
 `docker build -f e2b.Dockerfile .` in the folder.
+
+To try the finished template by hand with E2B's SDK, create the sandbox with
+`allow_internet_access=True`, as the server does. Without it, a sandbox on SPACE reaches
+nothing outside.
 
 ## E2B
 
@@ -134,4 +138,5 @@ which you can change under **Runners**.
 | `the template has no kirocrew command` | [Build the template](#build-the-template) again and use its name in **Template**. |
 | `Claude native binary not found for linux-x64` | Build the template from the portal's files, which fetch it. |
 | `invalid choice: 'server'` or `'runner'` while building | The wheel is a release without the runner. Build one from source, as in step 2. |
+| `tar payload source path not found: kirocrew-*.whl` while building on SPACE | Download the files again: an older `build_template.py` copied the wheel by a pattern. |
 | Nothing starts | Set **Most sandboxes at once** above 0 and turn on **Start sandboxes on demand**. |
