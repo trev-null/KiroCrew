@@ -24,6 +24,7 @@ from kiro_crew.connected_servers.store import Connection
 from kiro_crew.dashboard import approval_inheritance, chat_handlers, runner_crew_rows
 from kiro_crew.dashboard.handlers import runner_host
 from kiro_crew.dashboard.state import DashboardState
+from kiro_crew.safety_override import safety_override
 
 ADOPT = "/api/runner-host/adopt"
 JSON = {"Content-Type": "application/json"}
@@ -80,6 +81,9 @@ async def gateway(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> AsyncItera
         {"key": ""},
         {"title": 5},
         {"mode": "yolo"},
+        {"yolo": "300"},
+        {"yolo": True},
+        {"yolo": -2},
         {"env": {"A": 1}},
         {"env": ["A"]},
         {"rules": "all"},
@@ -162,6 +166,74 @@ async def test_a_row_says_only_what_the_chat_itself_holds(tmp_path: Path) -> Non
     slot = state.get_or_create_slot("chat-1", agent="kirocrew")
     about = rows.about(effective_session_key(slot))
     assert about is not None and (about["agent"], about["mode"]) == ("kirocrew", "normal")
+    assert about["yolo"] == 0
+
+
+@pytest.mark.asyncio
+async def test_a_row_says_how_long_the_yolo_that_reaches_the_chat_has(tmp_path: Path) -> None:
+    from kiro_crew.dashboard.chat_utils import effective_session_key
+
+    state = _make_state(tmp_path)
+    rows = runner_crew_rows.RunnerCrewRows(state)
+    slot = state.get_or_create_slot("chat-1", agent="kirocrew")
+
+    def said() -> tuple[str, int]:
+        about = rows.about(effective_session_key(slot))
+        assert about is not None
+        return about["mode"], about["yolo"]
+
+    slot._trust = True
+    safety_override().activate("dashboard", 600)
+    mode, left = said()
+    # What the chat holds beneath it stays, for when it ends.
+    assert mode == "trust" and 590 <= left <= 600
+    safety_override().activate_declared()
+    assert said() == ("trust", -1)
+    safety_override().deactivate("dashboard")
+    assert said() == ("trust", 0)
+
+
+@pytest.mark.asyncio
+async def test_a_chats_yolo_covers_its_lease_and_ends_when_the_computers_does(
+    gateway: _Gateway,
+) -> None:
+    grant = safety_override()
+    _status, body = await gateway.adopt(yolo=600)
+    state = gateway.state
+    slot = state.get_slot(body["slot"])
+    opened = state.get_or_create_slot("chat-2", agent="kirocrew")
+    assert state.is_yolo_active() and state.yolo_reaches(slot) and state.yolo_reaches(opened)
+    assert 590 <= grant.remaining_secs() <= 600
+    # What a sub-agent of the chat inherits.
+    state.sessions.set_approval_policy.assert_any_call(body["session_key"], "auto")
+    count = grant._activation_count
+    await gateway.adopt(yolo=598)
+    assert grant._activation_count == count  # the same deadline, read again
+    await gateway.adopt(yolo=3000)
+    assert grant.remaining_secs() > 2900
+    await gateway.adopt(yolo=-1)
+    assert grant.is_permanent and not grant.is_declared
+    await gateway.adopt(yolo=0)
+    assert not grant.has_grant() and not state.is_yolo_active()
+    state.sessions.set_approval_policy.assert_any_call(body["session_key"], "")
+
+
+@pytest.mark.asyncio
+async def test_a_chat_with_no_yolo_leaves_one_turned_on_in_its_lease(gateway: _Gateway) -> None:
+    safety_override().activate("dashboard", 600)
+    assert (await gateway.adopt(yolo=0))[0] == 200
+    assert safety_override().held_from("dashboard")
+
+
+@pytest.mark.asyncio
+async def test_a_yolo_the_policy_forbids_is_not_had_on_the_runner(
+    gateway: _Gateway, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from kiro_crew import safety_override_grant
+
+    monkeypatch.setattr(safety_override_grant, "yolo_policy_permits", lambda: False)
+    assert (await gateway.adopt(yolo=600))[0] == 200
+    assert not safety_override().has_grant()
 
 
 @pytest.mark.asyncio

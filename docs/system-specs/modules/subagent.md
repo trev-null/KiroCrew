@@ -1543,7 +1543,7 @@ and a spawn approval prompt, and a first-pass spawn's origin pins). Each owner's
 `self`, so its `__qualname__` is the bare function name and its `__module__` the
 owner; nothing reads either. New work for one of those concerns goes to its owner.
 `memory_words.py` holds plain functions that word what a start the memory floor
-holds, or can never admit, is told.
+holds, or a runner can never admit, is told.
 
 Admission order (`subagent_manager/admission/gate.py::spawn_impl`):
 1. Policy refusals that leave no durable trace: empty task, memory identity,
@@ -3526,9 +3526,11 @@ calls -- the restore of a continuation's protected memory mode (`restore_memory_
 the inherited approval policy, the shared or dedicated session acquisition,
 the cleanup identity, the refusal of a run whose model pin the session withheld
 (`refuse_withheld_pin`), the child's memory and folder steering, the spawn records,
-the `AgentSpawn`/`UserPromptSubmit` hooks, and on a new claude session the line
-naming a named agent's `model` pin it does not apply, prepended to
-the prompt and logged as a warning (`spec_builtin_tools_notice`) -- are plain functions in `turn_session.py`,
+the `AgentSpawn`/`UserPromptSubmit` hooks, and on a new session the line
+naming a named agent's `model` pin a claude session does not apply, or the KAS start
+notice's line that the agent's own file refuses every shell command (also added to the
+run's `guard_note`, so its completion and `spawn_status` carry it), prepended to
+the prompt and logged as a warning (`session_start_notice`) -- are plain functions in `turn_session.py`,
 which read the names tests patch on `kiro_crew.subagent` through a call-time
 `sys.modules` lookup, and which is not an owner: every `run_*.py` sibling is one),
 `run_yields.py` (the
@@ -3955,8 +3957,16 @@ session that withholds its startup pin, and a warm-pool claim that cannot switch
 to it once a fresh model list also lacks it, stay on the model they have and record the id in `model_pin_refused`.
 Right after the session is acquired, the run reads that record
 (`_refused_spawn_pin`) and, for the spawn's own pin, fails with
-`model_unavailable` before its prompt is sent. A refused role pin or routed tier
-is not judged: that run keeps going on the session's model.
+`model_unavailable` before its prompt is sent. A spawn pin another harness's
+model list owns fails the same way: every start path scopes such a pin out and
+inherits the harness default without recording a refusal, so the run asks the same
+`model_scope.pin_applies` question of the session's backend and advertised list
+(`_spawn_pin_out_of_scope`). A harness that takes its model as a launch argument
+(Strands) advertises no model list, so its pin has no evidence against it and
+passes. The guard refuses a `model_pin_refused` record that names the spawn's own
+pin or a pin the run harness's model list scopes out. Passing the guard does not
+confirm which model answered. A refused role pin or routed tier is not judged: that
+run keeps going on the session's model.
 
 The resolved id rides the wire as a `model` field on the `subagent_spawn`,
 `subagent_done`, and reconnect `subagent_snapshot` payloads, and the requested pin
@@ -4718,16 +4728,19 @@ Specified in [taskq.md](taskq.md); this section is the manager's side of it.
   line naming the queue depth and store state, so a hold that is never released
   is visible instead of presenting as rows accepted but never claimed.
 - **Memory pressure defers.** See admission order step 4. SEL outcome:
-  `deferred_low_memory`, durable or not. One capacity outcome is a refusal, because
-  no wait can end it: a start whose own bar (the floor plus its price, nothing else
-  warming) is more than all the memory agents here can have (`spawn_memory_total_gb`:
+  `deferred_low_memory`, durable or not. One capacity outcome is a refusal, and only
+  in a runner lease's own gateway (`hosted_sessions.HOSTED`), where the machine may
+  be small and nobody can close anything to free some: a start whose own bar (the
+  floor plus its price, nothing else
+  warming) is more than all the memory agents there can have (`spawn_memory_total_gb`:
   `agent_memory_total_gb`, or a smaller `MemTotal` where a container is shown its own
   `/proc/meminfo`; read off the loop once a reading comes back short) is refused `memory_never_fits` (SEL
   `rejected_memory_never_fits`, `admission/memory_words.py`), and an accepted
-  row fails with it. An unknown total refuses nothing. In a runner lease's own
-  gateway the text names `session_create` with `fork_sandbox`: a subagent shares
-  its parent's sandbox, while that session runs in its own and never meets this
-  gate (`test_spawn_memory_never_fits.py`). The macOS kernel pressure
+  row fails with it. An unknown total refuses nothing, and every other gateway
+  queues the start whatever its machine has. Where the server says the lease's sandbox
+  can be copied (`copies`, a cloud sandbox) the text names `session_create` with
+  `fork_sandbox`: a subagent shares its parent's sandbox, while that session runs in
+  its own and never meets this gate (`test_spawn_memory_never_fits.py`). The macOS kernel pressure
   hold is a capacity-style wait (step 5), audited `deferred_memory_pressure`.
 - **A memory deferral has a max wait** (owner decision, RFC Q10):
   `agent.subagent_queue_max_wait_secs`, default
