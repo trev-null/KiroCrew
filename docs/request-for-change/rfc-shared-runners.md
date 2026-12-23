@@ -681,8 +681,8 @@ that a real harness picks up its own conversation.
 | Isolation | Containers in real Docker, with a stand-in agent. Containers that run containers: one run in Docker |  |
 | Suspend, resume and copies | Real SPACE on Kubernetes, with a stand-in agent, including a server stop of 5 minutes | Hosted E2B. Restoring a paused sandbox from storage after the sandbox service restarts has automated tests only |
 | Snapshots | Real SPACE, with a stand-in agent: a chat whose sandbox was deleted came back in a new one with its files | Hosted E2B |
-| Sign-ins kept on the server | Claude Code, Kiro and DeepSeek in a Docker lease, with a made-up credential and a stand-in provider. The credential was in no process or file | A cloud sandbox |
-| Scaling by the organization | Deployment templates and the scaler were validated, and deployed to Minikube | Never deployed to ECS or EC2 |
+| Sign-ins kept on the server | Claude Code, Kiro and DeepSeek in a Docker lease, with a made-up credential and a stand-in provider. The credential was in no process or file | A cloud sandbox. A real provider |
+| Scaling by the organization | Deployment templates and the scaler were validated only | Never deployed |
 | Desktops | Linux | macOS and Windows |
 | macOS runners | A Linux runner that reported macOS facts | A real Mac |
 | OpenID Connect and SAML | Automated tests | A real identity provider |
@@ -697,6 +697,8 @@ that a real harness picks up its own conversation.
 - CPU, memory, disk or network limits per lease.
 - Moving files between runners.
 - Copying a sandbox while the person's computer is off.
+- Answering a Kiro or DeepSeek chat's permission requests while the person's computer is
+  off (§5.6).
 - Reading or writing the person's memory from a runner chat while their computer is off.
 - Keeping an unread result longer than a read one (§2.3).
 - A time limit on shared transcripts.
