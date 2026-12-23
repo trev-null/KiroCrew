@@ -710,14 +710,14 @@ borrowed command are, so a secret typed into a command would be recorded.
 | Other harnesses | No recorded run on a real account |
 | Container leases, secrets, tools on the runner | Real Docker, stand-in agent |
 | Nested containers | One run in Docker |
-| Suspend and resume | Real SPACE on Kubernetes, stand-in agent, including a 5-minute server stop |
+| Suspend and resume | Real SPACE on Kubernetes, stand-in agent, including a 5-minute server stop. Run again on `f2ead43aac`: an idle chat saved its files, paused, and replied from the same sandbox 3 minutes later |
 | Copies of a cloud sandbox | Real SPACE, stand-in agent, 11 of 11 checks; a copy was ready in 12 s |
-| Resuming after the sandbox service itself restarts | Failed on real SPACE. Fixed and covered by tests, **not yet re-run there** |
+| Resuming after the sandbox service itself restarts | Failed on real SPACE and was fixed. Run again on `f2ead43aac`: a suspended chat was running in its own sandbox 25 s after it was resumed, with its conversation. SPACE still held the paused sandbox locally in that run, so the slow restore from storage that got stuck before did not happen. The retry for that case has **automated tests only** |
 | Hosted E2B | **Not tested.** Only a loopback stand-in of its API |
 | ECS, EC2 and EKS templates, and the scaler | Linted and validated only. **Never deployed** |
 | Files lost at the default limits (§2.3) | Reproduced with a simulated clock: the lease ended after 92 minutes and its folder was deleted |
 | Sign-ins kept out of the lease (§5.7) | Real Claude Code, Kiro engine and DeepSeek in a Docker lease, with a made-up credential and a stand-in provider. Each finished a turn, and a second process in the container found the credential in no process or file. **Not tested** in a cloud sandbox or against a real provider |
-| Snapshots | Real server and runner processes: a failed upload kept the files, and a chat whose sandbox was purged came back from its snapshot. The sandbox service was a stand-in. **Not tested** on SPACE or hosted E2B |
+| Snapshots | Real server and runner processes: a failed upload kept the files, and a chat whose sandbox was purged came back from its snapshot, with a stand-in sandbox service. On real SPACE, a suspended chat whose sandbox was deleted came back in a new one from its snapshot, with its conversation. **Not tested** on hosted E2B |
 | Desktops | Real server and desktop runner on Linux. **Not tested** on macOS or Windows; Windows has no OS sandbox, so there only the environment is scrubbed |
 | macOS runners | **Not tested.** A Linux runner that reported macOS facts |
 | OIDC and SAML | Automated tests only, no recorded run against a real identity provider |
