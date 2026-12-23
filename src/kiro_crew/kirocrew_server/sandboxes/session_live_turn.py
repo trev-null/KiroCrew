@@ -30,16 +30,22 @@ class LiveTurn:
         self.number = 0
         #: Whether every open call's frames are here.
         self.whole = True
+        self.running = False
         self._start: Optional[dict[str, Any]] = None
         #: call id -> the fields an update named -> the last such frame and its size.
         self._calls: dict[str, dict[tuple[str, ...], tuple[dict[str, Any], int]]] = {}
         self._bytes = 0
 
-    @property
-    def running(self) -> bool:
-        return self._start is not None
+    def begin(self, start: Optional[dict[str, Any]] = None) -> None:
+        """A turn starts: on the engine's own word ``start``, or, for a harness that
+        says none, as its prompt goes to it."""
+        self.clear()
+        self.number += 1
+        self.running = True
+        self._start = start
 
     def clear(self) -> None:
+        self.running = False
         self._start = None
         self._calls.clear()
         self._bytes = 0
@@ -55,10 +61,10 @@ class LiveTurn:
         if boundary is not None:
             if (kas_wire.kiro_meta(update) or {}).get(kas_wire.FIELD_AGENT_SUBTASK_ID):
                 return
-            self.clear()
             if boundary[0] == kas_wire.KIND_TURN_START:
-                self.number += 1
-                self._start = msg
+                self.begin(msg)
+            else:
+                self.clear()
             return
         call = update.get("toolCallId")
         if update.get("sessionUpdate") not in _CALL_UPDATES or not isinstance(call, str):

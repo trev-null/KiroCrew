@@ -4,7 +4,7 @@ A runner chat's own Kiro Crew (:mod:`.session_crew`) runs turns on the chat, whe
 session it opened reports back for instance. Its runtime reaches the host through the
 same socket the tool bridges use (:mod:`.session_mcp`) and speaks plain ACP there:
 
-* ``initialize`` and ``session/new``/``session/load`` are answered from what the
+* ``initialize`` and ``session/new``/``session/load``/``session/resume`` are answered from what the
   harness said when the conversation was opened: it joins, it never starts one.
 * The model, the mode and other settings are the person's to choose on their own
   chat, so a request that sets one is answered and goes no further.
@@ -26,9 +26,10 @@ import json
 from typing import TYPE_CHECKING, Any
 
 from kiro_crew.agent_sdk.backends import ACP_BACKENDS_AGENT_STARTED_TURNS, backend_from_stored
+from kiro_crew.agent_sdk.joined_session_rules import needs_rules
 from kiro_crew.connected_servers import session_host_contract as contract
 from kiro_crew.kirocrew_server.sandboxes.base import SandboxError
-from kiro_crew.kirocrew_server.sandboxes.session_open_state import SETTING_METHODS
+from kiro_crew.kirocrew_server.sandboxes.session_open_state import OPENING_METHODS, SETTING_METHODS
 
 if TYPE_CHECKING:
     from kiro_crew.kirocrew_server.sandboxes.session_host import SessionHost, _Session
@@ -80,7 +81,7 @@ class LocalClients:
 
     async def _on_message(self, client: str, session: "_Session", msg: dict[str, Any]) -> None:
         method, msg_id = msg.get("method"), msg.get("id")
-        if method in ("session/new", "session/load"):
+        if method in OPENING_METHODS:
             asked = (msg.get("params") or {}).get("sessionId")
             self._opened_as[client] = str(asked or session.acp_session)
             if session.live.running:
@@ -152,21 +153,20 @@ class LocalClients:
         """Whether the lease's gateway can decide an ask as the person's computer would.
 
         A Kiro engine asks under limits only Kiro Crew enforces and never sends them
-        on, so its chat says them itself (``contract.CREW_RULES``). A computer that
-        says none leaves its asks waiting: it is an older one, or it has rules of the
-        person's own that the lease does not hold.
+        on, and DeepSeek asks because Kiro Crew's gate has it ask, so their chats say
+        what decides (``contract.CREW_RULES``). A computer that says none leaves the
+        asks waiting: it is an older one, or it has rules of the person's own that the
+        lease does not hold.
         """
         if session.about is None:
             return False
-        if marks_its_turns(session.harness):
+        if needs_rules(session.harness):
             return isinstance(session.about.get(contract.CREW_RULES), dict) and session.live.whole
         return reads_unprompted_turns(session.harness)
 
     async def _give_ask(self, client: str, session: "_Session", ask: dict[str, Any]) -> None:
         """Send ``ask``, after what ``client`` missed of the turn that asks it."""
-        if marks_its_turns(session.harness) and (
-            self._joined.pop(client, None) == session.live.number
-        ):
+        if needs_rules(session.harness) and (self._joined.pop(client, None) == session.live.number):
             for frame in session.live.frames():
                 await self._write(client, frame)
         await self._write(client, ask)
@@ -206,13 +206,6 @@ class LocalClients:
             await entry[1].drain()
 
 
-def marks_its_turns(harness: str) -> bool:
-    """Whether ``harness`` is a Kiro engine, which says where each of its turns starts."""
-    from kiro_crew.agent_sdk.backends import ACP_BACKEND_KAS
-
-    return backend_from_stored(harness) == ACP_BACKEND_KAS
-
-
 def reads_unprompted_turns(harness: str) -> bool:
     """Whether any runtime of ``harness`` takes up a turn it did not start."""
     from kiro_crew.agent_sdk.backends import ACP_BACKEND_CLAUDE
@@ -241,4 +234,4 @@ def turn_ended_note(acp_session: str, usage: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-__all__ = ["LocalClients", "marks_its_turns", "reads_unprompted_turns", "turn_ended_note"]
+__all__ = ["LocalClients", "reads_unprompted_turns", "turn_ended_note"]

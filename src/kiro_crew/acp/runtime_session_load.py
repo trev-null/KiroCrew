@@ -69,7 +69,7 @@ from kiro_crew.acp.mcp_start_wait import (
 )
 from kiro_crew.acp.mcp_startable import PrunedServer
 from kiro_crew.acp.member_goal_mount import mount_member_goal_tools
-from kiro_crew.acp.remote_engine import joins_turns
+from kiro_crew.acp.remote_engine import joins_by_ask, joins_turns
 from kiro_crew.acp.runtime_session_create import (
     _add_start_phase,
     _log_mcp_settle_times,
@@ -884,7 +884,7 @@ async def load_session(
     # queue tells the handle (``session_handle_agent_turns``). One flag read.
     # A KAS chat with background jobs on reads the turn a job's end starts, too.
     queue: asyncio.Queue[JsonRpcMessage | None] = frame_queue_for(
-        self._harness.per_session_state, kas_jobs, joins_turns(self)
+        self._harness.per_session_state, kas_jobs, joins_by_ask(self)
     )
     self._session_queues[resume_sid] = queue
     self._session_cwds[resume_sid] = str(session_work_dir)

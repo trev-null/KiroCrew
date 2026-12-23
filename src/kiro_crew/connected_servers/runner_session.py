@@ -72,7 +72,7 @@ HOST_ABSENT_RETRY_SECONDS = 2.0
 #: What the server answers the dial itself with when it will not take this chat: a
 #: sign-in it does not know, or a lease this person may not open.
 _DIAL_REFUSED = (401, 403, 404)
-_START_METHODS = ("initialize", "session/new", "session/load")
+_START_METHODS = ("initialize", "session/new", "session/load", "session/resume")
 #: What an ``mcp`` frame carries down to the pipe client.
 _MCP_FIELDS = ("channel", "op", "server", "name", "line")
 _PLACED = ("active", "held")
@@ -335,7 +335,7 @@ class RunnerSessionRelay:
         #: The chat keeps its Kiro Crew tools on this computer, and the runner is told
         #: so: it may have given the agent its own (:func:`.runner_crew.tools_stay_here`).
         self.tools_here = False
-        #: What a Kiro chat's agent may do as its next message starts
+        #: What a Kiro or DeepSeek chat's agent may do as its next message starts
         #: (``contract.CREW_RULES``).
         self._rules: Optional[dict[str, Any]] = None
         #: Sent once, ahead of the first prompt's own content.
@@ -581,9 +581,9 @@ class RunnerSessionRelay:
     def _says_rules(self) -> bool:
         """Whether its agent has limits only Kiro Crew enforces: the engine asks, and
         is never told of them."""
-        from kiro_crew.agent_sdk.backends import ACP_BACKEND_KAS, backend_from_stored
+        from kiro_crew.agent_sdk.joined_session_rules import needs_rules
 
-        return self.policy is not None and backend_from_stored(self.harness) == ACP_BACKEND_KAS
+        return self.policy is not None and needs_rules(self.harness)
 
     async def _deliver(
         self,
