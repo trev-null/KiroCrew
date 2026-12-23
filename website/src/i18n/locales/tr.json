@@ -12686,6 +12686,10 @@
         "move_all_failed": "Çalışan görevler arka plana taşınamadı.",
         "panel_keys_tip": "X, çerçeveli görevi durdurur. Shift+X, bu sohbette çalışan tüm arka plan görevlerini (henüz listelenmeyenler dahil) ve ajanın bir arka plan görevi için turunu durdurur."
       },
+      "harnessSignIn": {
+        "sign_in_terminal": "Terminalde oturum aç",
+        "copy_sign_in": "Oturum açma komutunu kopyala"
+      },
       "cronForkHint": {
         "fork": "Yeni sohbette devam et",
         "hint": "Bu zamanlanmış görevin sohbetinin izinleri sınırlıdır. Yeni bir sohbet olağan izinlerinizi kullanır."

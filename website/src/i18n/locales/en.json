@@ -5210,6 +5210,10 @@
         "retry": "Retry",
         "starting": "Opening a new draft session…"
       },
+      "harnessSignIn": {
+        "sign_in_terminal": "Sign in in Terminal",
+        "copy_sign_in": "Copy the sign-in command"
+      },
       "cronForkHint": {
         "fork": "Continue in new chat",
         "hint": "This scheduled job's chat has limited permissions. A new chat uses your usual ones."

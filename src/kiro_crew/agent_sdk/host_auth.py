@@ -79,6 +79,7 @@ from kiro_crew.agent_sdk.backends import (
     ACP_BACKEND_PI,
     ACP_BACKEND_STRANDS,
     ACP_BACKENDS_KNOWN,
+    backend_to_stored,
 )
 from kiro_crew.kiro_cli_bundle import (
     KIRO_CLI_LOGIN_COMMAND,
@@ -286,6 +287,13 @@ class AgentAuthDeclaration:
     #: harness's signed-out answers are already read by the shared auth vocabulary
     #: (or have not been captured yet).
     signed_out_signature: str = ""
+
+    #: The command that signs this harness in on this machine, run in a terminal:
+    #: what a signed-out chat's card offers to run in the dashboard's Terminal panel
+    #: (or to copy, where no terminal here can run it). Its own sign-in command, so
+    #: it changes nothing until the person completes that sign-in. Empty where the
+    #: harness has no one command that does it (a config file, a provider key).
+    terminal_sign_in: Tuple[str, ...] = ()
 
     # There is deliberately NO field for re-exposing a file the mask hides.
     #
@@ -543,6 +551,7 @@ AGENT_AUTH_DECLARATIONS: Tuple[AgentAuthDeclaration, ...] = (
         # is still authenticated.
         host_logout_retires_children=False,
         entitlement_source=ENTITLEMENT_OWN_CREDENTIAL_FILE,
+        terminal_sign_in=("codex", "login"),
     ),
     AgentAuthDeclaration(
         backend=ACP_BACKEND_CLAUDE,
@@ -565,6 +574,7 @@ AGENT_AUTH_DECLARATIONS: Tuple[AgentAuthDeclaration, ...] = (
         ),
         host_logout_retires_children=False,
         entitlement_source=ENTITLEMENT_OWN_CREDENTIAL_FILE,
+        terminal_sign_in=("claude", "auth", "login"),
     ),
     AgentAuthDeclaration(
         backend=ACP_BACKEND_OPENCODE,
@@ -616,6 +626,7 @@ AGENT_AUTH_DECLARATIONS: Tuple[AgentAuthDeclaration, ...] = (
         # own hosted model instead, which the start-time model check refuses
         # (``acp/no_model_provider.py``).
         signed_out_signature="Incorrect API key provided",
+        terminal_sign_in=("opencode", "auth", "login"),
     ),
     AgentAuthDeclaration(
         backend=ACP_BACKEND_GOOSE,
@@ -986,6 +997,14 @@ def declaration_for(backend: str) -> AgentAuthDeclaration:
     -- instead of an exception on a security path.
     """
     return _BY_BACKEND.get(backend, UNKNOWN_AGENT_AUTH)
+
+
+def terminal_sign_in_command(stored: str) -> str:
+    """The terminal command that signs ``stored`` (a stored harness id) in here, or ``""``."""
+    for d in AGENT_AUTH_DECLARATIONS:
+        if backend_to_stored(d.backend) == stored and d.terminal_sign_in:
+            return " ".join(d.terminal_sign_in)
+    return ""
 
 
 def credential_leaves() -> Tuple[str, ...]:
@@ -1462,4 +1481,5 @@ __all__ = [
     "sign_in_remedy",
     "signed_out_message",
     "signs_in_separately",
+    "terminal_sign_in_command",
 ]
