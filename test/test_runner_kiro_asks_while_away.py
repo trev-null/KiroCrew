@@ -295,7 +295,7 @@ def test_only_a_kiro_chats_prompt_says_rules(monkeypatch: pytest.MonkeyPatch) ->
     said = kiro._about("session/prompt")
     assert said == {"title": "Plan", contract.CREW_RULES: kiro._rules}
     kiro._rules = None
-    # Said as None: rules sent with an earlier message no longer hold.
+    # Said as None: it takes back the rules an earlier message sent.
     assert kiro._about("session/prompt") == {"title": "Plan", contract.CREW_RULES: None}
     for quiet in (kiro._about("session/new"), claude._about("session/prompt")):
         assert quiet is not None and contract.CREW_RULES not in quiet
