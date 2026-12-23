@@ -13,7 +13,7 @@ and a patch of the method on the class or on an instance reaches every caller.
 Instance fields written: ``_audit_tasks``, ``_host_refusals_dropped``, ``_permission_gate_events``,
 ``_permission_options``, ``_permission_state_issue``.
 
-Instance fields read: ``_bound_cwd``, ``_config_options``, ``_runtime``,
+Instance fields read: ``_bound_cwd``, ``_config_options``, ``_queue``, ``_runtime``,
 ``_session_id``, ``_session_key``,
 ``_tool_call_cache_overflow``, ``_tool_call_diff_path``,
 ``_tool_call_harness_tool_name``, ``_tool_call_input_redacted``, ``_tool_call_inputs``,
