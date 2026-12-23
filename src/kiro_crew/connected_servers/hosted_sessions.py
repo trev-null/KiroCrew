@@ -53,6 +53,9 @@ class HostedSession:
     #: The agent's own id for the conversation; ``""`` until the harness has opened it.
     #: It names the crew log this gateway keeps for the chat before a runtime attaches.
     conversation: str = ""
+    #: What a Kiro chat's agent may do, from the computer the chat is on
+    #: (``contract.CREW_RULES``); ``None`` when it said nothing.
+    rules: Optional[dict[str, Any]] = None
 
 
 HOSTED: dict[str, HostedSession] = {}
@@ -75,9 +78,18 @@ def hosted_conversation(session_key: Optional[str]) -> str:
 class HostedEngine:
     """The remote engine (``acp.remote_engine``) of a hosted conversation."""
 
+    #: Its agent runs turns this runtime did not prompt.
+    joins = True
+
     def __init__(self, hosted: HostedSession) -> None:
         self.hosted = hosted
         self._key_file: Optional[Path] = None
+
+    @property
+    def rules(self) -> Optional[dict[str, Any]]:
+        """As the host said them last: the person may change the chat's agent."""
+        current = HOSTED.get(self.hosted.session_key, self.hosted)
+        return current.rules
 
     def write_token(self, directory: Path) -> Path:
         from kiro_crew.remote_session.relay import write_token_file

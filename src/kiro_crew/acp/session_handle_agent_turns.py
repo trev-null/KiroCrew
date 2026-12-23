@@ -35,7 +35,7 @@ from typing import TYPE_CHECKING
 
 from kiro_crew.acp.client import _effective_prompt_timeout_async
 from kiro_crew.acp.client_transport import _AGENT_STARTED_REQUEST_ID, _starts_agent_turn
-from kiro_crew.acp.kas_background_jobs import is_turn_end, starts_wake_turn
+from kiro_crew.acp.kas_background_jobs import is_turn_end, starts_wake_turn, turn_start_of
 from kiro_crew.acp.session_frame_queue import SessionFrameQueue
 from kiro_crew.acp.types import METHOD_REQUEST_PERMISSION, AcpEvent, JsonRpcMessage
 from kiro_crew.agent_sdk import background_tasks
@@ -84,14 +84,27 @@ class KasJobsFrameQueue(AgentTurnQueue, SessionFrameQueue):
     """
 
 
-def frame_queue_for(per_session_state: bool, kas_jobs: bool) -> asyncio.Queue:  # type: ignore[type-arg]
+class JoinedTurnsQueue(AgentTurnQueue, SessionFrameQueue):
+    """The queue of a session that joined a conversation other clients prompt too.
+
+    A runner chat's own Kiro Crew (``connected_servers.hosted_sessions``): any turn of
+    the agent's that this handle did not prompt is one it reads.
+    """
+
+
+def frame_queue_for(
+    per_session_state: bool, kas_jobs: bool, joins: bool = False
+) -> asyncio.Queue:  # type: ignore[type-arg]
     """The queue a new or loaded session gets.
 
     A host with per-session state (claude) reads the turns its agent starts; a KAS chat
-    with background jobs on does too; every other session keeps main's queue.
+    with background jobs on does too, and so does a session that joined a conversation
+    on a runner (*joins*); every other session keeps main's queue.
     """
     if per_session_state:
         return AgentTurnQueue()
+    if joins:
+        return JoinedTurnsQueue()
     if kas_jobs:
         return KasJobsFrameQueue()
     return SessionFrameQueue()
@@ -143,8 +156,12 @@ def _note_queued_frame(self: AcpSessionHandle, msg: JsonRpcMessage) -> None:
         or not self._turn_done.is_set()
         or self._awaited_responses
         or self._abandoned_prompt_id is not None
-        or not _opens_agent_turn(
-            msg, str(getattr(self._runtime, "acp_backend", "") or ""), self._session_id
+        or not (
+            _opens_joined_turn(msg)
+            if isinstance(self._queue, JoinedTurnsQueue)
+            else _opens_agent_turn(
+                msg, str(getattr(self._runtime, "acp_backend", "") or ""), self._session_id
+            )
         )
     ):
         return
@@ -205,6 +222,27 @@ def _opens_agent_turn(msg: JsonRpcMessage, backend: str, session_id: str = "") -
     if backend == ACP_BACKEND_KAS:
         return starts_wake_turn(msg) and background_tasks.STORE.is_job_wake(session_id, msg)
     return _starts_agent_turn(msg, backend)
+
+
+def _opens_joined_turn(msg: JsonRpcMessage) -> bool:
+    """Whether *msg* opens a turn another client prompted: the engine's own word that
+    one started, a request, or a tool call, which only a running turn makes.
+
+    The call too, for a reader that left mid-turn: what a later ask is judged by is in
+    the call's own frames, and the pre-turn drain drops whatever came before the opener.
+    """
+    if msg.method is not None and msg.id is not None:
+        return True
+    if opens_tool_call(msg):
+        return True
+    return turn_start_of(msg) is not None
+
+
+def opens_tool_call(msg: JsonRpcMessage) -> bool:
+    """Whether *msg* is the frame that announces a tool call."""
+    params = msg.params if isinstance(msg.params, dict) else {}
+    update = params.get("update")
+    return isinstance(update, dict) and update.get("sessionUpdate") == "tool_call"
 
 
 def _call_agent_turn_callback(callback: Callable[[], None]) -> None:

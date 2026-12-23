@@ -21,13 +21,13 @@ import pytest
 import pytest_asyncio
 
 from kiro_crew.connected_servers import session_host_contract as contract
-from kiro_crew.kirocrew_server.sandboxes import session_host
+from kiro_crew.kirocrew_server.sandboxes import session_host, session_live_turn
 from kiro_crew.kirocrew_server.sandboxes.runner_lease_shell import LeaseShell
 from kiro_crew.kirocrew_server.sandboxes.session_host import SessionHost
 from kiro_crew.testing.wait import async_wait_until, await_until
 
 #: ``ask`` asks for permission and says what it was told; ``die`` ends the harness;
-#: ``wait`` runs until it is cancelled.
+#: ``wait`` runs until it is cancelled; ``kiro`` asks as a Kiro engine does.
 _HARNESS = r"""
 import json, sys
 
@@ -35,9 +35,14 @@ def send(msg):
     sys.stdout.write(json.dumps({"jsonrpc": "2.0", **msg}) + "\n")
     sys.stdout.flush()
 
+def update(**fields):
+    send({"method": "session/update", "params": {"sessionId": "acp-1", "update": fields}})
+
 def say(text):
-    update = {"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": text}}
-    send({"method": "session/update", "params": {"sessionId": "acp-1", "update": update}})
+    update(sessionUpdate="agent_message_chunk", content={"type": "text", "text": text})
+
+def boundary(kind, **fields):
+    update(sessionUpdate="session_info_update", _meta={"kiro": {"kind": kind, **fields}})
 
 turn = None
 for line in sys.stdin:
@@ -51,6 +56,14 @@ for line in sys.stdin:
     elif method == "session/prompt":
         turn, text = msg["id"], msg["params"]["prompt"]
         say("doing " + text + " in " + msg["params"].get("sessionId", ""))
+        if text == "kiro":
+            boundary("turn_start", userMessageTag="t")
+            for call in ("done", "open"):
+                update(sessionUpdate="tool_call", toolCallId=call, status="pending")
+            update(sessionUpdate="tool_call_update", toolCallId="done", status="completed")
+            ask = {"sessionId": "acp-1", "toolCall": {"toolCallId": "open"}, "options": []}
+            send({"id": 900, "method": "session/request_permission", "params": ask})
+            continue
         if text == "die":
             sys.exit("killed")
         if text == "ask":
@@ -116,17 +129,17 @@ class _Lease:
         self.runtimes.append(_Runtime(reader, writer))
         return self.runtimes[-1]
 
-    async def opened(self) -> _Runtime:
+    async def opened(self, session: str = "s-1") -> _Runtime:
         """An attached runtime that opened the conversation as a gateway's does."""
-        made = await self.attach()
+        made = await self.attach(session)
         assert (await made.ask(1, "initialize"))["result"] == {"protocolVersion": 1}
         await made.ask(2, "session/load", {"sessionId": "mine"})
         return made
 
     async def frame(self, client: str, msg: dict[str, Any], **extra: Any) -> None:
         """A frame from one of Ada's clients, as the server passes it on."""
+        about = {"title": "Plan", "mode": "ask", **extra.pop("about", {})}
         body = {"type": "acp", "session": "s-1", "harness": "claude", "msg": msg, **extra}
-        about = {"title": "Plan", "mode": "ask"}
         await self.host._on_frame(
             json.dumps({**body, "client": client, "member": "ada", contract.FIELD_CREW: about})
         )
@@ -169,10 +182,10 @@ async def lease(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> AsyncIterato
     )
     made = _Lease(host)
 
-    async def adopt(*_args: Any, wake: bool = False, **_kw: Any) -> dict[str, Any]:
+    async def adopt(wire: str, *_args: Any, wake: bool = False, **_kw: Any) -> dict[str, Any]:
         if wake:
             made.wakes += 1
-            await made.opened()
+            await made.opened(wire)
             await async_wait_until(lambda: len(host.local.clients) == len(made.runtimes))
         return {}
 
@@ -253,6 +266,89 @@ async def test_an_ask_with_the_computer_off_goes_to_the_chats_own_kiro_crew(
     # It did not start this turn, so it is told that it ended.
     ended = await runtime.until(lambda m: "_claude/origin" in json.dumps(m))
     assert ended["params"]["sessionId"] == "mine"
+
+
+_RULES = {"agent": "a", "agents": [{"id": "a"}]}
+
+
+async def _kiro_asks(lease: _Lease, about: dict[str, Any]) -> Any:
+    """A Kiro chat whose turn asks, and whose person then goes away; its session."""
+    kiro: dict[str, Any] = {"session": "s-k", "harness": "kas"}
+    await lease.frame("pc", {"id": 11, "method": "initialize"}, **kiro)
+    await lease.frame("pc", {"id": 12, "method": "session/new", "params": {}}, **kiro)
+    prompt = {"id": 13, "method": "session/prompt", "params": {"prompt": "kiro"}}
+    await lease.frame("pc", prompt, **kiro, about=about)
+    session = lease.host.sessions["s-k"]
+    await async_wait_until(lambda: session.asks)
+    return session
+
+
+@pytest.mark.asyncio
+async def test_a_kiro_ask_goes_to_the_lease_with_what_it_needs_to_judge_it(lease: _Lease) -> None:
+    session = await _kiro_asks(lease, {contract.CREW_RULES: _RULES})
+    await lease.left("pc")
+    await async_wait_until(lambda: lease.runtimes)
+    [runtime] = lease.runtimes
+    ask = await runtime.until(lambda m: m.get("method") == "session/request_permission")
+    # It attached mid-turn: the turn's start and the open call come first, once, and
+    # the call that is over does not.
+    updates = [m["params"]["update"] for m in runtime.seen if m.get("method") == "session/update"]
+    assert [u["sessionUpdate"] for u in updates] == ["session_info_update", "tool_call"]
+    assert updates[1]["toolCallId"] == "open"
+    assert {m["params"]["sessionId"] for m in runtime.seen if "method" in m} == {"mine"}
+    await runtime.say({"id": ask["id"], "result": {"outcome": "allowed"}})
+    # The engine broke off with no turn_end of its own, so the host says that it ended.
+    await runtime.until(lambda m: "_claude/origin" in json.dumps(m))
+    assert session.asks == {} and session.live.frames() == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("about", [{}, {contract.CREW_RULES: None}])
+async def test_a_kiro_ask_its_computer_must_judge_waits_for_the_person(
+    lease: _Lease, about: dict[str, Any]
+) -> None:
+    session = await _kiro_asks(lease, about)
+    await lease.left("pc")
+    await lease.host._pass_on_asks()
+    assert not lease.host.local._waking and lease.wakes == 0 and session.asks
+
+
+@pytest.mark.asyncio
+async def test_a_kiro_ask_waits_when_the_turn_is_too_large_to_hand_over(
+    lease: _Lease, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(session_live_turn, "MAX_CALLS", 1)
+    session = await _kiro_asks(lease, {contract.CREW_RULES: _RULES})
+    await lease.left("pc")
+    await lease.host._pass_on_asks()
+    assert lease.wakes == 0 and session.asks
+
+
+def test_the_open_calls_of_a_turn_are_kept_and_no_more() -> None:
+    def frame(**update: Any) -> dict[str, Any]:
+        return {"method": "session/update", "params": {"update": update}}
+
+    def boundary(kind: str, **meta: Any) -> dict[str, Any]:
+        kiro = {"kind": kind, **meta}
+        return frame(sessionUpdate="session_info_update", _meta={"kiro": kiro})
+
+    live = session_live_turn.LiveTurn()
+    start = boundary("turn_start")
+    live.note(start)
+    opened = frame(sessionUpdate="tool_call", toolCallId="a", rawInput={"command": "ls"})
+    early = frame(sessionUpdate="tool_call_update", toolCallId="a", status="in_progress")
+    live.note(opened)
+    live.note(early)
+    later = frame(sessionUpdate="tool_call_update", toolCallId="a", status="in_progress", n=1)
+    live.note(later)
+    again = frame(sessionUpdate="tool_call_update", toolCallId="a", status="in_progress")
+    live.note(again)
+    # A sub-agent's own boundary is not the turn's.
+    live.note(boundary("turn_end", agentSubtaskId="sub-1"))
+    live.note({"method": "session/update", "params": None})
+    assert live.running and live.frames() == [start, opened, later, again]
+    live.note(boundary("turn_end"))
+    assert not live.running and live.frames() == [] and live.number == 1
 
 
 @pytest.mark.asyncio

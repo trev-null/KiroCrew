@@ -98,7 +98,8 @@ bridge's lines travel as ``mcp`` frames:
 
 A chat may ask for **its own Kiro Crew on the runner** (:data:`FIELD_CREW` on its
 ``initialize``, ``session/new``, ``session/load`` and ``session/prompt`` frames:
-the chat's title, whether it is trusted, its governance files). The host then runs
+the chat's title, whether it is trusted, its governance files; a Kiro chat's prompt
+adds its agent's own rules, :data:`CREW_RULES`). The host then runs
 one small gateway in the lease (:mod:`.lease_gateway`) and gives the harness that
 gateway's own tool servers in place of the ``kirocrew-*`` placeholders, so they
 work with no client attached. A chat whose board and sessions are on the person's
@@ -194,6 +195,10 @@ FIELD_NAME: Final[str] = "name"
 MAX_NAME_CHARS: Final[int] = 64
 #: What a chat that wants its own Kiro Crew on the runner says about itself.
 FIELD_CREW: Final[str] = "crew"
+#: Inside it, on a prompt of a Kiro chat: what its agent may do beyond what the engine
+#: itself enforces, ``{"agent", "agents"}`` (:mod:`kiro_crew.dashboard.runner_chat_rules`).
+#: ``None`` when the runner could not decide an ask as the computer would.
+CREW_RULES: Final[str] = "rules"
 #: What a chat whose Kiro Crew tools stay on its computer says on its start frames.
 FIELD_TOOLS: Final[str] = "tools"
 TOOLS_COMPUTER: Final[str] = "computer"
@@ -263,6 +268,7 @@ __all__ = [
     "CREW_CLOSE",
     "CREW_DATA",
     "CREW_OPEN",
+    "CREW_RULES",
     "CREW_TOKEN",
     "CLIENT_PATH",
     "CODE_BAD_FRAME",
