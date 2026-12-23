@@ -554,8 +554,32 @@ and the runner-side routes) and `api` (the HTTP routes).
     Crew tool on the computer when the person asks for it, and the core tools
     that need the person (`PERSON_TOOLS`) act there while it is connected, else
     in the lease. A `session_create` with `fork_sandbox` acts only there ("Forked
-    sandboxes"). A permission ask nobody is there to answer is decided by the
-    gateway's own approval path.
+    sandboxes").
+  - **Asks with the computer off.** A permission ask nobody is there to answer is
+    decided by the gateway's own approval path, where that path can decide as the
+    computer would (`session_attach.LocalClients.decides`). Otherwise it waits for
+    the person. It never decides in a shared folder's lease.
+    - *Claude Code*: always. Its host asks and says what it asks about.
+    - *Kiro*: a Kiro engine asks under limits only Kiro Crew enforces (the agent
+      file's shell and write allowlists, its denies) and is never told of them. So
+      the computer says them in `crew.rules` with each prompt
+      (`dashboard.runner_chat_rules`, `agent_sdk.joined_session_rules`), and the
+      gateway's session decides by them (`acp.remote_engine.joined_rules`). The
+      prompt and the servers' keys are not among them. `rules` is `null`, and the ask
+      waits, when something only the computer has would take part: a PreToolUse hook,
+      a tool on the confirm or auto-deny list, a batch guard write command, a
+      governance profile bound to the agent, an app's chat, an agent the engine
+      brought itself, or a setting that could not be read. A computer too old to say
+      `rules` leaves its asks waiting too.
+    - *What the gateway read of the turn.* It attaches in the middle of a turn, so
+      the host first gives it the turn's start and the frames of each call still open
+      (`session_live_turn.LiveTurn`, kept in memory, since the agent may write the
+      history file). Past its caps the ask waits. An ask for a call the gateway never
+      read is refused (`_refuse_unretained_provenance`).
+    - *Every other harness* waits: its runtime takes up no turn it did not start.
+      DeepSeek is one of them. On a runner it starts without Kiro Crew's gate plugin,
+      so its asks do not cover every call and answering them would not apply the
+      person's rules.
   - **Idle.** The host says `crew_busy` in `state` every `BEAT_SECONDS` while a
     turn, a session, a background task or a loop goes on
     (`GET /api/runner-host/activity`), which keeps the lease. A schedule alone

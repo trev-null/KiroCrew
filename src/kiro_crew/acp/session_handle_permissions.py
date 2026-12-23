@@ -61,6 +61,7 @@ from kiro_crew.acp.client_permissions import (
 )
 from kiro_crew.acp.kas_engine_features import engine_shell_loads_no_profile
 from kiro_crew.acp.kas_spec_denies import with_kas_verdict
+from kiro_crew.acp.session_handle_agent_turns import JoinedTurnsQueue
 from kiro_crew.acp.session_handle_native_children import kas_requesting_subagent
 from kiro_crew.acp.session_handle_runtime_contract import host_checks_sessions
 from kiro_crew.acp.types import (
@@ -724,13 +725,37 @@ async def _refuse_unretained_provenance(
     permitted. A request whose id WAS retained (any cache hit) is untouched,
     as is every request from a scope the bound never refused. The refusal
     steers the ``provenance_unretained`` host notice before its reject.
+
+    A session that joined a conversation on a runner (``JoinedTurnsQueue``) may start
+    reading after a call was announced, so there a request with no retained provenance
+    is refused whether or not the bound was reached.
     """
     _params = msg.params if isinstance(msg.params, dict) else {}
     scope = str(_params.get("sessionId") or self._session_id)
-    if not scope_overflowed(self._tool_call_cache_overflow, scope):
+    joined = isinstance(self._queue, JoinedTurnsQueue)
+    if not joined and not scope_overflowed(self._tool_call_cache_overflow, scope):
         return False
     if event.raw_params_trusted or event.shell_classified or event.mcp_identity_trusted:
         return False
+    if joined and not scope_overflowed(self._tool_call_cache_overflow, scope):
+        logger.warning(
+            "refusing a permission request whose tool call this session never read: it "
+            "joined the conversation, or began reading again, after the call was "
+            "announced, so kind, identity and target are unknown [session=%s]",
+            self._session_id,
+        )
+        self._audit_handle_reject(
+            event.request_id,
+            event.title or "",
+            "provenance_not_read",
+            sub_session_id=event.sub_session_id or "",
+        )
+        await self._reject_with_host_notice(
+            event,
+            "the call was announced before this gateway began reading the turn",
+            cause=DENY_CAUSE_PROVENANCE_UNRETAINED,
+        )
+        return True
     # The bounds are named here as well as at the admission site, so the
     # operator reading the refusal alone knows which limit a call can meet:
     # more than the count of distinct calls in flight, or one call whose

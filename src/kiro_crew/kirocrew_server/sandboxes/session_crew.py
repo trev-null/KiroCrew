@@ -241,6 +241,7 @@ class LeaseCrew:
             "env": {**secret_env, **given},
             "workdir": self.shell.home,
             "wake": wake,
+            contract.CREW_RULES: about.get(contract.CREW_RULES),
             **{k: about[k] for k in ("title", "agent", "mode") if isinstance(about.get(k), str)},
         }
         try:
