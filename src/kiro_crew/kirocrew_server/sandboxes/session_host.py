@@ -89,7 +89,12 @@ from kiro_crew.kirocrew_server.sandboxes.session_attach import (
     reads_unprompted_turns,
     turn_ended_note,
 )
-from kiro_crew.kirocrew_server.sandboxes.session_crew import LeaseCrew
+from kiro_crew.kirocrew_server.sandboxes.session_crew import (
+    YOLO_UNTIL,
+    LeaseCrew,
+    yolo_changed,
+    yolo_until,
+)
 from kiro_crew.kirocrew_server.sandboxes.session_live_turn import LiveTurn
 from kiro_crew.kirocrew_server.sandboxes.session_mcp import McpTunnels, placeholders
 from kiro_crew.kirocrew_server.sandboxes.session_readers import Readers, is_everyones
@@ -370,6 +375,10 @@ class SessionHost:
         if frame.get("type") == contract.TYPE_CREW:
             # Before anything waits: a stream's frames keep their order. A client that
             # only streams is nobody to ask: it never joins ``clients``.
+            if frame.get("op") == contract.CREW_ABOUT:
+                # In the background: the gateway may take a while to take it in.
+                self.keep(self._chat_changed(client, frame))
+                return
             await self.crew.on_frame(client, frame)
             return
         new_client = client not in self.clients
@@ -419,6 +428,8 @@ class SessionHost:
         env = HarnessEnv.of(frame)
         secrets = frame.get(contract.FIELD_SECRETS)
         changed = isinstance(secrets, list) and await self._sync_secrets(secrets)
+        if contract.FIELD_COPIES in frame:
+            self.crew.copies = frame[contract.FIELD_COPIES] is True
         if isinstance(frame.get(contract.FIELD_CREW), dict):
             await self._note_crew(session, frame[contract.FIELD_CREW], env, changed)
         elif frame.get(contract.FIELD_TOOLS) == contract.TOOLS_COMPUTER:
@@ -967,7 +978,11 @@ class SessionHost:
     ) -> None:
         """Keep what the chat says about itself; tell its gateway when that changed."""
         before, had = session.about, session.env
-        session.about = {**(before or {}), **about}
+        session.about = {
+            **(before or {}),
+            **about,
+            YOLO_UNTIL: yolo_until(about.get(contract.CREW_YOLO)),
+        }
         if not self.crew.running:
             if session.opened is not None:
                 # It stopped under a running chat: its tools find it on the same port,
@@ -982,9 +997,28 @@ class SessionHost:
         ruled = before.get(contract.CREW_RULES) != session.about.get(contract.CREW_RULES)
         if session.opened is None and not ruled:
             return
-        news = any(before.get(k) != session.about.get(k) for k in told)
+        news = any(before.get(k) != session.about.get(k) for k in told) or yolo_changed(
+            before.get(YOLO_UNTIL, 0.0), session.about[YOLO_UNTIL]
+        )
         if ruled or news or secrets_changed or env not in (None, had):
             await self._adopt(session, env)
+
+    async def _chat_changed(self, client: str, frame: dict[str, Any]) -> None:
+        """Take in what a chat says of itself between its prompts, then say it holds."""
+        key, about = frame.get("session"), frame.get(contract.FIELD_CREW)
+        session = self.sessions.get(key) if isinstance(key, str) else None
+        # One the host does not run says it again as it starts.
+        if session is not None and session.about is not None and isinstance(about, dict):
+            async with self._locks.setdefault(session.key, asyncio.Lock()):
+                await self._note_crew(session, about, None, False)
+        await self._send(
+            {
+                "type": contract.TYPE_CREW,
+                "op": contract.CREW_ABOUT,
+                "id": frame.get("id"),
+                "to": client,
+            }
+        )
 
     async def _adopt(
         self, session: _Session, env: Optional[HarnessEnv] = None, *, wake: bool = False
