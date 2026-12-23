@@ -22958,7 +22958,8 @@
       "title": "{{productName}} sunucuları",
       "pools": "Çalıştırıcılar",
       "noPools": "{{name}} üzerinde kullanabileceğiniz çalıştırıcı yok.",
-      "free": "{{free}} boş"
+      "free": "{{free}} boş",
+      "refresh": "Yenile"
     }
   },
   "settings": {

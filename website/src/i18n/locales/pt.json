@@ -23565,7 +23565,8 @@
       "title": "Servidores do {{productName}}",
       "pools": "Runners",
       "noPools": "Nenhum runner que você possa usar em {{name}}.",
-      "free": "{{free}} livres"
+      "free": "{{free}} livres",
+      "refresh": "Atualizar"
     }
   },
   "crewEditorNext": {

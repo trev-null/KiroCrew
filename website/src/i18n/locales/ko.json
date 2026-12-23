@@ -22515,7 +22515,8 @@
       "title": "{{productName}} 서버",
       "pools": "러너",
       "noPools": "{{name}}에서 사용할 수 있는 러너가 없습니다.",
-      "free": "{{free}}개 사용 가능"
+      "free": "{{free}}개 사용 가능",
+      "refresh": "새로 고침"
     }
   },
   "crewEditorNext": {
