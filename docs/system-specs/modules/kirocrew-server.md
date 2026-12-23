@@ -24,7 +24,7 @@ talks to this server. What the server does:
   or a runner an agent borrows for a step. The server provisions compute only
   for a pool an admin points at a cloud sandbox provider (section 4, "Cloud
   sandbox pools").
-* **Harness profiles.** Each member keeps the sign-ins their chats on runner
+* **Harness sign-ins.** Each member keeps the sign-ins their chats on runner
   pools use (section 4, "Harness sign-ins").
 * **Secrets.** Each member keeps GitHub tokens, AWS profiles, variables and
   files that their chats on runners start with (section 4, "Secrets for chats").
@@ -354,7 +354,11 @@ and the runner-side routes) and `api` (the HTTP routes).
   with `GET .../exec/{exec_id}?wait=`. The runner runs it in the background,
   lists it in each poll's `working` so the server does not reclaim it, and
   reports its exit code and the last 64 KiB of output; a timeout kills its
-  process tree. Ending the lease fails its open commands and stops them.
+  process tree. Ending the lease fails its open commands and stops them. A lease
+  keeps its newest 50 commands; they and their output stay readable for
+  `EXEC_RETENTION_SECONDS` (7 days) after it ends, then `store.prune` deletes
+  them, with any work a lost runner never reported. The audit entry, which holds
+  the command's first 200 characters and no output, stays as long as the audit.
   Where it runs is the tenant boundary: in a fresh container of the runner's
   `--lease-image` (only the folder mounted at `/workspace`, every capability
   dropped, no new privileges), or as the runner's own user with a scrubbed
@@ -554,7 +558,8 @@ and the runner-side routes) and `api` (the HTTP routes).
     Crew tool on the computer when the person asks for it, and the core tools
     that need the person (`PERSON_TOOLS`) act there while it is connected, else
     in the lease. A `session_create` with `fork_sandbox` acts only there ("Forked
-    sandboxes").
+    sandboxes"), and so do `runner_targets` and `runner_run` ("An agent on a runner
+    borrows one").
   - **Asks with the computer off.** A permission ask nobody is there to answer is
     decided by the gateway's own approval path, where that path can decide as the
     computer would (`session_attach.LocalClients.decides`). Otherwise it waits for
@@ -601,17 +606,17 @@ and the runner-side routes) and `api` (the HTTP routes).
   message, so the running reply and subagents finish on the runner they are on.
   The conversation moves and the old folder's files do not
   ([providers](providers.md#moving-a-started-chat-to-another-runner)).
-- **Harness sign-ins** (`kirocrew_server.harness_profiles`,
-  `store_harness_profiles`). Each member keeps, per harness, the
-  environment variables that sign it in (`GET /api/v1/me/harness-profile`,
+- **Harness sign-ins** (`kirocrew_server.harness_sign_ins`,
+  `store_harness_sign_ins`). Each member keeps, per harness, the
+  environment variables that sign it in (`GET /api/v1/me/harness-sign-ins`,
   `PUT`/`DELETE .../{harness}`, API tokens allowed). Sealed with the server's
-  secret box under `harness-profile:<member>:<harness>`; reads answer names and
-  each value's `secret_hint` only; audits `harness_profile.set`/`.remove` carry
+  secret box under `harness-sign-in:<member>:<harness>`; reads answer names and
+  each value's `secret_hint` only; audits `harness_sign_in.set`/`.remove` carry
   names. At most 8 variables of 4,096 characters; a name that changes how a
   process starts (`PATH`, `HOME`, `LD_*`, `DYLD_*`, `PYTHON*`, `NODE_*`,
   `KIROCREW_*`, `GIT_*`, `SSH_*`) is refused. `suggested` lists each harness's
   declared `server_credential_env`. The person shares these from their own
-  computer (`dashboard/handlers/connected_server_harness_profile.py`), never by
+  computer (`dashboard/handlers/connected_server_harness_sign_ins.py`), never by
   typing them again: for each harness it sends what Settings > Agent Harness
   keeps for it (`agent.strands_env`, `agent.deepseek_env`, resolved from the
   vault) and this computer's vault secret or environment value of each
@@ -1393,7 +1398,7 @@ password sign-in the portal posts to; `/connect` the client approval page;
 | `GET /api/v1/directory?q=` | member | people and groups |
 | `GET/POST /api/v1/me/tokens`, `DELETE .../{token_id}` | member (create: session only) | their API tokens |
 | `POST /api/v1/connect/token` | anyone holding a connect code and its PKCE verifier | a member API token for a Kiro Crew client (below) |
-| `GET /api/v1/me/harness-profile`, `PUT`/`DELETE .../{harness}` | member | their harness sign-ins (section 4) |
+| `GET /api/v1/me/harness-sign-ins`, `PUT`/`DELETE .../{harness}` | member | their harness sign-ins (section 4) |
 | `GET/POST /api/v1/me/secrets`, `PATCH`/`DELETE .../{secret_id}` | member | the secrets their chats on runners start with (section 4) |
 | `POST /api/v1/me/password` | local member, session | change their own password |
 | `GET /api/v1/compute`, `POST /api/v1/compute/preview` | member | `{choices}`: where they may run work; where a lease would go |
@@ -1683,9 +1688,9 @@ case: a refusal the server answered with its own lower-case code is mapped
 (`invalid_grant` → `INVALID_CODE`, any other upper-cased, such as
 `TOKEN_LIMIT`). Nothing here lists or opens a Crew: the server hosts none.
 
-**Harness sign-ins from the client.** `GET /api/connected-servers/{server_id}/harness-profile`
-and `PUT`/`DELETE .../{harness}` (`dashboard/handlers/connected_server_harness_profile.py`)
-read and set the member's harness profile on that server (section 4, "Harness
+**Harness sign-ins from the client.** `GET /api/connected-servers/{server_id}/harness-sign-ins`
+and `PUT`/`DELETE .../{harness}` (`dashboard/handlers/connected_server_harness_sign_ins.py`)
+read and set the member's harness sign-ins on that server (section 4, "Harness
 sign-ins"), as the person who connected it. The read's `suggested` is the
 server's list merged with this build's, and `onThisComputer` names, per harness,
 the variables this computer would send. The UI is one *Share my agent sign-ins*
@@ -1718,6 +1723,27 @@ its runners go back to the pool at once. A call waits at most 280 s and otherwis
 pick up the same lease and command. Each run is a SEL row
 (`connected_servers.runner_run`: server, pool, the command's first 200
 characters). Archives each way are capped at 40 MiB compressed.
+
+**An agent on a runner borrows one** (`connected_servers.lease_borrow`,
+`connected_servers.chat_files`), its person's desktop included, with its own files. The
+sign-in that borrows stays on the person's computer, so the call is made there and
+fails with that reason while it is not connected.
+- **In the lease**, `computer_tools` takes `runner_run` out of the chat's core server,
+  whether that runs in the lease or is the bridge to the computer's, and out of
+  `computer_tool_call`. It packs `send` as `runner_run` does on a computer, leaves the
+  archive in `.kirocrew-host/borrow` in the lease's folder (at most 39 MiB), names it in
+  the call as `chat_files`, and unpacks what comes back into `workdir`. Both archives
+  go when the call ends. `.kirocrew-host` itself is never sent.
+- **On the computer**, the tool reads and writes no file for such a chat: without
+  `chat_files` (an older runner) it asks for the runner to be updated. The gateway finds
+  the chat's lease by its own session record, never from the call, and moves the two
+  archives as ordinary transfers of that lease with its secret.
+- **What reaches a desktop** is unpacked there outside the sandbox its commands get, and
+  an agent on another machine wrote it. So the gateway passes on only plain files and
+  folders with paths inside the folder, never a link (`check_files`).
+- The borrowed lease has the chat's lease as its parent, so it ends with it.
+- A chat in a shared folder borrows nothing, since its files are other people's too. Nor
+  does a session the chat opened in its lease: it has no way to the computer.
 
 **The secrets of the leases it asked for** (`connected_servers.lease_secrets`).
 `pool_client.request_lease` keeps each lease's secret (section 4, "A lease's
@@ -1816,7 +1842,7 @@ the lease transfers under `/runner/v1/leases/{id}/`; the session host's
   SAML ACS is the one deliberate cross-site POST; see § 5).
 * Every decision that changes access (sign-in, role, status, token, runner,
   pool, lease) is an audit row with the acting member.
-* The server stores no model credential of its own. A member's harness profile
+* The server stores no model credential of its own. A member's harness sign-in
   is sealed, bound to that member and harness, and never answered back. For Claude
   Code, Kiro and DeepSeek it does not leave the server except to the provider itself
   (section 4, "Sign-ins stay on the server"); any other is handed only to the
@@ -2019,7 +2045,7 @@ in its own transaction. There is one step, the whole schema: the core records
 hot lookups need), then each records module's own tables, declared beside the
 code that reads them: `store_settings` (`settings`, `vault`), `store_accounts`
 (`local_accounts`, `password_links`), `store_member_groups`,
-`store_member_secrets`, `store_harness_profiles`, `store_runners` (runners,
+`store_member_secrets`, `store_harness_sign_ins`, `store_runners` (runners,
 registration tokens, runner work), `pools.store_pools` (pools, their members and
 tokens, leases, waits, snapshots, commands), `pools.store_metrics`,
 `pools.store_compute_groups`, `pools.store_cloud`, `pools.store_suspend`,

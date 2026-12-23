@@ -26,7 +26,7 @@ from typing import Any, Optional
 from aiohttp import web
 
 from kiro_crew.dashboard.handlers._shared import read_bounded_json
-from kiro_crew.dashboard.handlers.connected_server_harness_profile import _signed_in
+from kiro_crew.dashboard.handlers.connected_server_harness_sign_ins import _signed_in
 from kiro_crew.dashboard.handlers.connected_servers import _body, _error, _ok, _refused
 
 _SECRET_ID_RE = re.compile(r"s-[a-z2-7]{1,64}")
@@ -181,7 +181,7 @@ async def api_chat_secrets(request: web.Request) -> web.Response:
         return tools._error("name the secret", "invalid_request", 400)
     if action == "save" and not (isinstance(body.get("fields"), dict) and body["fields"]):
         return tools._error("save needs fields", "invalid_request", 400)
-    row, token, refused = await tools._server(request, body)
+    row, token, refused = await tools._server(body)
     if refused is not None:
         return refused
     try:

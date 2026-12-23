@@ -6,7 +6,7 @@ asks the server for a ``workspace`` lease on the pool, signed in as the person
 who connected the server, and records the lease on the chat's choice row, so the
 chat stays on that lease (and that runner's folder) for good. The runner hosts
 the agent (``kirocrew_server.sandboxes.session_host``): the harness runs there, in
-the lease's folder, on the person's own sign-in from their harness profile, and
+the lease's folder, on the person's own harness sign-in, and
 keeps running while this computer sleeps.
 
 Here the chat's runtime starts no harness. Its harness command is replaced by the

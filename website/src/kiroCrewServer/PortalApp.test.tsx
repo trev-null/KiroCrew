@@ -92,7 +92,7 @@ describe('the portal', () => {
       http.get('*/api/v1/compute', () => HttpResponse.json({ choices: [] })),
       http.get('*/api/v1/leases', () => HttpResponse.json({ leases: [] })),
       http.get('*/api/v1/me/tokens', () => HttpResponse.json({ tokens: [] })),
-      http.get('*/api/v1/me/harness-profile', () => HttpResponse.json({ harnesses: [], suggested: {} })),
+      http.get('*/api/v1/me/harness-sign-ins', () => HttpResponse.json({ harnesses: [], suggested: {} })),
       http.get('*/api/v1/folders', () => HttpResponse.json({ error: { code: 'not_found', message: '' } }, { status: 404 })),
     )
     const view = renderPortal('/')

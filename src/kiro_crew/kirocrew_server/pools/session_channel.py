@@ -7,8 +7,8 @@ leg (``GET /api/v1/leases/{id}/session``). The server copies the host's frames
 to every client, or to the one a frame names in ``to``, and passes each client
 frame to the host stamped with the client's socket id and member id. A frame
 that starts harness work (``session/new``, ``session/load``, ``session/prompt``)
-also gets the sender's harness sign-in, ``env``, from their profile
-(:mod:`kiro_crew.kirocrew_server.harness_profiles`); nothing else does, and a
+also gets the sender's harness sign-in, ``env``
+(:mod:`kiro_crew.kirocrew_server.harness_sign_ins`); nothing else does, and a
 client's own ``env`` is dropped. Where the harness can work without it, a key that only
 names the sign-in goes in its place (:mod:`.model_relay`). The same frames carry the sender's ``secrets``
 (:mod:`kiro_crew.kirocrew_server.member_secrets`), empty where someone else may
@@ -184,10 +184,10 @@ class SessionChannel:
             self._leases.pop(lease_id, None)
 
     async def _profile_env(self, member_id: str, harness: str) -> Optional[dict[str, str]]:
-        from kiro_crew.kirocrew_server import harness_profiles
+        from kiro_crew.kirocrew_server import harness_sign_ins
 
         store = self.ctx.store
-        return await store.call(harness_profiles.env_for, self.ctx, member_id, harness)
+        return await store.call(harness_sign_ins.env_for, self.ctx, member_id, harness)
 
     async def _secrets(
         self, lease: RunnerLease, slot: _Lease, member: Member

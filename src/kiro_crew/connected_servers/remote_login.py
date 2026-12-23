@@ -11,7 +11,7 @@ command, the variable and the token's shape are the harness's own declaration
 terminal UI and reads a pasted code from it), reads the sign-in address it
 prints, passes on a code the person pastes, and keeps the token it prints in
 this computer's vault under the variable's name. A Kiro Crew Server finds it there
-(:func:`kiro_crew.connected_servers.harness_profile.local_value`) and *Enable* sends
+(:func:`kiro_crew.connected_servers.harness_sign_ins.local_value`) and *Enable* sends
 it to that server. The token is never logged, never answered back, and the
 output it was read from is dropped once it is found.
 

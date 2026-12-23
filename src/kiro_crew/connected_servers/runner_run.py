@@ -16,6 +16,8 @@ chat does not run on:
 2. Once the lease is on a runner, the archive the tool packed (the chat's
    files) is sent, the command runs, and the ``collect`` paths come back as an
    archive the tool unpacks into the chat's folder.
+   A chat that is itself on a runner has its files in its own lease: they are taken
+   from there and what comes back is put there (:mod:`.chat_files`).
 3. The runner is released: held for the pool's hold, so the next call reuses
    it, or ended when the call says ``keep: false``. When the sub-agent finishes,
    every runner it still borrows is ended (:func:`release_chat_borrows`).
@@ -36,6 +38,8 @@ from dataclasses import dataclass, field
 from typing import Any, Awaitable, Callable, Optional
 
 from kiro_crew.connected_servers import lease_secrets, pool_client
+from kiro_crew.connected_servers import session_host_contract as contract
+from kiro_crew.connected_servers.chat_files import ChatFiles, FilesUnavailable
 from kiro_crew.connected_servers.client import ServerRefused
 
 logger = logging.getLogger(__name__)
@@ -66,6 +70,8 @@ class RunRequest:
     collect: tuple[str, ...] = ()
     keep: bool = True
     resume: str = ""
+    #: The files of a chat on a runner, in place of ``archive``.
+    chat: Optional[ChatFiles] = None
 
 
 def chat_label_prefix(session_key: str) -> str:
@@ -208,6 +214,10 @@ class _Run:
             "pools": await self._pools(),
             "label": self.label,
         }
+        chat = self.request.chat
+        if chat is not None and chat.url == self.url:
+            # It ends with the chat that borrowed it, even with this computer off.
+            body["parent_id"] = chat.lease_id
         if self.request.requires:
             body["requires"] = self.request.requires
         return await pool_client.request_lease(self.url, self.token, body)
@@ -228,10 +238,12 @@ class _Run:
             "timeout_seconds": max(1, min(self.request.timeout_seconds, MAX_TIMEOUT_SECONDS)),
             "wait_seconds": int(max(0, min(SERVER_WAIT_SECONDS, self.left() - 5))),
         }
-        if self.request.archive:
-            body["upload_id"] = await pool_client.upload(
-                self.url, self.token, lease_id, self.request.archive
-            )
+        archive, chat = self.request.archive, self.request.chat
+        if chat is not None and chat.sent:
+            archive = await chat.take()
+            body["wait_seconds"] = int(max(0, min(SERVER_WAIT_SECONDS, self.left() - 5)))
+        if archive:
+            body["upload_id"] = await pool_client.upload(self.url, self.token, lease_id, archive)
         if self.request.collect:
             body["collect"] = list(self.request.collect)
         found = await pool_client.run(self.url, self.token, lease_id, body)
@@ -284,7 +296,12 @@ async def run(
             "continue": lease_id,
             "message": "No runner is free yet; call again with continue to keep waiting.",
         }
-    found = await job.command(lease_id)
+    try:
+        found = await job.command(lease_id)
+    except FilesUnavailable as exc:
+        # Nothing runs there: the runner goes back, and the reason to the agent.
+        await _give_back(url, token, lease_id, request.keep)
+        return {"status": "refused", "code": "files_unavailable", "message": str(exc)}
     out: dict[str, Any] = {
         "lease_id": lease_id,
         "exec_id": found.get("id"),
@@ -304,18 +321,30 @@ async def run(
     )
     if isinstance(found.get("collected_bytes"), int):
         archive = await pool_client.collected(url, token, lease_id, str(found["id"]))
-        out["collected"] = base64.b64encode(archive).decode("ascii")
-    try:
-        if request.keep:
-            after = await pool_client.change_lease(url, token, lease_id, "release", {"hold": True})
-            out["held_until"] = after.get("hold_until")
+        if request.chat is None:
+            out["collected"] = base64.b64encode(archive).decode("ascii")
         else:
-            await pool_client.end_lease(url, token, lease_id)
+            try:
+                await request.chat.put_back(archive)
+                out[contract.CHAT_FILES_BACK] = True
+            except FilesUnavailable as exc:
+                out["bring_back_error"] = str(exc)
+    out.update(await _give_back(url, token, lease_id, request.keep))
+    return out
+
+
+async def _give_back(url: str, token: str, lease_id: str, keep: bool) -> dict[str, Any]:
+    """Release the borrowed runner; what the answer says about it."""
+    try:
+        if keep:
+            after = await pool_client.change_lease(url, token, lease_id, "release", {"hold": True})
+            return {"held_until": after.get("hold_until")}
+        await pool_client.end_lease(url, token, lease_id)
+        return {}
     except ServerRefused:
         # The command's outcome stands. The lease stays as it is: the next call
         # with the same requirement takes it back, or the person releases it.
-        out["release_failed"] = True
-    return out
+        return {"release_failed": True}
 
 
 async def end_chat_borrows(url: str, token: str, session_key: str) -> int:

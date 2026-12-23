@@ -290,7 +290,7 @@ class CloudRunners:
     # -- one pass --------------------------------------------------------------------------
     async def pass_once(self) -> None:
         """Walk every cloud pool once; a pool's failure is its status, never the others'."""
-        from kiro_crew.kirocrew_server.harness_profiles import box_of
+        from kiro_crew.kirocrew_server.harness_sign_ins import box_of
 
         store = self.ctx.store
         rows = await store.call(store.pool_clouds)

@@ -11,13 +11,13 @@
  * value). *Sync* sends them again after one changed or a new one was set up.
  *
  * Shown on each server in Settings → Session Environments and as the connect
- * steps' last step. Routes: `handlers/connected_server_harness_profile.py`.
+ * steps' last step. Routes: `handlers/connected_server_harness_sign_ins.py`.
  */
 import { useId } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { RefreshCw } from 'lucide-react'
-import { api, type ConnectedServerHarnessProfile } from '../api/client'
+import { api, type ConnectedServerHarnessSignInList } from '../api/client'
 import { acpBackendName } from '../api/acpBackend'
 import { connectedServerErrorCode, connectedServerRefusalText } from '../hooks/useConnectedServers'
 import { AGENT_HARNESS_SETTINGS_TAB } from '../pages/developer/kiroSignInLink'
@@ -25,16 +25,16 @@ import ErrorNotice from './ErrorNotice'
 import { SettingsLink } from './SettingsLink'
 import { Badge, Btn, PanelSectionHeader, Toggle } from './ui'
 
-export const harnessProfileKey = (serverId: string) => ['connected-servers', serverId, 'harness-profile'] as const
+export const harnessSignInsKey = (serverId: string) => ['connected-servers', serverId, 'harness-sign-ins'] as const
 
 /** Each harness set up on this computer or kept on the server, in the server's order. */
-function rowsOf(profile: ConnectedServerHarnessProfile): string[] {
-  const local = (h: string) => (profile.onThisComputer[h] ?? []).length > 0
-  const rows = Object.keys(profile.suggested).filter(local)
-  for (const h of Object.keys(profile.onThisComputer)) {
+function rowsOf(signIns: ConnectedServerHarnessSignInList): string[] {
+  const local = (h: string) => (signIns.onThisComputer[h] ?? []).length > 0
+  const rows = Object.keys(signIns.suggested).filter(local)
+  for (const h of Object.keys(signIns.onThisComputer)) {
     if (!rows.includes(h) && local(h)) rows.push(h)
   }
-  for (const kept of profile.harnesses) {
+  for (const kept of signIns.harnesses) {
     if (!rows.includes(kept.harness)) rows.push(kept.harness)
   }
   return rows
@@ -44,11 +44,11 @@ export default function ConnectedServerHarnessSignIns({ serverId, serverName }: 
   const { t } = useTranslation()
   const queryClient = useQueryClient()
   const switchId = useId()
-  const profile = useQuery({
-    queryKey: harnessProfileKey(serverId),
-    queryFn: () => api.connectedServerHarnessProfile(serverId),
+  const signIns = useQuery({
+    queryKey: harnessSignInsKey(serverId),
+    queryFn: () => api.connectedServerHarnessSignIns(serverId),
   })
-  const refresh = () => void queryClient.invalidateQueries({ queryKey: harnessProfileKey(serverId) })
+  const refresh = () => void queryClient.invalidateQueries({ queryKey: harnessSignInsKey(serverId) })
   // Share sends every harness this computer has a sign-in for; Stop takes back
   // every one the server keeps. One call per harness, one after another.
   const share = useMutation({
@@ -63,12 +63,12 @@ export default function ConnectedServerHarnessSignIns({ serverId, serverName }: 
     },
     onSettled: refresh,
   })
-  if (profile.isLoading) return null
-  if (profile.isError || !profile.data) {
+  if (signIns.isLoading) return null
+  if (signIns.isError || !signIns.data) {
     // askAgent on: nothing here is a draft.
-    return <ErrorNotice variant="inline" impact="partial" message={connectedServerRefusalText(connectedServerErrorCode(profile.error))} testId="harness-sign-ins-failed" askAgent />
+    return <ErrorNotice variant="inline" impact="partial" message={connectedServerRefusalText(connectedServerErrorCode(signIns.error))} testId="harness-sign-ins-failed" askAgent />
   }
-  const data = profile.data
+  const data = signIns.data
   const rows = rowsOf(data)
   const localRows = rows.filter(h => (data.onThisComputer[h] ?? []).length > 0)
   const kept = new Map(data.harnesses.map(k => [k.harness, k]))

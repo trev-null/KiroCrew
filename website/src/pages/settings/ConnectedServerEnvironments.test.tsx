@@ -21,7 +21,7 @@ function answers(servers: ConnectedServer[]) {
       off: false,
       pools: [{ id: `${SID}_p-build`, name: 'Build', provider: 'connected_server_pool', workdir: '', server: 'Example Crews', free: 3, machines: 'x86_64 · Linux' }],
     })),
-    http.get(`*/api/connected-servers/${SID}/harness-profile`, () => HttpResponse.json({
+    http.get(`*/api/connected-servers/${SID}/harness-sign-ins`, () => HttpResponse.json({
       harnesses: [], suggested: { claude: ['ANTHROPIC_API_KEY'] }, onThisComputer: { claude: ['ANTHROPIC_API_KEY'] },
     })),
   )
