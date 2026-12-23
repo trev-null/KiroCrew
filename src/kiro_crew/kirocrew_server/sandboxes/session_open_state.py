@@ -1,6 +1,7 @@
 """What a session's harness answered when its conversation was opened, kept current.
 
-A client that comes back to a live conversation sends ``session/load``. The session
+A client that comes back to a live conversation sends ``session/load``, or
+``session/resume`` where that is what its harness serves. The session
 host answers it without asking the harness, so the answer has to be the one the
 harness would give: its ``modes`` (without which a client reads the load as failed
 and starts a new conversation), ``models`` and ``configOptions``, with the choices
@@ -12,8 +13,20 @@ from __future__ import annotations
 import copy
 from typing import Any, Optional
 
+from kiro_crew.agent_sdk.backends import ACP_BACKENDS_RESUME_WITHOUT_LOAD, backend_from_stored
+
 #: Requests whose success changes what an open answer states.
 SETTING_METHODS = ("session/set_mode", "session/set_model", "session/set_config_option")
+
+#: The two ways a client asks for a conversation back. A harness serves one of them.
+RESTORING_METHODS = ("session/load", "session/resume")
+OPENING_METHODS = ("session/new", *RESTORING_METHODS)
+
+
+def restoring_method(harness: str) -> str:
+    """What ``harness`` (a stored backend id) restores a conversation with."""
+    resumes = backend_from_stored(harness) in ACP_BACKENDS_RESUME_WITHOUT_LOAD
+    return "session/resume" if resumes else "session/load"
 
 
 def opened(result: Any) -> Optional[dict[str, Any]]:

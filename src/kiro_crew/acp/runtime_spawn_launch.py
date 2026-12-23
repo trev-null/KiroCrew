@@ -419,6 +419,7 @@ async def _resolve_spawn_plan(self: AcpRuntime) -> SpawnPlan:
             harness_pin=self._harness_pin,
             extra_env=dict(self._extra_env or {}),
             agent_env=getattr(self, "_agent_env_override", None),
+            remote_engine=getattr(self, "_remote_engine", None) is not None,
         )
     )
     # The ONE derived-spec gate on this path, and the one host-level gate that is
@@ -1278,6 +1279,7 @@ async def _spawn_admitted(self: AcpRuntime) -> None:
         self._initialize_result = init_resp if isinstance(init_resp, dict) else {}
         _agent_caps = init_resp.get("agentCapabilities", {})
         self._agent_capabilities = _agent_caps if isinstance(_agent_caps, dict) else {}
+        self._harness.note_handshake(self._agent_capabilities)
         self._can_load_session = can_restore_session(self._acp_backend, self._agent_capabilities)
         # Retain promptCapabilities so the prompt path can gate non-text
         # blocks -- without them an image block would be sent regardless of

@@ -55,7 +55,7 @@ _LINE_LIMIT = contract.MAX_FRAME_BYTES
 #: The longest line a server may send up; a longer answer is replaced by an error
 #: (a frame over the channel's limit would be dropped, and the call never answered).
 _MAX_UP_LINE = _LINE_LIMIT - 4096
-_REWRITTEN = ("session/new", "session/load")
+_REWRITTEN = ("session/new", "session/load", "session/resume")
 #: A pipe-only op the relay sends when it opens a new leg: every server ends.
 PIPE_RESET = "reset"
 

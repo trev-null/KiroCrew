@@ -97,14 +97,15 @@ def frame_queue_for(
 ) -> asyncio.Queue:  # type: ignore[type-arg]
     """The queue a new or loaded session gets.
 
-    A host with per-session state (claude) reads the turns its agent starts; a KAS chat
-    with background jobs on does too, and so does a session that joined a conversation
-    on a runner (*joins*); every other session keeps main's queue.
+    A session that joined a conversation on a runner (*joins*,
+    ``remote_engine.joins_by_ask``) reads the turns other clients prompt. A host with per-session state (claude) reads
+    the turns its agent starts; a KAS chat with background jobs on does too; every other
+    session keeps main's queue.
     """
-    if per_session_state:
-        return AgentTurnQueue()
     if joins:
         return JoinedTurnsQueue()
+    if per_session_state:
+        return AgentTurnQueue()
     if kas_jobs:
         return KasJobsFrameQueue()
     return SessionFrameQueue()

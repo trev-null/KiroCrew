@@ -44,6 +44,9 @@ BENIGN_OTHER_SPAWNS: frozenset[str] = frozenset(
         # A runner chat's harness: the command the session host starts in its lease, run as
         # this program's child there, inside whatever confines the lease.
         "connected_servers/lease_sign_in.py::run",
+        # DeepSeek's harness on a Windows runner, where no process becomes another: the
+        # resolved `dsh`, fixed arguments and the sealed gate, inside the lease already.
+        "kirocrew_server/sandboxes/lease_deepseek.py::main",
         # The tool servers of a runner chat, from the runtime's own session request. The
         # process is the chat's pipe client, which the runtime starts in the harness's
         # place and under the harness's sandbox, so each is confined as a harness's are.
