@@ -45,7 +45,7 @@ A client that gives no name reads what any client of its member asked for.
 
 The server adds ``"env"`` (:data:`FIELD_ENV`) to the ``acp`` frames that start
 harness work (:data:`ENV_METHODS`: ``initialize``, which may start the harness,
-``session/new``, ``session/load``, ``session/prompt``) and to no other: the sender's
+``session/new``, ``session/load``, ``session/resume``, ``session/prompt``) and to no other: the sender's
 harness sign-in, as that harness's environment. For a harness that
 can work so (``kirocrew_server.sign_in_relay``) the credential itself stays on the
 server: each value is a key that only names it, ``"relayed": true``
@@ -98,8 +98,8 @@ bridge's lines travel as ``mcp`` frames:
 
 A chat may ask for **its own Kiro Crew on the runner** (:data:`FIELD_CREW` on its
 ``initialize``, ``session/new``, ``session/load`` and ``session/prompt`` frames:
-the chat's title, whether it is trusted, its governance files; a Kiro chat's prompt
-adds its agent's own rules, :data:`CREW_RULES`). The host then runs
+the chat's title, whether it is trusted, its governance files; a Kiro or DeepSeek chat's
+prompt adds its agent's own rules, :data:`CREW_RULES`). The host then runs
 one small gateway in the lease (:mod:`.lease_gateway`) and gives the harness that
 gateway's own tool servers in place of the ``kirocrew-*`` placeholders, so they
 work with no client attached. A chat whose board and sessions are on the person's
@@ -195,8 +195,8 @@ FIELD_NAME: Final[str] = "name"
 MAX_NAME_CHARS: Final[int] = 64
 #: What a chat that wants its own Kiro Crew on the runner says about itself.
 FIELD_CREW: Final[str] = "crew"
-#: Inside it, on a prompt of a Kiro chat: what its agent may do beyond what the engine
-#: itself enforces, ``{"agent", "agents"}`` (:mod:`kiro_crew.dashboard.runner_chat_rules`).
+#: Inside it, on a prompt of a Kiro or DeepSeek chat: what its agent may do beyond what the
+#: harness itself enforces, ``{"agent", "agents"}`` (:mod:`kiro_crew.dashboard.runner_chat_rules`).
 #: ``None`` when the runner could not decide an ask as the computer would.
 CREW_RULES: Final[str] = "rules"
 #: What a chat whose Kiro Crew tools stay on its computer says on its start frames.
@@ -211,6 +211,7 @@ ENV_METHODS: Final[tuple[str, ...]] = (
     "initialize",
     "session/new",
     "session/load",
+    "session/resume",
     "session/prompt",
 )
 #: The longest session key a frame may name.

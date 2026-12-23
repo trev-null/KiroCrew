@@ -1,23 +1,46 @@
-"""The rules of a Kiro agent that runs on a runner, from one Kiro Crew to another.
+"""The rules of an agent that runs on a runner, from one Kiro Crew to another.
 
 A Kiro engine asks before a call, and part of what the answer rests on is known to the
 Kiro Crew that opened the session alone: the agent file's shell and write allowlists and
 its denies. The computer the chat is on reads them off its session (:func:`agent_rules`)
 and the chat's own Kiro Crew on the runner decides by them (:func:`follow_rules`,
 ``acp.remote_engine.joined_rules``).
+
+DeepSeek asks about every call and is told no agent file, so its agent has nothing to
+name but the tools its file bans, which that computer alone refuses.
 """
 
 from __future__ import annotations
 
 from typing import Any
 
+from kiro_crew.agent_sdk.backends import (
+    ACP_BACKEND_DEEPSEEK,
+    ACP_BACKEND_KAS,
+    backend_from_stored,
+)
 
-def agent_rules(provider: object) -> dict[str, Any] | None:
-    """What *provider*'s session holds its agents to; ``None`` when it registered none.
+#: Whose asks a runner decides only on the word of the computer the chat is on.
+RULED_BACKENDS = frozenset({ACP_BACKEND_KAS, ACP_BACKEND_DEEPSEEK})
+
+
+def needs_rules(harness: str) -> bool:
+    """Whether a chat on *harness* (a stored backend id) says its agent's rules."""
+    return backend_from_stored(harness) in RULED_BACKENDS
+
+
+def agent_rules(provider: object, agent_id: str = "") -> dict[str, Any] | None:
+    """What *provider*'s session holds its agents to; ``None`` when that cannot be said.
 
     Each agent's id, permission rules and gate-only records. Not its prompt, nor its
-    servers with their keys.
+    servers with their keys. *agent_id* is the agent the chat runs, for a harness that
+    registers none.
     """
+    handle = getattr(getattr(provider, "_client", None), "_handle", None)
+    runtime = getattr(handle, "_runtime", None)
+    if handle is not None and getattr(runtime, "acp_backend", None) == ACP_BACKEND_DEEPSEEK:
+        banned = handle.spec_zero_tools or handle.spec_denied_tools
+        return None if banned else {"agent": agent_id, "agents": []}
     # circular import: the ACP layer imports this package as it loads.
     from kiro_crew.acp.kas_parent_limits import CREW_PARENT_LIMITS_KEY
     from kiro_crew.acp.kas_permissions import CREW_ONLY_ENTRY_KEYS
@@ -47,4 +70,4 @@ def follow_rules(provider: object) -> None:
         runtime._harness.record_session_projection(handle, None, "")
 
 
-__all__ = ["agent_rules", "follow_rules"]
+__all__ = ["RULED_BACKENDS", "agent_rules", "follow_rules", "needs_rules"]

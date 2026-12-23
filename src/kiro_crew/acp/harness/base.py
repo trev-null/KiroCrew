@@ -130,6 +130,10 @@ class SpawnContext:
     """The ``agent.env`` snapshot the shared runtime launches with, or ``None`` when
     it reads ``agent.env`` at launch. Read for the same probe."""
 
+    remote_engine: bool = field(default=False, kw_only=True)
+    """Whether the engine runs on a runner (``acp.remote_engine``), so the argv a host
+    returns is replaced by the pipe to it and no harness starts on this computer."""
+
 
 @dataclass
 class HarnessReadBack:
@@ -1057,6 +1061,9 @@ class HarnessAdapter(LaunchAdapter):
         and only where :attr:`per_session_state` is True.
         """
         return ""
+
+    def note_handshake(self, agent_capabilities: Mapping[str, Any]) -> None:
+        """Take in what ``initialize`` answered, before any session starts."""
 
     def note_permission_approved(self, state: Any, tool_call_id: str) -> None:
         """Record that Crew's yes to *state*'s permission request for *tool_call_id*

@@ -455,7 +455,7 @@ and the runner-side routes) and `api` (the HTTP routes).
   first two, and adds the sender's harness sign-in as `env` (or only what names it:
   "Sign-ins stay on the server" below) and their `secrets`
   ("Secrets for chats") to `initialize`,
-  `session/new`, `session/load` and `session/prompt` only. The host numbers
+  `session/new`, `session/load`, `session/resume` and `session/prompt` only. The host numbers
   harness notifications into `.kirocrew-host/history.jsonl` in the folder and
   replays them after a `hello`'s `since` (in a shared folder, the client's own:
   "Whose turn a frame belongs to"); a harness permission ask goes to the
@@ -464,7 +464,9 @@ and the runner-side routes) and `api` (the HTTP routes).
   comes back). An ask reaches clients under an id of the host's own and ends with
   the harness that made it, so a late answer never approves what the next harness
   asks. A prompt whose `env` differs from the running harness's restarts
-  it and loads the session back. A client that comes back sends `session/load`: a
+  it and loads the session back. A client that comes back sends `session/load`
+  (`session/resume` for a harness in `ACP_BACKENDS_RESUME_WITHOUT_LOAD`, which the
+  host treats alike and sends itself, `session_open_state.restoring_method`): a
   harness that still holds the conversation is not asked again, and the host
   answers with what it said when it opened it (`modes`, `models`,
   `configOptions`, with later changes: `sandboxes.session_open_state`), since a
@@ -476,7 +478,10 @@ and the runner-side routes) and `api` (the HTTP routes).
   with (`session-tools.json`, their names and ids, never their `env`) and loads it
   back with them. A conversation held with no tool servers is opened again, on a
   new harness and between turns, for a client whose `session/load` names some.
-  A load naming another conversation than the session's is refused.
+  A load naming another conversation than the session's is refused. A client's
+  `session/close` ends its own side: with a turn running it is answered and goes no
+  further, else the harness lets go of the conversation and takes it back for the
+  next message.
   A request the host cannot serve (a harness
   not installed on the runner, one that exits as it starts, whose stderr tail
   the answer quotes) gets a JSON-RPC error answer, never silence. Stdout lines
@@ -576,15 +581,33 @@ and the runner-side routes) and `api` (the HTTP routes).
       governance profile bound to the agent, an app's chat, an agent the engine
       brought itself, or a setting that could not be read. A computer too old to say
       `rules` leaves its asks waiting too.
+    - *DeepSeek*: asks before every tool call because Kiro Crew's gate is in it (next
+      bullet). Its computer says `rules` under the same conditions as for Kiro; they
+      name the agent and no list, since `dsh` is told no agent file. They are `null`
+      too when that file bans tools, which only the computer refuses.
+    - *DeepSeek's gate on a runner.* `dsh` runs its tools unasked, so the lease starts
+      it through `sandboxes.lease_deepseek`: the plugin is sealed and composed with
+      `--patch`, `dsh` is booted once to prove that it loaded (the same check as on a
+      computer, `acp.harness.deepseek`), and only then does the harness start. A gate
+      that does not load starts nothing, and the chat shows why. A container writes the
+      gate's files itself. A lease on the runner itself is given files in the runner's
+      own data folder, which a desktop runner's sandbox keeps the agent from changing;
+      a folder lease with no sandbox has no such fence, as for everything there. The
+      computer starts no `dsh`, needs none, and keeps its provider key.
+    - *A call past the gate.* The host sees every ask and every client's answer, so it
+      keeps the record the tripwire reads (`acp.runner_gate.GateLedger`): a call that
+      completes without a yes stops the harness, and the message says so. It says that
+      it keeps it in `initialize` (`agentCapabilities._meta`), and only then do the
+      computer and the lease's gateway leave the tripwire to it. An older runner says
+      nothing, so there a DeepSeek chat still ends at its first tool call.
     - *What the gateway read of the turn.* It attaches in the middle of a turn, so
       the host first gives it the turn's start and the frames of each call still open
       (`session_live_turn.LiveTurn`, kept in memory, since the agent may write the
-      history file). Past its caps the ask waits. An ask for a call the gateway never
-      read is refused (`_refuse_unretained_provenance`).
-    - *Every other harness* waits: its runtime takes up no turn it did not start.
-      DeepSeek is one of them. On a runner it starts without Kiro Crew's gate plugin,
-      so its asks do not cover every call and answering them would not apply the
-      person's rules.
+      history file). DeepSeek marks no turn's start or end, so there the turn starts
+      with its prompt and the host tells the gateway when it ended. Past its caps the
+      ask waits. An ask for a call the gateway never read is refused
+      (`_refuse_unretained_provenance`).
+    - *Every other harness* waits.
   - **Idle.** The host says `crew_busy` in `state` every `BEAT_SECONDS` while a
     turn, a session, a background task or a loop goes on
     (`GET /api/runner-host/activity`), which keeps the lease. A schedule alone
