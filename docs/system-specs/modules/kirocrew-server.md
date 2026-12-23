@@ -894,8 +894,9 @@ and the runner-side routes) and `api` (the HTTP routes).
 
 An admin can point a pool (not the static or desktops' pool, `400 fixed_pool`)
 at a cloud sandbox provider, which then starts the pool's runners on demand:
-E2B, or a service speaking E2B's API at another `api_url`. Perplexity's announced
-Sandbox API has no public reference yet, so it is not a provider.
+E2B, or a service speaking E2B's API at another `api_url`, such as a SPACE you host.
+Setting one up:
+[cloud-sandbox-pools](../../guides/cloud-sandbox-pools.md).
 
 - **Setting.** `PUT /api/v1/admin/pools/{id}/cloud` (admin session) takes
   `provider` (`e2b`), `template`, `api_url` (default
@@ -909,10 +910,11 @@ Sandbox API has no public reference yet, so it is not a provider.
   needed the first time and kept when left out. The key is sealed
   (`secret_box`, context `pool-cloud-key:<pool id>`) in `pool_cloud`, never
   answered back: a view carries `key_set` and `key_hint` (its last four).
-  `GET` answers `{cloud, template_file, template_command}`: the setting with the
+  `GET` answers `{cloud}`: the setting with the
   loop's `status` (`running`, `booting`, `wanted`, `suspended`, `started`, `stopped`, `error`,
-  `recent_stops` with each reason), and the `e2b.Dockerfile` (`FROM` the Kiro
-  Crew image) with the `e2b template create` command that builds it. `DELETE`
+  `recent_stops` with each reason). `GET /api/v1/admin/pools` names each pool's
+  `cloud_provider` (null without one). What builds the template is in the deploy
+  templates (section 7). `DELETE`
   removes it; its sandboxes are stopped on the next pass. Audit:
   `pool.cloud_set` (`key_changed`), `pool.cloud_remove`.
 - **A self-hosted service on this machine** (a local E2B or SPACE). `api_url`
@@ -1041,12 +1043,10 @@ Sandbox API has no public reference yet, so it is not a provider.
   (`runner.cloud_revoke`). Turning the setting off, removing it or deleting the
   pool stops every sandbox with the key the loop last used. Sandbox tokens are
   left out of the pool's token list.
-- **Portal.** Each pool's panel on *Runners* carries *Cloud sandboxes* inline:
-  *Use E2B sandboxes* opens the form in place (template, key, API address,
-  sandbox domain, *Connect to*, lifetime, size, *Keep idle chats (days)*, *Kept
-  chats per person*, *Then keep their files (days)*, and *Build a template* with the file and command); once set,
-  the card shows the template, the key's hint, what runs, what is suspended, the last stops with
-  their reasons, an on/off switch, *Edit* and *Remove* (confirmed in place).
+- **Portal.** *Add pool* sets one up (`pools/PoolDialog.tsx`, below, "Portal"). Its
+  panel on *Runners* then carries a *Cloud sandboxes* card: the service's host, the template, the key's
+  hint, what runs, what is suspended, the last stops with their reasons, an on/off
+  switch, *Edit* (the same dialog) and *Remove* (confirmed in place).
 
 ### Forked sandboxes (`pools.fork_leases`, `pools.cloud_forks`, `pools.store_forks`, `sandboxes.fork_prepare`)
 
@@ -1930,7 +1930,11 @@ as a parameter (`NoEcho`, a sensitive variable, a Helm value or an existing
 Secret). `pools/deploy_templates.py` serves them (`GET
 /api/v1/admin/deploy-templates?pool=`) with the server's public URL, its runner
 image and the pool's id filled in, and each target's deploy command with
-`<REGISTRATION_TOKEN>`, `<ENROLLMENT_TOKEN>` and `<SCALE_TOKEN>` placeholders.
+`<REGISTRATION_TOKEN>`, `<ENROLLMENT_TOKEN>` and `<SCALE_TOKEN>` placeholders. One
+more target, `sandbox-e2b`, of kind `sandbox` and with no token, builds a cloud sandbox
+template from files `pools/cloud_sandboxes.py` writes: `e2b.Dockerfile` (`FROM` the Kiro
+Crew image) and `build_template.py`, run with E2B's Python SDK against the service
+`E2B_API_URL` and `E2B_DOMAIN` name (hosted E2B's, until an address is typed in the portal).
 
 Tests: `test/test_kirocrew_server_*.py`.
 
@@ -2143,12 +2147,19 @@ template's files show with *Copy file* and *Download*, and a chart with
 use it, waiting, kept, typical wait and the runner count its autoscaler wants,
 its runners with *Drain* / *Take back* (each opens the runner's page), and its
 tokens with *Revoke*. *Add pool*
-and *Edit* set the name, `everyone`, the hold (`minutes`, `max_minutes`,
-`per_person`), `autoscale` (`min`, `max`, `spare`) and `labels` over the pool's other
-settings; a new pool goes straight to *Add runners*, which mints an `enroll`
-token with no labels (its Docker and CLI commands) or a `scale` token (its secret, the scale
-address KEDA reads on EKS, and the `kirocrew server scaler` commands for
-ECS and EC2, with the cluster, service or group left as placeholders). A
+and *Edit* are one dialog (`pools/PoolDialog.tsx`) with every setting of a pool: its
+name, where its runners come from (*Your own machines*, *E2B compatible* or
+*An autoscaler*), that choice's own settings, whether everyone may pick it in "Run this chat
+on" (a compute group of that pool), and under *More settings* the hold (`minutes`,
+`max_minutes`, `per_person`), `autoscale` (`min`, `max`, `spare`), a sandbox's size
+and keeping, and `labels`. Creating one makes the pool, then its cloud setting, group and
+tokens; a retry carries on from what was made, and *Cancel* after a refused cloud setting
+deletes the half-made pool. It ends on what is left to do: an `enroll` token with no labels
+in its Docker and CLI commands, a `scale` token (its secret, the scale address KEDA reads
+on EKS, and the `kirocrew server scaler` commands for ECS and EC2, with the cluster,
+service or group left as placeholders), or, for a sandbox pool, whether the provider
+answered the loop since the save, with *Change settings*. It warns when `public_url` is a
+loopback address, which a sandbox cannot reach. A
 runner's page (`/admin/runners/<id>`, `RunnerPage`) shows its state, facts and
 recommended slots, *Drain* / *Take back* and *Remove runner*, its live leases,
 and its settings: name, slots with *Use <recommended>*, its labels (its tags and

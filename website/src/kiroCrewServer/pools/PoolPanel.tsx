@@ -126,6 +126,7 @@ export function PoolPanel({ pool, index, onEdit, onAddRunners, onDelete }: {
     if (ok) revoke.mutate(token)
   }
   const runners = pool.runners ?? []
+  const sandboxed = !!pool.cloud_provider
   const desired = pool.demand?.desired_runners
   const failed = drain.isError ? errorText(drain.error, i18nT('kiroCrewServer.pools.drain_failed'))
     : revoke.isError ? errorText(revoke.error, i18nT('kiroCrewServer.pools.revoke_failed')) : null
@@ -158,8 +159,8 @@ export function PoolPanel({ pool, index, onEdit, onAddRunners, onDelete }: {
           </div>
         </div>
         <div className="ml-auto flex shrink-0 items-center gap-1.5 [&_button]:whitespace-nowrap">
-          {/* Members' desktops join the desktops' pool by connecting; the server refuses it a token and its removal. */}
-          {!pool.desktop && <Btn onClick={onAddRunners} className={TAP} data-testid="pool-add-runners"><Plus className="lucide-inline" aria-hidden="true" />{i18nT('kiroCrewServer.pools.add_runners')}</Btn>}
+          {/* Members' desktops join the desktops' pool by connecting; the server refuses it a token and its removal. A sandbox service starts its pool's runners itself. */}
+          {!pool.desktop && !sandboxed && <Btn onClick={onAddRunners} className={TAP} data-testid="pool-add-runners"><Plus className="lucide-inline" aria-hidden="true" />{i18nT('kiroCrewServer.pools.add_runners')}</Btn>}
           <IconButton aria-label={i18nT('kiroCrewServer.pools.edit_named', { name: pool.name })} onClick={onEdit} className={TAP} data-testid="pool-edit"><Pencil size={14} /></IconButton>
           {!pool.desktop && <IconButton aria-label={i18nT('kiroCrewServer.pools.delete_named', { name: pool.name })} onClick={onDelete} className={TAP} data-testid="pool-delete"><Trash2 size={14} /></IconButton>}
         </div>
@@ -178,26 +179,31 @@ export function PoolPanel({ pool, index, onEdit, onAddRunners, onDelete }: {
         ))}
       </div>
       <ErrorNotice message={failed} noHandoffReason="the portal runs no agent" />
+      {sandboxed && <CloudSandboxes pool={pool} onEdit={onEdit} />}
       <PanelSectionHeader label={i18nT('kiroCrewServer.pools.runners')} count={fmtNumber(runners.length)} />
       {runners.length === 0 ? (
-        <p className="m-0 text-[12px] text-muted">{i18nT('kiroCrewServer.pools.no_runners')}</p>
+        <p className="m-0 text-[12px] text-muted">{sandboxed ? i18nT('kiroCrewServer.pools.no_sandboxes') : i18nT('kiroCrewServer.pools.no_runners')}</p>
       ) : (
         <div className={LIST}>
           {runners.map(r => <RunnerLine key={r.id} runner={r} busy={drain.isPending && drain.variables?.id === r.id} onDrain={() => drain.mutate(r)} />)}
         </div>
       )}
       {!pool.desktop && pool.settings && <PoolCleanup pool={pool} />}
-      <PanelSectionHeader label={i18nT('kiroCrewServer.pools.tokens')} count={tokens.data ? fmtNumber(tokens.data.length) : undefined} />
-      {tokens.isPending ? <CardSkeletons count={1} /> : tokens.isError ? (
-        <ErrorNotice message={errorText(tokens.error, i18nT('kiroCrewServer.pools.tokens_failed'))} noHandoffReason="the portal runs no agent" />
-      ) : tokens.data.length === 0 ? (
-        <p className="m-0 text-[12px] text-muted">{i18nT('kiroCrewServer.pools.no_tokens')}</p>
-      ) : (
-        <div className={LIST}>
-          {tokens.data.map(t => <TokenLine key={t.id} token={t} onRevoke={() => { void askRevoke(t) }} />)}
-        </div>
+      {/* A sandbox gets its own token from the server, so an empty list here says nothing. */}
+      {(!sandboxed || (tokens.data?.length ?? 0) > 0 || tokens.isError) && (
+        <>
+          <PanelSectionHeader label={i18nT('kiroCrewServer.pools.tokens')} count={tokens.data ? fmtNumber(tokens.data.length) : undefined} />
+          {tokens.isPending ? <CardSkeletons count={1} /> : tokens.isError ? (
+            <ErrorNotice message={errorText(tokens.error, i18nT('kiroCrewServer.pools.tokens_failed'))} noHandoffReason="the portal runs no agent" />
+          ) : tokens.data.length === 0 ? (
+            <p className="m-0 text-[12px] text-muted">{i18nT('kiroCrewServer.pools.no_tokens')}</p>
+          ) : (
+            <div className={LIST}>
+              {tokens.data.map(t => <TokenLine key={t.id} token={t} onRevoke={() => { void askRevoke(t) }} />)}
+            </div>
+          )}
+        </>
       )}
-      {!pool.static && !pool.desktop && <CloudSandboxes pool={pool} />}
       {confirmDialog}
     </motion.section>
   )

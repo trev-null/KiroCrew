@@ -1,7 +1,7 @@
 """Cloud sandbox pools: a provider starts a pool's runners on demand, one lease each.
 
 A pool an admin points at a cloud sandbox provider (E2B, or a service that
-speaks E2B's API) gets its runners from it: :mod:`.cloud_runners` reads the
+speaks E2B's API, such as SPACE) gets its runners from it: :mod:`.cloud_runners` reads the
 pool's demand (:func:`~.model.demand`) every pass, starts a sandbox from the
 admin's template for each runner it lacks, and runs ``kirocrew server
 runner --ephemeral`` in it with a one-use enrollment token. The sandbox is the
@@ -46,6 +46,12 @@ PROVIDERS = (PROVIDER_E2B,)
 DEFAULT_E2B_API_URL = "https://api.e2b.app"
 #: What an E2B template is built from: the Kiro Crew image, which has ``kirocrew`` on PATH.
 TEMPLATE_BASE_IMAGE = "ghcr.io/kirodotdev/kirocrew:stable"
+#: The template the build files make, and the files' own names.
+TEMPLATE_NAME = "kirocrew-runner"
+TEMPLATE_FILE = "e2b.Dockerfile"
+TEMPLATE_BUILD_FILE = "build_template.py"
+TEMPLATE_CPUS = 2
+TEMPLATE_MEMORY_MB = 4096
 
 #: The provider timeout a sandbox is created with and extended to while wanted.
 KEEPALIVE_SECONDS = 600
@@ -458,7 +464,7 @@ def runner_command(public_url: str, sandbox_id: str, labels: Iterable[str] = ())
 
 
 def template_dockerfile(image: str) -> str:
-    """The Dockerfile an admin builds their E2B template from.
+    """The Dockerfile an admin builds their template from, on E2B or SPACE.
 
     Its last line starts the runner and what a chat's tools start in the sandbox, so
     an image that cannot run them fails to build instead of failing in a chat.
@@ -470,9 +476,29 @@ def template_dockerfile(image: str) -> str:
     )
 
 
-def template_command(name: str = "kirocrew-runner") -> str:
-    """The E2B command line that builds that Dockerfile into a template."""
+def template_command() -> str:
+    """What builds the template: E2B's Python SDK, at the version SPACE tests against.
+
+    ``E2B_API_URL`` and ``E2B_DOMAIN`` are hosted E2B's; the portal puts a service of
+    one's own in their place, so the same files do for both.
+    """
     return (
-        f"e2b template create {shlex.quote(name)} --dockerfile e2b.Dockerfile"
-        " --cpu-count 2 --memory-mb 4096"
+        f"export E2B_API_KEY=... E2B_API_URL={DEFAULT_E2B_API_URL} E2B_DOMAIN=e2b.app\n"
+        "pip install e2b==2.21.1\n"
+        f"python {TEMPLATE_BUILD_FILE}"
+    )
+
+
+def template_build_script() -> str:
+    """The script :func:`template_command` runs; the SDK reads the address and key itself."""
+    return (
+        "from e2b import Template\n\n"
+        f'template = Template(file_context_path=".").from_dockerfile("{TEMPLATE_FILE}")\n'
+        "Template.build(\n"
+        "    template,\n"
+        f'    "{TEMPLATE_NAME}",\n'
+        f"    cpu_count={TEMPLATE_CPUS},\n"
+        f"    memory_mb={TEMPLATE_MEMORY_MB},\n"
+        "    on_build_logs=print,\n"
+        ")\n"
     )

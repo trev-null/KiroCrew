@@ -36,12 +36,25 @@ def test_every_target_ships_its_files_and_names_this_servers_values() -> None:
             assert dt.EXAMPLE_SERVER not in text and dt.EXAMPLE_IMAGE not in text, f["path"]
             assert dt.EXAMPLE_POOL not in text, f["path"]
         joined = "".join(f["content"] for f in target["files"]) + target["command"]
-        assert SERVER in joined, target["id"]
+        # A sandbox is told the server's address when it starts, not when it is built.
+        assert (SERVER in joined) == (target["kind"] != "sandbox"), target["id"]
         # A token never goes into a file: only the command carries its placeholder.
         needed = [dt.TOKEN_PLACEHOLDERS[k] for k in target["tokens"]]
         assert all(p in target["command"] for p in needed), target["id"]
         assert not any(p in f["content"] for f in target["files"] for p in needed)
         assert not re.search(r"pc(reg|s_pool|s_scale)_[a-z0-9]{6,}", joined)
+
+
+def test_a_sandbox_template_builds_with_a_script_that_names_no_service() -> None:
+    target = _catalog()["sandbox-e2b"]
+    files = {f["path"]: f["content"] for f in target["files"]}
+    script = files["build_template.py"]
+    compile(script, "build_template.py", "exec")
+    assert 'from_dockerfile("e2b.Dockerfile")' in script and "FROM " in files["e2b.Dockerfile"]
+    # The portal swaps these two for the address of a service of one's own.
+    assert "E2B_API_URL=https://api.e2b.app E2B_DOMAIN=e2b.app\n" in target["command"]
+    assert "python build_template.py" in target["command"]
+    assert "e2b.app" not in script
 
 
 def test_the_helm_values_take_the_whole_image_and_the_pool() -> None:
