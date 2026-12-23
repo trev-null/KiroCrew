@@ -16,7 +16,7 @@ import type { ServerInfo } from './types'
 const INFO: ServerInfo = {
   api_version: 1, product_name: 'Acme Crews',
   public_url: 'https://crews.example.com', providers: [{ id: 'okta', name: 'Okta' }],
-  dev_login: false, local_login: true, setup_required: false, hosted_ui: true,
+  dev_login: false, local_login: true, setup_required: false,
 }
 const ADA = { id: 'm1', email: 'ada@example.com', name: 'Ada Lovelace', role: 'admin', status: 'active', provider: 'local', groups: [] }
 
@@ -92,7 +92,7 @@ describe('the portal', () => {
       http.get('*/api/v1/compute', () => HttpResponse.json({ choices: [] })),
       http.get('*/api/v1/leases', () => HttpResponse.json({ leases: [] })),
       http.get('*/api/v1/me/tokens', () => HttpResponse.json({ tokens: [] })),
-      http.get('*/api/v1/me/harness-profile', () => HttpResponse.json({ harnesses: [], suggested: {} })),
+      http.get('*/api/v1/me/harness-sign-ins', () => HttpResponse.json({ harnesses: [], suggested: {} })),
       http.get('*/api/v1/folders', () => HttpResponse.json({ error: { code: 'not_found', message: '' } }, { status: 404 })),
     )
     const view = renderPortal('/')

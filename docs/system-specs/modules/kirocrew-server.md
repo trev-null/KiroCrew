@@ -24,7 +24,7 @@ talks to this server. What the server does:
   or a runner an agent borrows for a step. The server provisions compute only
   for a pool an admin points at a cloud sandbox provider (section 4, "Cloud
   sandbox pools").
-* **Harness profiles.** Each member keeps the sign-ins their chats on runner
+* **Harness sign-ins.** Each member keeps the sign-ins their chats on runner
   pools use (section 4, "Harness sign-ins").
 * **Secrets.** Each member keeps GitHub tokens, AWS profiles, variables and
   files that their chats on runners start with (section 4, "Secrets for chats").
@@ -35,10 +35,8 @@ talks to this server. What the server does:
   turns are posted to the server for the others (section 4, "Shared folders").
   One chat shared on its own is a shared session, not a folder.
 * **Administration.** Members, runners, pools, metrics, the audit log, settings,
-  first boot and local accounts, through the JSON API and, with `hosted_ui` on,
-  the server's own portal. Off, it serves the same JSON API, sign-in and connect
-  pages with no portal page, for an organization that brings the pieces into
-  its own console.
+  first boot and local accounts, through the JSON API and the server's
+  own portal.
 
 Not in scope: billing, and any model credential of the server's own. Which
 account a chat runs on is the person's: their client's sign-in, or the harness
@@ -309,12 +307,17 @@ and the runner-side routes) and `api` (the HTTP routes).
   it owns, with `purge` when that lease's pool purges; the agent clears it as
   it would at `lease_end`.
 - **Snapshots** (`pools.snapshots`, the runner's `sandboxes.runner_snapshots`).
-  With `snapshots.enabled`, an expired hold makes the lease `saving`: the server
+  Off by default on a runner pool (`snapshots.enabled`) and on by default for the
+  chats in cloud sandboxes, whose setting's `snapshot_days` decides there instead
+  (`LeaseService._snapshot_days`). Where on, a `workspace` lease that would end
+  because it is idle (an expired hold, no hold, or past `hold.per_person`) is
+  `saving` instead: the server
   mints a key, seals it (`lease_snapshots.key_sealed`, context
   `lease-snapshot:<id>`) and queues `lease_save`; the key rides only in the
   claimed item's `secrets`. The runner packs and encrypts the folder and uploads
   it with `PUT /runner/v1/snapshots/{id}` (the saving runner only, while pending,
-  at most `MAX_SNAPSHOT_BYTES`); the server hashes it into
+  at most `MAX_SNAPSHOT_BYTES`, and never into the server's last `MIN_FREE_BYTES`
+  of disk, `507`); the server hashes it into
   `<home>/snapshots/<id>.snap`. A good report parks the lease (`parked`, no
   runner, until `parked_until`) and queues `lease_end` for the folder; so does a
   failed one whose upload the server has. After any other failure the lease is
@@ -351,7 +354,11 @@ and the runner-side routes) and `api` (the HTTP routes).
   with `GET .../exec/{exec_id}?wait=`. The runner runs it in the background,
   lists it in each poll's `working` so the server does not reclaim it, and
   reports its exit code and the last 64 KiB of output; a timeout kills its
-  process tree. Ending the lease fails its open commands and stops them.
+  process tree. Ending the lease fails its open commands and stops them. A lease
+  keeps its newest 50 commands; they and their output stay readable for
+  `EXEC_RETENTION_SECONDS` (7 days) after it ends, then `store.prune` deletes
+  them, with any work a lost runner never reported. The audit entry, which holds
+  the command's first 200 characters and no output, stays as long as the audit.
   Where it runs is the tenant boundary: in a fresh container of the runner's
   `--lease-image` (only the folder mounted at `/workspace`, every capability
   dropped, no new privileges), or as the runner's own user with a scrubbed
@@ -444,8 +451,9 @@ and the runner-side routes) and `api` (the HTTP routes).
   `SessionChannel.admit` lets in: the lease's owner only, or for a shared
   folder's lease the rule under "Shared folders"; a held lease resumes; at most
   `MAX_CLIENTS_PER_LEASE`; audited `lease.session_attach`). The server strips
-  `client`, `member`, `to`, `env` and `secrets` from a client frame, stamps the
-  first two, and adds the sender's harness sign-in as `env` and their `secrets`
+  `client`, `member`, `to`, `env`, `relayed` and `secrets` from a client frame, stamps the
+  first two, and adds the sender's harness sign-in as `env` (or only what names it:
+  "Sign-ins stay on the server" below) and their `secrets`
   ("Secrets for chats") to `initialize`,
   `session/new`, `session/load` and `session/prompt` only. The host numbers
   harness notifications into `.kirocrew-host/history.jsonl` in the folder and
@@ -538,7 +546,8 @@ and the runner-side routes) and `api` (the HTTP routes).
     sandbox inside. Nothing on the computer changes, and a policy that requires a
     sandbox still refuses them.
   - **Sign-in and secrets.** `adopt` carries the chat's harness sign-in and
-    "Secrets for chats" variables, so its sessions run on them. A changed set
+    "Secrets for chats" variables, so its sessions run on them (a sign-in that stays
+    on the server as a placeholder and the gateway program's own address). A changed set
     replaces the old one, and sessions restart their harness when idle.
   - **Sessions it opens.** They run in the same lease. Loops and
     `set_project` apply in the lease as their tool is called
@@ -549,8 +558,33 @@ and the runner-side routes) and `api` (the HTTP routes).
     Crew tool on the computer when the person asks for it, and the core tools
     that need the person (`PERSON_TOOLS`) act there while it is connected, else
     in the lease. A `session_create` with `fork_sandbox` acts only there ("Forked
-    sandboxes"). A permission ask nobody is there to answer is decided by the
-    gateway's own approval path.
+    sandboxes"), and so do `runner_targets` and `runner_run` ("An agent on a runner
+    borrows one").
+  - **Asks with the computer off.** A permission ask nobody is there to answer is
+    decided by the gateway's own approval path, where that path can decide as the
+    computer would (`session_attach.LocalClients.decides`). Otherwise it waits for
+    the person. It never decides in a shared folder's lease.
+    - *Claude Code*: always. Its host asks and says what it asks about.
+    - *Kiro*: a Kiro engine asks under limits only Kiro Crew enforces (the agent
+      file's shell and write allowlists, its denies) and is never told of them. So
+      the computer says them in `crew.rules` with each prompt
+      (`dashboard.runner_chat_rules`, `agent_sdk.joined_session_rules`), and the
+      gateway's session decides by them (`acp.remote_engine.joined_rules`). The
+      prompt and the servers' keys are not among them. `rules` is `null`, and the ask
+      waits, when something only the computer has would take part: a PreToolUse hook,
+      a tool on the confirm or auto-deny list, a batch guard write command, a
+      governance profile bound to the agent, an app's chat, an agent the engine
+      brought itself, or a setting that could not be read. A computer too old to say
+      `rules` leaves its asks waiting too.
+    - *What the gateway read of the turn.* It attaches in the middle of a turn, so
+      the host first gives it the turn's start and the frames of each call still open
+      (`session_live_turn.LiveTurn`, kept in memory, since the agent may write the
+      history file). Past its caps the ask waits. An ask for a call the gateway never
+      read is refused (`_refuse_unretained_provenance`).
+    - *Every other harness* waits: its runtime takes up no turn it did not start.
+      DeepSeek is one of them. On a runner it starts without Kiro Crew's gate plugin,
+      so its asks do not cover every call and answering them would not apply the
+      person's rules.
   - **Idle.** The host says `crew_busy` in `state` every `BEAT_SECONDS` while a
     turn, a session, a background task or a loop goes on
     (`GET /api/runner-host/activity`), which keeps the lease. A schedule alone
@@ -572,22 +606,22 @@ and the runner-side routes) and `api` (the HTTP routes).
   message, so the running reply and subagents finish on the runner they are on.
   The conversation moves and the old folder's files do not
   ([providers](providers.md#moving-a-started-chat-to-another-runner)).
-- **Harness sign-ins** (`kirocrew_server.harness_profiles`,
-  `store_harness_profiles`). Each member keeps, per harness, the
-  environment variables that sign it in (`GET /api/v1/me/harness-profile`,
+- **Harness sign-ins** (`kirocrew_server.harness_sign_ins`,
+  `store_harness_sign_ins`). Each member keeps, per harness, the
+  environment variables that sign it in (`GET /api/v1/me/harness-sign-ins`,
   `PUT`/`DELETE .../{harness}`, API tokens allowed). Sealed with the server's
-  secret box under `harness-profile:<member>:<harness>`; reads answer names and
-  each value's `secret_hint` only; audits `harness_profile.set`/`.remove` carry
+  secret box under `harness-sign-in:<member>:<harness>`; reads answer names and
+  each value's `secret_hint` only; audits `harness_sign_in.set`/`.remove` carry
   names. At most 8 variables of 4,096 characters; a name that changes how a
   process starts (`PATH`, `HOME`, `LD_*`, `DYLD_*`, `PYTHON*`, `NODE_*`,
   `KIROCREW_*`, `GIT_*`, `SSH_*`) is refused. `suggested` lists each harness's
   declared `server_credential_env`. The person shares these from their own
-  computer (`dashboard/handlers/connected_server_harness_profile.py`), never by
+  computer (`dashboard/handlers/connected_server_harness_sign_ins.py`), never by
   typing them again: for each harness it sends what Settings > Agent Harness
   keeps for it (`agent.strands_env`, `agent.deepseek_env`, resolved from the
   vault) and this computer's vault secret or environment value of each
-  suggested name, and the server hands them to the session host only inside a
-  frame's `env`. Claude Code can be shared without an API key: Settings >
+  suggested name, and the server hands on only what names them where the harness can
+  work so (next item), else the variables themselves, inside a frame's `env`. Claude Code can be shared without an API key: Settings >
   Agent Harness runs its account sign-in for Kiro Crew Servers (`claude
   setup-token`, the declaration's `remote_login_*` fields,
   `dashboard/handlers/harness_remote_login.py` and
@@ -604,6 +638,51 @@ and the runner-side routes) and `api` (the HTTP routes).
   shared: the row says only that the server has no working one) gets a sign-in
   row naming the server, and the chat's card signs in here and shares it
   with that server (`dashboard/chat_turn/sign_in_row.py`, `kas-auth.md`).
+- **Sign-ins stay on the server** (`kirocrew_server.sign_in_relay`,
+  `pools.model_relay`, `sandboxes.session_sign_ins`,
+  `connected_servers.lease_sign_in`). An agent in a lease holds no credential for its
+  provider. `sign_in_relay.RELAYS` lists the harnesses that can work so: Claude Code,
+  Kiro and DeepSeek. For them the harness gets `PLACEHOLDER` and a loopback address
+  (`ANTHROPIC_BASE_URL`, `DEEPSEEK_BASE_URL`; `KIROCREW_KIRO_RELAY`, which
+  `acp.kas_endpoints.relay_endpoint_args` turns into the engine's three endpoint
+  flags, loopback only), and each model request goes this way:
+  1. `lease_sign_in` starts the harness in the lease and listens on the loopback
+     address. It reads its line's key from the first line of stdin, is undumpable, and
+     on Linux takes a connection only from the harness or what that started (`/proc`),
+     so another agent there, which is the same user, gets none. In the person's own
+     sandbox on their own computer (`LeaseShell.confine`) it does not look.
+  2. The session host takes the connection at `.kirocrew-host/model.sock` (a folder
+     lease: loopback) with that key, and sends the request to
+     `/runner/v1/leases/{id}/model/<mount>/<path>` with the runner's token
+     (`X-KiroCrew-Runner`) and the **grant** the frame's `env` carried in the
+     credential's place (`X-KiroCrew-Sign-In`; the frame says `"relayed": true`). It
+     keeps trying a server that is away for `SERVER_WAIT_SECONDS`.
+  3. The server checks the token, its own mark on the grant (lease, chat, member,
+     harness, version of the sign-in), that the lease is on that runner, that the
+     member is active and still admitted, and that the sign-in is still there. It puts
+     the credential on and sends the request to the provider's fixed address. The
+     answer streams back. A member cannot name an address, so the server is no way into
+     its own network.
+  - Kiro's operations that make or list credentials (`*ApiKey*`, `Create*Token*`)
+    are refused. A Kiro key names no region, so the server asks each region's
+    `GetProfile` once per key.
+  - Where someone else may run agents on the lease too, a grant runs a model only while
+    a request of its member's in that chat is unanswered (`RunningTurns`), so work an
+    agent leaves behind between turns gets 403 there. A server that restarted knows no
+    open turn: one cut that way needs a new prompt.
+  - **What it does not cover.** Strands (many providers, addresses of its own, AWS
+    signing), a sign-in with any variable besides the credentials in `RELAYS`, and one
+    whose address the person set themselves still go to the harness as environment, so
+    only on a lease its member alone can run agents on (`pools.held_sign_ins`). On any
+    other, the chat's first request is refused with the reason. Sharing a private folder
+    stops the agents there that already hold one (`lease_stop` with `held: true`). In a
+    lease without a container of its own, as in a cloud sandbox, another member's agent
+    that takes over the runner could spend a member's account while a turn of theirs
+    runs; it never gets the credential.
+  - A session host says it can do this with `X-KiroCrew-Relays-Sign-Ins` when it dials.
+    One that does not (an older runner) is never sent the credential instead: the
+    person reads that the runner needs an update. A lease image's own Kiro Crew
+    must have `lease_sign_in` too.
 - **Secrets for chats** (`kirocrew_server.member_secrets`, `secret_kinds`,
   `store_member_secrets`). A member keeps up to 50 secrets
   (256,000 characters in all), each sealed under
@@ -800,7 +879,9 @@ Sandbox API has no public reference yet, so it is not a provider.
   `https://api.e2b.app`), `sandbox_domain` (`host` or `host:port`; default:
   `api_url`'s host without `api.`), `connect_to` (see below), `cpu_count` and `memory_mb` (0 is the template's), and
   `max_lifetime_minutes` (5 to 1440, default 60), `suspend_days` (0 to 30,
-  default 3) and `suspend_per_person` (1 to 20, default 3; both below),
+  default 3), `suspend_per_person` (1 to 20, default 3) and `snapshot_days` (0 to
+  365, default 14, 0 saves none; all three below, and each its default in a setting
+  saved without it),
   `enabled`, and `api_key`,
   needed the first time and kept when left out. The key is sealed
   (`secret_box`, context `pool-cloud-key:<pool id>`) in `pool_cloud`, never
@@ -863,15 +944,16 @@ Sandbox API has no public reference yet, so it is not a provider.
 - **Suspend and resume** (`pools.suspend`, `pools.store_suspend`, the runner's
   `sandboxes.runner_suspend`). A `workspace` lease whose hold ends (or that is
   released with no hold, or past `hold.per_person`) is suspended with its
-  sandbox instead of ended, unless `suspend_days` is 0. It goes before a
+  sandbox instead of ended, unless `suspend_days` is 0, when it is only saved to a
   snapshot. An explicit end, and an `aux` lease, end as ever. Only E2B's own
   calls are used (`POST /sandboxes/{id}/pause`, `/connect`, `/timeout`, `PUT
   /sandboxes/{id}/paused-retention`), so any E2B-compatible service will do; one
   that answers `paused-retention` with 404, 405 or 501 has the sandbox's timeout
   set instead, which SPACE applies to a paused one.
   - *Steps.* A `lease_suspensions` row binds the lease, its sandbox and its
-    runner: `quieting` (lease `saving`, `lease_suspend` queued), `pausing` (the
-    runner reported), `suspended` (lease `parked` with no runner until
+    runner: `quieting` (lease `saving`, `lease_suspend` queued), `copying` (the
+    runner reported; `lease_save` queued, unless `snapshot_days` is 0), `pausing`
+    (saved, or not to be), `suspended` (lease `parked` with no runner until
     `parked_until`, `suspend_days` on), then on a resume `resuming` and `waking`
     (lease `starting` on the runner it had) and `awake`. The loop makes each
     provider call and tries again every pass, 600 s at most, passes that could not
@@ -882,6 +964,11 @@ Sandbox API has no public reference yet, so it is not a provider.
     its files. A lease `pausing` while the provider has been out of reach for 600 s
     parks too: its sandbox may be paused already, and the first pass that reaches the
     provider pauses it if not.
+  - *The snapshot.* It is what is left of the chat once its sandbox goes, so it is
+    saved before every suspension, and the one before stays until it is in. A folder
+    that cannot be saved, or not within 900 s (`COPY_SECONDS`), is suspended without
+    a new one. A chat asked for meanwhile is not kept waiting: the save is dropped.
+    A suspension given up after the save parks on it.
   - *What is kept.* The disk, so the chat's folder and its conversation. The
     chat's processes are not: at `lease_suspend` the runner cancels its
     commands, stops its session host (agents, the chat's own Kiro Crew, tool
@@ -906,10 +993,13 @@ Sandbox API has no public reference yet, so it is not a provider.
     Its own sandbox does not count: one that a failed connect brought up all the
     same (SPACE stops waiting after 45 s, and restoring one from storage takes
     longer) is connected on the next pass, however full the pool is.
-  - *Purging.* A lease parked past `parked_until` ends `suspend_expired`; when a
-    person has more than `suspend_per_person` in a pool, the longest suspended
-    ends `suspend_limit`; one whose sandbox the provider no longer has, or whose
-    pool's setting was turned off or removed, fails `sandbox_gone`.
+  - *Purging.* A sandbox goes when its lease is parked past `parked_until`, when it
+    is the longest suspended of more than `suspend_per_person` a person has in a
+    pool, when the provider no longer has it, or when the pool's setting is turned
+    off or removed. The lease then goes on `parked` on its snapshot for
+    `snapshot_days` more, and one its owner was waiting for goes on to a new sandbox
+    at once. Without a snapshot it ends `suspend_expired` or `suspend_limit`, or fails
+    `sandbox_gone`.
   - *Lifetime.* `max_lifetime_minutes` bounds one run: 120 s before it, a chat
     in use is suspended too (its cut turn is answered), and a resumed sandbox's
     counts from when it came back (`run_since`).
@@ -931,7 +1021,7 @@ Sandbox API has no public reference yet, so it is not a provider.
 - **Portal.** Each pool's panel on *Runners* carries *Cloud sandboxes* inline:
   *Use E2B sandboxes* opens the form in place (template, key, API address,
   sandbox domain, *Connect to*, lifetime, size, *Keep idle chats (days)*, *Kept
-  chats per person*, and *Build a template* with the file and command); once set,
+  chats per person*, *Then keep their files (days)*, and *Build a template* with the file and command); once set,
   the card shows the template, the key's hint, what runs, what is suspended, the last stops with
   their reasons, an on/off switch, *Edit* and *Remove* (confirmed in place).
 
@@ -1264,9 +1354,8 @@ the operator's to close:
 
 ## 5. API
 
-The JSON API is the boundary the portal, a Kiro Crew client and any embedding
-console build on, under `/api/v1`, described at `/api/v1/openapi.json`. A
-browser authenticates with the session cookie `__Host-pcs_session` (and sends
+The JSON API is the boundary the portal and a Kiro Crew client build on, under
+`/api/v1`, described at `/api/v1/openapi.json`. A browser authenticates with the session cookie `__Host-pcs_session` (and sends
 `X-PCS-CSRF` on every write, the value `GET /api/v1/me` returns); a program
 authenticates with `Authorization: Bearer pcs_pat_...`, a member API token.
 The API keeps one set of shapes, pinned by `test_kirocrew_server_api.py`:
@@ -1302,14 +1391,14 @@ password sign-in the portal posts to; `/connect` the client approval page;
 
 | Route | Who | What |
 |---|---|---|
-| `GET /api/v1/info` | anyone | `{server}`: product name, sign-in providers, `hosted_ui` |
+| `GET /api/v1/info` | anyone | `{server}`: product name, sign-in providers |
 | `GET /api/v1/openapi.json` | anyone | the API description |
 | `GET/POST /api/v1/setup` | anyone, only before the first admin | first boot (section 8) |
 | `GET /api/v1/me` | member | the member, how they signed in, and the CSRF value |
 | `GET /api/v1/directory?q=` | member | people and groups |
 | `GET/POST /api/v1/me/tokens`, `DELETE .../{token_id}` | member (create: session only) | their API tokens |
 | `POST /api/v1/connect/token` | anyone holding a connect code and its PKCE verifier | a member API token for a Kiro Crew client (below) |
-| `GET /api/v1/me/harness-profile`, `PUT`/`DELETE .../{harness}` | member | their harness sign-ins (section 4) |
+| `GET /api/v1/me/harness-sign-ins`, `PUT`/`DELETE .../{harness}` | member | their harness sign-ins (section 4) |
 | `GET/POST /api/v1/me/secrets`, `PATCH`/`DELETE .../{secret_id}` | member | the secrets their chats on runners start with (section 4) |
 | `POST /api/v1/me/password` | local member, session | change their own password |
 | `GET /api/v1/compute`, `POST /api/v1/compute/preview` | member | `{choices}`: where they may run work; where a lease would go |
@@ -1336,12 +1425,11 @@ member or add itself to `auth.admins` would turn one leaked token into a
 permanent way in, as a token that could mint tokens would.
 `test_every_admin_write_needs_a_browser_session` holds every such row to it.
 
-The portal (`kirocrew_server.portal`) is two things, both built only on this API.
-
-**The portal page** is the Kiro Crew web app itself: a second Vite entry,
+The portal (`kirocrew_server.portal`) is built only on this API. It is the Kiro Crew
+web app itself: a second Vite entry,
 `website/kirocrew-server.html` with its code in `website/src/kiroCrewServer/`, built
 by `npm run build` into `kiro_crew/static/dist/` beside the dashboard's
-`index.html` and sharing its hashed `/assets` chunks. With `hosted_ui` on, the
+`index.html` and sharing its hashed `/assets` chunks. The
 server answers every portal address (`portal.SPA_PATHS`: `/`, `/sign-in`,
 `/setup`, `/set-password`, `/keys`, `/admin/...`)
 with that page under its own
@@ -1352,7 +1440,7 @@ and overlay libraries, images from `'self'`, `data:` and `blob:`,
 and the icons come from the build, each resolved per request inside it, so `..`
 and a link out of the build answer 404; `/logo.png` is the packaged product
 logo. With no build on disk the page is a short plain notice saying to build
-the frontend; the API and the components work without it.
+the frontend; the API works without it.
 
 The page is the dashboard's own components, not a copy: the shell is the
 dashboard's rail (`RailBrandToggle`, its nav rows and card classes, the
@@ -1394,80 +1482,12 @@ writes has a sentence (`AuditPage.ACTION_KEYS`, pinned against the server's
 `audit` calls by `test_kirocrew_server_audit_labels.py`); only an action a newer
 server writes shows as recorded.
 
-**The components** are framework-free Web Components (ES modules, shadow DOM, no
-build step) under `portal/static/`. `/portal/<file>` serves them always, with
-`Access-Control-Allow-Origin: *` so a console on another origin can import
-`/portal/embed.js` and place single elements (`<kc-token-list>`,
-`<kc-admin-members>`, `<kc-admin-runners>`...), even with `hosted_ui` off. Files
-come from a manifest read at start, so no request path reaches the filesystem.
-Every string sits in `strings.js`, every color and size in a custom property
-(below), and every action fires a cancelable `kc-*` event a host can take over.
-
-**Theming the components.** Their public styling surface is the dashboard's
-own theme tokens ([theming-contract](../../../website/docs/theming-contract.md)),
-so a host page sets those tokens on an ancestor (or `:root`), and the elements
-look like the dashboard by default. Each token's default is the dashboard's
-stock Kiro palette (`kiro-light`, or `kiro-dark` under
-`prefers-color-scheme: dark`); `test_kirocrew_server_portal.py` pins every name
-to the theme pack allowlist and every default to those palettes.
-
-| Token | What it styles |
-|---|---|
-| `--bg` | the toast's text, and what a few tints mix toward |
-| `--card` | panels, dialogs, inputs, buttons |
-| `--bg-accent` | table heads, chips, code blocks, dialog footers, skeletons |
-| `--bg-hover` | hovered buttons, rows and menu items |
-| `--panel` | a sidebar surface (`--kc-sidebar`; no shipped element paints one yet) |
-| `--text` | body text |
-| `--text-strong` | headings, labels, emphasized cells; the toast's fill |
-| `--muted` | hints, secondary text, neutral status pills |
-| `--border` / `--border-strong` | dividers and panel edges / input and button edges |
-| `--accent` | primary buttons, focused inputs, links (mixed toward the text), the boot ring |
-| `--accent-fg` | text on an accent fill |
-| `--accent-hover` | a hovered primary button |
-| `--accent-subtle` | the focus halo, avatar and empty-state tiles |
-| `--ring` | the keyboard focus outline (unset: `--accent`) |
-| `--ok` / `--warn` / `--danger` / `--info` | status pills, banners and toasts |
-| `--danger-fg` | text on a danger fill |
-| `--shadow-sm` / `--shadow-md` / `--shadow-lg` | buttons and panels / cards and the sign-in and setup panels / dialogs, menus and toasts |
-| `--font-body` / `--mono` | the text face / code and IDs (not `setTheme` tokens) |
-
-Each also has a `--kc-*` name (`--kc-bg`, `--kc-surface` for
-`--card`, `--kc-surface-2` for `--bg-accent`, `--kc-surface-hover` for
-`--bg-hover`, `--kc-sidebar` for `--panel`, `--kc-fg` for `--text`,
-`--kc-fg-strong` for `--text-strong`, `--kc-muted`, `--kc-border`,
-`--kc-border-strong`, `--kc-accent`, `--kc-accent-fg`, `--kc-accent-hover`,
-`--kc-accent-subtle`, `--kc-focus` for `--ring`, `--kc-ok`, `--kc-warn`,
-`--kc-danger`, `--kc-danger-fg`, `--kc-info`, `--kc-shadow-sm`, `--kc-shadow`
-for `--shadow-md`, `--kc-shadow-lg`, `--kc-font` for `--font-body`,
-`--kc-font-mono` for `--mono`), and **a `--kc-*` name wins over the dashboard
-token it stands for**: it names only these elements, so a page can keep a generic
-`--bg` of its own and still give them another. What has no dashboard token stays
-`--kc-*` only: `--kc-accent-text`, `--kc-neutral`, `--kc-backdrop`, the radii,
-`--kc-space`, `--kc-font-size`, `--kc-content-width` and `--kc-sidebar-width`.
-The flip side of generic names is that a host page that already defines
-`--text` or `--border` for itself themes the elements with it; a `--kc-*` value
-overrides that.
-
 **The ghost mascot.** The portal page draws the dashboard's ghosts with the
 dashboard's own components: `GHOST_POSE_ICONS` in a `SwapCarousel` while a page
 loads, `LookingGhost` on the sign-in and setup screens with its eyes following
 the pointer, `OnboardingChapterShell`'s floating ghosts in their side panel,
 `FirstRunConfetti` on the setup card's welcome after the first administrator
-finishes setup, and `CrewAvatar` as each page header's ghost. The components carry the same art, copied byte for byte
-into `portal/static/assets/` (`ghost-poses/` from `website/src/assets/ghost-poses`,
-`avatar-poses/` from `avatarPoses`, `onboarding/` from `onboarding`), and
-`test_kirocrew_server_portal.py` fails when a copy drifts from its source; their
-motion is re-implemented without a framework:
-
-| Component | Dashboard source | Where it shows |
-|---|---|---|
-| `ghostAside`, `floatingGhost` (`ghost-elements.js`, `ghost-art.js`) | `OnboardingChapterShell` | the side panel of the sign-in and setup elements |
-| `kc-looking-ghost` | `LookingGhost` | the sign-in and setup mark; the eyes follow the pointer on a spring |
-| `kc-ghost-confetti` | `FirstRunConfetti` | exported for a console; no shipped element places one |
-| `kc-ghost-loader` | `SwapCarousel` | an element still loading |
-| `kc-crew-avatar` (`crew-avatar.js`) | `CrewAvatar`, `crewIconMotion.css` | exported for a console; no shipped element places one |
-| `emptyArt` | the dashboard's empty-state ghosts | empty lists and errors |
+finishes setup, and `CrewAvatar` as each page header's ghost.
 
 Under `prefers-reduced-motion: reduce` nothing moves, as on the dashboard.
 The ghosts are always drawn: the server has no setting that turns them off.
@@ -1560,11 +1580,11 @@ Response shapes the portal codes against (`kirocrew_server.api`, one route table
 that both registers the routes and generates `openapi.json`):
 
 * `GET /api/v1/info` → `{api_version, product_name, public_url,
-  providers:[{id,name}], dev_login, local_login, setup_required, hosted_ui}`.
+  providers:[{id,name}], dev_login, local_login, setup_required}`.
   `product_name` is always the stock name (`config.DEFAULT_PRODUCT_NAME`).
   SAML providers are listed like OIDC ones; the portal shows a button per
   provider, each starting at `/auth/login`. It is public, so it never carries
-  an access decision such as the embedding origins.
+  an access decision.
 * `GET /api/v1/me` → `{member:{id,email,name,role,status,provider,groups,local_groups}, auth,
   csrf}`, `auth` being `session` or `api_token` (`csrf` null for a token).
 * `GET /api/v1/directory?q=` → `{members:[{id,name,email}], groups}`, each group
@@ -1627,8 +1647,8 @@ bootstrap key: which addresses may receive a code is decided before anyone
 signs in, and the portal shows it read-only.
 
 The pages are server-rendered and script-free, styled by one stylesheet at
-`/connect/style.css` with the dashboard's tokens and the Kiro ghost mark, so they work with `hosted_ui` off and on a
-phone. They are meant to move into the portal's own entry once it has one; the
+`/connect/style.css` with the dashboard's tokens and the Kiro ghost mark, so
+they work without the web app's build and on a phone. They are meant to move into the portal's own entry once it has one; the
 flow and its checks stay in `connect`.
 
 The Kiro Crew side is `kiro_crew.connected_servers` (client, vault store, flows)
@@ -1668,9 +1688,9 @@ case: a refusal the server answered with its own lower-case code is mapped
 (`invalid_grant` → `INVALID_CODE`, any other upper-cased, such as
 `TOKEN_LIMIT`). Nothing here lists or opens a Crew: the server hosts none.
 
-**Harness sign-ins from the client.** `GET /api/connected-servers/{server_id}/harness-profile`
-and `PUT`/`DELETE .../{harness}` (`dashboard/handlers/connected_server_harness_profile.py`)
-read and set the member's harness profile on that server (section 4, "Harness
+**Harness sign-ins from the client.** `GET /api/connected-servers/{server_id}/harness-sign-ins`
+and `PUT`/`DELETE .../{harness}` (`dashboard/handlers/connected_server_harness_sign_ins.py`)
+read and set the member's harness sign-ins on that server (section 4, "Harness
 sign-ins"), as the person who connected it. The read's `suggested` is the
 server's list merged with this build's, and `onThisComputer` names, per harness,
 the variables this computer would send. The UI is one *Share my agent sign-ins*
@@ -1703,6 +1723,27 @@ its runners go back to the pool at once. A call waits at most 280 s and otherwis
 pick up the same lease and command. Each run is a SEL row
 (`connected_servers.runner_run`: server, pool, the command's first 200
 characters). Archives each way are capped at 40 MiB compressed.
+
+**An agent on a runner borrows one** (`connected_servers.lease_borrow`,
+`connected_servers.chat_files`), its person's desktop included, with its own files. The
+sign-in that borrows stays on the person's computer, so the call is made there and
+fails with that reason while it is not connected.
+- **In the lease**, `computer_tools` takes `runner_run` out of the chat's core server,
+  whether that runs in the lease or is the bridge to the computer's, and out of
+  `computer_tool_call`. It packs `send` as `runner_run` does on a computer, leaves the
+  archive in `.kirocrew-host/borrow` in the lease's folder (at most 39 MiB), names it in
+  the call as `chat_files`, and unpacks what comes back into `workdir`. Both archives
+  go when the call ends. `.kirocrew-host` itself is never sent.
+- **On the computer**, the tool reads and writes no file for such a chat: without
+  `chat_files` (an older runner) it asks for the runner to be updated. The gateway finds
+  the chat's lease by its own session record, never from the call, and moves the two
+  archives as ordinary transfers of that lease with its secret.
+- **What reaches a desktop** is unpacked there outside the sandbox its commands get, and
+  an agent on another machine wrote it. So the gateway passes on only plain files and
+  folders with paths inside the folder, never a link (`check_files`).
+- The borrowed lease has the chat's lease as its parent, so it ends with it.
+- A chat in a shared folder borrows nothing, since its files are other people's too. Nor
+  does a session the chat opened in its lease: it has no way to the computer.
 
 **The secrets of the leases it asked for** (`connected_servers.lease_secrets`).
 `pool_client.request_lease` keeps each lease's secret (section 4, "A lease's
@@ -1750,19 +1791,11 @@ agent and removes the desktop there first. `runner_run` never picks the
 desktops' pool unless the call names it, since a step sent there runs on the
 person's computer, which may be this one.
 
-### Embed (`server.json`)
+### Branding and framing
 
-The server has no organization branding: the product name, colour, logo,
-mascot and white-label fields it once took under `branding` are gone. A
-`server.json` that still holds `branding` loads with a warning and the key is
-ignored (`config.REMOVED_KEYS`), and a `branding` section saved in the database
-before the upgrade stays there unread.
-
-`embed.allowed_origins` (in `server.json` only; no settings section edits
-it) lists the consoles that may frame the portal and its components, validated
-by `kirocrew_server.origins` (scheme, host and
-port only, `https` unless loopback). It feeds the `frame-ancestors` of every
-public-host response (`server.frame_ancestors`).
+The server has no organization branding and no setting that lets another site
+frame its pages: every public-host response carries `frame-ancestors 'self'`.
+The portal is always served.
 
 ### Assembly (`kirocrew_server.server`)
 
@@ -1786,16 +1819,15 @@ batches, yielding between them. The order is the seam each part codes against:
    already on the request.
 
 Every `install` is `install(app, ctx) -> None`. Public-host responses get their
-security headers from one place (`content_security_policy`, with
-`default-src 'self'` and `frame-ancestors` from `frame_ancestors`: `'self'` plus
-`embed.allowed_origins`, so a listed console can frame the portal's
-elements), plus HSTS on an `https://` server. Request bodies are capped at
+security headers from one place (`server.CONTENT_SECURITY_POLICY`, with
+`default-src 'self'` and `frame-ancestors 'self'`), plus HSTS on an `https://` server. Request bodies are capped at
 1 MiB.
 
 Runner API, authenticated by the runner's own token: `POST /runner/v1/register`,
 `/poll`, `/report`, `/rotate` and `/drain`; `PUT`/`GET /runner/v1/snapshots/{id}`;
 the lease transfers under `/runner/v1/leases/{id}/`; the session host's
-`GET /runner/v1/leases/{id}/host`. A pool's scale token reads
+`GET /runner/v1/leases/{id}/host`, and its agents' model requests under
+`/runner/v1/leases/{id}/model/`. A pool's scale token reads
 `GET /runner/v1/pools/{id}/scale`.
 
 ## 6. Security properties
@@ -1809,9 +1841,11 @@ the lease transfers under `/runner/v1/leases/{id}/`; the session host's
   SAML ACS is the one deliberate cross-site POST; see § 5).
 * Every decision that changes access (sign-in, role, status, token, runner,
   pool, lease) is an audit row with the acting member.
-* The server stores no model credential of its own. A member's harness profile
-  is sealed, bound to that member and harness, never answered back, and handed
-  only to the session host of that member's own lease, inside a frame's `env`.
+* The server stores no model credential of its own. A member's harness sign-in
+  is sealed, bound to that member and harness, and never answered back. For Claude
+  Code, Kiro and DeepSeek it does not leave the server except to the provider itself
+  (section 4, "Sign-ins stay on the server"); any other is handed only to the
+  session host of a lease that member may run agents on, inside a frame's `env`.
 * A member's secrets are sealed the same way and reach only leases that member
   alone can run agents on. The agent can read them there: that is their purpose.
 * A cloud sandbox pool's provider key is sealed, write-only and never leaves
@@ -1882,9 +1916,9 @@ Tests: `test/test_kirocrew_server_*.py`.
 ### Where a setting lives (`kirocrew_server.settings`)
 
 `server.json` holds what the server needs before anyone can sign in, and only
-it: `public_url`, `listen`, `tls`, `trusted_proxies`, `hosted_ui`, `connect`,
-`embed` and `auth.dev_login`. The portal shows `public_url`, `listen`,
-`tls`, `trusted_proxies`, `hosted_ui` and `connect` read-only
+it: `public_url`, `listen`, `tls`, `trusted_proxies`, `connect`
+and `auth.dev_login`. The portal shows `public_url`, `listen`,
+`tls`, `trusted_proxies` and `connect` read-only
 (`api_settings.BOOTSTRAP_KEYS`).
 
 Everything else is a **section** an admin edits in the portal, kept in the
@@ -2010,7 +2044,7 @@ in its own transaction. There is one step, the whole schema: the core records
 hot lookups need), then each records module's own tables, declared beside the
 code that reads them: `store_settings` (`settings`, `vault`), `store_accounts`
 (`local_accounts`, `password_links`), `store_member_groups`,
-`store_member_secrets`, `store_harness_profiles`, `store_runners` (runners,
+`store_member_secrets`, `store_harness_sign_ins`, `store_runners` (runners,
 registration tokens, runner work), `pools.store_pools` (pools, their members and
 tokens, leases, waits, snapshots, commands), `pools.store_metrics`,
 `pools.store_compute_groups`, `pools.store_cloud`, `pools.store_suspend`,
@@ -2025,8 +2059,7 @@ refused.
 `GET /api/v1/admin/settings` and one page per section, each in
 `website/src/kiroCrewServer/settings/` (`SignInSection`, `UsersSection`, and
 `SimpleSections` for the read-only server values), or a JSON
-editor for a section without its own page. The components keep an element per
-section (`kc-settings-sign-in`, `kc-settings-users`, `kc-settings-json`) for an embedding console. Sign-in shows each provider with
+editor for a section without its own page. Sign-in shows each provider with
 the addresses to register at the identity provider (the OIDC redirect URI; a
 SAML provider's ACS and SP metadata URLs), a provider dialog for every field of
 either type with a *Test* button, the auto-admin emails, the local sign-in
@@ -2047,7 +2080,7 @@ would read as a formula. The setup screen
 is `/setup`, the set-password page `/set-password`, and the sign-in screen shows
 a username and password form while `local_login` is on.
 
-*Keys* (`/keys`; the component `kc-token-list`) lists the person's API tokens:
+*Keys* (`/keys`) lists the person's API tokens:
 what their scripts and the desktop and mobile apps sign in to this server with,
 each with when it was last used, and *Revoke*.
 

@@ -45,9 +45,12 @@ A client that gives no name reads what any client of its member asked for.
 
 The server adds ``"env"`` (:data:`FIELD_ENV`) to the ``acp`` frames that start
 harness work (:data:`ENV_METHODS`: ``initialize``, which may start the harness,
-``session/new``, ``session/load``, ``session/prompt``) and to no other, so the credential crosses the wire as
-rarely as it can: the sender's harness sign-in from their profile, as that
-harness's environment. The host starts a session's harness with it and restarts the
+``session/new``, ``session/load``, ``session/prompt``) and to no other: the sender's
+harness sign-in, as that harness's environment. For a harness that
+can work so (``kirocrew_server.sign_in_relay``) the credential itself stays on the
+server: each value is a key that only names it, ``"relayed": true``
+(:data:`FIELD_RELAYED`) says so, and the harness's model requests travel to the server
+(:data:`MODEL_PATH`) to be signed in there. The host starts a session's harness with it and restarts the
 harness (``session/load``) before a prompt whose ``env`` differs from the one it
 runs on, so each turn runs on its sender's sign-in. The host keeps it in memory
 only. A client never sends ``env``; the server drops one it finds.
@@ -95,7 +98,8 @@ bridge's lines travel as ``mcp`` frames:
 
 A chat may ask for **its own Kiro Crew on the runner** (:data:`FIELD_CREW` on its
 ``initialize``, ``session/new``, ``session/load`` and ``session/prompt`` frames:
-the chat's title, whether it is trusted, its governance files). The host then runs
+the chat's title, whether it is trusted, its governance files; a Kiro chat's prompt
+adds its agent's own rules, :data:`CREW_RULES`). The host then runs
 one small gateway in the lease (:mod:`.lease_gateway`) and gives the harness that
 gateway's own tool servers in place of the ``kirocrew-*`` placeholders, so they
 work with no client attached. A chat whose board and sessions are on the person's
@@ -135,6 +139,17 @@ from typing import Final
 
 HOST_PATH: Final[str] = "/runner/v1/leases/{lease_id}/host"
 CLIENT_PATH: Final[str] = "/api/v1/leases/{lease_id}/session"
+#: Where a runner's session host sends a harness's model requests, for the server to
+#: sign in and pass to the harness's provider: ``.../model/<mount>/<path>``
+#: (``kirocrew_server.sign_in_relay``).
+MODEL_PATH: Final[str] = "/runner/v1/leases/{lease_id}/model/"
+#: The headers such a request carries besides the harness's own: the runner's token,
+#: and the key the server sent in ``env``.
+MODEL_RUNNER_HEADER: Final[str] = "X-KiroCrew-Runner"
+MODEL_GRANT_HEADER: Final[str] = "X-KiroCrew-Sign-In"
+#: On the host leg's request: this host can run a harness whose sign-in stays on the
+#: server. One that does not say so gets none, and its harness is refused.
+RELAYS_HEADER: Final[str] = "X-KiroCrew-Relays-Sign-Ins"
 
 TYPE_HELLO: Final[str] = "hello"
 TYPE_ACP: Final[str] = "acp"
@@ -168,6 +183,9 @@ PIPE_MCP_METHOD: Final[str] = "_kirocrew/mcp"
 
 #: The field the server adds to an ``acp`` frame: the sender's harness environment.
 FIELD_ENV: Final[str] = "env"
+#: True beside an ``env`` whose sign-in stays on the server: each value is then a key
+#: that names it (:data:`MODEL_GRANT_HEADER`), and no credential.
+FIELD_RELAYED: Final[str] = "relayed"
 #: The field the server adds beside ``env``: the secrets the sender's chat starts with.
 FIELD_SECRETS: Final[str] = "secrets"
 #: A ``session/new`` field: join the session's conversation when it already has one.
@@ -177,6 +195,10 @@ FIELD_NAME: Final[str] = "name"
 MAX_NAME_CHARS: Final[int] = 64
 #: What a chat that wants its own Kiro Crew on the runner says about itself.
 FIELD_CREW: Final[str] = "crew"
+#: Inside it, on a prompt of a Kiro chat: what its agent may do beyond what the engine
+#: itself enforces, ``{"agent", "agents"}`` (:mod:`kiro_crew.dashboard.runner_chat_rules`).
+#: ``None`` when the runner could not decide an ask as the computer would.
+CREW_RULES: Final[str] = "rules"
 #: What a chat whose Kiro Crew tools stay on its computer says on its start frames.
 FIELD_TOOLS: Final[str] = "tools"
 TOOLS_COMPUTER: Final[str] = "computer"
@@ -204,6 +226,16 @@ MAX_FRAME_BYTES: Final[int] = 4 << 20
 #: What the server may add to a client's frame (its stamps, ``env`` and ``secrets``)
 #: on its way to the host.
 MAX_ADDED_BYTES: Final[int] = 2 << 20
+#: Where in a lease's folder a chat's ``runner_run`` leaves the files it sends and finds
+#: the ones that came back (:mod:`.lease_borrow`, :mod:`.chat_files`).
+BORROW_DIR: Final[str] = ".kirocrew-host/borrow"
+#: The largest archive a chat on a runner sends: a little under what a lease transfer
+#: carries (``pool_client.MAX_ARCHIVE_BYTES``), since it travels inside another.
+MAX_BORROW_BYTES: Final[int] = 39 << 20
+#: The ``runner_run`` argument that names those files: ``{"id": <32 hex>, "sent": bool}``.
+CHAT_FILES: Final[str] = "chat_files"
+#: True in the answer once what came back is in the chat's lease.
+CHAT_FILES_BACK: Final[str] = "chat_files_back"
 #: How many clients one lease may have attached at once.
 MAX_CLIENTS_PER_LEASE: Final[int] = 16
 
@@ -216,12 +248,27 @@ CODE_NOT_SHARED: Final[str] = "not_shared"
 #: What the person reads for :data:`CODE_NOT_SHARED`.
 NOT_SHARED_MESSAGE: Final[str] = "This chat is no longer shared with you."
 
+
+def borrow_sent(files_id: str) -> str:
+    """The archive a call sends, relative to the lease's folder."""
+    return f"{BORROW_DIR}/{files_id}.sent.tgz"
+
+
+def borrow_back(files_id: str) -> str:
+    """The archive a call gets back, relative to the lease's folder."""
+    return f"{BORROW_DIR}/{files_id}.back.tgz"
+
+
 __all__ = [
     "ATTACH_SERVER",
+    "BORROW_DIR",
+    "CHAT_FILES",
+    "CHAT_FILES_BACK",
     "CLIENT_TOOLS_SERVER",
     "CREW_CLOSE",
     "CREW_DATA",
     "CREW_OPEN",
+    "CREW_RULES",
     "CREW_TOKEN",
     "CLIENT_PATH",
     "CODE_BAD_FRAME",
@@ -239,12 +286,18 @@ __all__ = [
     "FIELD_ENV",
     "FIELD_JOIN",
     "FIELD_NAME",
+    "FIELD_RELAYED",
     "FIELD_SECRETS",
     "FIELD_TOOLS",
     "MAX_ADDED_BYTES",
+    "MAX_BORROW_BYTES",
     "MAX_FRAME_BYTES",
     "MAX_NAME_CHARS",
     "MAX_SESSION_KEY_CHARS",
+    "MODEL_GRANT_HEADER",
+    "MODEL_PATH",
+    "MODEL_RUNNER_HEADER",
+    "RELAYS_HEADER",
     "MODES",
     "MODE_ASK",
     "MODE_TRUST",
@@ -262,4 +315,6 @@ __all__ = [
     "TYPE_LEFT",
     "TYPE_MCP",
     "TYPE_STATE",
+    "borrow_back",
+    "borrow_sent",
 ]

@@ -26,7 +26,8 @@
 #     /etc/subuid and /etc/subgid for rootless Podman;
 #   - `kirocrew`, `kirocrew-nested-run`, `docker`, `dockerd` and `podman` are on PATH;
 #   - `python3 -I -c 'import kiro_crew'` works: a chat's agent reaches its tools
-#     (sessions, subagents, the board...) through a bridge run that way in its lease;
+#     (sessions, subagents, the board...) through a bridge run that way in its lease,
+#     and its model through another, so keep the image at the server's version;
 #     `kirocrew-image-check` starts each of these programs and says which one fails;
 #   - the image starts as root, so the entrypoint can start dockerd; the runner
 #     itself and every lease command run as kirocrew.

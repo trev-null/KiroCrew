@@ -26,7 +26,7 @@ from kiro_crew.dashboard import (
 from kiro_crew.dashboard.handlers import (
     connected_server_desktop_runner,
     connected_server_folders,
-    connected_server_harness_profile,
+    connected_server_harness_sign_ins,
     connected_server_idle,
     connected_server_secrets,
     connected_server_share,
@@ -47,6 +47,11 @@ from kiro_crew.dashboard.handlers.mobile_connect import api_mobile_connect_metho
 from kiro_crew.dashboard.handlers.pod_host_sign_in import (
     api_pod_host_sign_in_refused,
     api_pod_host_sign_in_token,
+)
+from kiro_crew.dashboard.handlers.pod_sign_in import (
+    api_pod_sign_in_get,
+    api_pod_sign_in_remove,
+    api_pod_sign_in_save,
 )
 from kiro_crew.dashboard.handlers.relay_viewer import (
     api_relay_viewer_browser_open,
@@ -336,7 +341,7 @@ def register(app: web.Application) -> None:
         "/api/connected-servers/{server_id}", connected_servers.api_connected_server_delete
     )
     # The harness sign-ins a server keeps for this member, set from this computer.
-    connected_server_harness_profile.install(app)
+    connected_server_harness_sign_ins.install(app)
     # The secrets a server keeps for this member's chats on its runners.
     connected_server_secrets.install(app)
     # Settings > Agent Harness: a harness's account sign-in for Kiro Crew Servers.
@@ -355,3 +360,8 @@ def register(app: web.Application) -> None:
     # only the named pod's gateway process on this gateway's unix socket.
     app.router.add_post("/api/pods/host-sign-in/token", api_pod_host_sign_in_token)
     app.router.add_post("/api/pods/host-sign-in/refused", api_pod_host_sign_in_refused)
+    # How the pods `kirocrew pod up` starts sign in, and the Kiro API key they use.
+    # The machine owner sets the key; an app granted these routes changes the mode only.
+    app.router.add_get("/api/pods/sign-in", api_pod_sign_in_get)
+    app.router.add_post("/api/pods/sign-in", api_pod_sign_in_save)
+    app.router.add_post("/api/pods/sign-in/remove", api_pod_sign_in_remove)

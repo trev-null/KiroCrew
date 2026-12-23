@@ -30,6 +30,7 @@ from kiro_crew.kirocrew_server.pools.store_pools import RunnerLease
 from kiro_crew.kirocrew_server.sandboxes import runner_suspend, session_host
 from kiro_crew.kirocrew_server.sandboxes.runner_agent import RunnerAgent
 from kiro_crew.kirocrew_server.sandboxes.runner_pool_agent import LEASES_ONLY_ENGINE
+from kiro_crew.kirocrew_server.sign_in_relay import PLACEHOLDER
 from kiro_crew.testing.wait import async_wait_until
 
 DAY = 86400.0
@@ -145,9 +146,8 @@ class Cloud:
 
 
 @asynccontextmanager
-async def cloud_pool(
-    tmp_path: Path, *, most: int = 5, snapshots: bool = False, **setting: Any
-) -> AsyncIterator[Cloud]:
+async def cloud_pool(tmp_path: Path, *, most: int = 5, **setting: Any) -> AsyncIterator[Cloud]:
+    """``snapshot_days`` is 0 unless given: ``test_kirocrew_server_cloud_snapshots`` has the default."""
     async with world(tmp_path) as w:
         fake = FakeProvider()
         service = await cloud_service(w, fake)
@@ -156,9 +156,8 @@ async def cloud_pool(
             everyone=True,
             hold={"minutes": 30, "per_person": 9},
             autoscale={"min": 0, "max": most},
-            snapshots={"enabled": snapshots},
         )
-        setting = {"max_lifetime_minutes": 24 * 60, **setting}
+        setting = {"max_lifetime_minutes": 24 * 60, "snapshot_days": 0, **setting}
         status, body = await put_cloud(w, pool["id"], template="t", api_key=KEY, **setting)
         assert status == 200, body
         async with aiohttp.ClientSession() as http:
@@ -185,7 +184,7 @@ def _stand_in_harness(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
 async def _sign_in(w: World, key: str) -> None:
     status, body, _ = await w.ada.request(
         "PUT",
-        "/api/v1/me/harness-profile/claude",
+        "/api/v1/me/harness-sign-ins/claude",
         json_body={"env": {"ANTHROPIC_API_KEY": key}},
     )
     assert status == 200, body
@@ -222,14 +221,15 @@ async def test_a_chat_left_open_comes_back_with_its_files_and_the_sign_in_of_now
         client = await _open_chat(c, lease_id, secret)
         await client.send_str(_acp(2, "session/prompt"))
         said = await _until(client, lambda f: f.get("msg", {}).get("id") == 2)
-        assert said["msg"]["result"]["stopReason"] == "acp-1 as sk-old"
+        assert said["msg"]["result"]["stopReason"] == f"acp-1 as {PLACEHOLDER}"
+        signed_in = agent._hosts[lease_id].sessions["s-1"].env
         folder = agent.workspaces.path(lease_id)
         (folder / "work.txt").write_text("kept", encoding="utf-8")
 
         await c.go_idle(lease_id)
         assert c.lease(lease_id).state == "saving"
-        # Not paused until the runner has stopped the agents: their environment holds
-        # the person's sign-in.
+        # Not paused until the runner has stopped the agents: their environment may
+        # hold the person's sign-in.
         await c.service.pass_once()
         assert c.fake.calls == []
         (session,) = agent._hosts[lease_id].sessions.values()
@@ -259,7 +259,8 @@ async def test_a_chat_left_open_comes_back_with_its_files_and_the_sign_in_of_now
         await c.cycle(box_id)
         said = await _until(client, lambda f: f.get("msg", {}).get("id") == 3)
         # The same conversation, on what the server holds now.
-        assert said["msg"]["result"]["stopReason"] == "acp-1 as sk-new"
+        assert said["msg"]["result"]["stopReason"] == f"acp-1 as {PLACEHOLDER}"
+        assert agent._hosts[lease_id].sessions["s-1"].env != signed_in
         assert (folder / "work.txt").read_text(encoding="utf-8") == "kept"
         assert c.lease(lease_id).state == "active" and not agent._quiet
         await c.service.pass_once()
@@ -355,7 +356,7 @@ async def test_a_runner_that_cannot_suspend_ends_or_saves_its_lease_as_before(
         assert c.lease(lease_id).end_reason == "hold_expired"
         await c.service.pass_once()
         assert c.fake.killed == [box_id] and c.fake.calls == []
-    async with cloud_pool(tmp_path / "snapshots", snapshots=True) as c:
+    async with cloud_pool(tmp_path / "snapshots", snapshot_days=14) as c:
         lease_id, _ = await c.ask()
         box_id = c.box_of(lease_id)
         await c.go_idle(lease_id)
@@ -694,9 +695,16 @@ async def test_a_dev_server_left_running_is_stopped_even_if_it_ignores_being_ask
             proc.kill()
 
 
-def test_a_setting_saved_before_suspending_existed_suspends_for_three_days() -> None:
+def test_a_setting_saved_before_suspending_existed_suspends_for_three_days_and_saves() -> None:
     settings = cloud.parse_settings({"template": "t"})
     assert (settings.suspend_days, settings.suspend_per_person) == (3, 3)
-    for bad in ({"suspend_days": 31}, {"suspend_days": -1}, {"suspend_per_person": 0}):
+    assert settings.snapshot_days == 14
+    for bad in (
+        {"snapshot_days": -1},
+        {"snapshot_days": 366},
+        {"suspend_days": 31},
+        {"suspend_days": -1},
+        {"suspend_per_person": 0},
+    ):
         with pytest.raises(cloud.CloudError):
             cloud.parse_settings({"template": "t", **bad})

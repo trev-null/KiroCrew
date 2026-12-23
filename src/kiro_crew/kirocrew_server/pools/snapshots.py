@@ -1,7 +1,7 @@
 """Workspace snapshots, server side: keys, the stored ciphertext, the runner's upload route.
 
-A pool with ``snapshots.enabled`` saves a held lease's workspace when its hold
-ends instead of throwing the disk away:
+A pool with ``snapshots.enabled``, or whose cloud sandboxes have ``snapshot_days``,
+saves an idle lease's workspace instead of throwing the disk away:
 
 1. :func:`begin` mints a fresh 256-bit key, seals it with the server's secret box
    (the seal's context names the snapshot), records a pending snapshot and
@@ -24,11 +24,13 @@ import base64
 import contextlib
 import hashlib
 import os
+import shutil
 from pathlib import Path
 from typing import Any, Optional
 
 from aiohttp import web
 
+from kiro_crew.atomic_write import replace_with_retry
 from kiro_crew.kirocrew_server import ids
 from kiro_crew.kirocrew_server.api_common import error_response
 from kiro_crew.kirocrew_server.context import ServerContext
@@ -45,6 +47,8 @@ from kiro_crew.owner_only_files import mkdirs_owner_only, owner_only_opener
 SNAPSHOT_PATH = "/runner/v1/snapshots/{snapshot_id}"
 SNAPSHOTS_DIR = "snapshots"
 MAX_SNAPSHOT_BYTES = 20 * (1 << 30)
+#: Disk an upload must leave free: the server's database is on it too.
+MIN_FREE_BYTES = 1 << 30
 KEY_BYTES = 32
 _SEAL_CONTEXT = "lease-snapshot:"
 _CHUNK = 1 << 20
@@ -177,6 +181,9 @@ class SnapshotRunnerApi:
             return _error(413, "too_large", "The snapshot is larger than this server keeps.")
         final = snapshot_file(self.ctx, snapshot.id)
         mkdirs_owner_only(final.parent)
+        free = shutil.disk_usage(final.parent).free
+        if free - (request.content_length or 0) < MIN_FREE_BYTES:
+            return _error(507, "storage_full", "The server has no room for the snapshot.")
         partial = final.with_suffix(".part")
         digest = hashlib.sha256()
         size = 0
@@ -188,7 +195,7 @@ class SnapshotRunnerApi:
                         raise OverflowError
                     digest.update(chunk)
                     out.write(chunk)
-            os.replace(partial, final)
+            replace_with_retry(partial, final)
         except OverflowError:
             partial.unlink(missing_ok=True)
             return _error(413, "too_large", "The snapshot is larger than this server keeps.")

@@ -1,4 +1,4 @@
-"""A chat's agent on a runner: harness sign-in profiles and the session channel.
+"""A chat's agent on a runner: harness sign-ins and the session channel.
 
 Spec: ``docs/system-specs/modules/kirocrew-server.md``, Runner pools, "A chat on a
 runner pool".
@@ -22,10 +22,11 @@ from kirocrew_server_pool_helpers import (
 )
 
 from kiro_crew.connected_servers import session_host_contract as contract
-from kiro_crew.kirocrew_server import harness_profiles
+from kiro_crew.kirocrew_server import harness_sign_ins
+from kiro_crew.kirocrew_server.sign_in_relay import PLACEHOLDER
 from kiro_crew.testing.wait import FALLBACK_TIMEOUT_SECS, async_wait_until
 
-# -- harness sign-in profiles --------------------------------------------------------------
+# -- harness sign-ins ----------------------------------------------------------------------
 
 
 @pytest.mark.asyncio
@@ -33,31 +34,31 @@ async def test_a_profile_is_kept_sealed_and_read_back_by_name_only(tmp_path: Pat
     async with world(tmp_path) as w:
         status, body, _ = await w.ada.request(
             "PUT",
-            "/api/v1/me/harness-profile/claude",
+            "/api/v1/me/harness-sign-ins/claude",
             json_body={"env": {"ANTHROPIC_API_KEY": "sk-secret-1234"}},
         )
         assert status == 200, body
         assert body["harness"]["variables"][0]["name"] == "ANTHROPIC_API_KEY"
-        _s, listed, _ = await w.ada.get("/api/v1/me/harness-profile")
+        _s, listed, _ = await w.ada.get("/api/v1/me/harness-sign-ins")
         assert "sk-secret-1234" not in json.dumps(listed)
         assert listed["suggested"]["claude"] == ["ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN"]
         assert [r["harness"] for r in listed["harnesses"]] == ["claude"]
         # Sealed at rest; the server opens it only for the member it belongs to.
         ada = w.ctx.store.members_by_email("ada@corp.example")[0]
-        stored = w.ctx.store.harness_profile(ada.id, "claude")
+        stored = w.ctx.store.harness_sign_in(ada.id, "claude")
         assert stored is not None and "sk-secret-1234" not in str(stored.sealed)
-        assert harness_profiles.env_for(w.ctx, ada.id, "claude") == {
+        assert harness_sign_ins.env_for(w.ctx, ada.id, "claude") == {
             "ANTHROPIC_API_KEY": "sk-secret-1234"
         }
-        assert harness_profiles.env_for(w.ctx, ada.id, "kiro") is None
+        assert harness_sign_ins.env_for(w.ctx, ada.id, "kiro") is None
         admin = w.ctx.store.members_by_email("boss@corp.example")[0]
-        assert harness_profiles.env_for(w.ctx, admin.id, "claude") is None
+        assert harness_sign_ins.env_for(w.ctx, admin.id, "claude") is None
 
-        status, body, _ = await w.ada.request("DELETE", "/api/v1/me/harness-profile/claude")
+        status, body, _ = await w.ada.request("DELETE", "/api/v1/me/harness-sign-ins/claude")
         assert status == 204
-        assert harness_profiles.env_for(w.ctx, ada.id, "claude") is None
+        assert harness_sign_ins.env_for(w.ctx, ada.id, "claude") is None
     actions = [e.action for e in w.ctx.store.audit_entries()]
-    assert {"harness_profile.set", "harness_profile.remove"} <= set(actions)
+    assert {"harness_sign_in.set", "harness_sign_in.remove"} <= set(actions)
     assert "sk-secret-1234" not in json.dumps(
         [e.__dict__ for e in w.ctx.store.audit_entries()], default=str
     )
@@ -68,11 +69,11 @@ async def test_a_variable_that_changes_how_a_process_starts_is_refused(tmp_path:
     async with world(tmp_path) as w:
         for name in ("PATH", "LD_PRELOAD", "PYTHONPATH", "lower case"):
             status, body, _ = await w.ada.request(
-                "PUT", "/api/v1/me/harness-profile/claude", json_body={"env": {name: "x"}}
+                "PUT", "/api/v1/me/harness-sign-ins/claude", json_body={"env": {name: "x"}}
             )
             assert status == 400, (name, body)
         status, _b, _h = await w.ada.request(
-            "PUT", "/api/v1/me/harness-profile/Not!A-Harness", json_body={"env": {"A": "b"}}
+            "PUT", "/api/v1/me/harness-sign-ins/Not!A-Harness", json_body={"env": {"A": "b"}}
         )
         assert status in (400, 404)
 
@@ -115,13 +116,16 @@ async def test_a_client_frame_reaches_the_host_stamped_and_signed_in(tmp_path: P
         runner, lease = await _active_lease(w)
         await w.ada.request(
             "PUT",
-            "/api/v1/me/harness-profile/claude",
+            "/api/v1/me/harness-sign-ins/claude",
             json_body={"env": {"ANTHROPIC_API_KEY": "sk-ada"}},
         )
         token = await _ada_token(w)
         host = await w.client.ws_connect(
             contract.HOST_PATH.format(lease_id=lease["id"]),
-            headers={"Authorization": f"Bearer {runner['runner_token']}"},
+            headers={
+                "Authorization": f"Bearer {runner['runner_token']}",
+                contract.RELAYS_HEADER: "1",
+            },
         )
         client = await w.client.ws_connect(
             contract.CLIENT_PATH.format(lease_id=lease["id"]),
@@ -143,7 +147,9 @@ async def test_a_client_frame_reaches_the_host_stamped_and_signed_in(tmp_path: P
         got = await _next(host)
         ada = w.ctx.store.members_by_email("ada@corp.example")[0]
         assert got["member"] == ada.id and got["client"].startswith("k-")
-        assert got["env"] == {"ANTHROPIC_API_KEY": "sk-ada"}
+        # What names the sign-in, which itself stays on the server.
+        assert set(got["env"]) == {"ANTHROPIC_API_KEY"} and got["relayed"] is True
+        assert "sk-ada" not in json.dumps(got)
         # A frame that starts no harness work carries no sign-in.
         await client.send_str(
             json.dumps(
@@ -243,7 +249,7 @@ async def test_the_session_host_runs_the_harness_signed_in_and_replays_its_histo
         runner, lease = await _active_lease(w)
         await w.ada.request(
             "PUT",
-            "/api/v1/me/harness-profile/claude",
+            "/api/v1/me/harness-sign-ins/claude",
             json_body={"env": {"ANTHROPIC_API_KEY": "sk-ada"}},
         )
         token = await _ada_token(w)
@@ -297,7 +303,10 @@ async def test_the_session_host_runs_the_harness_signed_in_and_replays_its_histo
                 said = await _until(
                     client, lambda f: f.get("msg", {}).get("method") == "session/update"
                 )
-                assert said["msg"]["params"]["text"] == "signed in as sk-ada" and said["seq"] >= 1
+                assert (
+                    said["msg"]["params"]["text"] == f"signed in as {PLACEHOLDER}"
+                    and said["seq"] >= 1
+                )
                 ask = await _until(
                     client, lambda f: f.get("msg", {}).get("method") == "session/request_permission"
                 )
@@ -318,12 +327,12 @@ async def test_the_session_host_runs_the_harness_signed_in_and_replays_its_histo
                 again = await w.client.ws_connect(client_path, headers=auth)
                 await again.send_str(json.dumps({"type": "hello", "since": 0}))
                 first = await _until(again, lambda f: "seq" in f)
-                assert first["msg"]["params"]["text"] == "signed in as sk-ada"
+                assert first["msg"]["params"]["text"] == f"signed in as {PLACEHOLDER}"
                 await again.close()
             finally:
                 await host.stop()
         history = (folder / HOST_DIR / HISTORY_FILE).read_text(encoding="utf-8")
-        assert "sk-ada" in history  # the stand-in echoed it; a sign-in is never written by the host
+        assert "sk-ada" not in history
         assert '"env"' not in history
 
 

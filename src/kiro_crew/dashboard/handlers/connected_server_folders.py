@@ -22,7 +22,7 @@ import re
 
 from aiohttp import web
 
-from kiro_crew.dashboard.handlers.connected_server_harness_profile import _signed_in
+from kiro_crew.dashboard.handlers.connected_server_harness_sign_ins import _signed_in
 from kiro_crew.dashboard.handlers.connected_servers import _error, _ok, _refused
 
 _FOLDER_RE = re.compile(r"f-[a-z2-7]{16}")

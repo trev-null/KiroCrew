@@ -7,9 +7,10 @@ leg (``GET /api/v1/leases/{id}/session``). The server copies the host's frames
 to every client, or to the one a frame names in ``to``, and passes each client
 frame to the host stamped with the client's socket id and member id. A frame
 that starts harness work (``session/new``, ``session/load``, ``session/prompt``)
-also gets the sender's harness sign-in, ``env``, from their profile
-(:mod:`kiro_crew.kirocrew_server.harness_profiles`); nothing else does, and a
-client's own ``env`` is dropped. The same frames carry the sender's ``secrets``
+also gets the sender's harness sign-in, ``env``
+(:mod:`kiro_crew.kirocrew_server.harness_sign_ins`); nothing else does, and a
+client's own ``env`` is dropped. Where the harness can work without it, a key that only
+names the sign-in goes in its place (:mod:`.model_relay`). The same frames carry the sender's ``secrets``
 (:mod:`kiro_crew.kirocrew_server.member_secrets`), empty where someone else may
 run agents on the lease too. ``mcp`` frames (the agent's tool servers,
 which run on the client's computer) pass under the same admission as ``acp``
@@ -49,12 +50,13 @@ from typing import Any, Awaitable, Callable, Optional
 
 from aiohttp import WSMsgType, web
 
+from kiro_crew.acp.structured_error_data import SESSION_HOST_REFUSAL_DATA
 from kiro_crew.connected_servers import session_host_contract as contract
 from kiro_crew.connected_servers.lease_secret_contract import (
     CODE_SECRET_REQUIRED,
     SECRET_REQUIRED_MESSAGE,
 )
-from kiro_crew.kirocrew_server import ids
+from kiro_crew.kirocrew_server import ids, member_secrets, sign_in_relay
 from kiro_crew.kirocrew_server.api_common import (
     ApiError,
     ctx_of,
@@ -63,7 +65,9 @@ from kiro_crew.kirocrew_server.api_common import (
     not_found,
 )
 from kiro_crew.kirocrew_server.context import ServerContext
+from kiro_crew.kirocrew_server.pools import held_sign_ins
 from kiro_crew.kirocrew_server.pools.lease_access import opens
+from kiro_crew.kirocrew_server.pools.model_relay import ModelRelay
 from kiro_crew.kirocrew_server.pools.session_wake import Wakes
 from kiro_crew.kirocrew_server.pools.store_pools import (
     LEASE_ACTIVE,
@@ -97,7 +101,18 @@ _CUT_MESSAGE = (
     "This chat's sandbox reached its time limit and was suspended, which stopped the agent."
     " Send a message to go on."
 )
-_STAMPED = ("client", "member", "to", contract.FIELD_ENV, contract.FIELD_SECRETS)
+_OLD_RUNNER_MESSAGE = (
+    "This chat's runner has an older Kiro Crew, which cannot use a sign-in that stays on the"
+    " server. Update the runner to the server's version, then send again."
+)
+_STAMPED = (
+    "client",
+    "member",
+    "to",
+    contract.FIELD_ENV,
+    contract.FIELD_RELAYED,
+    contract.FIELD_SECRETS,
+)
 
 #: ``admit(lease, member, frame)``: forward the frame (True) or refuse it. ``frame`` is
 #: None when the member asks to attach at all.
@@ -127,6 +142,8 @@ class _Client:
 class _Lease:
     host: Optional[web.WebSocketResponse] = None
     runner_id: str = ""
+    #: Whether the host keeps a sign-in it is only given the name of.
+    relays: bool = False
     clients: dict[str, _Client] = field(default_factory=dict)
     touched: float = 0.0
     #: The secrets last handed to the host, by id, so each change is audited once.
@@ -153,6 +170,7 @@ class SessionChannel:
         self.env_for = env_for or self._profile_env
         self._leases: dict[str, _Lease] = {}
         self.wakes = Wakes(ctx, leases)
+        self.models = ModelRelay(ctx, env_for=self.env_for, admits=admit)
 
     def _slot(self, lease_id: str) -> _Lease:
         slot = self._leases.get(lease_id)
@@ -166,17 +184,15 @@ class SessionChannel:
             self._leases.pop(lease_id, None)
 
     async def _profile_env(self, member_id: str, harness: str) -> Optional[dict[str, str]]:
-        from kiro_crew.kirocrew_server import harness_profiles
+        from kiro_crew.kirocrew_server import harness_sign_ins
 
         store = self.ctx.store
-        return await store.call(harness_profiles.env_for, self.ctx, member_id, harness)
+        return await store.call(harness_sign_ins.env_for, self.ctx, member_id, harness)
 
     async def _secrets(
         self, lease: RunnerLease, slot: _Lease, member: Member
     ) -> list[dict[str, Any]]:
         """What ``member``'s agents on ``lease`` start with; audited when it changes."""
-        from kiro_crew.kirocrew_server import member_secrets
-
         store = self.ctx.store
         found = await store.call(member_secrets.for_lease, self.ctx, lease, member.id)
         given = tuple(str(s["id"]) for s in found)
@@ -217,6 +233,8 @@ class SessionChannel:
         slot = self._slot(lease.id)
         old = slot.host
         slot.host, slot.runner_id = ws, runner.id
+        slot.relays = contract.RELAYS_HEADER in request.headers
+        self.models.turns.dialed(lease.id)
         if old is not None and not old.closed:
             with contextlib.suppress(Exception):
                 await old.close(code=CLOSE_REPLACED, message=b"replaced")
@@ -246,6 +264,7 @@ class SessionChannel:
         frame = _parse(raw)
         if frame is None:
             return
+        self.models.turns.came(lease.id, frame)
         if frame.get("type") == contract.TYPE_STATE:
             sessions = frame.get("sessions")
             running = isinstance(sessions, dict) and any(
@@ -490,10 +509,11 @@ class SessionChannel:
                 if not await self._keep_placed(lease, slot, member):
                     await _send(client.ws, _error(contract.CODE_NOT_RUNNING, _ENDED_MESSAGE))
                     return
-                harness = frame.get("harness")
-                env = await self.env_for(member.id, harness) if isinstance(harness, str) else None
-                frame[contract.FIELD_ENV] = env or {}
                 frame[contract.FIELD_SECRETS] = await self._secrets(lease, slot, member)
+                problem = await self._sign_in(lease, member, frame)
+                if problem:
+                    await _send(client.ws, _failed(frame, problem))
+                    return
         client.shut_out = False
         frame["client"], frame["member"] = client_id, member.id
         if slot.host is None:
@@ -502,7 +522,31 @@ class SessionChannel:
                 _error(contract.CODE_HOST_ABSENT, "The runner's session host is not connected."),
             )
             return
+        if frame.get(contract.FIELD_RELAYED) and not slot.relays:
+            # Never the credential in its place: whoever can act as the runner could ask
+            # for it this way.
+            await _send(client.ws, _failed(frame, _OLD_RUNNER_MESSAGE))
+            return
+        self.models.turns.asked(lease.id, frame)
         await _send(slot.host, json.dumps(frame))
+
+    async def _sign_in(self, lease: RunnerLease, member: Member, frame: dict[str, Any]) -> str:
+        """Add ``member``'s sign-in for the frame's harness, by name where that will do.
+
+        Answers why it cannot be used on this lease, or nothing.
+        """
+        harness = frame.get("harness")
+        env = await self.env_for(member.id, harness) if isinstance(harness, str) else None
+        others = member_secrets.variables(frame[contract.FIELD_SECRETS])
+        if env and sign_in_relay.relays(str(harness), env, others):
+            env = self.models.grant(lease.id, frame["session"], member.id, str(harness), env)
+            frame[contract.FIELD_RELAYED] = True
+        elif env and not await self.ctx.store.call(
+            member_secrets.alone, self.ctx, lease, member.id
+        ):
+            return held_sign_ins.refusal(str(harness), env)
+        frame[contract.FIELD_ENV] = env or {}
+        return ""
 
     async def _bring_back(self, lease: RunnerLease, slot: _Lease, member: Member) -> None:
         """Resume the lease's sandbox, then pass on what its clients sent meanwhile."""
@@ -524,6 +568,7 @@ class SessionChannel:
 
     def install(self, app: web.Application) -> None:
         app.router.add_get(contract.HOST_PATH, self.host)
+        self.models.install(app)
 
 
 def _parse(raw: Any) -> Optional[dict[str, Any]]:
@@ -538,6 +583,16 @@ def _parse(raw: Any) -> Optional[dict[str, Any]]:
 
 def _error(code: str, message: str) -> str:
     return json.dumps({"type": contract.TYPE_ERROR, "code": code, "message": message})
+
+
+def _failed(frame: dict[str, Any], message: str) -> str:
+    """The answer to a client's request that its harness never got, as the host says it."""
+    request = frame["msg"]
+    if "id" not in request:
+        return _error(contract.CODE_HARNESS, message)
+    error = {"code": -32000, "message": message, "data": SESSION_HOST_REFUSAL_DATA}
+    msg = {"jsonrpc": "2.0", "id": request["id"], "error": error}
+    return json.dumps({"type": contract.TYPE_ACP, "session": frame["session"], "msg": msg})
 
 
 async def _send(ws: web.WebSocketResponse, text: str) -> None:

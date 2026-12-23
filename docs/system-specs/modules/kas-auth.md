@@ -1161,7 +1161,8 @@ signs in again; the failure comes at session start or at its first prompt (`acp/
 Two exceptions: with `agent.kas_api_key_sign_in` on (the default) and `KIRO_API_KEY` set, the new
 process signs in with the key, and new work runs on the key's account; and a bundle
 engine in a pod given its host's sign-in socket is answered with the host's sign-in
-(`pod_host_sign_in`). On the relay
+(`pod_host_sign_in`: the Feature Preview, or the owner's own choice of `host_login` for
+pods, `pods.host_login_allowed`). On the relay
 route the spawn reads the vault (`vault_holds_identity_off_loop`), finds it empty
 and spawns cli-owned, so new work runs on kiro-cli's own sign-in when kiro-cli is
 signed in.
@@ -1667,7 +1668,7 @@ started in a new process, runs on whatever account the vault holds then.
     with a copy button where no terminal here can run it); on a server's runner it
     shows the account sign-in for Kiro Crew Servers (`RemoteSignInCard`) when the
     harness has one and shares the new sign-in with that server as soon as it lands
-    (`PUT /api/connected-servers/{id}/harness-profile/{harness}`
+    (`PUT /api/connected-servers/{id}/harness-sign-ins/{harness}`
     `{"fromThisComputer": true}`), with Share again for a key changed in Agent
     Harness. A row that names no harness stays a plain error row. Claude Code's own signed-out words ("OAuth token has expired",
     "... has been revoked", "Please run /login") read as a session expiry

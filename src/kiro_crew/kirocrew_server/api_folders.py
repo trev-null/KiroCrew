@@ -33,7 +33,7 @@ from kiro_crew.kirocrew_server.api_common import (
     read_page,
 )
 from kiro_crew.kirocrew_server.api_openapi import paged_list_of, ref, wrap
-from kiro_crew.kirocrew_server.pools import compute_groups
+from kiro_crew.kirocrew_server.pools import compute_groups, held_sign_ins
 from kiro_crew.kirocrew_server.pools.api import leases_of
 from kiro_crew.kirocrew_server.pools.leases import END_CANCELLED, LeaseError, admits, pool_settings
 from kiro_crew.kirocrew_server.store import GRANTEE_GROUP, GRANTEE_MEMBER, Member
@@ -266,6 +266,8 @@ async def set_shares(request: web.Request) -> web.Response:
     }
     await call(ctx, ctx.store.set_folder_shares, folder.id, shares)
     after = set(shares)
+    if after and not before:
+        await call(ctx, held_sign_ins.stop_held, leases_of(ctx), folder.lease_id)
     for kind, grantee in sorted(after - before):
         await call(
             ctx, folders.audit, ctx, member, "folder.share", folder, type=kind, grantee=grantee

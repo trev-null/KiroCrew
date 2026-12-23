@@ -63,12 +63,13 @@ from kiro_crew.acp.liveness import (
     VERDICT_UNKNOWN,
     VERDICT_WORKING,
 )
-from kiro_crew.acp.session_handle_agent_turns import AGENT_STARTED_REQUEST_ID
+from kiro_crew.acp.session_handle_agent_turns import AGENT_STARTED_REQUEST_ID, JoinedTurnsQueue
 from kiro_crew.acp.session_handle_native_children import (
     AUTO_REJECT_MISSING_SECURITY_CONTEXT,
     flush_closed_child_text,
 )
 from kiro_crew.acp.session_handle_runtime_contract import host_checks_sessions
+from kiro_crew.acp.session_handle_steering import read_steers
 from kiro_crew.acp.session_handle_watchdog import INTERACTIVE_POLICY_WAIT
 from kiro_crew.acp.stale_compaction import consume_stale_compaction_status
 from kiro_crew.acp.tool_silence import named_tool_call_id
@@ -160,7 +161,8 @@ async def _dispatch_events(
     last_data_ts = platform_compat.awake_now()
     # Observed-turn state. Unread on a prompted turn (observe_idle is None).
     _observe_t0 = last_data_ts
-    _observe_started = False
+    # A joined conversation's reader may open mid-turn, past the engine's own start.
+    _observe_started = isinstance(self._queue, JoinedTurnsQueue)
     # Cleared per turn: armed by the compaction branch below on a
     # `failed` status, then read by the post-failure budget check at the
     # loop top (mirrors AcpClient._prompt_loop).
@@ -214,7 +216,9 @@ async def _dispatch_events(
     # Whether this is the dashboard turn that draws the session's background work.
     # The readers take the per-chat client; they read the fields this handle names alike.
     _raw_reader: Any = self
-    _draws_background = raw_sdk_tasks.begin_draw(_raw_reader)
+    _draws_background = raw_sdk_tasks.begin_draw(
+        _raw_reader, prompted=req_id != AGENT_STARTED_REQUEST_ID
+    )
     try:
         while time.monotonic() < deadline:
             remaining = deadline - time.monotonic()
@@ -406,6 +410,7 @@ async def _dispatch_events(
                     lambda wait: asyncio.wait_for(self._queue.get(), timeout=wait),
                     _get_wait,
                     none_is_silence=False,
+                    agent_turn_id=req_id if req_id == AGENT_STARTED_REQUEST_ID else None,
                 )
             except asyncio.TimeoutError:
                 if (
@@ -971,7 +976,13 @@ async def _dispatch_events(
                 if msg.id in self._awaited_responses:
                     self._queue.put_nowait(msg)
                     await asyncio.sleep(0)
-                elif req_id == AGENT_STARTED_REQUEST_ID and _ends_agent_started_turn(msg):
+                elif (
+                    req_id == AGENT_STARTED_REQUEST_ID
+                    # A joined conversation's engine marks each turn's end itself, and
+                    # the answer to a refusal's steer must not close the turn early.
+                    and not isinstance(self._queue, JoinedTurnsQueue)
+                    and _ends_agent_started_turn(msg)
+                ):
                     # A turn the agent started reads no response of its own, so a
                     # response nobody waits on is a prompt's late answer: the
                     # backend finished, and that ends this turn as its own
@@ -1192,7 +1203,16 @@ async def _dispatch_events(
                         usage=self.last_prompt_stats.to_turn_usage(),
                     )
                     return
-                for ev in self._handle_update(msg):
+                _frame_events = self._handle_update(msg)
+                # A claude steer this frame proves read is reported ahead of the
+                # frame's own events, so its reply comes after the report.
+                for _read_steer in await read_steers(self):
+                    yield AcpEvent(
+                        kind=EVENT_STEER_CONSUMED,
+                        text=_read_steer,
+                        message_id=claude_steer_runs(self).proof_text_id,
+                    )
+                for ev in _frame_events:
                     # Before the yield, so the observation is recorded even for a
                     # consumer that stops pulling: the call already ran, and this
                     # is the only in-band notice that it did.

@@ -35,6 +35,11 @@ import aiohttp
 from kiro_crew.connected_servers import session_host_contract as contract
 from kiro_crew.kirocrew_server.sandboxes.base import SandboxError
 from kiro_crew.kirocrew_server.sandboxes.runner_lease_shell import LeaseShell
+from kiro_crew.kirocrew_server.sandboxes.session_sign_ins import (
+    CREW_LINE,
+    HarnessEnv,
+    SessionSignIns,
+)
 from kiro_crew.owner_only_files import mkdirs_owner_only
 
 logger = logging.getLogger(__name__)
@@ -66,6 +71,8 @@ class _Gateway:
     secret: str
     servers: dict[str, dict[str, Any]]
     home: str
+    #: Where in the lease its sessions' model requests are taken.
+    sign_in_base: str
 
 
 @dataclass
@@ -78,7 +85,15 @@ class _Channel:
 class LeaseCrew:
     """The one gateway of a workspace lease, and the streams clients open to it."""
 
-    def __init__(self, lease_id: str, shell: LeaseShell, host_dir: Path, send: Send) -> None:
+    def __init__(
+        self,
+        lease_id: str,
+        shell: LeaseShell,
+        host_dir: Path,
+        send: Send,
+        sign_ins: SessionSignIns,
+    ) -> None:
+        self.sign_ins = sign_ins
         self.lease_id = lease_id
         self.shell = shell
         self.host_dir = host_dir
@@ -138,7 +153,15 @@ class LeaseCrew:
         tail = bytearray()
         errors = asyncio.ensure_future(_tail(proc.stderr, tail))
         _keep(self._tasks, errors)
-        seed = {"harness": harness, "policy": about.get("policy")}
+        seed = {
+            "harness": harness,
+            "policy": about.get("policy"),
+            "sign_in": {
+                "connect": self.sign_ins.address,
+                "key": self.sign_ins.key(CREW_LINE),
+                "any_process": self.shell.confine,
+            },
+        }
         proc.stdin.write(json.dumps(seed).encode("utf-8") + b"\n")
         with contextlib.suppress(ConnectionError):
             await proc.stdin.drain()
@@ -161,6 +184,7 @@ class LeaseCrew:
             str(hello.get("secret") or ""),
             servers if isinstance(servers, dict) else {},
             str(hello.get("home") or ""),
+            str(hello.get("sign_in_base") or ""),
         )
 
     async def stop(self) -> None:
@@ -183,7 +207,8 @@ class LeaseCrew:
         self,
         wire: str,
         harness: str,
-        env: dict[str, str],
+        secret_env: dict[str, str],
+        sign_in: HarnessEnv,
         about: dict[str, Any],
         *,
         connect: str,
@@ -205,14 +230,18 @@ class LeaseCrew:
             return {}
         if gateway is None:
             return {}
+        given = dict(sign_in)
+        if sign_in.relayed:
+            given = self.sign_ins.keep(CREW_LINE, harness, sign_in, gateway.sign_in_base)
         body = {
             "session": wire,
             "connect": connect,
             "key": key,
             "conversation": conversation,
-            "env": env,
+            "env": {**secret_env, **given},
             "workdir": self.shell.home,
             "wake": wake,
+            contract.CREW_RULES: about.get(contract.CREW_RULES),
             **{k: about[k] for k in ("title", "agent", "mode") if isinstance(about.get(k), str)},
         }
         try:

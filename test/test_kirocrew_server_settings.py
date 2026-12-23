@@ -276,8 +276,8 @@ def test_local_sign_in_stays_on_while_no_admin_has_another_way_in(home: Path) ->
     assert config.auth.local_login is False
 
 
-def test_the_registry_names_a_component_or_the_generic_editor() -> None:
-    assert SECTIONS_BY_ID["sign_in"].component == "kc-settings-sign-in"
+def test_the_registry_tells_config_from_records() -> None:
+    assert SECTIONS_BY_ID["sign_in"].is_config is True
     assert SECTIONS_BY_ID["users"].is_config is False
     assert all(s.id.isidentifier() for s in SECTIONS_BY_ID.values())
 

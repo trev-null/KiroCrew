@@ -219,7 +219,6 @@ class CloudRunners:
         self.actor = ACTOR
         self.sleep = asyncio.sleep
         self.forks = SandboxForks(self)
-        self._absences = cloud.Absences()
 
     # -- the loop --------------------------------------------------------------------------
     def wake(self) -> None:
@@ -291,7 +290,7 @@ class CloudRunners:
     # -- one pass --------------------------------------------------------------------------
     async def pass_once(self) -> None:
         """Walk every cloud pool once; a pool's failure is its status, never the others'."""
-        from kiro_crew.kirocrew_server.harness_profiles import box_of
+        from kiro_crew.kirocrew_server.harness_sign_ins import box_of
 
         store = self.ctx.store
         rows = await store.call(store.pool_clouds)
@@ -433,10 +432,12 @@ class CloudRunners:
         out is not enough: the provider has to keep saying so, and say so of that one.
         """
         for box in listed:
-            self._absences.present(box.id)
+            self.suspender.absences.present(box.id)
         left = 0
         for box_id, runner_id in sorted(state.unlisted.items()):
-            if self._absences.absent(box_id, self.ctx.clock()) and await is_gone(provider, box_id):
+            if self.suspender.absences.absent(box_id, self.ctx.clock()) and await is_gone(
+                provider, box_id
+            ):
                 await self.ctx.store.call(self._revoke, pool_id, box_id, runner_id)
                 state.runners.pop(box_id, None)
             else:

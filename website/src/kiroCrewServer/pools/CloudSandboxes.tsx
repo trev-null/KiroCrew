@@ -1,8 +1,8 @@
 /**
  * A pool's cloud sandboxes, inline on its panel: an E2B template and key that
  * start the pool's runners on demand, one lease per sandbox, each stopped when
- * its lease ends, an idle chat's kept suspended for some days first. The key is write-only; the panel shows its last four
- * characters, what runs now and what was stopped recently, and why.
+ * its lease ends, an idle chat's kept suspended for some days first and its files
+ * for some more. The key is write-only; the panel shows its last four characters, what runs now and what was stopped recently, and why.
  */
 import { useEffect, useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -35,6 +35,7 @@ interface CloudForm {
   lifetime: string
   suspendDays: string
   suspendPerPerson: string
+  snapshotDays: string
   cpu: string
   memory: string
 }
@@ -49,6 +50,7 @@ function formOf(cloud: PoolCloud | null): CloudForm {
     lifetime: String(cloud?.max_lifetime_minutes ?? 60),
     suspendDays: String(cloud?.suspend_days ?? 3),
     suspendPerPerson: String(cloud?.suspend_per_person ?? 3),
+    snapshotDays: String(cloud?.snapshot_days ?? 14),
     cpu: String(cloud?.cpu_count ?? 0),
     memory: String(cloud?.memory_mb ?? 0),
   }
@@ -66,6 +68,7 @@ function changeOf(form: CloudForm, enabled: boolean): PoolCloudChange {
     max_lifetime_minutes: whole(form.lifetime),
     suspend_days: whole(form.suspendDays),
     suspend_per_person: whole(form.suspendPerPerson),
+    snapshot_days: whole(form.snapshotDays),
     cpu_count: whole(form.cpu),
     memory_mb: whole(form.memory),
     enabled,
@@ -219,9 +222,10 @@ export function CloudSandboxes({ pool }: { pool: Pool }) {
                 <NumberField id={`pcs-cloud-cpu-${pool.id}`} label={i18nT('kiroCrewServer.pools.cloud.cpu')} hint={i18nT('kiroCrewServer.pools.cloud.size_hint')} value={form.cpu} onChange={set('cpu')} />
                 <NumberField id={`pcs-cloud-mem-${pool.id}`} label={i18nT('kiroCrewServer.pools.cloud.memory')} hint={i18nT('kiroCrewServer.pools.cloud.size_hint')} value={form.memory} onChange={set('memory')} />
               </div>
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                 <NumberField id={`pcs-cloud-suspend-${pool.id}`} label={i18nT('kiroCrewServer.pools.cloud.suspend_days')} hint={i18nT('kiroCrewServer.pools.cloud.suspend_days_hint')} value={form.suspendDays} onChange={set('suspendDays')} />
                 <NumberField id={`pcs-cloud-suspend-each-${pool.id}`} label={i18nT('kiroCrewServer.pools.cloud.suspend_per_person')} hint={i18nT('kiroCrewServer.pools.cloud.suspend_per_person_hint')} value={form.suspendPerPerson} onChange={set('suspendPerPerson')} />
+                <NumberField id={`pcs-cloud-snapshot-${pool.id}`} label={i18nT('kiroCrewServer.pools.cloud.snapshot_days')} hint={i18nT('kiroCrewServer.pools.cloud.snapshot_days_hint')} value={form.snapshotDays} onChange={set('snapshotDays')} />
               </div>
               {answer.data && (
                 <details className="text-[12px]" data-testid="pool-cloud-template-help">

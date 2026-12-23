@@ -21,9 +21,9 @@ Every ``install`` is ``install(app, ctx) -> None`` and may append middlewares,
 add routes, and hang startup or cleanup work on the app. The middleware list is
 frozen when the app starts.
 
-Response headers come from one place, :func:`content_security_policy` (and
-:func:`frame_ancestors` for which pages may frame the portal), set on every
-response unless a handler already chose its own.
+Response headers come from one place, :data:`CONTENT_SECURITY_POLICY`, set on every
+response unless a handler already chose its own. No other site may frame the
+portal (``frame-ancestors 'self'``).
 
 The access log names the method, the path without its query, the status and the
 time: a query can hold an authorization code or a one-time ticket.
@@ -126,26 +126,16 @@ def forwarded_client(
 # -- headers ---------------------------------------------------------------------------
 
 
-def frame_ancestors(config: ServerConfig) -> str:
-    """Which pages may frame the portal: the CSP ``frame-ancestors`` source list.
-
-    ``'self'`` plus each exact console origin in ``embed.allowed_origins``;
-    never a wildcard.
-    """
-    return " ".join(("'self'", *config.embed.allowed_origins))
-
-
-def content_security_policy(config: ServerConfig) -> str:
-    return (
-        f"default-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'self'; "
-        f"frame-ancestors {frame_ancestors(config)}"
-    )
+CONTENT_SECURITY_POLICY = (
+    "default-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'self'; "
+    "frame-ancestors 'self'"
+)
 
 
 async def _security_headers(request: web.Request, response: web.StreamResponse) -> None:
     config = context_of(request.app).config
     headers = response.headers
-    headers.setdefault("Content-Security-Policy", content_security_policy(config))
+    headers.setdefault("Content-Security-Policy", CONTENT_SECURITY_POLICY)
     headers.setdefault("X-Content-Type-Options", "nosniff")
     headers.setdefault("Referrer-Policy", "same-origin")
     headers.setdefault("Cross-Origin-Opener-Policy", "same-origin")

@@ -54,11 +54,18 @@ CLOUD_BODY: dict[str, Any] = {
         "max_lifetime_minutes": {"type": "integer"},
         "suspend_days": {
             "type": "integer",
-            "description": "Days an idle chat's sandbox stays suspended; 0 ends it instead.",
+            "description": "Days an idle chat's sandbox stays suspended; 0 suspends none.",
         },
         "suspend_per_person": {
             "type": "integer",
             "description": "Suspended sandboxes one person keeps; the oldest goes for another.",
+        },
+        "snapshot_days": {
+            "type": "integer",
+            "description": (
+                "Days an idle chat's encrypted snapshot is kept once its sandbox is gone;"
+                " 0 saves none."
+            ),
         },
         "enabled": {"type": "boolean"},
         "api_key": {
@@ -75,8 +82,8 @@ _CLOUD = {
             "type": ["object", "null"],
             "description": (
                 "{provider, template, api_url, sandbox_domain, connect_to, cpu_count, memory_mb,"
-                " max_lifetime_minutes, suspend_days, suspend_per_person, enabled, key_set,"
-                " key_hint, updated_at, status}"
+                " max_lifetime_minutes, suspend_days, suspend_per_person, snapshot_days, enabled,"
+                " key_set, key_hint, updated_at, status}"
             ),
         },
         "template_file": {"type": "string", "description": "The e2b.Dockerfile to build."},
@@ -137,7 +144,7 @@ async def get_cloud(request: web.Request) -> web.Response:
 
 
 async def set_cloud(request: web.Request) -> web.Response:
-    from kiro_crew.kirocrew_server.harness_profiles import box_of
+    from kiro_crew.kirocrew_server.harness_sign_ins import box_of
 
     ctx = ctx_of(request)
     actor = member_of(request)
@@ -226,7 +233,8 @@ ROUTES: list[Route] = [
         response=_CLOUD,
         description=(
             "Each sandbox serves one lease and is stopped when it ends. An idle chat's is"
-            " suspended for up to suspend_days first."
+            " suspended for up to suspend_days first, and its files are kept as a snapshot for"
+            " snapshot_days after that."
         ),
     ),
     Route(

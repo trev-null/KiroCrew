@@ -45,17 +45,24 @@ Serving = Callable[[str, str, str], None]
 #: ``keeps(session_key, server_id, lease_id)``: the chat's tools stay on this computer.
 Keeps = Callable[[str, str, str], Awaitable[bool]]
 
+#: ``rules(session_key)``: what a Kiro chat's agent may do (``contract.CREW_RULES``).
+Rules = Callable[[str], Awaitable[Optional[dict[str, Any]]]]
+
 _about: Optional[About] = None
 _serving: Optional[Serving] = None
 _keeps: Optional[Keeps] = None
+_rules: Optional[Rules] = None
 
 
 def install(
-    about_chat: Optional[About], on_serving: Optional[Serving], keeps: Optional[Keeps] = None
+    about_chat: Optional[About],
+    on_serving: Optional[Serving],
+    keeps: Optional[Keeps] = None,
+    rules: Optional[Rules] = None,
 ) -> None:
     """Let the dashboard answer for its chats and hear of the gateways that serve."""
-    global _about, _serving, _keeps
-    _about, _serving, _keeps = about_chat, on_serving, keeps
+    global _about, _serving, _keeps, _rules
+    _about, _serving, _keeps, _rules = about_chat, on_serving, keeps, rules
 
 
 async def tools_stay_here(session_key: str, server_id: str, lease_id: str) -> bool:
@@ -69,6 +76,15 @@ async def tools_stay_here(session_key: str, server_id: str, lease_id: str) -> bo
 def about(session_key: str) -> Optional[dict[str, str]]:
     """What the chat says about itself; ``None`` leaves its tools on this computer."""
     return _about(session_key) if _about is not None else None
+
+
+async def agent_rules(session_key: str) -> Optional[dict[str, Any]]:
+    """What the chat's agent may do; ``None`` keeps its asks waiting for the person."""
+    try:
+        return await _rules(session_key) if _rules is not None else None
+    except Exception:  # noqa: BLE001 -- the message is sent, and its asks wait
+        logger.warning("the rules of a runner chat's agent could not be read", exc_info=True)
+        return None
 
 
 def serving(session_key: str, server_id: str, lease_id: str) -> None:

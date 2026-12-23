@@ -50,7 +50,6 @@ def minimal(**over: Any) -> dict[str, Any]:
 def test_minimal_config_takes_its_defaults(tmp_path: Path) -> None:
     cfg = parse_config(minimal(), tmp_path)
     assert cfg.public_url == ISSUER
-    assert cfg.hosted_ui is True
     assert not cfg.auth.dev_login
 
 

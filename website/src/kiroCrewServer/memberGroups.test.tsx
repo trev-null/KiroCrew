@@ -16,7 +16,7 @@ const NOW = 1_800_000_000
 const INFO: ServerInfo = {
   api_version: 1, product_name: 'Acme Crews',
   public_url: 'https://crews.example.com', providers: [], dev_login: false, local_login: true,
-  setup_required: false, hosted_ui: true,
+  setup_required: false,
 }
 const ADA = { id: 'm1', email: 'ada@example.com', name: 'Ada Lovelace', role: 'admin', status: 'active', provider: 'local', groups: [], local_groups: [] }
 const BOB = { ...ADA, id: 'm2', name: 'Bob', email: 'bob@example.com', role: 'member', provider: 'okta', groups: ['eng'], local_groups: ['Design'] }
