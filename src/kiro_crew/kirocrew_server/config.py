@@ -243,7 +243,6 @@ class ServerConfig:
     tls_cert: str = ""
     tls_key: str = ""
     trusted_proxies: tuple[str, ...] = ()
-    hosted_ui: bool = True
     auth: AuthConfig = AuthConfig()
     connect: ConnectSettings = ConnectSettings()
     #: The decoded document this config was read from, for merging saved settings.
@@ -472,7 +471,6 @@ _TOP_KEYS = (
     "listen",
     "tls",
     "trusted_proxies",
-    "hosted_ui",
     "auth",
     "connect",
 )
@@ -519,7 +517,6 @@ def _parse(raw: object, home: Path) -> ServerConfig:
         tls_cert=tls_cert,
         tls_key=tls_key,
         trusted_proxies=_trusted_proxies(data),
-        hosted_ui=_bool(data, "hosted_ui", "config", True),
         auth=auth,
         connect=connect,
         source=copy.deepcopy(data),

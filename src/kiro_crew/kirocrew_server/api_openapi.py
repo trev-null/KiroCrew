@@ -162,7 +162,6 @@ SETTINGS_SECTION = _obj(
             {
                 "id": _STR,
                 "kind": {"type": "string", "enum": ["config", "records"]},
-                "component": _NULL_STR,
                 "secret_paths": {"type": "array", "items": _STR},
             },
             ("id", "kind"),
@@ -410,7 +409,6 @@ INFO = _obj(
         },
         "dev_login": _BOOL,
         "local_login": _BOOL,
-        "hosted_ui": _BOOL,
         "setup_required": {"type": "boolean", "description": "Absent from a connect answer."},
     },
     ("api_version", "product_name", "public_url", "providers"),

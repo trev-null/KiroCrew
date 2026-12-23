@@ -35,10 +35,8 @@ talks to this server. What the server does:
   turns are posted to the server for the others (section 4, "Shared folders").
   One chat shared on its own is a shared session, not a folder.
 * **Administration.** Members, runners, pools, metrics, the audit log, settings,
-  first boot and local accounts, through the JSON API and, with `hosted_ui` on,
-  the server's own portal. Off, it serves the same JSON API, sign-in and connect
-  pages with no portal page, for an organization that brings the pieces into
-  its own console.
+  first boot and local accounts, through the JSON API and the server's
+  own portal.
 
 Not in scope: billing, and any model credential of the server's own. Which
 account a chat runs on is the person's: their client's sign-in, or the harness
@@ -1331,9 +1329,8 @@ the operator's to close:
 
 ## 5. API
 
-The JSON API is the boundary the portal, a Kiro Crew client and any embedding
-console build on, under `/api/v1`, described at `/api/v1/openapi.json`. A
-browser authenticates with the session cookie `__Host-pcs_session` (and sends
+The JSON API is the boundary the portal and a Kiro Crew client build on, under
+`/api/v1`, described at `/api/v1/openapi.json`. A browser authenticates with the session cookie `__Host-pcs_session` (and sends
 `X-PCS-CSRF` on every write, the value `GET /api/v1/me` returns); a program
 authenticates with `Authorization: Bearer pcs_pat_...`, a member API token.
 The API keeps one set of shapes, pinned by `test_kirocrew_server_api.py`:
@@ -1369,7 +1366,7 @@ password sign-in the portal posts to; `/connect` the client approval page;
 
 | Route | Who | What |
 |---|---|---|
-| `GET /api/v1/info` | anyone | `{server}`: product name, sign-in providers, `hosted_ui` |
+| `GET /api/v1/info` | anyone | `{server}`: product name, sign-in providers |
 | `GET /api/v1/openapi.json` | anyone | the API description |
 | `GET/POST /api/v1/setup` | anyone, only before the first admin | first boot (section 8) |
 | `GET /api/v1/me` | member | the member, how they signed in, and the CSRF value |
@@ -1403,12 +1400,11 @@ member or add itself to `auth.admins` would turn one leaked token into a
 permanent way in, as a token that could mint tokens would.
 `test_every_admin_write_needs_a_browser_session` holds every such row to it.
 
-The portal (`kirocrew_server.portal`) is two things, both built only on this API.
-
-**The portal page** is the Kiro Crew web app itself: a second Vite entry,
+The portal (`kirocrew_server.portal`) is built only on this API. It is the Kiro Crew
+web app itself: a second Vite entry,
 `website/kirocrew-server.html` with its code in `website/src/kiroCrewServer/`, built
 by `npm run build` into `kiro_crew/static/dist/` beside the dashboard's
-`index.html` and sharing its hashed `/assets` chunks. With `hosted_ui` on, the
+`index.html` and sharing its hashed `/assets` chunks. The
 server answers every portal address (`portal.SPA_PATHS`: `/`, `/sign-in`,
 `/setup`, `/set-password`, `/keys`, `/admin/...`)
 with that page under its own
@@ -1419,7 +1415,7 @@ and overlay libraries, images from `'self'`, `data:` and `blob:`,
 and the icons come from the build, each resolved per request inside it, so `..`
 and a link out of the build answer 404; `/logo.png` is the packaged product
 logo. With no build on disk the page is a short plain notice saying to build
-the frontend; the API and the components work without it.
+the frontend; the API works without it.
 
 The page is the dashboard's own components, not a copy: the shell is the
 dashboard's rail (`RailBrandToggle`, its nav rows and card classes, the
@@ -1461,80 +1457,12 @@ writes has a sentence (`AuditPage.ACTION_KEYS`, pinned against the server's
 `audit` calls by `test_kirocrew_server_audit_labels.py`); only an action a newer
 server writes shows as recorded.
 
-**The components** are framework-free Web Components (ES modules, shadow DOM, no
-build step) under `portal/static/`. `/portal/<file>` serves them always, with
-`Access-Control-Allow-Origin: *` so a console on another origin can import
-`/portal/embed.js` and place single elements (`<kc-token-list>`,
-`<kc-admin-members>`, `<kc-admin-runners>`...), even with `hosted_ui` off. Files
-come from a manifest read at start, so no request path reaches the filesystem.
-Every string sits in `strings.js`, every color and size in a custom property
-(below), and every action fires a cancelable `kc-*` event a host can take over.
-
-**Theming the components.** Their public styling surface is the dashboard's
-own theme tokens ([theming-contract](../../../website/docs/theming-contract.md)),
-so a host page sets those tokens on an ancestor (or `:root`), and the elements
-look like the dashboard by default. Each token's default is the dashboard's
-stock Kiro palette (`kiro-light`, or `kiro-dark` under
-`prefers-color-scheme: dark`); `test_kirocrew_server_portal.py` pins every name
-to the theme pack allowlist and every default to those palettes.
-
-| Token | What it styles |
-|---|---|
-| `--bg` | the toast's text, and what a few tints mix toward |
-| `--card` | panels, dialogs, inputs, buttons |
-| `--bg-accent` | table heads, chips, code blocks, dialog footers, skeletons |
-| `--bg-hover` | hovered buttons, rows and menu items |
-| `--panel` | a sidebar surface (`--kc-sidebar`; no shipped element paints one yet) |
-| `--text` | body text |
-| `--text-strong` | headings, labels, emphasized cells; the toast's fill |
-| `--muted` | hints, secondary text, neutral status pills |
-| `--border` / `--border-strong` | dividers and panel edges / input and button edges |
-| `--accent` | primary buttons, focused inputs, links (mixed toward the text), the boot ring |
-| `--accent-fg` | text on an accent fill |
-| `--accent-hover` | a hovered primary button |
-| `--accent-subtle` | the focus halo, avatar and empty-state tiles |
-| `--ring` | the keyboard focus outline (unset: `--accent`) |
-| `--ok` / `--warn` / `--danger` / `--info` | status pills, banners and toasts |
-| `--danger-fg` | text on a danger fill |
-| `--shadow-sm` / `--shadow-md` / `--shadow-lg` | buttons and panels / cards and the sign-in and setup panels / dialogs, menus and toasts |
-| `--font-body` / `--mono` | the text face / code and IDs (not `setTheme` tokens) |
-
-Each also has a `--kc-*` name (`--kc-bg`, `--kc-surface` for
-`--card`, `--kc-surface-2` for `--bg-accent`, `--kc-surface-hover` for
-`--bg-hover`, `--kc-sidebar` for `--panel`, `--kc-fg` for `--text`,
-`--kc-fg-strong` for `--text-strong`, `--kc-muted`, `--kc-border`,
-`--kc-border-strong`, `--kc-accent`, `--kc-accent-fg`, `--kc-accent-hover`,
-`--kc-accent-subtle`, `--kc-focus` for `--ring`, `--kc-ok`, `--kc-warn`,
-`--kc-danger`, `--kc-danger-fg`, `--kc-info`, `--kc-shadow-sm`, `--kc-shadow`
-for `--shadow-md`, `--kc-shadow-lg`, `--kc-font` for `--font-body`,
-`--kc-font-mono` for `--mono`), and **a `--kc-*` name wins over the dashboard
-token it stands for**: it names only these elements, so a page can keep a generic
-`--bg` of its own and still give them another. What has no dashboard token stays
-`--kc-*` only: `--kc-accent-text`, `--kc-neutral`, `--kc-backdrop`, the radii,
-`--kc-space`, `--kc-font-size`, `--kc-content-width` and `--kc-sidebar-width`.
-The flip side of generic names is that a host page that already defines
-`--text` or `--border` for itself themes the elements with it; a `--kc-*` value
-overrides that.
-
 **The ghost mascot.** The portal page draws the dashboard's ghosts with the
 dashboard's own components: `GHOST_POSE_ICONS` in a `SwapCarousel` while a page
 loads, `LookingGhost` on the sign-in and setup screens with its eyes following
 the pointer, `OnboardingChapterShell`'s floating ghosts in their side panel,
 `FirstRunConfetti` on the setup card's welcome after the first administrator
-finishes setup, and `CrewAvatar` as each page header's ghost. The components carry the same art, copied byte for byte
-into `portal/static/assets/` (`ghost-poses/` from `website/src/assets/ghost-poses`,
-`avatar-poses/` from `avatarPoses`, `onboarding/` from `onboarding`), and
-`test_kirocrew_server_portal.py` fails when a copy drifts from its source; their
-motion is re-implemented without a framework:
-
-| Component | Dashboard source | Where it shows |
-|---|---|---|
-| `ghostAside`, `floatingGhost` (`ghost-elements.js`, `ghost-art.js`) | `OnboardingChapterShell` | the side panel of the sign-in and setup elements |
-| `kc-looking-ghost` | `LookingGhost` | the sign-in and setup mark; the eyes follow the pointer on a spring |
-| `kc-ghost-confetti` | `FirstRunConfetti` | exported for a console; no shipped element places one |
-| `kc-ghost-loader` | `SwapCarousel` | an element still loading |
-| `kc-crew-avatar` (`crew-avatar.js`) | `CrewAvatar`, `crewIconMotion.css` | exported for a console; no shipped element places one |
-| `emptyArt` | the dashboard's empty-state ghosts | empty lists and errors |
+finishes setup, and `CrewAvatar` as each page header's ghost.
 
 Under `prefers-reduced-motion: reduce` nothing moves, as on the dashboard.
 The ghosts are always drawn: the server has no setting that turns them off.
@@ -1627,7 +1555,7 @@ Response shapes the portal codes against (`kirocrew_server.api`, one route table
 that both registers the routes and generates `openapi.json`):
 
 * `GET /api/v1/info` → `{api_version, product_name, public_url,
-  providers:[{id,name}], dev_login, local_login, setup_required, hosted_ui}`.
+  providers:[{id,name}], dev_login, local_login, setup_required}`.
   `product_name` is always the stock name (`config.DEFAULT_PRODUCT_NAME`).
   SAML providers are listed like OIDC ones; the portal shows a button per
   provider, each starting at `/auth/login`. It is public, so it never carries
@@ -1694,8 +1622,8 @@ bootstrap key: which addresses may receive a code is decided before anyone
 signs in, and the portal shows it read-only.
 
 The pages are server-rendered and script-free, styled by one stylesheet at
-`/connect/style.css` with the dashboard's tokens and the Kiro ghost mark, so they work with `hosted_ui` off and on a
-phone. They are meant to move into the portal's own entry once it has one; the
+`/connect/style.css` with the dashboard's tokens and the Kiro ghost mark, so
+they work without the web app's build and on a phone. They are meant to move into the portal's own entry once it has one; the
 flow and its checks stay in `connect`.
 
 The Kiro Crew side is `kiro_crew.connected_servers` (client, vault store, flows)
@@ -1821,8 +1749,8 @@ person's computer, which may be this one.
 
 The server has no organization branding and no setting that lets another site
 frame its pages: every public-host response carries `frame-ancestors 'self'`.
-A `server.json` with a `branding` or `embed` section is refused as having an
-unknown key.
+The portal is always served. A `server.json` with a `branding`, `embed` or
+`hosted_ui` key is refused as having an unknown key.
 
 ### Assembly (`kirocrew_server.server`)
 
@@ -1943,9 +1871,9 @@ Tests: `test/test_kirocrew_server_*.py`.
 ### Where a setting lives (`kirocrew_server.settings`)
 
 `server.json` holds what the server needs before anyone can sign in, and only
-it: `public_url`, `listen`, `tls`, `trusted_proxies`, `hosted_ui`, `connect`
+it: `public_url`, `listen`, `tls`, `trusted_proxies`, `connect`
 and `auth.dev_login`. The portal shows `public_url`, `listen`,
-`tls`, `trusted_proxies`, `hosted_ui` and `connect` read-only
+`tls`, `trusted_proxies` and `connect` read-only
 (`api_settings.BOOTSTRAP_KEYS`).
 
 Everything else is a **section** an admin edits in the portal, kept in the
@@ -2086,8 +2014,7 @@ refused.
 `GET /api/v1/admin/settings` and one page per section, each in
 `website/src/kiroCrewServer/settings/` (`SignInSection`, `UsersSection`, and
 `SimpleSections` for the read-only server values), or a JSON
-editor for a section without its own page. The components keep an element per
-section (`kc-settings-sign-in`, `kc-settings-users`, `kc-settings-json`) for an embedding console. Sign-in shows each provider with
+editor for a section without its own page. Sign-in shows each provider with
 the addresses to register at the identity provider (the OIDC redirect URI; a
 SAML provider's ACS and SP metadata URLs), a provider dialog for every field of
 either type with a *Test* button, the auto-admin emails, the local sign-in
@@ -2108,7 +2035,7 @@ would read as a formula. The setup screen
 is `/setup`, the set-password page `/set-password`, and the sign-in screen shows
 a username and password form while `local_login` is on.
 
-*Keys* (`/keys`; the component `kc-token-list`) lists the person's API tokens:
+*Keys* (`/keys`) lists the person's API tokens:
 what their scripts and the desktop and mobile apps sign in to this server with,
 each with when it was last used, and *Revoke*.
 

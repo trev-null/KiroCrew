@@ -173,16 +173,6 @@ are deliberate: `--font-body` (feeding `--font-sans`) and `--mono` (feeding
 injects, so an installed pack's faces reach the app; they are the same host-fixed
 defaults called out above, not a theme-customizable per-color surface.
 
-**The Kiro Crew Server portal's web components are a consumer too.**
-`src/kiro_crew/kirocrew_server/portal/static/theme.css` reads a subset of these
-tokens by name (`--bg`, `--card`, `--text`, `--accent`…), with the `kiro-light`
-/ `kiro-dark` values as defaults, so a host page styles those framework-free
-elements with the same names. Renaming a role reaches
-that sheet too: `test_kirocrew_server_portal.py` fails when it reads a name this
-allowlist does not have, or when a default drifts from the Kiro palette
-([kirocrew-server](../../docs/system-specs/modules/kirocrew-server.md), "Theming
-the components").
-
 **The four status roles map symmetrically**, and that is load-bearing. Every
 `--color-background-{info,success,warning,danger}` gets the `-subtle` wash; every
 `--color-text-*` / `--color-border-*` / `--color-ring-*` gets the strong hue. That

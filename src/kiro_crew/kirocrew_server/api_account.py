@@ -73,7 +73,6 @@ def info_fields(config: ServerConfig) -> dict[str, Any]:
         "providers": [{"id": p.id, "name": p.name} for p in config.auth.providers],
         "dev_login": config.auth.dev_login,
         "local_login": config.auth.local_login,
-        "hosted_ui": config.hosted_ui,
     }
 
 
