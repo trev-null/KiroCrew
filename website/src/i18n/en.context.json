@@ -780,7 +780,6 @@
     "kiroCrewServer.machines.end": "Kiro Crew Server portal, Machines page: the accessible name of the button on one of the person's runner rows that ends that runner now, giving it back to the pool and dropping its disk. An imperative verb.",
     "kiroCrewServer.members.you": "Kiro Crew Server portal, Members page: a small badge on the row of the person who is signed in, marking that row as their own account. Second person singular pronoun, not a verb.",
     "kiroCrewServer.pools.cloud.off": "Badge beside a runner pool's cloud sandbox provider: it is set up but switched off, so it starts no sandboxes. An adjective, not a button.",
-    "kiroCrewServer.pools.cloud.provider_e2b": "Name of a cloud sandbox provider, shown as a card's heading. A product name; stays in English.",
     "kiroCrewServer.settings.field_id": "Kiro Crew Server portal, server settings dialogs: the label of the field holding a provider's, profile's or service account's short identifier (lower-case letters, digits, '-' and '_'). Abbreviation of identifier.",
     "lib.effort.low": "Reasoning-effort level in the chat model picker: the least thinking time, fastest answers. An adjective naming an amount of effort, not a volume or a priority.",
     "lib.effort.max": "Reasoning-effort level in the chat model picker: the highest setting the model offers. Short for \"maximum\" — the top of a scale, not a verb.",

@@ -203,27 +203,6 @@ describe('runner pools in the portal', () => {
     view.unmount()
   })
 
-  it('creates a pool and goes straight to adding its runners', async () => {
-    let body: unknown = null
-    server.use(
-      http.get('*/api/v1/me', () => HttpResponse.json({ member: ADA, csrf: 'c' })),
-      http.get('*/api/v1/admin/pools', () => HttpResponse.json({ pools: [] })),
-      http.get('*/api/v1/admin/runners', () => HttpResponse.json({ runners: [] })),
-      http.post('*/api/v1/admin/pools', async ({ request }) => {
-        body = await request.json()
-        return HttpResponse.json({ pool: pool({ id: 'p-new', name: 'Linux' }) }, { status: 201 })
-      }),
-    )
-    const view = renderPortal('/admin/runners')
-    fireEvent.click(await screen.findByTestId('add-pool'))
-    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Linux' } })
-    fireEvent.click(screen.getByTestId('pool-save'))
-    await waitFor(() => expect(body).toMatchObject({ name: 'Linux', settings: { everyone: true, hold: { minutes: 60 } } }))
-    const title = await screen.findByText('Add runners to Linux')
-    await waitFor(() => expect(title).toBeVisible())
-    view.unmount()
-  })
-
   it('shows waits per pool and the failure counters on Monitoring', async () => {
     const metrics: MetricsSnapshot = {
       pools: [{

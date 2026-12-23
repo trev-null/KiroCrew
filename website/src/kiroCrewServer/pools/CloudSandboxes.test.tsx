@@ -31,17 +31,17 @@ const SAVED: PoolCloud = {
 }
 
 function answer(cloud: PoolCloud | null): PoolCloudAnswer {
-  return { cloud, template_file: 'FROM ghcr.io/kirodotdev/kirocrew:stable\n', template_command: 'e2b template create kirocrew-runner' }
+  return { cloud }
 }
 
-function renderCloud() {
+function renderCloud(onEdit: () => void = () => {}) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return render(
     <QueryClientProvider client={client}>
       <Provider store={createTestStore()}>
         <ThemeProvider>
           <MemoryRouter>
-            <CloudSandboxes pool={POOL} />
+            <CloudSandboxes pool={POOL} onEdit={onEdit} />
           </MemoryRouter>
         </ThemeProvider>
       </Provider>
@@ -58,95 +58,46 @@ describe('a pool\'s cloud sandboxes', () => {
   })
   afterEach(() => { vi.useRealTimers() })
 
-  it('sets E2B up inline and sends the key once', async () => {
+  it('names the service, its key by its last characters, what runs and what is suspended', async () => {
+    server.use(http.get('*/api/v1/admin/pools/p-1/cloud', () => HttpResponse.json(answer({ ...SAVED, api_url: 'http://api.space.example.test:8080' }))))
+    const onEdit = vi.fn()
+    renderCloud(onEdit)
+    const summary = await screen.findByTestId('pool-cloud-summary')
+    expect(summary).toHaveTextContent('api.space.example.test:8080')
+    expect(summary).toHaveTextContent('Key …1234')
+    expect(summary).toHaveTextContent('2 suspended')
+    expect(screen.getByTestId('pool-cloud-stops')).toHaveTextContent('lease ended')
+    fireEvent.click(screen.getByTestId('pool-cloud-edit'))
+    expect(onEdit).toHaveBeenCalledOnce()
+  })
+
+  it('switches it off with every other setting as it was, and no key', async () => {
     let sent: Record<string, unknown> | null = null
+    const space: PoolCloud = { ...SAVED, api_url: 'http://api.space.example.test:8080', sandbox_domain: 'space.example.test:8090', connect_to: '127.0.0.1' }
     server.use(
-      http.get('*/api/v1/admin/pools/p-1/cloud', () => HttpResponse.json(answer(sent ? SAVED : null))),
+      http.get('*/api/v1/admin/pools/p-1/cloud', () => HttpResponse.json(answer(space))),
       http.put('*/api/v1/admin/pools/p-1/cloud', async ({ request }) => {
         sent = await request.json() as Record<string, unknown>
-        return HttpResponse.json(answer(SAVED))
+        return HttpResponse.json(answer({ ...space, enabled: false }))
       }),
     )
     renderCloud()
-    fireEvent.click(await screen.findByTestId('pool-cloud-setup'))
-    expect(screen.getByTestId('pool-cloud-save')).toBeDisabled()
-    fireEvent.change(screen.getByLabelText('Template'), { target: { value: 'kirocrew-runner' } })
-    fireEvent.change(screen.getByLabelText('API key'), { target: { value: 'e2b_secret_1234' } })
-    fireEvent.click(screen.getByTestId('pool-cloud-save'))
+    fireEvent.click(await screen.findByRole('switch', { name: 'Start sandboxes on demand' }))
     await waitFor(() => expect(sent).not.toBeNull())
-    expect(sent).toMatchObject({ provider: 'e2b', template: 'kirocrew-runner', api_key: 'e2b_secret_1234', enabled: true })
-    const summary = await screen.findByTestId('pool-cloud-summary')
-    expect(summary.textContent).toContain('Key …1234')
-    expect(summary.textContent).not.toContain('e2b_secret_1234')
-    expect(screen.getByTestId('pool-cloud-stops').textContent).toContain('lease ended')
+    const { key_set: _set, key_hint: _hint, updated_at: _at, status: _status, ...settings } = space
+    expect(sent).toEqual({ ...settings, enabled: false })
   })
 
-  it('keeps the saved key when an edit leaves it empty, and confirms a removal in place', async () => {
-    let sent: Record<string, unknown> | null = null
+  it('confirms a removal in place', async () => {
     let removed = false
     server.use(
       http.get('*/api/v1/admin/pools/p-1/cloud', () => HttpResponse.json(answer(removed ? null : SAVED))),
-      http.put('*/api/v1/admin/pools/p-1/cloud', async ({ request }) => {
-        sent = await request.json() as Record<string, unknown>
-        return HttpResponse.json(answer(SAVED))
-      }),
       http.delete('*/api/v1/admin/pools/p-1/cloud', () => { removed = true; return new HttpResponse(null, { status: 204 }) }),
     )
     renderCloud()
-    fireEvent.click(await screen.findByTestId('pool-cloud-edit'))
-    fireEvent.change(screen.getByLabelText('Template'), { target: { value: 'other' } })
-    fireEvent.click(screen.getByTestId('pool-cloud-save'))
-    await waitFor(() => expect(sent).not.toBeNull())
-    expect(sent).not.toHaveProperty('api_key')
-    expect(sent).toMatchObject({ template: 'other' })
-
     fireEvent.click(await screen.findByTestId('pool-cloud-remove'))
     fireEvent.click(screen.getByTestId('pool-cloud-remove-yes'))
     await waitFor(() => expect(removed).toBe(true))
-    expect(await screen.findByTestId('pool-cloud-setup')).toBeInTheDocument()
-  })
-
-  it('shows what is suspended, and sends how long idle chats are kept', async () => {
-    let sent: Record<string, unknown> | null = null
-    server.use(
-      http.get('*/api/v1/admin/pools/p-1/cloud', () => HttpResponse.json(answer(SAVED))),
-      http.put('*/api/v1/admin/pools/p-1/cloud', async ({ request }) => {
-        sent = await request.json() as Record<string, unknown>
-        return HttpResponse.json(answer(SAVED))
-      }),
-    )
-    renderCloud()
-    expect((await screen.findByTestId('pool-cloud-summary')).textContent).toContain('2 suspended')
-    fireEvent.click(screen.getByTestId('pool-cloud-edit'))
-    fireEvent.change(screen.getByLabelText('Keep idle chats (days)'), { target: { value: '0' } })
-    fireEvent.change(screen.getByLabelText('Kept chats per person'), { target: { value: '5' } })
-    expect(screen.getByLabelText('Then keep their files (days)')).toHaveValue(14)
-    fireEvent.change(screen.getByLabelText('Then keep their files (days)'), { target: { value: '30' } })
-    fireEvent.click(screen.getByTestId('pool-cloud-save'))
-    await waitFor(() => expect(sent).not.toBeNull())
-    expect(sent).toMatchObject({ suspend_days: 0, suspend_per_person: 5, snapshot_days: 30 })
-  })
-
-  it('sends a self-hosted service\'s domain and loopback pin', async () => {
-    let sent: Record<string, unknown> | null = null
-    server.use(
-      http.get('*/api/v1/admin/pools/p-1/cloud', () => HttpResponse.json(answer(SAVED))),
-      http.put('*/api/v1/admin/pools/p-1/cloud', async ({ request }) => {
-        sent = await request.json() as Record<string, unknown>
-        return HttpResponse.json(answer(SAVED))
-      }),
-    )
-    renderCloud()
-    fireEvent.click(await screen.findByTestId('pool-cloud-edit'))
-    fireEvent.change(screen.getByLabelText('API address'), { target: { value: 'http://api.local.e2b.test:28080' } })
-    fireEvent.change(screen.getByLabelText('Sandbox domain'), { target: { value: 'local.e2b.test:28090' } })
-    fireEvent.change(screen.getByLabelText('Connect to'), { target: { value: '127.0.0.1' } })
-    fireEvent.click(screen.getByTestId('pool-cloud-save'))
-    await waitFor(() => expect(sent).not.toBeNull())
-    expect(sent).toMatchObject({
-      api_url: 'http://api.local.e2b.test:28080',
-      sandbox_domain: 'local.e2b.test:28090',
-      connect_to: '127.0.0.1',
-    })
+    await waitFor(() => expect(screen.queryByTestId('pool-cloud-card')).toBeNull())
   })
 })
