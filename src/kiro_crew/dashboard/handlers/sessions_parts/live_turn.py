@@ -18,7 +18,6 @@ from aiohttp import web
 
 from kiro_crew import session_directive
 from kiro_crew.agent_sdk.mcp_problems import mcp_server_state
-from kiro_crew.connected_servers import hosted_sessions
 from kiro_crew.dashboard import directive_queue
 from kiro_crew.dashboard.body_numbers import body_int
 from kiro_crew.dashboard.deny_override import DENY_OVERRIDE_ACTIONS
@@ -481,6 +480,7 @@ async def api_session_directive(request: web.Request) -> web.Response:
             status=400,
         )
     kind, args = derived
+    from kiro_crew.connected_servers import hosted_sessions
     from kiro_crew.dashboard.chat_utils import dashboard_slot_key
 
     slot_name = dashboard_slot_key(session_key)
