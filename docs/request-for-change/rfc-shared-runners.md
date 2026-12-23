@@ -678,7 +678,7 @@ that a real harness picks up its own conversation.
 | Part | What has run | Not tested |
 | --- | --- | --- |
 | Chats on a runner, sharing and reconnecting | Real server, runners and two gateways driven through a browser, with a stand-in agent. The agent finished its turn while the client was gone |  |
-| Harnesses | Claude Code answered from a SPACE sandbox on a real account. Kiro finished a turn in a Docker lease with a stand-in provider | Kiro with a valid key. Any other harness on a real account |
+| Harnesses | Claude Code answered from a SPACE sandbox on a real account. Kiro finished a turn in a Docker lease with a stand-in provider | Kiro with a valid key. Any other harness on a real account. DeepSeek's permission requests in a container |
 | Isolation | Containers in real Docker, with a stand-in agent. Containers that run containers: one run in Docker |  |
 | Suspend, resume and copies | Real SPACE on Kubernetes, with a stand-in agent, including a server stop of 5 minutes | Hosted E2B. Restoring a paused sandbox from storage after the sandbox service restarts has automated tests only |
 | Snapshots | Real SPACE, with a stand-in agent: a chat whose sandbox was deleted came back in a new one with its files | Hosted E2B |
@@ -698,10 +698,10 @@ that a real harness picks up its own conversation.
 - CPU, memory, disk or network limits per lease.
 - Moving a chat's files when it switches to another runner.
 - Copying a sandbox while the person's computer is off.
-- Answering permission requests while the person's computer is off, for DeepSeek and any
-  harness other than Claude Code and Kiro (§5.6). A Kiro chat's are answered, except
-  those only that computer can decide, such as a tool with one of the person's own
-  hooks.
+- Answering permission requests while the person's computer is off, for any harness
+  other than Claude Code, Kiro and DeepSeek (§5.6). A Kiro or DeepSeek chat's are
+  answered, except those only that computer can decide, such as a tool with one of the
+  person's own hooks.
 - Reading or writing the person's memory from a runner chat while their computer is off.
 - Keeping an unread result longer than a read one (§2.3).
 - A time limit on shared transcripts.
