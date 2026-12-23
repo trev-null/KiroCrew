@@ -30,6 +30,7 @@ from typing import Any, Optional
 
 from aiohttp import web
 
+from kiro_crew.atomic_write import replace_with_retry
 from kiro_crew.kirocrew_server import ids
 from kiro_crew.kirocrew_server.api_common import error_response
 from kiro_crew.kirocrew_server.context import ServerContext
@@ -194,7 +195,7 @@ class SnapshotRunnerApi:
                         raise OverflowError
                     digest.update(chunk)
                     out.write(chunk)
-            os.replace(partial, final)
+            replace_with_retry(partial, final)
         except OverflowError:
             partial.unlink(missing_ok=True)
             return _error(413, "too_large", "The snapshot is larger than this server keeps.")

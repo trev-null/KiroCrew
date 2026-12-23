@@ -9,6 +9,7 @@ Spec: ``docs/system-specs/modules/kirocrew-server.md``, "Shared folders".
 
 from __future__ import annotations
 
+import shutil
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any, AsyncIterator
@@ -161,7 +162,7 @@ async def test_two_people_in_a_shared_chat_each_get_the_others_turns(
             lambda: tmp_path / signed.who / "session-choices.json",
         )
         (tmp_path / "ada").mkdir()
-        (tmp_path / "home" / "shares.json").rename(tmp_path / "ada" / "shares.json")
+        shutil.move(tmp_path / "home" / "shares.json", tmp_path / "ada" / "shares.json")
         link = shares.session_link(CHAT)
         assert link is not None
         folder, session = link["folder"], link["session"]

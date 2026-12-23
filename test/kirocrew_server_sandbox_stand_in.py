@@ -251,7 +251,7 @@ async def _serve(folder: Path, ready: Path) -> None:
         asyncio.get_running_loop().add_signal_handler(signum, ended.set)
     part = ready.with_suffix(".part")
     part.write_text(f"127.0.0.1:{port}", encoding="utf-8")
-    part.replace(ready)
+    part.replace(ready)  # rename-ok: runs on Linux only
     try:
         await ended.wait()
     finally:
