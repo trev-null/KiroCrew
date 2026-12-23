@@ -26,7 +26,7 @@ from typing import Any, Optional
 from aiohttp import web
 
 from kiro_crew.dashboard.handlers._shared import read_bounded_json
-from kiro_crew.dashboard.handlers.connected_server_harness_profile import _signed_in
+from kiro_crew.dashboard.handlers.connected_server_harness_sign_ins import _signed_in
 from kiro_crew.dashboard.handlers.connected_servers import _body, _error, _ok, _refused
 
 _SECRET_ID_RE = re.compile(r"s-[a-z2-7]{1,64}")

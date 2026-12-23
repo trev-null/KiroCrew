@@ -298,7 +298,7 @@ class AgentAuthDeclaration:
     #: environment it is spawned with, each one the harness itself reads as its
     #: model credential. Declared here, beside the sign-ins, so a Kiro Crew
     #: Server suggests which sign-ins a member keeps for chats on its runner
-    #: pools (``kirocrew_server.harness_profiles``) from the harness rather than from
+    #: pools (``kirocrew_server.harness_sign_ins``) from the harness rather than from
     #: a list of its own.
     server_credential_env: Tuple[str, ...] = ()
 

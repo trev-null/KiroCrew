@@ -28,7 +28,7 @@ from kiro_crew.config.sections_connected_servers import (
 )
 from kiro_crew.connected_servers import store
 from kiro_crew.connected_servers.flows import FLOW_TTL_SECONDS, Flows
-from kiro_crew.dashboard.handlers import connected_server_harness_profile as harness_profile_routes
+from kiro_crew.dashboard.handlers import connected_server_harness_sign_ins as harness_sign_in_routes
 from kiro_crew.dashboard.handlers import connected_servers as ps
 from kiro_crew.kirocrew_server.config import DEFAULT_PRODUCT_NAME
 from kiro_crew.kirocrew_server.context import ServerContext
@@ -115,7 +115,7 @@ async def env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[
         )
         app.router.add_get("/api/connected-servers/callback", ps.api_connected_servers_callback)
         app.router.add_delete("/api/connected-servers/{server_id}", ps.api_connected_server_delete)
-        harness_profile_routes.install(app)
+        harness_sign_in_routes.install(app)
         gateway = TestClient(TestServer(app))
         await gateway.start_server()
         state = Env(ctx, server, gateway)
@@ -374,9 +374,9 @@ async def test_each_route_audits_under_its_route_access_label(env: Env) -> None:
         ("POST", "/api/connected-servers/connect/finish"),
         ("GET", "/api/connected-servers/connect/status"),
         ("DELETE", f"/api/connected-servers/{sid}"),
-        ("GET", f"/api/connected-servers/{sid}/harness-profile"),
-        ("PUT", f"/api/connected-servers/{sid}/harness-profile/claude"),
-        ("DELETE", f"/api/connected-servers/{sid}/harness-profile/claude"),
+        ("GET", f"/api/connected-servers/{sid}/harness-sign-ins"),
+        ("PUT", f"/api/connected-servers/{sid}/harness-sign-ins/claude"),
+        ("DELETE", f"/api/connected-servers/{sid}/harness-sign-ins/claude"),
         ("GET", f"/api/connected-servers/{sid}/pools"),
     ]:
         assert (await env.call(method, path, {}))[0] == 403
@@ -459,10 +459,10 @@ def test_a_spent_flow_reads_pending_until_it_settles() -> None:
 async def test_a_harness_sign_in_is_sent_from_this_computer_and_read_back_by_name(
     env: Env, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from kiro_crew.kirocrew_server import harness_profiles
+    from kiro_crew.kirocrew_server import harness_sign_ins
 
     server = await env.connect()
-    base = f"/api/connected-servers/{server['id']}/harness-profile"
+    base = f"/api/connected-servers/{server['id']}/harness-sign-ins"
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
     monkeypatch.delenv("CLAUDE_CODE_OAUTH_TOKEN", raising=False)
     status, body = await env.call("GET", base)
@@ -479,7 +479,7 @@ async def test_a_harness_sign_in_is_sent_from_this_computer_and_read_back_by_nam
     assert status == 200, body
     assert "sk-from-this-computer" not in json.dumps(body)
     ada = env.ctx.store.members_by_email("ada@corp.example")[0]
-    assert harness_profiles.env_for(env.ctx, ada.id, "claude") == {
+    assert harness_sign_ins.env_for(env.ctx, ada.id, "claude") == {
         "ANTHROPIC_API_KEY": "sk-from-this-computer"
     }
     status, body = await env.call("GET", base)
@@ -493,7 +493,7 @@ async def test_a_harness_sign_in_is_sent_from_this_computer_and_read_back_by_nam
     assert status == 400 and "LD_PRELOAD" in body["error"]
     status, body = await env.call("DELETE", base + "/claude")
     assert status == 200 and body == {"removed": True}
-    assert harness_profiles.env_for(env.ctx, ada.id, "claude") is None
+    assert harness_sign_ins.env_for(env.ctx, ada.id, "claude") is None
 
 
 @pytest.mark.asyncio

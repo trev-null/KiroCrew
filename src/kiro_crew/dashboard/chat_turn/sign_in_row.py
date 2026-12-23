@@ -13,7 +13,7 @@ the sign-in inline, read from the chat rather than from the error:
 * ``server`` and ``serverName``: set when the chat runs on a connected Kiro
   Crew Server's runner (a pool or a shared folder). There the harness runs
   on the sign-in this computer shared with that server
-  (``connected_servers.harness_profile``), if any, so the fix is to sign in here and
+  (``connected_servers.harness_sign_ins``), if any, so the fix is to sign in here and
   share it with the server, whatever the harness: the row takes the
   ``sign_in_required`` kind, never the Kiro sign-in card or kiro-cli's commands,
   which would fix this computer's own sign-in and not the server's. Its prose

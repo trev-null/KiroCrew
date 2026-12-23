@@ -202,7 +202,7 @@ export type {
   RelayViewerAccount,
   ConnectedServer,
   ConnectedServerInfo,
-  ConnectedServerHarnessProfile,
+  ConnectedServerHarnessSignInList,
   ConnectedServerDesktopRunner,
   ConnectedServerIdle,
   HarnessRemoteLogin,

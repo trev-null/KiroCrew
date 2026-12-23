@@ -126,7 +126,7 @@ async def _lease(w: World) -> tuple[dict[str, Any], dict[str, Any]]:
 
 async def _share_sign_in(w: World, harness: str, env: dict[str, str]) -> None:
     status, body, _ = await w.ada.request(
-        "PUT", f"/api/v1/me/harness-profile/{harness}", json_body={"env": env}
+        "PUT", f"/api/v1/me/harness-sign-ins/{harness}", json_body={"env": env}
     )
     assert status == 200, body
 
@@ -291,7 +291,9 @@ async def test_a_runner_too_old_for_this_never_gets_the_credential(tmp_path: Pat
 async def test_a_request_waits_for_a_server_that_restarts(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(session_sign_ins, "_RETRY_SECONDS", 0.01)  # flake-ok: how soon it asks again; no bound
+    monkeypatch.setattr(
+        session_sign_ins, "_RETRY_SECONDS", 0.01
+    )  # flake-ok: how soon it asks again; no bound
     with socket.socket() as probe:
         probe.bind(("127.0.0.1", 0))
         port = probe.getsockname()[1]
@@ -394,7 +396,7 @@ async def test_a_grant_is_of_no_use_but_for_its_own_chat(
         assert len(there.got) == 1
 
         # A sign-in taken off the server stops the agent that runs on it.
-        status, _body, _ = await w.ada.request("DELETE", "/api/v1/me/harness-profile/claude")
+        status, _body, _ = await w.ada.request("DELETE", "/api/v1/me/harness-sign-ins/claude")
         assert status == 204
         assert (await ask("claude/v1/messages", good))[0] == 401
         assert len(there.got) == 1

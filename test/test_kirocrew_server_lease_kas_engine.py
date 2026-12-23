@@ -13,7 +13,7 @@ import pytest
 from kirocrew_server_pool_helpers import world
 
 from kiro_crew.acp import kas_bundle, kas_engine_install, kas_key_preload
-from kiro_crew.kirocrew_server import harness_profiles
+from kiro_crew.kirocrew_server import harness_sign_ins
 from kiro_crew.kirocrew_server.sandboxes import lease_kas_engine
 from kiro_crew.kirocrew_server.sandboxes.base import SandboxError
 from kiro_crew.kirocrew_server.sandboxes.runner_lease_shell import LeaseShell
@@ -86,17 +86,17 @@ async def test_the_engines_token_request_never_reaches_a_client(tmp_path: Path) 
 
 @pytest.mark.asyncio
 async def test_a_kiro_sign_in_is_kept_under_the_engine_a_chat_runs(tmp_path: Path) -> None:
-    suggested = harness_profiles.suggested()
+    suggested = harness_sign_ins.suggested()
     assert "kiro" not in suggested
     assert suggested["kas"] == ["KIRO_API_KEY"]
     async with world(tmp_path) as w:
         status, body, _ = await w.ada.request(
-            "PUT", "/api/v1/me/harness-profile/kas", json_body={"env": {"KIRO_API_KEY": "key"}}
+            "PUT", "/api/v1/me/harness-sign-ins/kas", json_body={"env": {"KIRO_API_KEY": "key"}}
         )
         assert status == 200, body
         ada = w.ctx.store.members_by_email("ada@corp.example")[0]
-        assert harness_profiles.env_for(w.ctx, ada.id, "kas") == {"KIRO_API_KEY": "key"}
-        assert harness_profiles.env_for(w.ctx, ada.id, "claude") is None
+        assert harness_sign_ins.env_for(w.ctx, ada.id, "kas") == {"KIRO_API_KEY": "key"}
+        assert harness_sign_ins.env_for(w.ctx, ada.id, "claude") is None
 
 
 def test_the_start_command_becomes_the_engine_or_says_why_not(

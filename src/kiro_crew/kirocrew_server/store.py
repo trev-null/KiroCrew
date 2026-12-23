@@ -73,9 +73,9 @@ from kiro_crew.kirocrew_server.store_folders import (
     FOLDERS_SCHEMA,
     FolderRecords,
 )
-from kiro_crew.kirocrew_server.store_harness_profiles import (
-    HARNESS_PROFILES_SCHEMA,
-    HarnessProfileRecords,
+from kiro_crew.kirocrew_server.store_harness_sign_ins import (
+    HARNESS_SIGN_INS_SCHEMA,
+    HarnessSignInRecords,
 )
 from kiro_crew.kirocrew_server.store_member_groups import (
     MEMBER_GROUPS_SCHEMA,
@@ -198,7 +198,7 @@ MIGRATIONS: tuple[str, ...] = (
     + ACCOUNTS_SCHEMA
     + MEMBER_GROUPS_SCHEMA
     + MEMBER_SECRETS_SCHEMA
-    + HARNESS_PROFILES_SCHEMA
+    + HARNESS_SIGN_INS_SCHEMA
     + RUNNERS_SCHEMA
     + POOLS_SCHEMA
     + METRICS_SCHEMA
@@ -378,7 +378,7 @@ def _member(row: sqlite3.Row) -> Member:
 class Store(
     SettingsRecords,
     AccountRecords,
-    HarnessProfileRecords,
+    HarnessSignInRecords,
     DisabledMemberRecords,
     FolderRecords,
     FolderEntryRecords,
