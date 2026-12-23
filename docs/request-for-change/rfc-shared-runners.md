@@ -3,7 +3,7 @@ title: Shared runners -- run a chat's agent on compute an organization shares, t
 status: draft
 author: kyonz
 created: 2026-12-22
-last-audited: 2026-12-22
+last-audited: 2026-12-23
 audited-at: f2ead43aac
 doc-pr: null
 implementation-prs: []
@@ -18,7 +18,7 @@ superseded-by: []
 > upstream main. A complete reference implementation is on a fork
 > (`trev-null/KiroCrew`), and §5 to §8 describe that code as read at the fork's
 > `f2ead43aac`. Statements about what Kiro Crew does today were read at upstream's
-> `f79206f31b`. §9 lists what has run for real, what has run only against
+> `46308db5ff`. §9 lists what has run for real, what has run only against
 > stand-ins, and what is not built.
 >
 > The design was written up after it was built. Accepting this document does not
@@ -64,7 +64,7 @@ Seven decisions:
 
 ## 2. Motivation
 
-### 2.1 Current state (verified at `f79206f31b`)
+### 2.1 Current state (verified at `46308db5ff`)
 
 **Session Environments** (`docs/system-specs/modules/providers.md`, a developer
 feature preview) offers four kinds of remote machine:
@@ -90,9 +90,19 @@ feature preview) offers four kinds of remote machine:
 - **The tool fence needs KAS.** Only KAS takes its tool allowlist over the wire, so
   `check_remote_workspace_supported` refuses every other backend.
 
+**A connected computer** is behind a preview of its own, off by default, and Linux only.
+It dials out to the gateway, which is usually a remote crew.
+
+**Kiro Cloud Sessions** ran a whole chat, agent included, in a Kiro cloud sandbox. It
+was the one session environment that did, and it has been removed (`providers.md`, "Kiro
+Cloud Sessions (removed)").
+
 **Remote crews** (`instances.md`) do keep agents running with the laptop closed,
-because the whole gateway is on the other machine. Connecting to one gives that
-machine's agents, memory and settings. It is a second Crew, with one owner.
+because the whole gateway is on the other machine. That machine can be one the person
+reaches over SSH, an EC2 instance that `kirocrew cloud launch` creates, a Fargate task, a
+Lambda MicroVM or, behind a preview, a Kiro managed environment. Switching to a remote
+crew gives that machine's agents, memory and settings. It is a second Crew, with its own
+owner.
 
 **Shared Crew** (`shared-crew.md`) lets several people into one Crew. Every turn
 runs on the host that owns it. [rfc-per-person-execution](rfc-per-person-execution.md)
@@ -105,9 +115,9 @@ changes whose account a turn runs as, not which machine it runs on.
 | A turn ends with its gateway | A long task on a Sprite stops when the laptop sleeps, although the sprite is still there. Avoiding it means moving the whole Crew to an always-on machine. |
 | Existing machines cannot be lent out | The VM providers create a machine per session, Coder creates a workspace per session, and a connected computer serves the gateway it is enrolled with. A team with a few large machines, a Mac or a scaling group has no provider that lends slots on them to everyone's gateways. |
 | No limits or record across people | Each gateway sees only its own sessions, and a provider's quota knows nothing about chats. Nothing in Kiro Crew queues work fairly between people, caps what one person may hold, or shows what runs where. |
-| One environment per chat | A Linux chat that needs one macOS build has nowhere to run that step. |
-| No copies | Several sessions that need the same prepared workspace each prepare it again. |
-| Remote work cannot be handed over | A colleague cannot continue a chat, with its files, from their own Crew. |
+| One environment per chat | A Linux chat cannot run one macOS build elsewhere and carry on. With remote dispatch turned on it can open a session on a connected crew, which is another whole Crew with its own files. |
+| A prepared workspace cannot be copied | A boxd profile can start from a saved snapshot and Coder has templates, but both are prepared in advance. A chat cannot open several sessions in copies of its own workspace as it is now. |
+| Remote work cannot be handed over with its files | *Send a copy to* and export move a conversation to another Crew, without its project files. People can work on the same files only inside one Shared Crew. |
 
 ### 2.3 What makes this hard
 
@@ -187,7 +197,9 @@ cannot serve both cases, because a runner slot is expensive and a stopped disk i
 cheap.
 
 **Decision.** Three stages: release the slot when idle, keep the files for a while,
-then delete them. Administrators set each limit. A person can only shorten the first.
+then delete them. Administrators set each limit. A person can shorten the first and ask
+for a longer second, up to the pool's limit. The client has no control for the longer
+hold yet; the server's API takes it.
 
 | Data | Where | Kept by default |
 |---|---|---|
@@ -197,6 +209,7 @@ then delete them. Administrators set each limit. A person can only shorten the f
 | Files after the hold, cloud sandbox pool | Paused sandbox, then an encrypted snapshot on the server | 3 days paused, for at most 3 chats per person per pool, then 14 days as a snapshot |
 | Conversation of a private runner chat | Lease folder, and the person's computer once it has received it | As the files above; on the computer, as any chat |
 | Shared conversation | Server | The newest 2,000 entries, until sharing stops. No time limit |
+| Commands an agent ran with `runner_run` | Server: each command and the last 64 KiB of its output | The newest 50 for each lease. **No time limit**, also after the lease ends |
 | Sign-ins and secrets | Server, sealed | Until the person deletes them, or 7 days after they are disabled |
 | Audit | Server | 400 days |
 
@@ -205,7 +218,8 @@ runner pool with the defaults, an agent that finishes at midnight has its lease 
 about 90 minutes later. If the person's computer was off, that deletes both the files
 and the reply before they saw either. The chat's next lease starts with an empty
 folder and does not say so. An administrator can avoid it by turning on snapshots or
-setting longer holds. The default is open question 7.
+setting longer holds. The default is open question 7. The output of borrowed commands is
+never deleted once its lease has ended, which needs a limit before release.
 
 #### Sharing sessions
 
@@ -242,7 +256,8 @@ not take back what they have already received.
    except in a folder they chose to share (§2.3).
 6. Runners and gateways only dial out. No inbound port opens on either.
 7. The server has no model credential of its own.
-8. A gateway that connects no server behaves exactly as it does today.
+8. A gateway that connects no server runs none of the client, and its commands, settings
+   and providers keep their meaning. §7 lists the small changes it does get.
 
 ## 4. Non-goals
 
@@ -324,8 +339,9 @@ between two WebSockets. It runs no agent and hosts no Crew. The server's code is
   (`setup.py`).
 - **Connecting a client.** Authorization code with PKCE, `S256` only (`connect.py`).
   The person approves on the server's page, and the gateway stores the member token
-  in its vault. `config.json` holds only the server's id, address and name. A gateway
-  on another machine uses a pasted one-time code.
+  in its vault. `config.json` holds the server's id, address and name, and the person's
+  idle time and desktop switch for it, never a token. A gateway on another machine uses a
+  pasted one-time code.
 - **Administration.** A JSON API, and a web portal that `hosted_ui: false` removes.
 
 ### 5.3 Runners, pools and groups
@@ -357,11 +373,11 @@ design:
 | `cleanup` | Purge the lease's leftovers; retire the runner in a scaled pool | both on |
 | `snapshots` | Save the folder when an idle lease would otherwise end, and for how long. Cloud sandbox pools have their own setting (§5.9) | off, 14 days |
 
-**Compute groups** are what people see. A group names some pools, or all of them, and
+**Compute groups** are what people pick. A group names some pools, or all of them, and
 who may use it. It can be split by kind, so one group offers *Any OS*, *Linux* and
 *macOS*. A lease asked for by group goes to the kind with the most free slots
 (`plan_balanced` in `pools/placement.py`), which keeps a single Mac free for work that
-needs one. People never see pool names.
+needs one. People never pick a pool, but a chat shows the pool and runner it is on.
 
 ### 5.4 Leases
 
@@ -372,8 +388,9 @@ Every use of a runner is a lease (`pools/leases.py`):
 
 ```
  waiting ─> starting ─> active <─> held ─┬─> ended
-                          ^              └─> saving ─> parked ─┐
-                          └────────── resumed ─────────────────┘
+    ^           ^                        └─> saving ─> parked
+    │           └── same cloud sandbox ─────────────────┤
+    └────────────── from a snapshot ────────────────────┘
  (any live state can end as failed, with a reason)
 ```
 
@@ -407,8 +424,8 @@ backup, not against the server's operator.
 
 | Type | What a lease runs in | Allowed when |
 |---|---|---|
-| `container` | A container of the pool's lease image, with only the lease folder mounted (and the chat's secrets, read-only), all capabilities dropped and no new privileges | The runner has a container engine |
-| `container_nested` | The same with its own container engine, through Sysbox, rootless Podman, or privileged mode if the operator names it | The operator offers it |
+| `container` | A container of the image the runner was started with (`--lease-image`), with only the lease folder mounted (and the chat's secrets, read-only), all capabilities dropped and no new privileges | The runner has a container engine |
+| `container_nested` | A container that can run containers, through Sysbox, rootless Podman, or privileged mode if the operator names it. It is weaker than `container` (below) | The operator offers it |
 | `process` | The runner's own user, with a scrubbed environment | The runner serves one lease (`--ephemeral`), is the person's own desktop, or the operator passes `--unisolated-leases` |
 
 **Known limitations.**
@@ -417,6 +434,8 @@ backup, not against the server's operator.
   are the operator's to block, and the spec gives the commands.
 - Lease containers get no CPU, memory or disk limit. Slots are a count, so one heavy
   lease can slow its neighbours.
+- `container_nested` keeps its capabilities and may gain new privileges. Sysbox maps root to an unprivileged host user. Rootless Podman turns off seccomp, AppArmor and the masking
+  of `/proc`. Privileged mode separates nothing from the host.
 - The runner image runs with `--privileged` to nest an engine, or uses the host's
   engine socket. Either makes the runner host itself trusted.
 
@@ -441,11 +460,13 @@ the lease and speaks ACP to it. The server splices the two WebSockets.
   own memory. A message sent from the person's computer is still built there, so
   whatever their Crew adds to a prompt goes to the runner with it.
 - **Approvals.** The harness's permission requests go to the person's chat while it is
-  connected. Otherwise the lease's gateway decides under the person's own
+  connected. Otherwise, for a harness that can take up a turn it did not start (Claude
+  Code today), the lease's gateway decides under the person's own
   `security_policy.json`, `admission_policy.json`, denied commands and profiles,
   copied in when it starts (`POLICY_FILES` in `connected_servers/lease_gateway.py`).
   It does not start if one of them cannot be read. The chat's Trust carries over. A
-  gateway-wide YOLO does not.
+  gateway-wide YOLO does not. For other harnesses, and in a shared folder, the request
+  waits until the person returns.
 - **Sandbox.** The lease's gateway sets `agent.sandbox_allow_unsandboxed_exec`,
   because the lease is its boundary and a container has no nested sandbox. A policy
   that requires a sandbox still refuses.
@@ -507,7 +528,8 @@ not accept that shares nothing, and cannot use a harness that needs a sign-in th
 Two MCP tools serve a chat that runs anywhere, including on the person's computer.
 `runner_targets` lists what may be borrowed. `runner_run` sends named files, runs one
 command and brings named paths back. The borrowed lease is kept for the chat's next
-call and ended when that chat finishes. A borrowed runner gets no sign-in, no member
+call. It ends when its idle time and hold run out, or at once when the sub-agent or the
+runner chat that borrowed it ends. A borrowed runner gets no sign-in, no member
 secret and no member token. Both tools are stateless: a long wait returns a value the
 next call passes back.
 
@@ -533,7 +555,8 @@ E2B, which is that there is nothing to deploy.
 **Suspend and resume** (`pools/suspend.py`). When an idle chat's hold ends, its sandbox
 is paused rather than deleted. The runner first stops the agents and takes back their
 sign-ins and secrets, so the provider does not store them on disk. The runner's own
-token remains in the paused memory and is revoked with the sandbox. The next message
+token remains in the paused memory and is revoked with the sandbox. Freed memory is not
+wiped, so traces of what the runner handled may be there too. The next message
 brings the same sandbox back, for the same lease only, and restarts the agents with the
 sign-ins the server holds then. Files and the conversation survive. Processes do not.
 The default is 3 days and 3 chats per person per pool; 0 days turns it off.
@@ -583,7 +606,8 @@ can continue its chats there.
 - A shared folder's lease never gets the members' secrets or a gateway of its own, since
   either would act for several people at once. Its tools run on the computer of the
   person whose turn it is.
-- Removing someone takes effect on their next frame. Incognito and temporary chats are
+- Changing the share shuts a person out at once and ends the turn they are waiting on.
+  Losing access through a group takes effect on their next frame. Incognito and temporary chats are
   never shared.
 
 ## 6. What changes in core Kiro Crew
@@ -595,14 +619,19 @@ can continue its chats there.
 | `coder/session_launch.py`, `acp/remote_engine.py` | Two providers, `connected_server_pool` and `connected_server_folder`, and the pipe that replaces a local harness | A chat is placed on one |
 | `dashboard/handlers/runner_host.py` | Lets a session host hand a conversation to the gateway in its lease | Internal secret only |
 | MCP | `runner_targets`, `runner_run`, `server_secrets`; `fork_sandbox` on `session_create` | Session Environments on; `fork_sandbox` needs a cloud sandbox |
+| MCP inside a lease | `computer_tools_list` and `computer_tool_call`, which reach the tools on the person's computer | Only in a lease's gateway |
+| `instances/` | A lease's gateway is listed as a remote crew, reached through the server (`runner_tunnel.py`) | A chat runs on a runner |
+| Sub-agent admission | A sub-agent that needs more memory than the machine has is refused at once, not queued | **Always** |
+| Harness sign-in | A failed sign-in names the harness and offers to sign in from the chat (`sign_in_row.py`, `/api/harness-keys`, `/api/harness-remote-login`) | **Always** |
 | Website | The provider's settings, the run-location picker, sharing, and a separate portal entry | A server is connected; the portal ships apart |
 
-The whole client is behind Session Environments' existing switches: the
-`KIROCREW_DEV_MODE` developer flag and its Feature Preview. An LTS build ignores that
-flag, so it cannot reach any of it.
+Smaller edits are in `acp/kas_endpoints.py`, `crew_log/resolve.py` and the CLI. The
+client is behind Session Environments' existing switches: the `KIROCREW_DEV_MODE`
+developer flag and its Feature Preview. An LTS build ignores that flag, so it cannot
+reach any of it.
 
-**Size.** The server and client packages are about 40,000 lines of Python with about
-19,000 lines of tests, and the portal is about 9,000 lines of TypeScript. That is a
+**Size.** The server and client packages are about 41,000 lines of Python with about
+23,000 lines of tests, and the portal is about 9,000 lines of TypeScript, tests included. That is a
 large addition for one feature, and it is the reason for open question 1.
 
 ### 6.1 Relation to other RFCs
@@ -612,12 +641,17 @@ large addition for one feature, and it is the reason for open question 1.
 | [rfc-per-person-execution](rfc-per-person-execution.md) | Separates people on one shared host by OS account. This RFC separates them by lease across many hosts. Neither depends on the other. |
 | [rfc-hybrid-remote-execution](rfc-hybrid-remote-execution.md) | Asks how work leaves a local session and who owns memory then. This RFC follows its recommendations: placement is explicit, the remote side has its own memory, and nothing falls back to local silently. |
 | [rfc-conductor-remote-dispatch](rfc-conductor-remote-dispatch.md) | Sends workers to a connected crew, which is a whole Crew with its own owner. A runner has none. |
+| [rfc-remote-instance-on-fargate](rfc-remote-instance-on-fargate.md), [rfc-remote-instance-on-microvm](rfc-remote-instance-on-microvm.md) | Host one person's whole Crew in the cloud. A runner hosts a chat's agent and no Crew. |
+| `rfc-harness-profiles` (upstream, accepted 2026-12-22) | Uses "harness profile" for a second sign-in of a harness on one machine. The reference code uses the same name for a member's shared sign-ins (`harness_profiles.py`) and has to be renamed. |
 | [rfc-kiro-crew-drops-kiro-cli](rfc-kiro-crew-drops-kiro-cli.md) | Removes the Kiro CLI. A runner starts Kiro on Kiro Crew's own pinned engine (`sandboxes/lease_kas_engine.py`): the one in the lease's image, or the runner's own, downloaded if missing. |
 
 ## 7. Backward compatibility
 
-Additive. No existing command, route, config key or provider changes meaning, and a
-gateway with no connected server runs none of the client.
+Additive. No existing command, config key or provider changes meaning, and a gateway with
+no connected server runs none of the client. Two changes reach every gateway, with or
+without a server (§6): a sub-agent that can never fit in the machine's memory is refused
+instead of waiting, and a failed agent sign-in can be repaired from the chat, with a wider
+match for Claude Code's signed-out message. Either can be split out and reviewed alone.
 
 A server and its clients can be different versions, so the session channel and the lease
 API become a contract from the first release that ships them. Runners and lease images are
@@ -630,7 +664,7 @@ The boundaries this design adds, and what each party is trusted with:
 
 | Party | Can | Cannot |
 |---|---|---|
-| Server operator | Read shared transcripts and the traffic of runner chats, model requests included; use members' sealed sign-ins and secrets, since the server holds the key; run work on connected desktops | Reach a person's own Crew or memory, except what an agent can reach on a connected desktop |
+| Server operator | Read shared transcripts, snapshots, borrowed commands with their output, and the traffic of runner chats, model requests included; use members' sealed sign-ins and secrets, since the server holds the key; run work on connected desktops | Reach a person's own Crew or memory, except what an agent can reach on a connected desktop |
 | Runner host | See everything in the leases it runs, with any sign-in or secret sent there; spend an account through a grant while it is valid | See other runners' leases, or act as a member |
 | Member | Use what their groups allow | Open another member's lease |
 | Agent in a lease | Read its workspace and the secrets given to it, and a sign-in only where the harness needs it as environment (§5.7) | From a container: reach the member token or another lease. A `process` lease has only the runner's OS user as its boundary |
@@ -648,14 +682,16 @@ provider keys and snapshot keys are sealed with AES-256-GCM (`secret_box.py`) un
 kept beside the database.
 
 **Data that crosses.** Prompts, replies, tool output and model requests of a runner chat pass
-through the server. They are stored in the lease folder on the runner, and on the server only for
-shared folders and chats.
+through the server. They are stored in the lease folder on the runner. The server stores them
+for shared folders and chats, and inside encrypted snapshots. It also keeps `runner_run`
+commands with the end of their output (§2.3).
 
 **Client routes** are refused to Shared Crew teammates on every transport, because the
 stored token acts as the owner.
 
 **Audit.** Every change to access, placement, runners, leases, shares and secrets is a row
-that names who made it, without secret values.
+that names who made it. Stored secrets are never in it. The first 200 characters of each
+borrowed command are, so a secret typed into a command would be recorded.
 
 ## 9. What has been tested, and what is not built
 
@@ -679,7 +715,8 @@ that names who made it, without secret values.
 | ECS, EC2 and EKS templates, and the scaler | Linted and validated only. **Never deployed** |
 | Files lost at the default limits (§2.3) | Reproduced with a simulated clock: the lease ended after 92 minutes and its folder was deleted |
 | Sign-ins kept out of the lease (§5.7) | Real Claude Code, Kiro engine and DeepSeek in a Docker lease, with a made-up credential and a stand-in provider. Each finished a turn, and a second process in the container found the credential in no process or file. **Not tested** in a cloud sandbox or against a real provider |
-| Snapshots | Automated tests only |
+| Snapshots | Real server and runner processes: a failed upload kept the files, and a chat whose sandbox was purged came back from its snapshot. The sandbox service was a stand-in. **Not tested** on SPACE or hosted E2B |
+| Desktops | Real server and desktop runner on Linux. **Not tested** on macOS or Windows; Windows has no OS sandbox, so there only the environment is scrubbed |
 | macOS runners | **Not tested.** A Linux runner that reported macOS facts |
 | OIDC and SAML | Automated tests only, no recorded run against a real identity provider |
 | Load | **Not measured.** No figure for runners or people per server |
@@ -695,8 +732,10 @@ that names who made it, without secret values.
 - Copying a sandbox while the person's computer is off.
 - Reading or writing the person's memory from a runner chat while their computer is
   off.
+- Answering a Kiro or DeepSeek chat's permission requests while the person's computer is off.
+  The agent waits at the request (§5.6).
 - Keeping an unread result longer than a read one (§2.3).
-- A time limit on shared transcripts.
+- A time limit on shared transcripts, and on the output of borrowed commands.
 - Ending a lease when its chat is closed: it lasts until its idle time and hold run
   out. Deleting the chat for good does end it, unless other work still uses it.
 - Keeping a Strands sign-in, or one with extra variables or its own address, on the server.
