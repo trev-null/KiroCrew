@@ -13,6 +13,8 @@ same socket the tool bridges use (:mod:`.session_mcp`) and speaks plain ACP ther
   turns those are turns it did not start; it is told when each ends.
 * A permission ask nobody else can answer goes to it, so its own approval rules
   (the chat's Trust, denied commands, hooks) decide with the person's computer off.
+  It must be able to decide as that computer would (:meth:`LocalClients.decides`);
+  otherwise the ask waits for the person.
 """
 
 from __future__ import annotations
@@ -24,6 +26,7 @@ import json
 from typing import TYPE_CHECKING, Any
 
 from kiro_crew.agent_sdk.backends import ACP_BACKENDS_AGENT_STARTED_TURNS, backend_from_stored
+from kiro_crew.connected_servers import session_host_contract as contract
 from kiro_crew.kirocrew_server.sandboxes.base import SandboxError
 from kiro_crew.kirocrew_server.sandboxes.session_open_state import SETTING_METHODS
 
@@ -43,6 +46,9 @@ class LocalClients:
         #: starting would turn an ask down.
         self._reading: set[str] = set()
         self._waking: set[str] = set()
+        #: client id -> the running turn it joined midway (:class:`.LiveTurn`), whose
+        #: beginning it is given before the first ask.
+        self._joined: dict[str, int] = {}
         #: client id -> (the session it attached to, its writer)
         self.clients: dict[str, tuple[str, asyncio.StreamWriter]] = {}
         self._ids = itertools.count(1)
@@ -69,6 +75,7 @@ class LocalClients:
             self.clients.pop(client, None)
             self._opened_as.pop(client, None)
             self._reading.discard(client)
+            self._joined.pop(client, None)
             session.queue = [q for q in session.queue if q[0] != client]
 
     async def _on_message(self, client: str, session: "_Session", msg: dict[str, Any]) -> None:
@@ -76,6 +83,8 @@ class LocalClients:
         if method in ("session/new", "session/load"):
             asked = (msg.get("params") or {}).get("sessionId")
             self._opened_as[client] = str(asked or session.acp_session)
+            if session.live.running:
+                self._joined[client] = session.live.number
             await self._answer(client, msg_id, self._opened(session, method == "session/new"))
             return
         if method in SETTING_METHODS:
@@ -127,16 +136,40 @@ class LocalClients:
 
     async def offer_ask(self, session: "_Session", msg: dict[str, Any]) -> None:
         """Give an ask nobody else can answer to the lease's gateway, attaching it if needed."""
-        if session.about is None or not reads_unprompted_turns(session.harness):
+        if not self.decides(session):
             return
         reading = [c for c in self.of(session.key) if c in self._reading]
         if reading:
-            await self._write(reading[0], msg)
+            await self._give_ask(reading[0], session, msg)
             return
         # In the background: the harness's own output must be read on meanwhile.
         if session.key not in self._waking:
             self._waking.add(session.key)
             self.host.keep(self._wake(session))
+
+    @staticmethod
+    def decides(session: "_Session") -> bool:
+        """Whether the lease's gateway can decide an ask as the person's computer would.
+
+        A Kiro engine asks under limits only Kiro Crew enforces and never sends them
+        on, so its chat says them itself (``contract.CREW_RULES``). A computer that
+        says none leaves its asks waiting: it is an older one, or it has rules of the
+        person's own that the lease does not hold.
+        """
+        if session.about is None:
+            return False
+        if marks_its_turns(session.harness):
+            return isinstance(session.about.get(contract.CREW_RULES), dict) and session.live.whole
+        return reads_unprompted_turns(session.harness)
+
+    async def _give_ask(self, client: str, session: "_Session", ask: dict[str, Any]) -> None:
+        """Send ``ask``, after what ``client`` missed of the turn that asks it."""
+        if marks_its_turns(session.harness) and (
+            self._joined.pop(client, None) == session.live.number
+        ):
+            for frame in session.live.frames():
+                await self._write(client, frame)
+        await self._write(client, ask)
 
     async def _wake(self, session: "_Session") -> None:
         """Have the gateway attach, then give it every ask that still has nobody."""
@@ -156,7 +189,7 @@ class LocalClients:
         if any(member == turn.member for member in self.host.clients.values()):
             return
         for ask in list(session.asks.values()):
-            await self._write(client, ask)
+            await self._give_ask(client, session, ask)
 
     async def _answer(self, client: str, msg_id: Any, result: Any) -> None:
         await self._write(client, {"jsonrpc": "2.0", "id": msg_id, "result": result})
@@ -173,8 +206,15 @@ class LocalClients:
             await entry[1].drain()
 
 
+def marks_its_turns(harness: str) -> bool:
+    """Whether ``harness`` is a Kiro engine, which says where each of its turns starts."""
+    from kiro_crew.agent_sdk.backends import ACP_BACKEND_KAS
+
+    return backend_from_stored(harness) == ACP_BACKEND_KAS
+
+
 def reads_unprompted_turns(harness: str) -> bool:
-    """Whether a runtime of ``harness`` takes up a turn it did not start."""
+    """Whether any runtime of ``harness`` takes up a turn it did not start."""
     from kiro_crew.agent_sdk.backends import ACP_BACKEND_CLAUDE
 
     backend = backend_from_stored(harness)
@@ -201,4 +241,4 @@ def turn_ended_note(acp_session: str, usage: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-__all__ = ["LocalClients", "reads_unprompted_turns", "turn_ended_note"]
+__all__ = ["LocalClients", "marks_its_turns", "reads_unprompted_turns", "turn_ended_note"]

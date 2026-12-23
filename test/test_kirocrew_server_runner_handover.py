@@ -82,6 +82,9 @@ async def gateway(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> AsyncItera
         {"mode": "yolo"},
         {"env": {"A": 1}},
         {"env": ["A"]},
+        {"rules": "all"},
+        {"rules": {"agent": "a"}},
+        {"rules": {"agent": "a", "agents": ["a"]}},
     ],
 )
 async def test_a_hand_over_it_cannot_keep_is_refused_whole(
@@ -112,6 +115,21 @@ async def test_the_same_conversation_is_the_same_chat_with_what_it_is_called_now
     assert gateway.tokens == [(first["token"], first["session_key"])] * 2
     async with gateway.http.get("/api/runner-host/activity") as answer:
         assert await answer.json() == {"busy": False}
+
+
+@pytest.mark.asyncio
+async def test_a_kiro_chats_rules_are_followed_as_they_were_said_last(
+    gateway: _Gateway, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    followed: list[Any] = []
+    monkeypatch.setattr(runner_host, "follow_rules", followed.append)
+    rules = {"agent": "a", "agents": [{"id": "a"}]}
+    _status, body = await gateway.adopt(rules=rules)
+    engine = hosted_sessions.HostedEngine(hosted_sessions.HOSTED[body["session_key"]])
+    await gateway.adopt(rules=rules)
+    assert engine.joins and engine.rules == rules and followed == []
+    await gateway.adopt(rules=None)
+    assert engine.rules is None and len(followed) == 1
 
 
 @pytest.mark.asyncio

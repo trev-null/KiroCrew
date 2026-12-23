@@ -42,7 +42,7 @@ class RunnerCrewRows:
         self._queued: set[str] = set()
 
     def install(self) -> None:
-        runner_crew.install(self.about, self.serving, self.keeps)
+        runner_crew.install(self.about, self.serving, self.keeps, self.rules)
 
     # -- what a chat says about itself --------------------------------------------------
     def _slot(self, session_key: str) -> Any:
@@ -69,6 +69,15 @@ class RunnerCrewRows:
             "agent": slot.agent or "",
             "mode": held_posture(slot),
         }
+
+    async def rules(self, session_key: str) -> Optional[dict[str, Any]]:
+        """What its agent may do, when the runner can decide for it (``runner_chat_rules``)."""
+        from kiro_crew.dashboard.runner_chat_rules import chat_rules
+
+        slot, provider = self._slot(session_key), self.state.sessions.get_provider(session_key)
+        if slot is None or provider is None:
+            return None
+        return await chat_rules(slot, provider, session_key)
 
     async def keeps(self, session_key: str, server_id: str, lease_id: str) -> bool:
         """Whether the chat's tools stay here, asked as each of its runtimes starts.

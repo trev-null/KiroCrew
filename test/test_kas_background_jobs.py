@@ -231,9 +231,9 @@ async def test_a_start_and_a_load_build_their_queue_from_the_value_they_stated(m
             asked.append(_name)
             return asked.count(_name) == 1
 
-        def _record(per_session_state, kas_jobs=False):
+        def _record(per_session_state, kas_jobs=False, joins=False):
             built.append(kas_jobs)
-            return turns.frame_queue_for(per_session_state, kas_jobs)
+            return turns.frame_queue_for(per_session_state, kas_jobs, joins)
 
         monkeypatch.setattr(module, "kas_jobs_on", _first_on_then_off)
         monkeypatch.setattr(module, "frame_queue_for", _record)

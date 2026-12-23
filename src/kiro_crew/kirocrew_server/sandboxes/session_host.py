@@ -80,10 +80,12 @@ from kiro_crew.kirocrew_server.sandboxes.base import SandboxError
 from kiro_crew.kirocrew_server.sandboxes.runner_lease_shell import LeaseShell
 from kiro_crew.kirocrew_server.sandboxes.session_attach import (
     LocalClients,
+    marks_its_turns,
     reads_unprompted_turns,
     turn_ended_note,
 )
 from kiro_crew.kirocrew_server.sandboxes.session_crew import LeaseCrew
+from kiro_crew.kirocrew_server.sandboxes.session_live_turn import LiveTurn
 from kiro_crew.kirocrew_server.sandboxes.session_mcp import McpTunnels, placeholders
 from kiro_crew.kirocrew_server.sandboxes.session_readers import Readers, is_everyones
 from kiro_crew.kirocrew_server.sandboxes.session_sign_ins import HarnessEnv, SessionSignIns
@@ -205,6 +207,8 @@ class _Session:
     about: Optional[dict[str, Any]] = None
     #: Whether ``mcp_servers`` was asked of the chat's own Kiro Crew.
     own_tools: bool = False
+    #: What a runtime that joins the running turn is told of it.
+    live: LiveTurn = field(default_factory=LiveTurn)
 
 
 class SessionHost:
@@ -721,6 +725,7 @@ class SessionHost:
         finally:
             session.asks.clear()
             session.ask_ids.clear()
+            session.live.clear()
             # What it printed as it died (``command not found``) names why it did.
             # Cancelled here, it still clears the rest.
             with contextlib.suppress(asyncio.CancelledError, Exception):
@@ -790,10 +795,13 @@ class SessionHost:
                 # Read before anything is awaited: the next turn may start meanwhile.
                 readers = self.readers.turn_readers(session)
                 session.turn = None
+                # A Kiro engine says itself that a turn ended, unless it broke off.
+                broke_off = session.live.running
+                session.live.clear()
                 self._run_queued(session)
                 await self._send(answer)
                 await self._send_state()
-                await self._tell_turn_ended(session, client, readers)
+                await self._tell_turn_ended(session, client, readers, broke_off)
             else:
                 await self._send(answer)
             self._stop_outdated_soon(session)
@@ -813,6 +821,8 @@ class SessionHost:
                 session.usage = update
             if session.opened is not None:
                 session_open_state.note_update(session.opened, msg)
+            if session.loading is None and marks_its_turns(session.harness):
+                session.live.note(msg)
             await self._publish(session, msg)
 
     async def _ask(self, session: _Session, msg: dict[str, Any]) -> None:
@@ -910,10 +920,13 @@ class SessionHost:
                 self.crew.begin(session.harness, session.about)
             return
         told = ("title", "mode")
-        if before is None or session.opened is None:
+        if before is None:
+            return
+        ruled = before.get(contract.CREW_RULES) != session.about.get(contract.CREW_RULES)
+        if session.opened is None and not ruled:
             return
         news = any(before.get(k) != session.about.get(k) for k in told)
-        if news or secrets_changed or env not in (None, had):
+        if ruled or news or secrets_changed or env not in (None, had):
             await self._adopt(session, env)
 
     async def _adopt(
@@ -952,13 +965,19 @@ class SessionHost:
         _keep(asyncio.ensure_future(work))
 
     async def _tell_turn_ended(
-        self, session: _Session, prompted_by: str, readers: Optional[list[str]]
+        self,
+        session: _Session,
+        prompted_by: str,
+        readers: Optional[list[str]],
+        broke_off: bool,
     ) -> None:
         """Tell the clients that only read a turn that it ended."""
-        if not reads_unprompted_turns(session.harness):
+        told = self.local.of(session.key)
+        if reads_unprompted_turns(session.harness):
+            told = [*(self.clients if readers is None else readers), *told]
+        elif not broke_off:
             return
         note = turn_ended_note(session.acp_session, session.usage)
-        told = [*(self.clients if readers is None else readers), *self.local.of(session.key)]
         for client in [c for c in told if c != prompted_by]:
             await self._send({"type": "acp", "session": session.key, "msg": note, "to": client})
 
