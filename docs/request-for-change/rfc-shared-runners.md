@@ -30,7 +30,9 @@ superseded-by: []
 Session Environments already runs a session's workspace tools on a remote
 machine: a Coder workspace, a Fly.io Sprite, a boxd machine or the person's own
 connected computer. The agent itself stays on the gateway, so a turn stops when that
-gateway stops. Each gateway also creates machines for its own sessions only. Kiro Crew
+gateway stops. A remote crew does keep working with the laptop closed, because its whole
+gateway is on the remote machine, but it is a separate Crew with its own owner, memory
+and settings. Each gateway also creates machines for its own sessions only. Kiro Crew
 has no way to lend one set of machines to several people's gateways, queue work between
 those people, or show an administrator what runs where.
 
