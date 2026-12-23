@@ -47,6 +47,23 @@ async def remote_engine_argv(
     return list(relay.client_argv(sys.executable))
 
 
+def joins_turns(runtime: Any) -> bool:
+    """Whether the agent also runs turns that other clients of its session prompt."""
+    return getattr(getattr(runtime, "_remote_engine", None), "joins", False) is True
+
+
+def joined_rules(runtime: Any) -> dict[str, Any] | None:
+    """What the joined agent may do, by the computer its chat is on; ``None``: not said.
+
+    ``{"agent": <id>, "agents": [<entry>, ...]}``. The session was opened there, so the
+    agents this runtime would have registered are not the ones that run.
+    """
+    if not joins_turns(runtime):
+        return None
+    rules = runtime._remote_engine.rules
+    return rules if isinstance(rules, dict) else None
+
+
 def left_behind(runtime: Any) -> frozenset[str]:
     """The servers that act on this machine, when the session works on another one.
 
@@ -94,6 +111,8 @@ def carried_agents(runtime: Any, agents: Any) -> Any:
 __all__ = [
     "carried_agents",
     "carried_servers",
+    "joined_rules",
+    "joins_turns",
     "left_behind",
     "remote_engine_argv",
     "set_remote_engine",

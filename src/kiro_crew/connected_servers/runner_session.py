@@ -335,6 +335,9 @@ class RunnerSessionRelay:
         #: The chat keeps its Kiro Crew tools on this computer, and the runner is told
         #: so: it may have given the agent its own (:func:`.runner_crew.tools_stay_here`).
         self.tools_here = False
+        #: What a Kiro chat's agent may do as its next message starts
+        #: (``contract.CREW_RULES``).
+        self._rules: Optional[dict[str, Any]] = None
         #: Sent once, ahead of the first prompt's own content.
         self._seed = prepared.seed
         #: The runner's session host went away: it knows this relay again only once
@@ -416,6 +419,8 @@ class RunnerSessionRelay:
                 with contextlib.suppress(ValueError, RecursionError):
                     msg = json.loads(line)
                     if isinstance(msg, dict):
+                        if msg.get("method") == "session/prompt" and self._says_rules():
+                            self._rules = await runner_crew.agent_rules(self.prepared.session_key)
                         frame = self._frame(msg)
                         if msg.get("method") and msg.get("id") is not None:
                             self._pending[json.dumps(msg["id"])] = (frame, time.monotonic())
@@ -567,7 +572,18 @@ class RunnerSessionRelay:
         about = runner_crew.about(self.prepared.session_key)
         if about is None:
             return None
-        return {**about, "policy": self.policy} if method in _START_METHODS else about
+        if method in _START_METHODS:
+            return {**about, "policy": self.policy}
+        if method == "session/prompt" and self._says_rules():
+            return {**about, contract.CREW_RULES: self._rules}
+        return about
+
+    def _says_rules(self) -> bool:
+        """Whether its agent has limits only Kiro Crew enforces: the engine asks, and
+        is never told of them."""
+        from kiro_crew.agent_sdk.backends import ACP_BACKEND_KAS, backend_from_stored
+
+        return self.policy is not None and backend_from_stored(self.harness) == ACP_BACKEND_KAS
 
     async def _deliver(
         self,

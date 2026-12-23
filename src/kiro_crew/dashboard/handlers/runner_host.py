@@ -28,7 +28,9 @@ from typing import TYPE_CHECKING, Any
 
 from aiohttp import web
 
+from kiro_crew.agent_sdk.joined_session_rules import follow_rules
 from kiro_crew.connected_servers import hosted_sessions
+from kiro_crew.connected_servers import session_host_contract as contract
 from kiro_crew.dashboard.handlers._shared import read_bounded_json, string_field_error
 
 if TYPE_CHECKING:
@@ -69,6 +71,9 @@ async def api_runner_host_adopt(request: web.Request) -> web.Response:
     env = body.get("env") or {}
     if not isinstance(env, dict) or not all(isinstance(v, str) for v in env.values()):
         return _bad("env is an object of text values")
+    rules = body.get(contract.CREW_RULES)
+    if rules is not None and not _reads_as_rules(rules):
+        return _bad("rules name an agent and list the agents")
     mode = body.get("mode") or "normal"
     if mode not in MODES:
         return _bad("mode is normal, trust_reads or trust")
@@ -85,13 +90,26 @@ async def api_runner_host_adopt(request: web.Request) -> web.Response:
         # started, so its log may hold what an earlier gateway left unfinished.
         await _open_log(state, slot, session_key, conversation, resumed=before is None)
     hosted_sessions.remember(
-        hosted_sessions.HostedSession(session_key, str(wire), str(connect), str(key), conversation)
+        hosted_sessions.HostedSession(
+            session_key, str(wire), str(connect), str(key), conversation, rules
+        )
     )
+    if before is not None and before.rules != rules:
+        follow_rules(state.sessions.get_provider(session_key))
     await _set_mode(state, slot, mode)
     token = await _identity(session_key)
     if body.get("wake") is True:
         await _wake(state, slot)
     return web.json_response({"slot": slot.key, "session_key": session_key, "token": token})
+
+
+def _reads_as_rules(rules: Any) -> bool:
+    return (
+        isinstance(rules, dict)
+        and isinstance(rules.get("agent"), str)
+        and isinstance(rules.get("agents"), list)
+        and all(isinstance(entry, dict) for entry in rules["agents"])
+    )
 
 
 async def api_runner_host_activity(request: web.Request) -> web.Response:
