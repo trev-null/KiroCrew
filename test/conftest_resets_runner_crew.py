@@ -26,6 +26,7 @@ def _reset_runner_crew_state():
             ("runner_crew", "_about", None),
             ("runner_crew", "_serving", None),
             ("runner_crew", "_keeps", None),
+            ("runner_crew", "_rules", None),
         ):
             module = sys.modules.get("kiro_crew.connected_servers." + name)
             if module is None:

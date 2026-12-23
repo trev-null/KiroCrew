@@ -22515,7 +22515,8 @@
       "title": "{{productName}} サーバー",
       "pools": "ランナー",
       "noPools": "{{name}} で使えるランナーはありません。",
-      "free": "空き {{free}}"
+      "free": "空き {{free}}",
+      "refresh": "更新"
     }
   },
   "crewEditorNext": {

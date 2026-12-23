@@ -139,7 +139,9 @@ folder. A chat waiting for a free runner is in the start stage
   card per Kiro Crew Server
   you signed in to, named by the server's address with who you are signed in as
   under it, with a read-only list of the runners it lends you
-  (`GET /api/connected-servers/{server_id}/pools`). There is no profile to build:
+  (`GET /api/connected-servers/{server_id}/pools`), re-read every 15 seconds
+  while the card is open and each time it opens. *Refresh* in the section's
+  header re-reads everything on every card. There is no profile to build:
   the card has one *Share my agent sign-ins* switch, which sends this computer's
   own setup (the sign-ins in Settings > Agent Harness) to that server or takes
   it back, and lists which harnesses that covers (`ConnectedServerHarnessSignIns`).

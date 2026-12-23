@@ -24090,7 +24090,8 @@
       "title": "Серверы {{productName}}",
       "pools": "Раннеры",
       "noPools": "На {{name}} нет доступных тебе раннеров.",
-      "free": "свободно: {{free}}"
+      "free": "свободно: {{free}}",
+      "refresh": "Обновить"
     }
   },
   "crewEditorNext": {

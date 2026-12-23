@@ -22515,7 +22515,8 @@
       "title": "{{productName}} 服务器",
       "pools": "运行器",
       "noPools": "{{name}} 上没有你可用的运行器。",
-      "free": "{{free}} 个空闲"
+      "free": "{{free}} 个空闲",
+      "refresh": "刷新"
     }
   },
   "crewEditorNext": {
