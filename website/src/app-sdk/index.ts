@@ -760,6 +760,10 @@ export { appWebOrigin, appWebOriginStatus } from './webOrigin'
 export type { AppWebOriginReason, AppWebOriginStatus } from './webOrigin'
 // The App Kit seam level; an app feature-detects the seams above by it.
 export { APP_SDK_LEVEL } from './sdkLevel'
+
+// The project a `contributes.projectWidgets` widget is drawn on (level 108).
+export { useProjectSpace } from './projectSpace'
+export type { AppProjectSpace, AppProjectSpaceRepo } from './projectSpace'
 // Keep the routed page running, hidden, while the app is busy (level 16).
 export { useKeepAlive } from './keepAlive'
 export { useDraftReport } from './draftReport'

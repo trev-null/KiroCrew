@@ -22,6 +22,7 @@ from kiro_crew.apps.app_hosts import HOST_RE as _HOST_RE
 from kiro_crew.apps.app_hosts import host_list_errors, normalize_host
 from kiro_crew.apps.manifest_guide_targets import GuideTargetsConfig
 from kiro_crew.apps.manifest_memory_providers import MemoryProvidersConfig
+from kiro_crew.apps.manifest_project_widgets import ProjectWidgetsConfig
 from kiro_crew.apps.manifest_session_create import SessionCreateItemsConfig
 
 #: Hard cap on session controls per app. A control here renders inside the
@@ -1604,6 +1605,8 @@ class Contributes:
     botChatServers: list[dict[str, str]] = field(default_factory=list)  # noqa: N815
     #: ``botChatServers`` present but not a list of ``{agent, server}`` strings. Not serialized.
     bad_bot_chat_servers: bool = False
+    #: Widgets on a project's overview (``manifest_project_widgets``).
+    projectWidgets: ProjectWidgetsConfig = field(default_factory=ProjectWidgetsConfig)  # noqa: N815
 
     def to_dict(self) -> dict[str, Any]:
         d: dict[str, Any] = {}
@@ -1647,6 +1650,8 @@ class Contributes:
             d["guideTargets"] = self.guideTargets.to_list()
         if self.botChatServers:
             d["botChatServers"] = [dict(s) for s in self.botChatServers]
+        if self.projectWidgets.widgets:
+            d["projectWidgets"] = self.projectWidgets.to_list()
         return d
 
     @classmethod
@@ -1742,6 +1747,7 @@ class Contributes:
             memoryProviders=MemoryProvidersConfig.from_value(data.get("memoryProviders")),
             sessionCreateItems=SessionCreateItemsConfig.from_value(data.get("sessionCreateItems")),
             guideTargets=GuideTargetsConfig.from_value(data.get("guideTargets")),
+            projectWidgets=ProjectWidgetsConfig.from_value(data.get("projectWidgets")),
         )
 
     def validate(self) -> list[str]:
@@ -1941,6 +1947,7 @@ class Contributes:
             )
         errors.extend(self.sessionCreateItems.errors)
         errors.extend(self.guideTargets.errors)
+        errors.extend(self.projectWidgets.errors)
         return errors
 
     def _validate_selection_actions(self) -> list[str]:

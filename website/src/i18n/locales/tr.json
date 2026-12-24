@@ -22758,6 +22758,11 @@
       "kind_webhook_source": "Webhook kaynağı",
       "kind_webhook_callback": "Webhook geri çağrısı",
       "kind_resource_subscription": "Kaynak aboneliği"
+    },
+    "projectSpaces": {
+      "app_views": "Uygulama görünümleri",
+      "manage_apps": "Uygulamaları yönet",
+      "widget_opens_here": "{{title}}, Uygulamalar altında açılır"
     }
   },
   "privacyDisclosure": {
@@ -24827,6 +24832,19 @@
       "idle_hint": "Bu gruptaki bir çalıştırıcının iş bittikten sonra en fazla ne kadar kalacağı. Kişiler masaüstünde daha azını seçebilir. Her havuzun ayarını kullanmak için boş bırakın.",
       "idle_badge": "{{n}} dk sonra bırakılır",
       "title": "Paylaşılan işlem gücü"
+    }
+  },
+  "embed": {
+    "components": {
+      "chat": "Sohbet",
+      "sessions": "Oturumlar",
+      "settings": "Ayarlar",
+      "projects": "Task Runner",
+      "channels": "Kanallar"
+    },
+    "refused": {
+      "title": "Burada kullanılamaz",
+      "message": "Bu konsolun erişimi {{component}} içermiyor. {{productName}} yöneticisinden izin vermesini isteyin."
     }
   }
 }

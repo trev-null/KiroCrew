@@ -4825,6 +4825,10 @@ and level 98 adds the backend SDK's `git_hook_disable_args_unsandboxed` and
 for a git your backend runs outside the sandbox;
 and level 99 adds [`useComposerSpots`](#composer-spot), a startup component's own box
 beside the docked composer's send button;
+and level 108 adds the manifest's
+[`contributes.projectWidgets`](manifest-reference.md#contributesprojectwidgets--widgets-on-a-project)
+and the [`useProjectSpace()`](manifest-reference.md#contributesprojectwidgets--widgets-on-a-project)
+hook, the project a widget is drawn on;
 and each level from 91 up is one file, `src/kiro_crew/apps/sdk_levels/<N>.txt` in the
 Kiro Crew repository, whose second line says what that level adds; each level
 includes every level below it. Several seams

@@ -1,0 +1,64 @@
+{
+  "name": "project-pulse",
+  "version": "0.1.0",
+  "displayName": "Project Pulse",
+  "description": "Checkpoints, agent versus human attribution, work in flight and answers about a project's history",
+  "author": "kirocrew",
+  "tags": ["example", "projects", "git"],
+  "agents": ["agents/historian.json"],
+  "skills": ["skills/project-history"],
+  "contributes": {
+    "projectWidgets": [
+      {
+        "id": "checkpoints",
+        "title": "Checkpoints",
+        "description": "Recent commits across the project, who wrote them, and their size",
+        "icon": "GitBranch",
+        "entry": "widgets/checkpoints.mjs",
+        "size": "large",
+        "placement": "overview",
+        "defaultEnabled": true
+      },
+      {
+        "id": "attribution",
+        "title": "Attribution",
+        "description": "Lines written by agents and by people over the last 30 days",
+        "icon": "Users",
+        "entry": "widgets/attribution.mjs",
+        "size": "small",
+        "placement": "overview",
+        "defaultEnabled": true
+      },
+      {
+        "id": "trails",
+        "title": "Trails",
+        "description": "Branches in flight with their diff and the agents working on them",
+        "icon": "Activity",
+        "entry": "widgets/trails.mjs",
+        "size": "medium",
+        "placement": "overview",
+        "defaultEnabled": true
+      },
+      {
+        "id": "ask",
+        "title": "Ask history",
+        "description": "Ask why or when something changed; an agent searches the history",
+        "icon": "Search",
+        "entry": "widgets/ask.mjs",
+        "size": "full",
+        "placement": "tab",
+        "defaultEnabled": true
+      }
+    ]
+  },
+  "permissions": {
+    "api": ["/api/apps/project-pulse"],
+    "storage": true,
+    "agentTurns": true
+  },
+  "backend": {
+    "hooks": {
+      "routes": "backend.routes:register_routes"
+    }
+  }
+}

@@ -1,0 +1,2 @@
+#6
+The manifest's contributes.projectWidgets, widgets an app draws on the overview or a tab of each project that turns it on, and the page SDK's useProjectSpace, the project a widget is drawn on.

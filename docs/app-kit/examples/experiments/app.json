@@ -1,0 +1,64 @@
+{
+  "name": "experiments",
+  "version": "0.2.0",
+  "displayName": "Experiments",
+  "description": "Tests a project's hypotheses with small, reversible experiments, and shows what each one looked like: screenshots, measurements and charts",
+  "author": "kirocrew",
+  "tags": [
+    "example",
+    "projects",
+    "experiments"
+  ],
+  "agents": [
+    "agents/experimenter.json"
+  ],
+  "skills": [
+    "skills/run-experiment"
+  ],
+  "contributes": {
+    "projectWidgets": [
+      {
+        "id": "scoreboard",
+        "title": "Experiments",
+        "description": "How many hypotheses held up, and the latest verdicts with their headline number",
+        "icon": "Zap",
+        "entry": "widgets/scoreboard.mjs",
+        "size": "small",
+        "placement": "overview",
+        "defaultEnabled": true
+      },
+      {
+        "id": "gallery",
+        "title": "Experiment gallery",
+        "description": "Screenshots and headline numbers from the latest experiments",
+        "icon": "Layers",
+        "entry": "widgets/gallery.mjs",
+        "size": "medium",
+        "placement": "overview",
+        "defaultEnabled": true
+      },
+      {
+        "id": "lab",
+        "title": "Experiments",
+        "description": "Propose a hypothesis and read each experiment's report: before and after screenshots, measurements, charts and steps",
+        "icon": "Activity",
+        "entry": "widgets/lab.mjs",
+        "size": "full",
+        "placement": "tab",
+        "defaultEnabled": true
+      }
+    ]
+  },
+  "permissions": {
+    "api": [
+      "/api/apps/experiments"
+    ],
+    "storage": true,
+    "agentTurns": true
+  },
+  "backend": {
+    "hooks": {
+      "routes": "backend.routes:register_routes"
+    }
+  }
+}

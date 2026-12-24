@@ -1,0 +1,44 @@
+{
+  "name": "ui-review",
+  "version": "0.1.0",
+  "displayName": "UI Review",
+  "description": "Reviews a project's user interface on demand and keeps the findings on the project overview",
+  "author": "kirocrew",
+  "tags": ["example", "projects", "review"],
+  "agents": ["agents/ui-reviewer.json"],
+  "skills": ["skills/ui-review"],
+  "contributes": {
+    "projectWidgets": [
+      {
+        "id": "findings",
+        "title": "UI review",
+        "description": "Latest UI review findings and a button to run another review",
+        "icon": "Search",
+        "entry": "widgets/findings.mjs",
+        "size": "medium",
+        "placement": "overview",
+        "defaultEnabled": true
+      },
+      {
+        "id": "history",
+        "title": "UI reviews",
+        "description": "Every UI review of this project, with its full findings",
+        "icon": "Layers",
+        "entry": "widgets/history.mjs",
+        "size": "full",
+        "placement": "tab",
+        "defaultEnabled": true
+      }
+    ]
+  },
+  "permissions": {
+    "api": ["/api/apps/ui-review"],
+    "storage": true,
+    "agentTurns": true
+  },
+  "backend": {
+    "hooks": {
+      "routes": "backend.routes:register_routes"
+    }
+  }
+}
