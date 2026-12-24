@@ -304,6 +304,9 @@ async def api_project_add_repo(request: web.Request) -> web.Response:
         made.append(folder["id"])
 
         def _apply(row: dict[str, Any]) -> None:
+            # The stored row can hold a path the served one left out (a directory that
+            # was missing when it was read); re-adding it replaces that row.
+            row["repos"] = [r for r in row["repos"] if r["path"] != path]
             row["repos"].append({"path": path, "folder_id": folder["id"], "name": _repo_name(path)})
 
         row = await asyncio.to_thread(store.update, project_id, _apply)

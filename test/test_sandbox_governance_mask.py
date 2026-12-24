@@ -203,6 +203,9 @@ class TestKeystonesAreSealedInEveryMode:
         # The owner's acknowledgement of the YOLO confirmation: a writable record
         # would let an agent pre-satisfy the confirmation the owner's YOLO pick shows.
         "yolo_ack.json",
+        # The Projects list: its repositories are where app agents and git reads run,
+        # so a writable list would let an agent name a folder of its choosing.
+        "project_spaces.json",
         # The Browser Harness prefix the unsandboxed gateway executes: a write
         # would choose the interpreter and the Chromium the gateway runs.
         "browser-harness",

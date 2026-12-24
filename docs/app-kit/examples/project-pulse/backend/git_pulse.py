@@ -4,6 +4,12 @@ Every command is read-only (``log``, ``for-each-ref``, ``rev-list``, ``diff
 --shortstat``) and bounded by a timeout. Output is read as bytes and decoded as
 UTF-8, so a commit message in any language reads the same on every platform.
 
+A repository's own config can name programs git runs (``core.fsmonitor``,
+``core.pager``, ``diff.external``, a diff driver's ``textconv`` or ``command``), and
+a project's repositories are folders the person named, not code this app trusts.
+So every command runs with those switched off on the command line, which wins over
+every config file, and with the environment's external-diff and pager names removed.
+
 A commit counts as an agent's when its author, or a ``Co-authored-by`` trailer,
 names a known coding agent. That is the same signal the agents write themselves,
 so it needs no hook and works on history made before the app was installed; a
@@ -41,6 +47,21 @@ _AGENTS = (
 _AGENT_RE = re.compile(r"(?<![a-z])(" + "|".join(k for k, _ in _AGENTS) + r")(?![a-z])", re.I)
 
 
+#: Config that would make a read run a program, switched off for every command.
+_SAFE_CONFIG = (
+    "-c",
+    "core.fsmonitor=false",
+    "-c",
+    "core.pager=cat",
+    "-c",
+    "diff.external=",
+)
+#: Environment names that choose a program git runs; dropped from the child's env.
+_PROGRAM_ENV = ("GIT_EXTERNAL_DIFF", "GIT_PAGER", "PAGER", "GIT_SSH", "GIT_SSH_COMMAND")
+#: Commands that can run a diff driver, given flags that turn drivers off.
+_DIFF_COMMANDS = frozenset({"log", "diff"})
+
+
 class GitError(RuntimeError):
     """A git command failed or timed out."""
 
@@ -56,17 +77,26 @@ def agent_of(*texts: str) -> str:
 
 
 async def git(repo: str, *args: str) -> str:
-    """``git -C repo <args>``'s output; :class:`GitError` on failure or timeout."""
+    """``git -C repo <args>``'s output; :class:`GitError` on failure or timeout.
+
+    Runs nothing the repository's config names (module docstring).
+    """
+    command, rest = args[0], args[1:]
+    if command in _DIFF_COMMANDS:
+        rest = ("--no-ext-diff", "--no-textconv", *rest)
+    env = {k: v for k, v in os.environ.items() if k not in _PROGRAM_ENV}
     proc = await asyncio.create_subprocess_exec(
         "git",
         "-C",
         repo,
         "--no-pager",
-        *args,
+        *_SAFE_CONFIG,
+        command,
+        *rest,
         stdin=asyncio.subprocess.DEVNULL,
         stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.PIPE,
-        env={**os.environ, "GIT_TERMINAL_PROMPT": "0", "GIT_OPTIONAL_LOCKS": "0"},
+        env={**env, "GIT_TERMINAL_PROMPT": "0", "GIT_OPTIONAL_LOCKS": "0"},
     )
     try:
         out, err = await asyncio.wait_for(proc.communicate(), GIT_TIMEOUT_SECS)

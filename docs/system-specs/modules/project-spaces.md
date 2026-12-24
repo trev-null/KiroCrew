@@ -50,15 +50,28 @@ are, so nothing a person wrote is lost by tidying the project list.
 
 ## Store invariants
 
-- The file is written whole with `atomic_write(restrict_to_owner=True)` under a
-  sidecar `file_lock`, so two writers never interleave and a crash leaves the old
-  file or the new one.
+- The file is a `READONLY` crew-home leaf (see
+  [security](security.md), "Projects list"): an agent shell can read it and can never
+  write or create it, because each project's `repos[]` are directories an app's agent
+  and git reads run in, and its `apps[]` decide which widgets mount. Only the routes
+  below, in the gateway, write it.
+- The file is written whole with `atomic_write.rewrite_in_place(restrict_to_owner=True)`
+  under a sidecar `file_lock`, so two writers never interleave and a running sandbox's
+  read-only bind stays on the same inode (a rename would detach it). A save a crash
+  cuts short can leave a torn record, which reads as no projects; the next write then
+  answers `project_write_failed` until the file is fixed. A read in the same process
+  waits on the writer's lock, so it never sees a save half done.
 - A read is lenient: a missing, unreadable or malformed file reads as no projects,
   and a malformed row is skipped. A write is strict: it raises rather than replace a
   file it could not read, and the route answers `project_write_failed` (500), so a
   corrupt file is never silently overwritten with an empty list.
 - Every field is validated on the way in by the `clean_*` helpers, which raise
   `ProjectFieldError` with a `project_*` code the route returns as a 400.
+- Every repository is re-validated on read, not only on the create route: a served
+  row keeps a `repos[]` entry only when its path still passes the `project_dir`
+  checks (absolute, not sensitive, an existing directory) and resolves to itself, as
+  the routes stored it. The stored row keeps every entry, so a directory that is
+  briefly missing comes back when it does; a write returns the served row.
 - At most 200 projects; one more is a 409 `project_cap_reached`.
 
 ## Routes
@@ -136,7 +149,12 @@ so the default project apps are installable examples:
   their diff, ahead/behind and agents). Tab: *Ask history*, where its `historian`
   agent searches the history and cites commits. A commit is an agent's when its author
   or a `Co-authored-by` trailer names a known coding agent, the trailer agents write
-  themselves, so no hook is needed and older history counts.
+  themselves, so no hook is needed and older history counts. A repository's own
+  config is not trusted: every command runs with `core.fsmonitor=false`,
+  `core.pager=cat` and an empty `diff.external` on the command line (which wins over
+  every config file), `log` and `diff` add `--no-ext-diff --no-textconv`, and the
+  pager, external-diff and ssh program names are removed from the environment, so a
+  planted `.git/config` runs nothing.
 
 Every agent tool these apps run passes the host's tool gate under the app's identity,
 and `test/test_project_widget_example_apps.py` keeps them installable and working.

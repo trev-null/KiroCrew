@@ -19,7 +19,8 @@ A commit counts as an agent's when its author or a `Co-authored-by` trailer name
 known coding agent (Claude, Kiro, Codex, Copilot, Gemini, Cursor and others). The
 agents write that trailer themselves, so attribution covers history made before the
 app was installed, and needs no hook. Every git command is read-only and bounded by
-a timeout; the historian is told to change nothing, and every tool it asks for
+a timeout, and runs nothing a repository's own config names (an fsmonitor, a pager,
+an external diff or a diff driver); the historian is told to change nothing, and every tool it asks for
 passes the host's tool gate under the app's identity.
 
 All four widgets declare `"defaultEnabled": true`. They are hand-written ES modules

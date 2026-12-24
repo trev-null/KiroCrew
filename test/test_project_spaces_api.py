@@ -229,7 +229,8 @@ async def test_delete_removes_the_record_and_keeps_the_folders(
     assert [f["id"] for f in state._folders] == [created["folder_id"]]
 
 
-def test_a_hand_edited_file_keeps_every_well_formed_row(home: Path) -> None:
+def test_a_hand_edited_file_keeps_every_well_formed_row(home: Path, repos: list[Path]) -> None:
+    web_repo = str(repos[0].resolve())
     (home / "project_spaces.json").write_text(
         json.dumps(
             {
@@ -242,7 +243,7 @@ def test_a_hand_edited_file_keeps_every_well_formed_row(home: Path) -> None:
                         "id": "c",
                         "name": "Repos",
                         "folder_id": "f4",
-                        "repos": [{"path": "/x", "folder_id": "f5"}, {"path": 3}],
+                        "repos": [{"path": web_repo, "folder_id": "f5"}, {"path": 3}],
                         "extra": "dropped",
                     },
                 ]
@@ -254,8 +255,96 @@ def test_a_hand_edited_file_keeps_every_well_formed_row(home: Path) -> None:
     assert [r["id"] for r in rows] == ["a", "c"]
     # A malformed field degrades on its own; the row keeps the rest.
     assert rows[0]["apps"] == []
-    assert rows[1]["repos"] == [{"path": "/x", "folder_id": "f5", "name": "x"}]
+    assert rows[1]["repos"] == [{"path": web_repo, "folder_id": "f5", "name": "web"}]
     assert "extra" not in rows[1]
+
+
+def _plant(home: Path, repo_paths: list[str]) -> None:
+    rows = [{"path": p, "folder_id": f"f{i}", "name": f"r{i}"} for i, p in enumerate(repo_paths)]
+    record = {"id": "p", "name": "Planted", "folder_id": "root", "repos": rows}
+    (home / "project_spaces.json").write_text(
+        json.dumps({"version": 1, "projects": [record]}), encoding="utf-8"
+    )
+
+
+def test_a_planted_repository_that_fails_project_dir_validation_is_not_served(
+    home: Path, repos: list[Path], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from unittest.mock import MagicMock
+
+    from kiro_crew.dashboard import chat_folders_paths
+
+    good = str(repos[0].resolve())
+    alias = tmp_path / "alias"
+    alias.symlink_to(repos[1].resolve(), target_is_directory=True)
+    secret = tmp_path / "secret"
+    secret.mkdir()
+    secret_path = str(secret.resolve())
+    monkeypatch.setattr(
+        chat_folders_paths,
+        "canonical_path_refusal",
+        lambda p: "sensitive" if p == secret_path else None,
+    )
+    monkeypatch.setattr(chat_folders_paths, "sel", lambda: MagicMock())
+    planted = [
+        good,
+        "relative/dir",  # not absolute
+        str(tmp_path / "missing"),  # not a directory
+        str(alias),  # does not resolve to itself, so no route wrote it
+        secret_path,  # a sensitive path
+    ]
+    _plant(home, planted)
+
+    assert [r["path"] for r in store.load()[0]["repos"]] == [good]
+    assert [r["path"] for r in store.get("p")["repos"]] == [good]  # type: ignore[index]
+    # Only what is served is filtered: the stored row keeps every entry, so a
+    # directory that is briefly missing comes back when it does.
+    assert [r["path"] for r in store.load(strict=True)[0]["repos"]] == planted
+
+
+def test_a_write_returns_the_served_row_and_keeps_the_stored_one(
+    home: Path, repos: list[Path], tmp_path: Path
+) -> None:
+    good = str(repos[0].resolve())
+    _plant(home, [good, str(tmp_path / "missing")])
+
+    row = store.update("p", lambda r: r.update(name="Renamed"))
+
+    assert row is not None and [r["path"] for r in row["repos"]] == [good]
+    stored = store.load(strict=True)[0]
+    assert stored["name"] == "Renamed"
+    assert len(stored["repos"]) == 2
+
+
+def test_a_pre_created_empty_record_reads_as_no_projects(home: Path) -> None:
+    # What the sandbox pre-creates so the read-only seal has a target.
+    (home / "project_spaces.json").write_text("{}", encoding="utf-8")
+    assert store.load() == []
+    store.create({"id": "a", "name": "First", "folder_id": "f"})
+    assert [r["id"] for r in store.load()] == ["a"]
+
+
+@pytest.mark.skipif(not hasattr(__import__("os"), "geteuid"), reason="POSIX inode semantics")
+def test_a_save_keeps_the_inode_a_running_sandbox_sealed(home: Path) -> None:
+    # A rename over the file would detach a live sandbox's read-only bind and leave
+    # the new file writable inside it, so a save must rewrite the same inode.
+    record = home / "project_spaces.json"
+    record.write_text("{}", encoding="utf-8")
+    before = record.stat().st_ino
+    store.create({"id": "a", "name": "First", "folder_id": "f"})
+    store.update("a", lambda r: r.update(name="Second"))
+    store.delete("a")
+    assert record.stat().st_ino == before
+
+
+def test_the_project_list_is_sealed_read_only_in_the_sandbox() -> None:
+    from kiro_crew import sandbox_leaves, sandbox_precreate
+    from kiro_crew.security import paths_lists
+
+    assert "project_spaces.json" in sandbox_leaves._CREW_READONLY_LEAVES
+    assert "project_spaces.json" in sandbox_leaves._CREW_CHILD_READABLE_LEAVES
+    assert "project_spaces.json" in sandbox_precreate._CREW_PRECREATE_READONLY_FILE_LEAVES
+    assert "project_spaces.json" in paths_lists._CREW_SECRET_LEAVES
 
 
 def test_a_writer_never_replaces_an_unreadable_file(home: Path) -> None:
