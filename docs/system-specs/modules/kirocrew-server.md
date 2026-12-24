@@ -188,7 +188,7 @@ answer. Every runner makes itself non-dumpable
 
 ### Runner pools (`kirocrew_server.pools`)
 
-Design and phases: [rfc-private-crews-runner-pools](../../request-for-change/rfc-private-crews-runner-pools.md).
+Design and phases: [rfc-shared-runners](../../request-for-change/rfc-shared-runners.md).
 The package is `model` (settings, runner facts, requirements, demand: pure),
 `placement` (which runner, pure, seeded), `store_pools` (the `PoolRecords`
 mixin and the pool tables), `leases` (`LeaseService`), `runner_routes` (enrollment
