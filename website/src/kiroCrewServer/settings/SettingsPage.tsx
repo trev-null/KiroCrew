@@ -6,7 +6,7 @@
 import { useMemo, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { FileJson, Server, ShieldCheck, Users } from 'lucide-react'
-import SidePanelLayout, { type SidePanelTab } from '../../components/SidePanelLayout'
+import SidePanelLayout, { type SidePanelTab, type SidePanelTileHue } from '../../components/SidePanelLayout'
 import ErrorNotice from '../../components/ErrorNotice'
 import { Btn, CardFrameContext, ContentSkeleton } from '../../components/ui'
 import { i18nT } from '../../i18n/t'
@@ -21,12 +21,12 @@ import { ART, type Art } from '../art'
 
 const SERVER = 'server'
 
-interface Known { label: string; icon: ReactNode; tile: string; art: Art; render: () => ReactNode }
+interface Known { label: string; icon: ReactNode; tile: SidePanelTileHue; art: Art; render: () => ReactNode }
 
 function known(): Record<string, Known> {
   return {
-    sign_in: { art: ART.signIn, label: i18nT('kiroCrewServer.settingsNav.sign_in'), icon: <ShieldCheck size={16} />, tile: 'var(--tile-blue)', render: () => <SignInSection /> },
-    users: { art: ART.users, label: i18nT('kiroCrewServer.settingsNav.users'), icon: <Users size={16} />, tile: 'var(--tile-green)', render: () => <UsersSection /> },
+    sign_in: { art: ART.signIn, label: i18nT('kiroCrewServer.settingsNav.sign_in'), icon: <ShieldCheck size={16} />, tile: 'blue', render: () => <SignInSection /> },
+    users: { art: ART.users, label: i18nT('kiroCrewServer.settingsNav.users'), icon: <Users size={16} />, tile: 'green', render: () => <UsersSection /> },
   }
 }
 
@@ -41,13 +41,13 @@ export function SettingsPage() {
   const ids = (list.data?.sections ?? []).map(s => s.id)
   const artOf = (tab: string) => (tab === SERVER ? ART.server : sections[tab]?.art ?? ART.settings)
   const tabs: SidePanelTab[] = [
-    ...ids.map(id => {
+    ...ids.map((id): SidePanelTab => {
       const k = sections[id]
       return k
         ? { key: id, label: k.label, icon: k.icon, tile: k.tile, ownHeader: true }
-        : { key: id, label: readable(id), icon: <FileJson size={16} />, tile: 'var(--tile-gray)', ownHeader: true }
+        : { key: id, label: readable(id), icon: <FileJson size={16} />, tile: 'gray', ownHeader: true }
     }),
-    { key: SERVER, label: i18nT('kiroCrewServer.settingsNav.server'), icon: <Server size={16} />, tile: 'var(--tile-gray)', dividerBefore: true, ownHeader: true },
+    { key: SERVER, label: i18nT('kiroCrewServer.settingsNav.server'), icon: <Server size={16} />, tile: 'gray', dividerBefore: true, ownHeader: true },
   ]
 
   if (list.isPending) return <div className="p-4 md:p-6"><ContentSkeleton rows={6} /></div>
