@@ -1,7 +1,7 @@
-"""A subagent that needs more memory than the machine has is refused, not queued.
+"""On a runner, a subagent that needs more memory than it has is refused, not queued.
 
 A subagent runs where its chat runs, so one in a 2 GB cloud sandbox can never clear
-a 3 GB bar. Every kernel input is fabricated, so the tests run the same on every OS.
+a 3 GB bar. Only a runner lease's own gateway refuses: anywhere else the start waits. Every kernel input is fabricated, so the tests run the same on every OS.
 """
 
 from __future__ import annotations
@@ -64,7 +64,26 @@ def spawner(monkeypatch):
         yield manager, sel.return_value.log_tool_invocation
 
 
-def test_a_start_the_machine_can_never_fit_is_refused(monkeypatch, spawner) -> None:
+@pytest.fixture
+def on_runner(monkeypatch):
+    """What makes this gateway a lease's own; call it to say its sandbox can be copied."""
+
+    def hosted(copies: bool) -> None:
+        chat = hosted_sessions.HostedSession("s", "w", "unix:/x", "k", copies=copies)
+        monkeypatch.setitem(hosted_sessions.HOSTED, "s", chat)
+
+    hosted(False)
+    return hosted
+
+
+def test_the_same_start_waits_anywhere_but_on_a_runner(monkeypatch, spawner) -> None:
+    manager, _log = spawner
+    _host(monkeypatch, total=2.0, free=0.8)
+    info = manager.spawn(task="t", parent_session_key="s")
+    assert info.queued and not info.done and not info.error
+
+
+def test_a_start_the_runner_can_never_fit_is_refused(monkeypatch, spawner, on_runner) -> None:
     manager, log = spawner
     _host(monkeypatch, total=2.0, free=0.8)
     info = manager.spawn(task="t", parent_session_key="s")
@@ -76,21 +95,21 @@ def test_a_start_the_machine_can_never_fit_is_refused(monkeypatch, spawner) -> N
     assert not manager._memory_waits and not manager._queue
 
 
-def test_a_containers_limit_is_its_total(monkeypatch, spawner) -> None:
+def test_a_containers_limit_is_its_total(monkeypatch, spawner, on_runner) -> None:
     manager, _log = spawner
     _host(monkeypatch, total=32, free=20, limit=2)
     info = manager.spawn(task="t", parent_session_key="s")
     assert info.error_code == "memory_never_fits" and "has 2.0 GB" in info.error
 
 
-def test_the_hosts_own_total_counts(monkeypatch, spawner) -> None:
+def test_the_hosts_own_total_counts(monkeypatch, spawner, on_runner) -> None:
     manager, _log = spawner
     _host(monkeypatch, total=32, free=0.8, machine=2)
     info = manager.spawn(task="t", parent_session_key="s")
     assert info.error_code == "memory_never_fits" and "has 2.0 GB" in info.error
 
 
-def test_a_start_that_could_fit_later_still_waits(monkeypatch, spawner) -> None:
+def test_a_start_that_could_fit_later_still_waits(monkeypatch, spawner, on_runner) -> None:
     manager, _log = spawner
     _host(monkeypatch, total=8, free=0.8)
     info = manager.spawn(task="t", parent_session_key="s")
@@ -98,11 +117,12 @@ def test_a_start_that_could_fit_later_still_waits(monkeypatch, spawner) -> None:
 
 
 @pytest.mark.asyncio
-async def test_an_accepted_row_fails_and_names_the_fork(monkeypatch, spawner) -> None:
+async def test_an_accepted_row_fails_and_names_the_copy_a_cloud_sandbox_offers(
+    monkeypatch, spawner, on_runner
+) -> None:
     manager, _log = spawner
     _host(monkeypatch, total=2.0, free=0.8)
-    # What makes this gateway a lease's own.
-    monkeypatch.setitem(hosted_sessions.HOSTED, "s", MagicMock())
+    on_runner(copies=True)
     info = await manager.spawn_async("t", parent_session_key="s")
     assert info.done and info.error_code == "memory_never_fits"
     assert "session_create and fork_sandbox: true" in info.error
@@ -111,7 +131,7 @@ async def test_an_accepted_row_fails_and_names_the_fork(monkeypatch, spawner) ->
     await async_wait_until(lambda: store.state_of(info.id) == "failed")
 
 
-def test_an_unknown_total_refuses_nothing(monkeypatch, spawner) -> None:
+def test_an_unknown_total_refuses_nothing(monkeypatch, spawner, on_runner) -> None:
     manager, _log = spawner
     _host(monkeypatch, total=2.0, free=0.8)
     monkeypatch.setattr(sa, "spawn_memory_total_gb", lambda: -1.0)

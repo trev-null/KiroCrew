@@ -3,8 +3,9 @@
 Each :class:`Target` is one way to run runners, for a static runner (a
 registration token) or a pool (an enrollment and a scale token): Docker, Docker
 Compose, an EC2 launch template in CloudFormation or Terraform, a pool on ECS or
-EC2 Auto Scaling in CloudFormation or Terraform, and a Helm chart for Kubernetes.
-Its files live under ``kirocrew_server/deploy_templates/<target id>/`` and are
+EC2 Auto Scaling in CloudFormation or Terraform, a Helm chart for Kubernetes, and
+what builds a sandbox template on E2B or SPACE (:mod:`.cloud_sandboxes`).
+The others' files live under ``kirocrew_server/deploy_templates/<target id>/`` and are
 complete examples as they are, with ``https://crews.example.com``, the default
 runner image and ``p-REPLACE-WITH-POOL-ID`` where this server's own values go.
 :func:`catalog` serves them with those values filled in, so what an admin copies
@@ -23,7 +24,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Optional
 
-from kiro_crew.kirocrew_server.pools import commands
+from kiro_crew.kirocrew_server.pools import cloud_sandboxes, commands
 
 TEMPLATES_DIR = Path(__file__).resolve().parent.parent / "deploy_templates"
 
@@ -43,11 +44,12 @@ TOKEN_PLACEHOLDERS = {"registration": REGISTRATION, "enrollment": ENROLLMENT, "s
 @dataclass(frozen=True)
 class Target:
     id: str
-    #: ``static`` (a registration token) or ``pool`` (enrollment and scale tokens).
+    #: ``static`` (a registration token), ``pool`` (enrollment and scale tokens) or
+    #: ``sandbox`` (no token: what builds the template a cloud sandbox pool starts).
     kind: str
-    #: Where the runners run: docker, cli, ec2, ecs or kubernetes.
+    #: Where the runners run: docker, cli, ec2, ecs, kubernetes or e2b.
     platform: str
-    #: What deploys it: docker, compose, kirocrew, cloudformation, terraform or helm.
+    #: What deploys it: docker, compose, kirocrew, cloudformation, terraform, helm or e2b.
     tool: str
     #: The command that deploys it, with this server's values and token placeholders.
     command: str = ""
@@ -130,11 +132,19 @@ TARGETS: tuple[Target, ...] = (
         f"  --set enrollmentToken={ENROLLMENT} \\\n"
         f"  --set scaleToken={SCALE}",
     ),
+    Target("sandbox-e2b", "sandbox", "e2b", "e2b", cloud_sandboxes.template_command()),
 )
+
+_TOKENS = {"static": ["registration"], "pool": ["enrollment", "scale"], "sandbox": []}
 
 
 def _files(target_id: str) -> tuple[tuple[str, str], ...]:
-    """The shipped files of one target, as (path relative to its folder, text)."""
+    """One target's files, as (path relative to its folder, text)."""
+    if target_id == "sandbox-e2b":
+        return (
+            (cloud_sandboxes.TEMPLATE_FILE, cloud_sandboxes.template_dockerfile()),
+            (cloud_sandboxes.TEMPLATE_BUILD_FILE, cloud_sandboxes.template_build_script()),
+        )
     root = TEMPLATES_DIR / target_id
     if not root.is_dir():
         return ()
@@ -176,9 +186,7 @@ def catalog(
                 "platform": target.platform,
                 "tool": target.tool,
                 "command": _command(target, public_url, image),
-                "tokens": (
-                    ["registration"] if target.kind == "static" else ["enrollment", "scale"]
-                ),
+                "tokens": list(_TOKENS[target.kind]),
                 "files": [
                     {
                         "path": path,

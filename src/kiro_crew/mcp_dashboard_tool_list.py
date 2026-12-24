@@ -627,8 +627,7 @@ _LISTINGS: tuple[dict[str, Any], ...] = (
         "description": "Open a NEW chat session, pre-named and bound to the agent you pick, as a "
         "home for a separate workstream. It appears in the user's sidebar — they "
         "can read it, take it over and close it — so use it to run work alongside "
-        "this one, not to hide work. In a cloud sandbox, `fork_sandbox` gives it its "
-        "own copy of yours, with its own memory. Without `message` it starts empty. `message` "
+        "this one, not to hide work. Without `message` it starts empty. `message` "
         "starts its first turn in this same call, attributed to you as a "
         "session_send would be. An agent that auto-approves session_create but "
         "not session_send (conductor, team lead) must not pass it (refused, "
@@ -752,7 +751,8 @@ _LISTINGS: tuple[dict[str, Any], ...] = (
                         "you set up, instead of an empty one. Set up once, then start "
                         "several. Files only: no running process, sign-in or secret is "
                         "copied, and later changes on either side stay there. Your "
-                        "processes pause for some seconds during each copy. Refused "
+                        "processes pause for some seconds during each copy. The session has "
+                        "its own memory. Refused "
                         "(`fork_unsupported`) when you run in no cloud sandbox."
                     ),
                 },
@@ -1628,13 +1628,13 @@ _LISTINGS: tuple[dict[str, Any], ...] = (
         "how you see where it sits and reorder your entries by priority. A correction to "
         "an earlier message should stay AFTER it, so the target reads it last. "
         "action=list returns the first 50 queued entries in run order (the "
-        "rest are counted in `omitted`, not listed), each with its id, its position (0 "
+        "rest are counted in `omitted`), each with its id, its position (0 "
         "runs next), a redacted excerpt and whether YOU queued it. action=move puts one "
-        "entry at `position`; it applies ONLY to entries you queued with session_send: "
+        "entry at `position` (messages a sign-out put back stay together); it applies "
+        "ONLY to entries you queued with session_send: "
         "a person's queued message, or another session's, is never movable here. A "
         "move to an earlier position may pass only your own entries; a move later is "
-        "always allowed. Entries queued before a gateway restart lose their sender "
-        "stamp and list as not yours.",
+        "always allowed. Entries queued before a gateway restart list as not yours.",
         "schema": {
             "type": "object",
             "properties": {
@@ -1656,7 +1656,7 @@ _LISTINGS: tuple[dict[str, Any], ...] = (
                     "type": "integer",
                     "description": (
                         "move only: the 0-based position to put the entry at (0 runs next). "
-                        "A position past the end moves it to the back."
+                        "Past the end moves it to the back."
                     ),
                 },
             },

@@ -30,7 +30,11 @@ export default function ConnectedServerIdle({ serverId }: { serverId: string }) 
   const query = useQuery({ queryKey: idleKey(serverId), queryFn: () => api.connectedServerIdle(serverId) })
   const set = useMutation({
     mutationFn: (minutes: number) => api.connectedServerSetIdle(serverId, minutes),
-    onSuccess: data => queryClient.setQueryData(idleKey(serverId), data),
+    onSuccess: async data => {
+      // A read started before the save would land the old value over this one.
+      await queryClient.cancelQueries({ queryKey: idleKey(serverId) })
+      queryClient.setQueryData(idleKey(serverId), data)
+    },
   })
   const saved = query.data?.minutes ?? 0
   const [text, setText] = useState('')

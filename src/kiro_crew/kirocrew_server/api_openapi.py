@@ -218,6 +218,11 @@ POOL = _obj(
         "members": {"type": "array", "items": {"type": "object"}},
         "runners": {"type": "array", "items": {"type": "object"}},
         "demand": {"type": ["object", "null"]},
+        "cloud_provider": {
+            "type": ["string", "null"],
+            "description": "The kind of sandbox service (e2b) that starts its runners;"
+            " administrators only.",
+        },
     },
     ("id", "name", "free", "waiting"),
 )

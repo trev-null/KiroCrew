@@ -27,7 +27,8 @@ import { COMPUTE_SECTION, POOLS_SECTION, runnerPath } from '../routes'
 import { ago, when } from '../time'
 import { ComputeGroups } from '../pools/ComputeGroups'
 import { DeployPool, RegisterRunner } from '../pools/DeployTemplates'
-import { PoolDialog, TokenDialog } from '../pools/PoolDialogs'
+import { PoolDialog } from '../pools/PoolDialog'
+import { TokenDialog } from '../pools/PoolDialogs'
 import { PoolPanel } from '../pools/PoolPanel'
 import { labelsInUse } from '../pools/LabelEditor'
 import { factsLabel } from '../pools/poolModel'
@@ -128,7 +129,6 @@ export function RunnersPage() {
     void client.invalidateQueries({ queryKey: QK.pools })
     void client.invalidateQueries({ queryKey: QK.computeGroups })
     notify(created ? i18nT('kiroCrewServer.pools.created', { name: pool.name }) : i18nT('kiroCrewServer.pools.saved', { name: pool.name }))
-    if (created) setEnrolling(pool)
   }
   const refreshRunners = () => { void client.invalidateQueries({ queryKey: QK.runners }) }
 

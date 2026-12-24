@@ -339,6 +339,9 @@ def _pool_view(
     }
     if admin:
         view["settings"] = settings.to_public()
+        started_by = store.pool_cloud(pool.id)
+        # Who starts its runners: a cloud sandbox provider, or null for runners that enroll.
+        view["cloud_provider"] = started_by.provider if started_by else None
         view["members"] = [
             {"type": m.grantee_type, "id": m.grantee, "label": _grantee_label(ctx, m)}
             for m in store.pool_members(pool.id)

@@ -65,7 +65,7 @@ from kiro_crew.kirocrew_server.api_common import (
     not_found,
 )
 from kiro_crew.kirocrew_server.context import ServerContext
-from kiro_crew.kirocrew_server.pools import held_sign_ins
+from kiro_crew.kirocrew_server.pools import fork_leases, held_sign_ins
 from kiro_crew.kirocrew_server.pools.lease_access import opens
 from kiro_crew.kirocrew_server.pools.model_relay import ModelRelay
 from kiro_crew.kirocrew_server.pools.session_wake import Wakes
@@ -112,6 +112,7 @@ _STAMPED = (
     contract.FIELD_ENV,
     contract.FIELD_RELAYED,
     contract.FIELD_SECRETS,
+    contract.FIELD_COPIES,
 )
 
 #: ``admit(lease, member, frame)``: forward the frame (True) or refuse it. ``frame`` is
@@ -203,6 +204,12 @@ class SessionChannel:
                     self.ctx.audit, member, "secret.mount", lease.id, secrets=list(given)
                 )
         return found
+
+    async def _copyable(self, lease: RunnerLease) -> bool:
+        """As it is placed now: the row this leg was opened with may name no runner yet."""
+        store = self.ctx.store
+        now = await store.call(store.runner_lease, lease.id)
+        return now is not None and await store.call(fork_leases.copyable, store, now)
 
     # -- the runner's host leg ------------------------------------------------------------
     async def host(self, request: web.Request) -> web.StreamResponse:
@@ -510,6 +517,7 @@ class SessionChannel:
                     await _send(client.ws, _error(contract.CODE_NOT_RUNNING, _ENDED_MESSAGE))
                     return
                 frame[contract.FIELD_SECRETS] = await self._secrets(lease, slot, member)
+                frame[contract.FIELD_COPIES] = await self._copyable(lease)
                 problem = await self._sign_in(lease, member, frame)
                 if problem:
                     await _send(client.ws, _failed(frame, problem))

@@ -42,7 +42,11 @@ export default function ConnectedServerDesktopRunner({ serverId }: { serverId: s
   })
   const set = useMutation({
     mutationFn: (on: boolean) => api.connectedServerSetDesktopRunner(serverId, on),
-    onSuccess: data => queryClient.setQueryData(desktopRunnerKey(serverId), data),
+    onSuccess: async data => {
+      // A read started before the save would land the old value over this one.
+      await queryClient.cancelQueries({ queryKey: desktopRunnerKey(serverId) })
+      queryClient.setQueryData(desktopRunnerKey(serverId), data)
+    },
   })
   const runner = query.data
   if (!runner && !query.isError) return null

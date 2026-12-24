@@ -4,7 +4,8 @@ An admin points a pool at a cloud sandbox provider (:mod:`.cloud_sandboxes`):
 its template, its API address for an E2B-compatible service, a size and a
 lifetime, and the provider's API key, which is write-only (sealed at rest, shown
 back as its last four characters). The answer carries what the last pass of the
-sandbox loop (:mod:`.cloud_runners`) found, and the template file to build.
+sandbox loop (:mod:`.cloud_runners`) found. The files that build a template are
+among the deploy templates (:mod:`.deploy_templates`).
 Rows join :data:`~kiro_crew.kirocrew_server.pools.api.ROUTES`.
 """
 
@@ -42,7 +43,11 @@ CLOUD_BODY: dict[str, Any] = {
     "properties": {
         "provider": {"type": "string", "enum": list(cloud.PROVIDERS)},
         "template": {"type": "string", "maxLength": 128},
-        "api_url": {"type": "string", "maxLength": 256},
+        "api_url": {
+            "type": "string",
+            "maxLength": 256,
+            "description": "Where the service speaks E2B's API; left out, hosted E2B.",
+        },
         "sandbox_domain": {"type": "string", "maxLength": 259},
         "connect_to": {
             "type": "string",
@@ -86,10 +91,8 @@ _CLOUD = {
                 " key_set, key_hint, updated_at, status}"
             ),
         },
-        "template_file": {"type": "string", "description": "The e2b.Dockerfile to build."},
-        "template_command": {"type": "string"},
     },
-    "required": ["cloud", "template_file", "template_command"],
+    "required": ["cloud"],
 }
 
 
@@ -119,12 +122,7 @@ def view(ctx: ServerContext, row: Optional[PoolCloud]) -> Optional[dict[str, Any
 
 
 def answer(ctx: ServerContext, row: Optional[PoolCloud]) -> dict[str, Any]:
-    """The pool's setting, and how to build the template it names."""
-    return {
-        "cloud": view(ctx, row),
-        "template_file": cloud.template_dockerfile(cloud.TEMPLATE_BASE_IMAGE),
-        "template_command": cloud.template_command(),
-    }
+    return {"cloud": view(ctx, row)}
 
 
 async def _pool(request: web.Request) -> Pool:

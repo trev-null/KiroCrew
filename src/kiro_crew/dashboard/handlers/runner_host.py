@@ -8,7 +8,7 @@ the chat this gateway keeps for the conversation and the signed identity its too
 servers prove to it, so the tools the host gives the harness act as that chat.
 
 Internal only: the caller presents this gateway's own secret. Asked again for the
-same conversation it answers the same chat, with the title, approval mode and
+same conversation it answers the same chat, with the title, approval mode, YOLO and
 sign-in it names now. Once the harness has opened the conversation the host names it,
 and the chat's crew log is opened under that id: the board and every other record its
 tools write go there, with no turn of this gateway's own.
@@ -28,6 +28,7 @@ from typing import TYPE_CHECKING, Any
 
 from aiohttp import web
 
+from kiro_crew import kept_yolo
 from kiro_crew.agent_sdk.joined_session_rules import follow_rules
 from kiro_crew.connected_servers import hosted_sessions
 from kiro_crew.connected_servers import session_host_contract as contract
@@ -40,7 +41,12 @@ logger = logging.getLogger(__name__)
 
 SLOT_PREFIX = hosted_sessions.SLOT_PREFIX
 MODES = ("normal", "trust_reads", "trust")
+#: The source of a YOLO the chat brought. Never kept over a restart of this gateway
+#: (``kept_yolo``): the host hands the chat over again with what is left of it.
+YOLO_SOURCE = kept_yolo.RUNNER_SOURCE
 _AUDIT_CALLER = "runner-host"
+#: Seconds two readings of one deadline may differ by.
+_YOLO_SLACK = 5
 #: Under the host's own wait for this answer (``session_crew.WAKE_SECONDS``).
 _WAKE_SECONDS = 50.0
 #: Session key -> the token its tool servers were given; one per conversation, so a
@@ -77,6 +83,9 @@ async def api_runner_host_adopt(request: web.Request) -> web.Response:
     mode = body.get("mode") or "normal"
     if mode not in MODES:
         return _bad("mode is normal, trust_reads or trust")
+    yolo = body.get(contract.CREW_YOLO) or 0
+    if not isinstance(yolo, int) or isinstance(yolo, bool) or yolo < contract.YOLO_NO_END:
+        return _bad("yolo is the seconds it has left, or -1 for no end")
     state: DashboardState = request.app["state"]
     await _take_env(state, env)
     slot = await _slot_for(state, str(wire), body)
@@ -91,12 +100,19 @@ async def api_runner_host_adopt(request: web.Request) -> web.Response:
         await _open_log(state, slot, session_key, conversation, resumed=before is None)
     hosted_sessions.remember(
         hosted_sessions.HostedSession(
-            session_key, str(wire), str(connect), str(key), conversation, rules
+            session_key,
+            str(wire),
+            str(connect),
+            str(key),
+            conversation,
+            rules,
+            body.get(contract.FIELD_COPIES) is True,
         )
     )
     if before is not None and before.rules != rules:
         follow_rules(state.sessions.get_provider(session_key))
     await _set_mode(state, slot, mode)
+    await _set_yolo(state, slot, yolo)
     token = await _identity(session_key)
     if body.get("wake") is True:
         await _wake(state, slot)
@@ -251,6 +267,47 @@ async def _set_mode(state: DashboardState, slot: Any, mode: str) -> None:
     if answer.status != 200:
         # A policy that forbids the mode wins here as it does on their computer.
         logger.info("chat %s keeps its approval mode: %s refused", slot.key, mode)
+
+
+async def _set_yolo(state: DashboardState, slot: Any, seconds: int) -> None:
+    """Give this gateway the YOLO that reaches the chat on the person's computer.
+
+    It covers the whole lease, the sessions and sub-agents opened here included, and
+    ends when the computer's does (*seconds*), with that computer off too. 0 takes
+    back what the chat brought, and nothing the person turned on here themselves.
+    """
+    from kiro_crew.dashboard.chat_handlers import apply_approval_mode, finish_approval_change
+    from kiro_crew.safety_override import safety_override
+
+    grant = safety_override()
+    if not seconds:
+        if grant.held_from(YOLO_SOURCE):
+            await asyncio.to_thread(grant.deactivate, YOLO_SOURCE)
+            await finish_approval_change(state)
+        return
+    left = grant.remaining_secs() if grant.held_from(YOLO_SOURCE) else 0
+    endless = contract.YOLO_NO_END
+    if left == seconds or (endless not in (left, seconds) and abs(left - seconds) <= _YOLO_SLACK):
+        return
+
+    def arm() -> Any:
+        if seconds == endless:
+            return grant.activate_declared(YOLO_SOURCE)
+        return grant.activate(YOLO_SOURCE, seconds)
+
+    answer = await apply_approval_mode(
+        state,
+        mode="yolo",
+        slot=None,
+        slot_key=None,
+        request_app="",
+        cron_creator="",
+        audit_caller=lambda _label: _AUDIT_CALLER,
+        owner_set=True,
+        arm_yolo=arm,
+    )
+    if answer.status != 200:
+        logger.info("chat %s does not get its YOLO: refused", slot.key)
 
 
 async def _identity(session_key: str) -> str:

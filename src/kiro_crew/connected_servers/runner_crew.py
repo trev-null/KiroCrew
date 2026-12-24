@@ -5,8 +5,10 @@ so its sessions, board and memory live there and keep going while this computer 
 off. This module is that gateway's other end:
 
 * what the chat says about itself on the frames that start work
-  (``contract.FIELD_CREW``): its title, agent and approval mode, which the
+  (``contract.FIELD_CREW``): its title, agent, approval mode and YOLO, which the
   dashboard answers through :func:`install`, and its governance files;
+* word that an approval mode changed (:func:`approvals_changed`), on which the
+  dashboard tells the runners of its chats (``dashboard.runner_approvals``);
 * word that the gateway serves (:func:`serving`), on which the dashboard lists the
   chat's sessions (``dashboard.runner_crew_rows``);
 * :class:`CrewChannel`, a client leg of the session channel that only carries byte
@@ -37,8 +39,8 @@ TOKEN_SECONDS = 20.0
 #: The largest governance file a chat brings along.
 _MAX_POLICY_BYTES = 512 * 1024
 
-#: ``about(session_key)``: ``{"title", "agent", "mode"}`` of a chat, or ``None``.
-About = Callable[[str], Optional[dict[str, str]]]
+#: ``about(session_key)``: ``{"title", "agent", "mode", "yolo"}`` of a chat, or ``None``.
+About = Callable[[str], Optional[dict[str, Any]]]
 #: ``serving(session_key, server_id, lease_id)``: the chat's own Kiro Crew is up.
 Serving = Callable[[str, str, str], None]
 
@@ -52,6 +54,7 @@ _about: Optional[About] = None
 _serving: Optional[Serving] = None
 _keeps: Optional[Keeps] = None
 _rules: Optional[Rules] = None
+_on_approvals: Optional[Callable[[], None]] = None
 
 
 def install(
@@ -65,6 +68,18 @@ def install(
     _about, _serving, _keeps, _rules = about_chat, on_serving, keeps, rules
 
 
+def on_approvals_changed(callback: Optional[Callable[[], None]]) -> None:
+    """Call ``callback``, on any thread, whenever :func:`approvals_changed` is told."""
+    global _on_approvals
+    _on_approvals = callback
+
+
+def approvals_changed() -> None:
+    """A chat's Trust or YOLO, or the gateway's, may have changed. Any thread."""
+    if _on_approvals is not None:
+        _on_approvals()
+
+
 async def tools_stay_here(session_key: str, server_id: str, lease_id: str) -> bool:
     """Whether the chat has its board, sessions or memory on this computer.
 
@@ -73,7 +88,7 @@ async def tools_stay_here(session_key: str, server_id: str, lease_id: str) -> bo
     return await _keeps(session_key, server_id, lease_id) if _keeps is not None else False
 
 
-def about(session_key: str) -> Optional[dict[str, str]]:
+def about(session_key: str) -> Optional[dict[str, Any]]:
     """What the chat says about itself; ``None`` leaves its tools on this computer."""
     return _about(session_key) if _about is not None else None
 
@@ -234,6 +249,11 @@ class CrewChannel:
         if kind != contract.TYPE_CREW:
             return
         op = frame.get("op")
+        if op == contract.CREW_ABOUT:
+            ask = self._asks.pop(str(frame.get("id")), None)
+            if ask is not None and not ask.done():
+                ask.set_result("")
+            return
         if op == contract.CREW_TOKEN:
             ask = self._asks.pop(str(frame.get("id")), None)
             if ask is None or ask.done():
@@ -283,11 +303,21 @@ class CrewChannel:
 
     async def token(self, query: dict[str, str]) -> str:
         """A sign-in to the gateway's dashboard. Raises ``ConnectionError`` without one."""
+        return await self._ask({"op": contract.CREW_TOKEN, "query": query})
+
+    async def tell(self, session: str, about_chat: dict[str, Any]) -> None:
+        """Say what the chat ``session`` (its key on the channel) is now, and wait until
+        it holds there. Raises ``ConnectionError`` when that is not known."""
+        await self._ask(
+            {"op": contract.CREW_ABOUT, "session": session, contract.FIELD_CREW: about_chat}
+        )
+
+    async def _ask(self, frame: dict[str, Any]) -> str:
         ask_id = secrets.token_hex(8)
         ask: "asyncio.Future[str]" = asyncio.get_running_loop().create_future()
         self._asks[ask_id] = ask
         try:
-            await self._send({"op": contract.CREW_TOKEN, "id": ask_id, "query": query})
+            await self._send({**frame, "id": ask_id})
             return await asyncio.wait_for(ask, TOKEN_SECONDS)
         except asyncio.TimeoutError as exc:
             raise ConnectionError("the runner did not answer in time") from exc
@@ -302,8 +332,10 @@ __all__ = [
     "LeaseAsleep",
     "LeaseEnded",
     "about",
+    "approvals_changed",
     "install",
     "lease_ref",
+    "on_approvals_changed",
     "policy_files",
     "serving",
     "tools_stay_here",

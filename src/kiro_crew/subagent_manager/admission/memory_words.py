@@ -1,8 +1,8 @@
 """What the spawn gate says about a start the memory floor holds.
 
-A start that does not fit now waits, and :func:`floor_wait_words` words that wait. One
-that needs more than this machine has in all never fits, so waiting is no answer:
-:func:`never_fits_error` words its refusal.
+A start that does not fit now waits, and :func:`floor_wait_words` words that wait. On a
+runner, which may be small and has nothing else to close, one that needs more than the
+whole runner has never fits: :func:`never_fits_error` words its refusal.
 
 These are plain functions: ``admission/gate.py`` calls them and keeps every write.
 """
@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from typing import Any
 
-#: The refusal code of a start that needs more memory than this machine has.
+#: The refusal code of a start that needs more memory than its runner has.
 MEMORY_NEVER_FITS_CODE = "memory_never_fits"
 
 
@@ -78,26 +78,29 @@ def floor_wait_words(
 
 
 def never_fits_error(total_gb: float, alone_gb: float) -> str:
-    """Why a start that needs *alone_gb* free can never begin here, "" when it can.
+    """Why a start that needs *alone_gb* free can never begin on this runner.
+
+    "" when it can, and always outside a runner lease's own gateway: anywhere else the
+    start waits, whatever the machine has.
 
     *alone_gb* is the bar with nothing else starting: the floor plus this start's own
     price. *total_gb* is all the memory agents here can have
     (``spawn_memory_total_gb``), negative when unknown, and an unknown total refuses
     nothing.
     """
-    if total_gb < 0 or alone_gb <= total_gb:
-        return ""
     from kiro_crew.connected_servers.hosted_sessions import HOSTED
 
-    # Only a gateway inside a runner's lease holds one, and a cloud sandbox is one.
+    # Only a gateway inside a runner's lease holds one.
+    if not HOSTED or total_gb < 0 or alone_gb <= total_gb:
+        return ""
     elsewhere = (
         " To run it in a cloud sandbox of its own, start a session with session_create "
         "and fork_sandbox: true."
-        if HOSTED
+        if any(hosted.copies for hosted in HOSTED.values())
         else ""
     )
     return (
-        f"spawn refused: a sub-agent runs on this machine, which has {total_gb:.1f} GB of "
+        f"spawn refused: a sub-agent runs on this chat's runner, which has {total_gb:.1f} GB of "
         f"memory in all, and needs {alone_gb:.1f} GB free to start, so it can never "
         f"start here. Do the task in this session.{elsewhere}"
     )

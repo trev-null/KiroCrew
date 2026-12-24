@@ -621,6 +621,20 @@ def test_every_activity_kind_is_a_call_or_claudes_own() -> None:
             id="a-subagents-call",
         ),
         pytest.param(
+            _frame({"sessionUpdate": "agent_message_chunk"}), True, set(), id="claudes-own-text"
+        ),
+        pytest.param(
+            _frame(
+                {
+                    "sessionUpdate": "agent_message_chunk",
+                    "_meta": {"claudeCode": {"parentToolUseId": "toolu_a"}},
+                }
+            ),
+            False,
+            set(),
+            id="a-subagents-text",
+        ),
+        pytest.param(
             JsonRpcMessage(id=5, method="elicitation/create", params={"sessionId": "s1"}),
             True,
             set(),
@@ -633,6 +647,43 @@ def test_what_a_frame_says_about_who_works(msg, root_worked, unproven) -> None:
     ws.prove(state, [LATE])
     ws.note_agent_turn_frame(state, "s1", msg)
     assert (state.root_worked, state.unproven) == (root_worked, unproven)
+
+
+@pytest.mark.parametrize(
+    "named",
+    [
+        pytest.param(
+            _frame(
+                {
+                    "sessionUpdate": "tool_call_update",
+                    "toolCallId": CALL,
+                    "_meta": {"claudeCode": {"parentToolUseId": "toolu_a"}},
+                }
+            ),
+            id="stamped",
+        ),
+        pytest.param(
+            _frame({"sessionUpdate": "tool_call_update", "toolCallId": CALL}, "child"),
+            id="on-the-childs-session",
+        ),
+        pytest.param(
+            JsonRpcMessage(
+                id=5,
+                method="session/request_permission",
+                params={"sessionId": "child", "toolCall": {"toolCallId": CALL}},
+            ),
+            id="asked-by-the-child",
+        ),
+    ],
+)
+def test_a_call_named_a_childs_later_is_not_claudes_own(named: JsonRpcMessage) -> None:
+    """The adapter sends the call naming no one when its permission is asked early."""
+    state = ws.WorkflowSteer()
+    ws.note_agent_turn_frame(state, "s1", _frame(_call()))
+    assert state.unproven == {CALL}
+    ws.note_agent_turn_frame(state, "s1", named)
+    ws.note_agent_turn_frame(state, "s1", _frame(_call()))
+    assert not state.unproven and not state.root_worked
 
 
 def _said(caplog) -> list[str]:

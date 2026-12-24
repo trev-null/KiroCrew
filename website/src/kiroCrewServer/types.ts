@@ -128,9 +128,9 @@ export interface RunnerChange { name?: string; capacity?: number; isolations?: R
 export type DeployTokenKind = 'registration' | 'enrollment' | 'scale'
 export interface DeployTarget {
   id: string
-  kind: 'static' | 'pool'
-  platform: 'docker' | 'cli' | 'ec2' | 'ecs' | 'kubernetes'
-  tool: 'docker' | 'compose' | 'kirocrew' | 'cloudformation' | 'terraform' | 'helm'
+  kind: 'static' | 'pool' | 'sandbox'
+  platform: 'docker' | 'cli' | 'ec2' | 'ecs' | 'kubernetes' | CloudProvider
+  tool: 'docker' | 'compose' | 'kirocrew' | 'cloudformation' | 'terraform' | 'helm' | 'e2b'
   command: string
   tokens: DeployTokenKind[]
   files: { path: string; content: string }[]
@@ -261,6 +261,8 @@ export interface Pool {
   requires: Record<string, unknown>
   aux: { enabled: boolean; per_person: number }
   settings?: PoolSettings
+  /** The sandbox service that starts its runners, or null when they enroll themselves. */
+  cloud_provider?: CloudProvider | null
   members?: { type: string; id: string; label: string }[]
   runners?: PoolRunner[]
   demand?: PoolDemand | null
@@ -297,6 +299,9 @@ export interface ComputeGroupChange {
 
 export type PoolTokenKind = 'enroll' | 'scale'
 
+/** What starts a pool's runners as sandboxes: a service speaking E2B's API, hosted E2B or a SPACE of one's own. */
+export type CloudProvider = 'e2b'
+
 /** Why the cloud sandbox loop stopped a sandbox. */
 export type CloudStopReason = 'lifetime' | 'never_enrolled' | 'runner_revoked' | 'runner_gone' | 'lease_ended' | 'scale_in' | 'pool_removed' | 'turned_off'
 
@@ -314,9 +319,9 @@ export interface PoolCloudStatus {
   recent_stops: { sandbox: string; reason: CloudStopReason; at: number }[]
 }
 
-/** A pool whose runners a cloud sandbox provider (E2B) starts, one lease each. */
+/** A pool whose runners a sandbox service starts, one lease each. */
 export interface PoolCloud {
-  provider: 'e2b'
+  provider: CloudProvider
   template: string
   api_url: string
   sandbox_domain: string
@@ -340,12 +345,10 @@ export interface PoolCloud {
 
 export interface PoolCloudAnswer {
   cloud: PoolCloud | null
-  template_file: string
-  template_command: string
 }
 
 export interface PoolCloudChange {
-  provider?: 'e2b'
+  provider?: CloudProvider
   template: string
   api_url?: string
   sandbox_domain?: string

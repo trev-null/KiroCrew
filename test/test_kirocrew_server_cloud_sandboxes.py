@@ -249,7 +249,9 @@ async def test_the_key_is_write_only_and_sealed(tmp_path: Path) -> None:
         cloud_view = body["cloud"]
         assert cloud_view["key_set"] and cloud_view["key_hint"] == "…1234"
         assert "e2b_secretkey1234" not in json.dumps(body)
-        assert "FROM ghcr.io/kirodotdev/kirocrew" in body["template_file"]
+        # The Runners page tells a pool a service fills from one whose runners enroll.
+        _status, listed, _ = await w.admin.get("/api/v1/admin/pools")
+        assert {p["id"]: p["cloud_provider"] for p in listed["pools"]}[pool["id"]] == "e2b"
         row = w.ctx.store.pool_cloud(pool["id"])
         assert row is not None and "secretkey" not in row.key_sealed
         # A change without a key keeps the stored one.

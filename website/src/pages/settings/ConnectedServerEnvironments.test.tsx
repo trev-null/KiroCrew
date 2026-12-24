@@ -1,7 +1,7 @@
-import { fireEvent, screen, within } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { server } from '../../../integration/mocks/server'
 import { renderWithProviders } from '../../test/helpers'
 import ConnectedServerEnvironments from './ConnectedServerEnvironments'
@@ -39,6 +39,43 @@ describe('ConnectedServerEnvironments', () => {
     expect(within(row).getByTestId('connected-server-address')).toHaveTextContent('crews.example.com')
     expect(row).toHaveTextContent('Signed in as Ada')
     expect(row).not.toHaveTextContent('Example Crews')
+  })
+
+  it('re-reads every card at once on Refresh, without submitting the page', async () => {
+    answers([serverA])
+    let pools = [{ id: `${SID}_p-build`, name: 'Build', free: 3, machines: 'x86_64 · Linux' }]
+    let onThisComputer: Record<string, string[]> = { claude: ['ANTHROPIC_API_KEY'] }
+    server.use(
+      http.get(`*/api/connected-servers/${SID}/pools`, () => HttpResponse.json({ off: false, pools })),
+      http.get(`*/api/connected-servers/${SID}/harness-sign-ins`, () => HttpResponse.json({ harnesses: [], suggested: {}, onThisComputer })),
+    )
+    const outerSubmit = vi.fn((e: { preventDefault: () => void }) => e.preventDefault())
+    renderWithProviders(<form onSubmit={outerSubmit}><ConnectedServerEnvironments /></form>)
+    expect(await screen.findAllByTestId('connected-server-pool')).toHaveLength(1)
+    expect(await screen.findAllByTestId('harness-sign-in-row')).toHaveLength(1)
+    pools = [...pools, { id: `${SID}_p-mac`, name: 'Macs', free: 1, machines: 'arm64 · macOS' }]
+    onThisComputer = { ...onThisComputer, codex: ['OPENAI_API_KEY'] }
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh' }))
+    await waitFor(() => {
+      expect(screen.getAllByTestId('connected-server-pool')).toHaveLength(2)
+      expect(screen.getAllByTestId('harness-sign-in-row')).toHaveLength(2)
+    })
+    expect(outerSubmit).not.toHaveBeenCalled()
+  })
+
+  it('shows a new runner by itself while the card stays open', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    onTestFinished(() => { vi.useRealTimers() })
+    answers([serverA])
+    let free = 3
+    server.use(http.get(`*/api/connected-servers/${SID}/pools`, () => HttpResponse.json({
+      off: false, pools: [{ id: `${SID}_p-build`, name: 'Build', free, machines: 'x86_64 · Linux' }],
+    })))
+    renderWithProviders(<ConnectedServerEnvironments />)
+    expect(await screen.findByTestId('connected-server-pool')).toHaveTextContent('3 free')
+    free = 4
+    await act(() => vi.advanceTimersByTimeAsync(15_000))
+    await waitFor(() => expect(screen.getByTestId('connected-server-pool')).toHaveTextContent('4 free'))
   })
 
   it('reads an address with no scheme inside the settings form, never submitting the page', async () => {

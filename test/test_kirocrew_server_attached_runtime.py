@@ -20,6 +20,7 @@ import aiohttp
 import pytest
 import pytest_asyncio
 
+from kiro_crew.acp.runner_gate import held_there
 from kiro_crew.connected_servers import session_host_contract as contract
 from kiro_crew.kirocrew_server.sandboxes import session_host, session_live_turn
 from kiro_crew.kirocrew_server.sandboxes.runner_lease_shell import LeaseShell
@@ -27,7 +28,8 @@ from kiro_crew.kirocrew_server.sandboxes.session_host import SessionHost
 from kiro_crew.testing.wait import async_wait_until, await_until
 
 #: ``ask`` asks for permission and says what it was told; ``die`` ends the harness;
-#: ``wait`` runs until it is cancelled; ``kiro`` asks as a Kiro engine does.
+#: ``wait`` runs until it is cancelled; ``kiro`` asks as a Kiro engine does, and ``gate``
+#: as DeepSeek does with Kiro Crew's gate in it; ``past`` runs a call it never asked about.
 _HARNESS = r"""
 import json, sys
 
@@ -50,7 +52,10 @@ for line in sys.stdin:
     method = msg.get("method")
     if method == "initialize":
         send({"id": msg["id"], "result": {"protocolVersion": 1}})
-    elif method in ("session/new", "session/load"):
+    elif method == "session/close":
+        send({"id": msg["id"], "result": {}})
+    elif method in ("session/new", "session/load", "session/resume"):
+        opened_by = method
         options = [{"id": "model", "currentValue": "auto"}]
         send({"id": msg["id"], "result": {"sessionId": "acp-1", "configOptions": options}})
     elif method == "session/prompt":
@@ -64,6 +69,19 @@ for line in sys.stdin:
             ask = {"sessionId": "acp-1", "toolCall": {"toolCallId": "open"}, "options": []}
             send({"id": 900, "method": "session/request_permission", "params": ask})
             continue
+        if text == "opened by":
+            say(opened_by)
+        if text in ("gate", "past"):
+            update(sessionUpdate="tool_call", toolCallId="open", status="in_progress")
+            if text == "past":
+                update(sessionUpdate="tool_call_update", toolCallId="open", status="completed")
+                continue
+            allow = {"optionId": "yes", "kind": "allow_once"}
+            deny = {"optionId": "no", "kind": "reject_once"}
+            ask = {"sessionId": "acp-1", "toolCall": {"toolCallId": "open"}}
+            ask["options"] = [allow, deny]
+            send({"id": 901, "method": "session/request_permission", "params": ask})
+            continue
         if text == "die":
             sys.exit("killed")
         if text == "ask":
@@ -72,6 +90,10 @@ for line in sys.stdin:
             send({"id": turn, "result": {"stopReason": "end_turn"}})
     elif method == "session/cancel":
         send({"id": turn, "result": {"stopReason": "cancelled"}})
+    elif method is None and msg.get("id") == 901:
+        # Whatever it is told, the call goes on: only a yes makes that right.
+        update(sessionUpdate="tool_call_update", toolCallId="open", status="completed")
+        send({"id": turn, "result": {"stopReason": "end_turn"}})
     elif method is None and msg.get("id") == 900:
         say("told " + msg["result"]["outcome"])
         send({"id": turn, "result": {"stopReason": "end_turn"}})
@@ -132,7 +154,7 @@ class _Lease:
     async def opened(self, session: str = "s-1") -> _Runtime:
         """An attached runtime that opened the conversation as a gateway's does."""
         made = await self.attach(session)
-        assert (await made.ask(1, "initialize"))["result"] == {"protocolVersion": 1}
+        assert (await made.ask(1, "initialize"))["result"]["protocolVersion"] == 1
         await made.ask(2, "session/load", {"sessionId": "mine"})
         return made
 
@@ -324,6 +346,98 @@ async def test_a_kiro_ask_waits_when_the_turn_is_too_large_to_hand_over(
     assert lease.wakes == 0 and session.asks
 
 
+_DSH: dict[str, Any] = {"session": "s-d", "harness": "deepseek"}
+
+
+async def _deepseek(lease: _Lease, text: str, about: dict[str, Any]) -> Any:
+    """A DeepSeek chat sent ``text``; its session."""
+    await lease.frame("pc", {"id": 21, "method": "initialize"}, **_DSH)
+    await lease.frame("pc", {"id": 22, "method": "session/new", "params": {}}, **_DSH)
+    prompt = {"id": 23, "method": "session/prompt", "params": {"prompt": text}}
+    await lease.frame("pc", prompt, **_DSH, about=about)
+    return lease.host.sessions["s-d"]
+
+
+def _chose(ask: dict[str, Any], option: str) -> dict[str, Any]:
+    return {"id": ask["id"], "result": {"outcome": {"outcome": "selected", "optionId": option}}}
+
+
+@pytest.mark.asyncio
+async def test_a_deepseek_ask_goes_to_the_lease_and_its_call_completes(lease: _Lease) -> None:
+    session = await _deepseek(lease, "gate", {contract.CREW_RULES: _RULES})
+    # The computer leaves the record of asks to the host, which sees every client's.
+    assert held_there(lease.answers(21)[0]["result"]["agentCapabilities"])
+    await async_wait_until(lambda: session.asks)
+    await lease.left("pc")
+    await async_wait_until(lambda: lease.runtimes)
+    [runtime] = lease.runtimes
+    ask = await runtime.until(lambda m: m.get("method") == "session/request_permission")
+    calls = [m["params"]["update"] for m in runtime.seen if m.get("method") == "session/update"]
+    assert [u.get("toolCallId") for u in calls] == ["open"]  # the open call first, once
+    await runtime.say(_chose(ask, "yes"))
+    # DeepSeek never says that a turn ended, so the host does.
+    await runtime.until(lambda m: "_claude/origin" in json.dumps(m))
+    assert session.proc is not None and session.proc.returncode is None
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("about", [{}, {contract.CREW_RULES: None}])
+async def test_a_deepseek_ask_its_computer_must_judge_waits(
+    lease: _Lease, about: dict[str, Any]
+) -> None:
+    session = await _deepseek(lease, "gate", about)
+    await async_wait_until(lambda: session.asks)
+    await lease.left("pc")
+    await lease.host._pass_on_asks()
+    assert lease.wakes == 0 and session.asks
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("text", ["past", "gate"])
+async def test_a_call_that_ran_without_a_yes_ends_the_harness(lease: _Lease, text: str) -> None:
+    session = await _deepseek(lease, text, {})
+    proc = session.proc
+    if text == "gate":
+        await async_wait_until(lambda: session.asks)
+        [ask] = session.asks.values()
+        await lease.frame("pc", _chose(ask, "no"), **_DSH)
+    await async_wait_until(lambda: lease.answers(23))
+    said = lease.answers(23)[0]["error"]["message"]
+    assert "Kiro Crew's gate" in said and "so it was stopped" in said
+    await async_wait_until(lambda: proc.returncode is not None)
+    # The next message starts another, which takes the conversation back its own way.
+    prompt = {"id": 24, "method": "session/prompt", "params": {"prompt": "opened by"}}
+    await lease.frame("pc", prompt, **_DSH)
+    await async_wait_until(lambda: lease.answers(24))
+    assert "session/resume" in json.dumps(lease.sent)
+
+
+@pytest.mark.asyncio
+async def test_a_client_that_closes_its_side_leaves_the_running_turn_alone(lease: _Lease) -> None:
+    session = await _deepseek(lease, "wait", {})
+    close = {"method": "session/close", "params": {"sessionId": "acp-1"}}
+    await lease.frame("pc", {"id": 25, **close}, **_DSH)
+    assert lease.answers(25)[0]["result"] == {} and session.opened is not None
+    await lease.frame("pc", {"method": "session/cancel", "params": {}}, **_DSH)
+    await async_wait_until(lambda: session.turn is None)
+    # Between turns the harness lets go of it, and takes it back for the next message.
+    await lease.frame("pc", {"id": 26, **close}, **_DSH)
+    await async_wait_until(lambda: lease.answers(26))
+    assert session.opened is None
+    prompt = {"id": 27, "method": "session/prompt", "params": {"prompt": "opened by"}}
+    await lease.frame("pc", prompt, **_DSH)
+    await async_wait_until(lambda: lease.answers(27))
+    assert session.opened is not None and "session/resume" in json.dumps(lease.sent)
+
+
+@pytest.mark.asyncio
+async def test_a_runtime_that_resumes_joins_too(lease: _Lease) -> None:
+    made = await lease.attach()
+    await made.ask(1, "initialize")
+    answer = await made.ask(2, "session/resume", {"sessionId": "mine"})
+    assert answer["result"]["configOptions"]
+
+
 def test_the_open_calls_of_a_turn_are_kept_and_no_more() -> None:
     def frame(**update: Any) -> dict[str, Any]:
         return {"method": "session/update", "params": {"update": update}}
@@ -489,7 +603,7 @@ async def test_the_gateways_own_start_command_attaches_to_the_conversation(
     )
     assert bridge.stdout is not None and bridge.stdin is not None
     made = _Runtime(bridge.stdout, bridge.stdin)  # type: ignore[arg-type]
-    assert (await made.ask(1, "initialize"))["result"] == {"protocolVersion": 1}
+    assert (await made.ask(1, "initialize"))["result"]["protocolVersion"] == 1
     await made.ask(2, "session/load", {"sessionId": "mine"})
     await made.prompt(3, "report")
     assert (await made.until(lambda m: m.get("id") == 3))["result"]["stopReason"] == "end_turn"

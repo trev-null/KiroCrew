@@ -17,6 +17,8 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from kiro_crew.acp.session_handle import AcpRuntimeError
+from kiro_crew.acp.session_handle_agent_turns import frame_queue_for
+from kiro_crew.agent_sdk.backends import ACP_BACKEND_CLAUDE
 
 if TYPE_CHECKING:
     from kiro_crew.acp.runtime import AcpRuntime
@@ -50,6 +52,23 @@ async def remote_engine_argv(
 def joins_turns(runtime: Any) -> bool:
     """Whether the agent also runs turns that other clients of its session prompt."""
     return getattr(getattr(runtime, "_remote_engine", None), "joins", False) is True
+
+
+def joins_by_ask(runtime: Any) -> bool:
+    """Whether a session of ``runtime`` reads the turns other clients prompt from their
+    first call or ask on (``session_handle_agent_turns.JoinedTurnsQueue``).
+
+    Claude Code's joined session needs none of that: its queue already opens on anything
+    the agent says between prompts, a turn's own words included (``_opens_agent_turn``).
+    """
+    if not joins_turns(runtime):
+        return False
+    return not getattr(runtime, "acp_backend", "") == ACP_BACKEND_CLAUDE
+
+
+def session_queue(runtime: Any, kas_jobs: bool) -> asyncio.Queue:  # type: ignore[type-arg]
+    """The queue a new or loaded session of ``runtime`` gets (``frame_queue_for``)."""
+    return frame_queue_for(runtime._harness.per_session_state, kas_jobs, joins_by_ask(runtime))
 
 
 def joined_rules(runtime: Any) -> dict[str, Any] | None:
@@ -112,6 +131,8 @@ __all__ = [
     "carried_agents",
     "carried_servers",
     "joined_rules",
+    "joins_by_ask",
+    "session_queue",
     "joins_turns",
     "left_behind",
     "remote_engine_argv",

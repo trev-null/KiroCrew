@@ -1,4 +1,4 @@
-"""A Kiro chat on a runner is asked for permission while the person's computer is off.
+"""A Kiro or DeepSeek chat on a runner is asked for permission while the person's computer is off.
 
 Its own Kiro Crew on the runner answers as that computer would have, or the ask waits.
 What the computer says of the agent, and how the runtime there reads a turn it did not
@@ -18,10 +18,12 @@ import pytest_asyncio
 
 from kiro_crew.acp.harness.kas import KasHarness
 from kiro_crew.acp.kas_permissions import CREW_ONLY_ENTRY_KEYS
-from kiro_crew.acp.remote_engine import joined_rules, joins_turns
+from kiro_crew.acp.remote_engine import joined_rules, joins_by_ask, joins_turns
 from kiro_crew.acp.runtime import AcpRuntime, AcpSessionHandle
 from kiro_crew.acp.session_handle_agent_turns import JoinedTurnsQueue, frame_queue_for
 from kiro_crew.acp.types import (
+    ACP_BACKEND_CLAUDE,
+    ACP_BACKEND_DEEPSEEK,
     ACP_BACKEND_KAS,
     EVENT_COMPLETE,
     EVENT_PERMISSION_REQUEST,
@@ -122,6 +124,34 @@ async def _next_ask(stream: Any) -> Any:
     return await await_until(asyncio.ensure_future(read()), what="an ask or the end")
 
 
+def test_a_joined_deepseek_session_reads_turns_other_clients_start() -> None:
+    engine = SimpleNamespace(joins=True)
+
+    def reads(backend: str, engine: Any) -> bool:
+        return joins_by_ask(SimpleNamespace(acp_backend=backend, _remote_engine=engine))
+
+    assert reads(ACP_BACKEND_DEEPSEEK, engine) and reads(ACP_BACKEND_KAS, engine)
+    # Claude Code's own queue opens on anything it says between prompts.
+    assert not reads(ACP_BACKEND_CLAUDE, engine)
+    assert not reads(ACP_BACKEND_DEEPSEEK, None)
+    assert isinstance(frame_queue_for(True, False, True), JoinedTurnsQueue)
+    assert not isinstance(frame_queue_for(True, False, False), JoinedTurnsQueue)
+
+
+def test_a_chat_watches_the_turns_of_a_conversation_it_joined() -> None:
+    from kiro_crew.acp.session_provider import AcpSessionProvider
+    from kiro_crew.providers.acp_turns import watch_agent_turns
+
+    client = MagicMock(spec=AcpSessionProvider)
+    client.backend, client._handle = ACP_BACKEND_DEEPSEEK, MagicMock()
+    client.watch_agent_turns.return_value = True
+    runtime = client._handle._runtime = SimpleNamespace(acp_backend=ACP_BACKEND_DEEPSEEK)
+    provider: Any = SimpleNamespace(_client=client)
+    assert watch_agent_turns(provider, lambda: None) is False
+    runtime._remote_engine = SimpleNamespace(joins=True)
+    assert watch_agent_turns(provider, lambda: None) is True
+
+
 def test_only_a_joined_session_reads_turns_other_clients_start() -> None:
     assert isinstance(frame_queue_for(False, True, True), JoinedTurnsQueue)
     assert not isinstance(frame_queue_for(False, True), JoinedTurnsQueue)
@@ -194,6 +224,18 @@ def test_the_computer_says_the_rules_and_not_the_prompt_or_the_servers() -> None
     provider.kas_projected_agent = "the-engines-own"
     assert joined_session_rules.agent_rules(provider) is None
     assert joined_session_rules.agent_rules(SimpleNamespace()) is None
+
+
+def test_a_deepseek_chat_says_rules_unless_its_agent_file_bans_tools() -> None:
+    runtime = SimpleNamespace(acp_backend=ACP_BACKEND_DEEPSEEK)
+    handle = SimpleNamespace(_runtime=runtime, spec_zero_tools=False, spec_denied_tools=frozenset())
+    provider = SimpleNamespace(_client=SimpleNamespace(_handle=handle))
+    said = {"agent": "held", "agents": []}
+    assert joined_session_rules.agent_rules(provider, "held") == said
+    handle.spec_denied_tools = frozenset({("notes", "write")})
+    assert joined_session_rules.agent_rules(provider, "held") is None
+    handle.spec_denied_tools, handle.spec_zero_tools = frozenset(), True
+    assert joined_session_rules.agent_rules(provider, "held") is None
 
 
 def test_the_joined_session_decides_by_the_rules_it_was_told() -> None:
@@ -289,8 +331,11 @@ def _relay(harness: str, monkeypatch: pytest.MonkeyPatch) -> RunnerSessionRelay:
     return relay
 
 
-def test_only_a_kiro_chats_prompt_says_rules(monkeypatch: pytest.MonkeyPatch) -> None:
-    kiro, claude = (_relay(h, monkeypatch) for h in ("kas", "claude"))
+@pytest.mark.parametrize("harness", ["kas", "deepseek"])
+def test_only_a_ruled_chats_prompt_says_rules(
+    harness: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    kiro, claude = (_relay(h, monkeypatch) for h in (harness, "claude"))
     kiro._rules = {"agent": "a", "agents": []}
     said = kiro._about("session/prompt")
     assert said == {"title": "Plan", contract.CREW_RULES: kiro._rules}

@@ -19,6 +19,7 @@ import logging
 from typing import TYPE_CHECKING, Any, Optional
 
 from kiro_crew.connected_servers import runner_crew
+from kiro_crew.connected_servers import session_host_contract as contract
 
 if TYPE_CHECKING:
     from kiro_crew.dashboard.state import DashboardState
@@ -53,13 +54,10 @@ class RunnerCrewRows:
                 return slot
         return None
 
-    def about(self, session_key: str) -> Optional[dict[str, str]]:
-        """Its title, agent and approval mode; ``None`` for a session with no chat here.
-
-        Only what the chat itself holds: a gateway-wide YOLO ends on this computer's
-        clock, so the runner is never told of one.
-        """
+    def about(self, session_key: str) -> Optional[dict[str, Any]]:
+        """Its title, agent, approval mode and YOLO; ``None`` for a session with no chat here."""
         from kiro_crew.dashboard.approval_inheritance import held_posture
+        from kiro_crew.dashboard.runner_approvals import yolo_seconds
 
         slot = self._slot(session_key)
         if slot is None:
@@ -68,6 +66,7 @@ class RunnerCrewRows:
             "title": slot.display_title or "",
             "agent": slot.agent or "",
             "mode": held_posture(slot),
+            contract.CREW_YOLO: yolo_seconds(self.state, slot),
         }
 
     async def rules(self, session_key: str) -> Optional[dict[str, Any]]:

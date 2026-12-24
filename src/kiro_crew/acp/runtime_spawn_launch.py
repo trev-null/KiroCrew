@@ -19,14 +19,14 @@ Instance fields written: ``_agent``, ``_agent_capabilities``, ``_agent_version``
 ``_pid``, ``_private_state_dir``, ``_process``, ``_process_instance``,
 ``_process_tree_confirmed_dead``, ``_prompt_capabilities``, ``_reader_task``, ``_sandbox_cleanup``, ``_scope_unit``,
 ``_skill_projection_generation``, ``_spawn_agent_env``, ``_spawn_monotonic``,
-``_spawn_skill_projection``, ``_spawn_spec``, ``_kas_telemetry_sent``, ``_spawn_start_token``, ``_start_time``, ``_stderr_task``,
+``_spawn_skill_projection``, ``_spawn_wall``, ``_spawn_spec``, ``_kas_telemetry_sent``, ``_spawn_start_token``, ``_start_time``, ``_stderr_task``,
 ``_tool_search_wire``, ``defers_mcp_tools``.
 
 ``_with_mcp_sign_in_storage`` (a plain function handed the runtime) also writes
 ``_mcp_secret_server`` and ``_mcp_prereg_sent``, and ``_with_mcp_apps`` writes
 ``_mcp_apps_declared``.
 
-Instance fields read: ``_acp_backend``, ``_agent_env_override``, ``_background_qos``, ``_extra_env``, ``_kas_telemetry_override``, ``_forward_ssh_auth_sock_override``,
+Instance fields read: ``_acp_backend``, ``_agent_env_override``, ``_background_qos``, ``_codex_external_sandbox_override``, ``_extra_env``, ``_kas_telemetry_override``, ``_forward_ssh_auth_sock_override``,
 ``_founder_hosts_other_sessions``, ``_founder_session_key``, ``_governance_scope``, ``_harness_pin``, ``_launch_agent``, ``_member_context``, ``_model``, ``_native_skill_projection_enabled``, ``_record_tree_in_background``, ``_refuse_over_ceiling_launch``, ``_remote_engine``, ``_sandbox_mode``, ``_scratch_dir``, ``_shared_scratch``, ``_ssh_auth_sock_forwarded``,
 ``_tool_search``, ``_work_dir``.
 """
@@ -419,6 +419,8 @@ async def _resolve_spawn_plan(self: AcpRuntime) -> SpawnPlan:
             harness_pin=self._harness_pin,
             extra_env=dict(self._extra_env or {}),
             agent_env=getattr(self, "_agent_env_override", None),
+            codex_external_sandbox=getattr(self, "_codex_external_sandbox_override", None),
+            remote_engine=getattr(self, "_remote_engine", None) is not None,
         )
     )
     # The ONE derived-spec gate on this path, and the one host-level gate that is
@@ -974,6 +976,9 @@ async def _spawn_admitted(self: AcpRuntime) -> None:
         _point_private_state_at_scratch(env, plan.private_state_env, private_state_dir)
 
     step_t0 = time.monotonic()
+    # Read before the child exists, so no log it writes predates the cutoff
+    # its exited-log copy compares mtimes with.
+    spawn_wall = time.time()
     launched = await launch(
         self,
         LaunchRequest(
@@ -1012,6 +1017,7 @@ async def _spawn_admitted(self: AcpRuntime) -> None:
     _add_spawn_step(self, "launch", step_t0)
     self._process = launched.process
     self._pid = self._process.pid
+    self._spawn_wall = spawn_wall
     # The same token the child carries in its environment (minted above, so
     # it could be passed in); random, not pid-derived, so it cannot
     # false-match a later spawn that the OS handed a recycled pid.
@@ -1278,6 +1284,7 @@ async def _spawn_admitted(self: AcpRuntime) -> None:
         self._initialize_result = init_resp if isinstance(init_resp, dict) else {}
         _agent_caps = init_resp.get("agentCapabilities", {})
         self._agent_capabilities = _agent_caps if isinstance(_agent_caps, dict) else {}
+        self._harness.note_handshake(self._agent_capabilities)
         self._can_load_session = can_restore_session(self._acp_backend, self._agent_capabilities)
         # Retain promptCapabilities so the prompt path can gate non-text
         # blocks -- without them an image block would be sent regardless of
@@ -1681,7 +1688,9 @@ async def _with_mcp_sign_in_storage(runtime: AcpRuntime, base: dict[str, Any]) -
     if not await asyncio.to_thread(kas_secret_storage.persistence_enabled):
         return base
     runtime._mcp_secret_server = kas_secret_storage.SecretStorageServer()
-    logger.info("AcpRuntime handshake: remote MCP sign-ins are kept in Crew's grant vault")
+    # DEBUG: on by default, so this is the same answer on every start. A read
+    # that could not trust the config warns once (``persistence_enabled``).
+    logger.debug("AcpRuntime handshake: remote MCP sign-ins are kept in Crew's grant vault")
     return kas_secret_storage.with_secret_storage(base)
 
 
@@ -1850,8 +1859,11 @@ async def _read_shared_model_picker(runtime: AcpRuntime) -> None:
         return
     settings = response.get("settings") if isinstance(response, dict) else None
     hidden = kas_shared_model_picker.hidden_models_from_settings(settings)
-    logger.info(
-        "KAS shared model picker: the connection view states %s",
-        "no hidden-models row" if hidden is None else f"{len(hidden)} hidden model(s)",
-    )
+    if hidden is None:
+        # The answer on every start of an account that set nothing, so DEBUG.
+        logger.debug("KAS shared model picker: the connection view states no hidden-models row")
+    else:
+        logger.info(
+            "KAS shared model picker: the connection view states %d hidden model(s)", len(hidden)
+        )
     kas_model_catalog.record_hidden_models(hidden, identity=identity, seq=seq)

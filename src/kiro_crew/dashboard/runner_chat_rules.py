@@ -1,4 +1,4 @@
-"""What a Kiro chat tells its runner, so that its asks are decided there as here.
+"""What a Kiro or DeepSeek chat tells its runner, so that its asks are decided there as here.
 
 With this computer off, the chat's own Kiro Crew on the runner answers what the agent
 asks (``kirocrew_server.sandboxes.session_attach``). It has the governance files
@@ -24,7 +24,7 @@ async def chat_rules(slot: Any, provider: Any, session_key: str) -> Optional[dic
     """``contract.CREW_RULES`` of the chat ``slot``; ``None`` leaves its asks waiting."""
     from kiro_crew.agent_sdk.joined_session_rules import agent_rules
 
-    rules = agent_rules(provider)
+    rules = agent_rules(provider, slot.agent or "")
     if rules is None:
         return None
     kept_here = await asyncio.to_thread(_decided_here, slot, provider, rules["agent"], session_key)

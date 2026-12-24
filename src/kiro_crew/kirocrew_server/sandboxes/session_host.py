@@ -11,7 +11,8 @@ What the host does to the ACP it carries:
 * ``initialize``: the first one starts the session's harness; the host tells it
   the client offers no file system or terminal, so its own tools act in the
   lease's folder. Later ones are answered from the first answer.
-* ``session/new`` and ``session/load``: the lease's folder is the ``cwd``. A
+* ``session/new`` and ``session/load`` (``session/resume`` for a harness that serves
+  that instead): the lease's folder is the ``cwd``. A
   client's MCP servers are programs on its own computer, so each one it names
   as a placeholder runs there and the harness gets a bridge to it in its place
   (:mod:`.session_mcp`); any other entry of the array is dropped. A
@@ -30,6 +31,9 @@ What the host does to the ACP it carries:
   first allowing option and ``ask`` holds the ask until one of theirs attaches.
 * The Kiro engine's request for a token is refused here: it signs in with the
   ``KIRO_API_KEY`` in its ``env`` or not at all.
+* DeepSeek runs with Kiro Crew's gate in it (:mod:`.lease_deepseek`), so it asks before
+  every tool call. A call that ran without a yes ends the harness
+  (:mod:`kiro_crew.acp.runner_gate`).
 * A harness notification is numbered, appended to ``.kirocrew-host/history.jsonl``
   in the lease's folder (so a snapshot keeps it) and sent to the chat whose turn it
   belongs to (:mod:`.session_readers`). What a harness says again as it loads the
@@ -71,20 +75,26 @@ from kiro_crew.acp.kas_transport import (
     METHOD_KAS_AUTH_GET_ACCESS_TOKEN,
     with_relay_endpoints,
 )
+from kiro_crew.acp.runner_gate import GateLedger, say_held
 from kiro_crew.acp.structured_error_data import SESSION_HOST_REFUSAL_DATA
+from kiro_crew.agent_sdk.joined_session_rules import needs_rules
 from kiro_crew.atomic_write import replace_with_retry
 from kiro_crew.connected_servers import session_host_contract as contract
 from kiro_crew.jsonl_util import bounded_records
-from kiro_crew.kirocrew_server.sandboxes import lease_kas_engine, session_open_state
+from kiro_crew.kirocrew_server.sandboxes import lease_deepseek, lease_kas_engine, session_open_state
 from kiro_crew.kirocrew_server.sandboxes.base import SandboxError
 from kiro_crew.kirocrew_server.sandboxes.runner_lease_shell import LeaseShell
 from kiro_crew.kirocrew_server.sandboxes.session_attach import (
     LocalClients,
-    marks_its_turns,
     reads_unprompted_turns,
     turn_ended_note,
 )
-from kiro_crew.kirocrew_server.sandboxes.session_crew import LeaseCrew
+from kiro_crew.kirocrew_server.sandboxes.session_crew import (
+    YOLO_UNTIL,
+    LeaseCrew,
+    yolo_changed,
+    yolo_until,
+)
 from kiro_crew.kirocrew_server.sandboxes.session_live_turn import LiveTurn
 from kiro_crew.kirocrew_server.sandboxes.session_mcp import McpTunnels, placeholders
 from kiro_crew.kirocrew_server.sandboxes.session_readers import Readers, is_everyones
@@ -115,9 +125,11 @@ _ALLOW_KINDS = ("allow_once", "allow_always")
 def harness_argv(harness: str, *, in_container: bool = False) -> list[str]:
     """How ``harness`` (a stored backend id: ``kas``, ``claude``, ...) serves ACP on stdio.
 
-    Blocking for Kiro on the runner itself, whose engine may have to be installed.
+    Blocking on the runner itself: Kiro's engine may have to be installed, and
+    DeepSeek's gate is written.
     """
     from kiro_crew.agent_sdk.backends import (
+        ACP_BACKEND_DEEPSEEK,
         ACP_BACKEND_KAS,
         ACP_BACKEND_LAUNCH,
         ACP_BACKEND_PROCESS_NAMES,
@@ -129,6 +141,8 @@ def harness_argv(harness: str, *, in_container: bool = False) -> list[str]:
         raise SandboxError(f"unknown harness {harness!r}")
     if backend == ACP_BACKEND_KAS:
         return lease_kas_engine.container_argv() if in_container else lease_kas_engine.engine_argv()
+    if backend == ACP_BACKEND_DEEPSEEK:
+        return lease_deepseek.container_argv() if in_container else lease_deepseek.runner_argv()
     launch = ACP_BACKEND_LAUNCH.get(backend)
     if launch is not None:
         return [launch.binary, *launch.acp_args]
@@ -136,6 +150,13 @@ def harness_argv(harness: str, *, in_container: bool = False) -> list[str]:
     if binary is None:
         raise SandboxError(f"unknown harness {harness!r}")
     return [binary]
+
+
+def gated(harness: str) -> bool:
+    """Whether ``harness`` asks only because Kiro Crew's gate is composed into it."""
+    from kiro_crew.agent_sdk.backends import ACP_BACKEND_DEEPSEEK, backend_from_stored
+
+    return backend_from_stored(harness) == ACP_BACKEND_DEEPSEEK
 
 
 @dataclass
@@ -177,7 +198,7 @@ class _Session:
     last_turn: Optional[_Turn] = None
     #: Every reader that sent it a frame.
     spoke: set[str] = field(default_factory=set)
-    #: The ``session/load`` the harness is answering, and the client that asked for
+    #: The request for the conversation back that the harness is answering, and the client that asked for
     #: it; ``None`` client: the host's own.
     loading: Optional[tuple[int, Optional[str]]] = None
     #: Requests of the running harness no client has answered yet, by the host's id.
@@ -209,6 +230,8 @@ class _Session:
     own_tools: bool = False
     #: What a runtime that joins the running turn is told of it.
     live: LiveTurn = field(default_factory=LiveTurn)
+    #: What the running harness asked and was allowed, for one that Kiro Crew's gate is in.
+    gate: Optional[GateLedger] = None
 
 
 class SessionHost:
@@ -352,6 +375,10 @@ class SessionHost:
         if frame.get("type") == contract.TYPE_CREW:
             # Before anything waits: a stream's frames keep their order. A client that
             # only streams is nobody to ask: it never joins ``clients``.
+            if frame.get("op") == contract.CREW_ABOUT:
+                # In the background: the gateway may take a while to take it in.
+                self.keep(self._chat_changed(client, frame))
+                return
             await self.crew.on_frame(client, frame)
             return
         new_client = client not in self.clients
@@ -401,6 +428,8 @@ class SessionHost:
         env = HarnessEnv.of(frame)
         secrets = frame.get(contract.FIELD_SECRETS)
         changed = isinstance(secrets, list) and await self._sync_secrets(secrets)
+        if contract.FIELD_COPIES in frame:
+            self.crew.copies = frame[contract.FIELD_COPIES] is True
         if isinstance(frame.get(contract.FIELD_CREW), dict):
             await self._note_crew(session, frame[contract.FIELD_CREW], env, changed)
         elif frame.get(contract.FIELD_TOOLS) == contract.TOOLS_COMPUTER:
@@ -408,18 +437,31 @@ class SessionHost:
         method, msg_id = msg.get("method"), msg.get("id")
         if method is None and msg_id is not None:
             # The client's answer to the harness's ask.
-            if session.asks.pop(msg_id, None) is not None:
+            ask = session.asks.pop(msg_id, None)
+            if ask is not None:
                 own_id = session.ask_ids.pop(msg_id)
                 if session.proc is not None:
+                    if session.gate is not None:
+                        session.gate.answered(ask, msg)
                     await self._to_harness(session, {**msg, "id": own_id})
             return
         if method == "initialize":
             await self._ensure(session, env)
             await self._reply(client, key, msg_id, session.init_result)
             return
-        if method in ("session/new", "session/load"):
+        if method in session_open_state.OPENING_METHODS:
             await self._ensure(session, env)
             await self._open(session, client, frame)
+            return
+        if method == "session/close" and (msg.get("params") or {}).get("sessionId") == (
+            session.acp_session
+        ):
+            # A client is done with its side. The turn that runs here goes on; with none,
+            # the harness lets go of the conversation until somebody opens it again.
+            if session.turn is None and session.opened is not None:
+                session.opened = None
+                await self._call(session, method, msg["params"])
+            await self._reply(client, key, msg_id, {})
             return
         if method == "session/prompt" and session.turn is not None:
             if session.turn.client != client and session.proc is not None:
@@ -444,6 +486,9 @@ class SessionHost:
                 msg_id,
                 self.readers.of(client, member),
             )
+            if session.gate is not None:
+                # It says nowhere that a turn starts.
+                session.live.begin()
             await self._send_state()
         else:
             await self._ensure(session, env)
@@ -492,12 +537,12 @@ class SessionHost:
                 await self._kill(session)
 
     async def _open(self, session: _Session, client: str, frame: dict[str, Any]) -> None:
-        """Answer a client's ``session/new`` or ``session/load``."""
+        """Answer a client's ``session/new``, ``session/load`` or ``session/resume``."""
         key, msg = session.key, frame["msg"]
         method, msg_id = msg["method"], msg.get("id")
         params = await self._servers(session, dict(msg.get("params") or {}))
         params["cwd"] = self.shell.home
-        load = method == "session/load"
+        load = method in session_open_state.RESTORING_METHODS
         held = session.acp_session
         if load and held:
             if params.setdefault("sessionId", held) != held:
@@ -559,6 +604,7 @@ class SessionHost:
             first_line = self.sign_ins.key(session.key).encode("ascii") + b"\n"
         session.stderr_tail = b""
         session.opened = session.loading = None
+        session.gate = GateLedger() if gated(session.harness) else None
         session.settings.clear()
         try:
             session.secret_env = dict(self._secret_env)
@@ -605,7 +651,8 @@ class SessionHost:
             raise SandboxError(
                 f"the {session.harness} harness did not start on this runner: {detail or error}"
             )
-        session.init_result = answer.get("result")
+        result = answer.get("result")
+        session.init_result = result if session.gate is None else say_held(result)
 
     async def _restore(self, session: _Session) -> None:
         """Have a restarted harness take the conversation back before it is used."""
@@ -617,7 +664,7 @@ class SessionHost:
             session.own_tools = session.about is not None
         answer = await self._call(
             session,
-            "session/load",
+            session_open_state.restoring_method(session.harness),
             {
                 "sessionId": session.acp_session,
                 "cwd": self.shell.home,
@@ -688,7 +735,7 @@ class SessionHost:
         waiter: asyncio.Future[dict[str, Any]] = asyncio.get_running_loop().create_future()
         session.waiters[host_id] = waiter
         session.pending[host_id] = (None, None)
-        if method == "session/load":
+        if method in session_open_state.RESTORING_METHODS:
             session.loading = (host_id, client)
         await self._to_harness(
             session, {"jsonrpc": "2.0", "id": host_id, "method": method, "params": params}
@@ -706,6 +753,7 @@ class SessionHost:
     async def _read(self, session: _Session, proc: asyncio.subprocess.Process) -> None:
         assert proc.stdout is not None
         stderr = asyncio.ensure_future(_drain(proc.stderr, session))
+        why = "The agent on this runner stopped before it answered."
         try:
             while True:
                 try:
@@ -719,6 +767,12 @@ class SessionHost:
                 with contextlib.suppress(ValueError, RecursionError):
                     msg = json.loads(line)
                 if isinstance(msg, dict):
+                    issue = self._past_gate(session, msg)
+                    if issue:
+                        logger.error("lease %s: %s; stopping the harness", self.lease_id, issue)
+                        why = f"{issue}, so it was stopped. Send the message again to go on."
+                        self.keep(self.shell.stop(proc, 0.0))
+                        break
                     await self._from_harness(session, msg)
                 elif line.strip():
                     session.stderr_tail = (session.stderr_tail + line)[-_STDERR_TAIL:]
@@ -749,7 +803,7 @@ class SessionHost:
                                 "id": client_id,
                                 "error": {
                                     "code": -32000,
-                                    "message": "The agent on this runner stopped before it answered.",
+                                    "message": why,
                                     "data": SESSION_HOST_REFUSAL_DATA,
                                 },
                             },
@@ -757,6 +811,8 @@ class SessionHost:
                         }
                     )
             session.pending.clear()
+            if session.turn is not None and session.gate is not None:
+                await self._tell_turn_ended(session, session.turn.client, [], True)
             session.turn = None
             with contextlib.suppress(Exception):
                 await self._send_state()
@@ -764,6 +820,13 @@ class SessionHost:
             if abandoned and await _exit_code(proc) is None:
                 # Nobody reads it any more, and the next turn starts another.
                 await asyncio.to_thread(platform_compat.kill_process_tree, proc.pid)
+
+    @staticmethod
+    def _past_gate(session: _Session, msg: dict[str, Any]) -> str:
+        """Why the harness must stop on ``msg``: it ran a call Kiro Crew did not allow."""
+        if session.gate is None or session.loading is not None or msg.get("id") is not None:
+            return ""
+        return session.gate.issue(msg)
 
     async def _from_harness(self, session: _Session, msg: dict[str, Any]) -> None:
         method, msg_id = msg.get("method"), msg.get("id")
@@ -795,7 +858,8 @@ class SessionHost:
                 # Read before anything is awaited: the next turn may start meanwhile.
                 readers = self.readers.turn_readers(session)
                 session.turn = None
-                # A Kiro engine says itself that a turn ended, unless it broke off.
+                # A Kiro engine says itself that a turn ended, unless it broke off. DeepSeek
+                # never does.
                 broke_off = session.live.running
                 session.live.clear()
                 self._run_queued(session)
@@ -821,13 +885,15 @@ class SessionHost:
                 session.usage = update
             if session.opened is not None:
                 session_open_state.note_update(session.opened, msg)
-            if session.loading is None and marks_its_turns(session.harness):
+            if session.loading is None and needs_rules(session.harness):
                 session.live.note(msg)
             await self._publish(session, msg)
 
     async def _ask(self, session: _Session, msg: dict[str, Any]) -> None:
         """A harness request: to the turn's client, else the sender's, else the turn's mode."""
         turn = session.turn
+        if session.gate is not None:
+            session.gate.asked(msg)
         own_id, ask_id = msg["id"], self._next_ask
         self._next_ask += 1
         msg = {**msg, "id": ask_id}
@@ -849,6 +915,8 @@ class SessionHost:
         if turn is not None and turn.mode == contract.MODE_TRUST:
             answer = _trusting_answer(msg)
             if answer is not None:
+                if session.gate is not None:
+                    session.gate.answered(msg, answer)
                 session.asks.pop(ask_id, None)
                 session.ask_ids.pop(ask_id, None)
                 await self._to_harness(session, {**answer, "id": own_id})
@@ -910,7 +978,11 @@ class SessionHost:
     ) -> None:
         """Keep what the chat says about itself; tell its gateway when that changed."""
         before, had = session.about, session.env
-        session.about = {**(before or {}), **about}
+        session.about = {
+            **(before or {}),
+            **about,
+            YOLO_UNTIL: yolo_until(about.get(contract.CREW_YOLO)),
+        }
         if not self.crew.running:
             if session.opened is not None:
                 # It stopped under a running chat: its tools find it on the same port,
@@ -925,9 +997,28 @@ class SessionHost:
         ruled = before.get(contract.CREW_RULES) != session.about.get(contract.CREW_RULES)
         if session.opened is None and not ruled:
             return
-        news = any(before.get(k) != session.about.get(k) for k in told)
+        news = any(before.get(k) != session.about.get(k) for k in told) or yolo_changed(
+            before.get(YOLO_UNTIL, 0.0), session.about[YOLO_UNTIL]
+        )
         if ruled or news or secrets_changed or env not in (None, had):
             await self._adopt(session, env)
+
+    async def _chat_changed(self, client: str, frame: dict[str, Any]) -> None:
+        """Take in what a chat says of itself between its prompts, then say it holds."""
+        key, about = frame.get("session"), frame.get(contract.FIELD_CREW)
+        session = self.sessions.get(key) if isinstance(key, str) else None
+        # One the host does not run says it again as it starts.
+        if session is not None and session.about is not None and isinstance(about, dict):
+            async with self._locks.setdefault(session.key, asyncio.Lock()):
+                await self._note_crew(session, about, None, False)
+        await self._send(
+            {
+                "type": contract.TYPE_CREW,
+                "op": contract.CREW_ABOUT,
+                "id": frame.get("id"),
+                "to": client,
+            }
+        )
 
     async def _adopt(
         self, session: _Session, env: Optional[HarnessEnv] = None, *, wake: bool = False

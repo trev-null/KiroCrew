@@ -56,6 +56,8 @@ class HostedSession:
     #: What a Kiro chat's agent may do, from the computer the chat is on
     #: (``contract.CREW_RULES``); ``None`` when it said nothing.
     rules: Optional[dict[str, Any]] = None
+    #: Whether its sandbox can be copied for a session of its own (``contract.FIELD_COPIES``).
+    copies: bool = False
 
 
 HOSTED: dict[str, HostedSession] = {}

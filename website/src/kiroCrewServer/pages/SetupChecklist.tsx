@@ -75,7 +75,8 @@ export function useSetupSteps(enabled: boolean): Step[] | null {
       id: 'runner',
       label: i18nT('kiroCrewServer.setupSteps.runner'),
       hint: i18nT('kiroCrewServer.setupSteps.runner_hint'),
-      done: pools.data.some(p => p.runners_online > 0),
+      // A sandbox service starts a runner only once a chat needs one.
+      done: pools.data.some(p => p.runners_online > 0 || !!p.cloud_provider),
       action: i18nT('kiroCrewServer.setupSteps.runner_action'),
       go: () => navigate(POOLS_PATH),
     },

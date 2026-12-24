@@ -109,7 +109,7 @@ const WS_SLOT_SCOPED_EVENTS = new Set([
   'subagent_snapshot', 'subagent_status', 'subagent_queued',
   'subagent_stalled', 'subagent_retrying', 'subagent_recovering',
   'subagent_waiting', 'subagent_resumed',
-  'subagent_injection_failed',
+  'subagent_injection_failed', 'subagent_computer_use',
   // Slack-gateway driven, slot-scoped
   'autonudge_state', 'batch_finished', 'spawn_batch_started',
   // Workflows / misc
@@ -129,7 +129,7 @@ const WS_SUBAGENT_EVENTS = new Set([
   'subagent_snapshot', 'subagent_status', 'subagent_queued',
   'subagent_stalled', 'subagent_retrying', 'subagent_recovering',
   'subagent_waiting', 'subagent_resumed',
-  'subagent_injection_failed',
+  'subagent_injection_failed', 'subagent_computer_use',
 ])
 
 /** Global events — no `slot` field; each needs an explicit scope declaration. */
@@ -761,7 +761,7 @@ export type { AppWebOriginReason, AppWebOriginStatus } from './webOrigin'
 // The App Kit seam level; an app feature-detects the seams above by it.
 export { APP_SDK_LEVEL } from './sdkLevel'
 
-// The project a `contributes.projectWidgets` widget is drawn on (level 105).
+// The project a `contributes.projectWidgets` widget is drawn on (level 108).
 export { useProjectSpace } from './projectSpace'
 export type { AppProjectSpace, AppProjectSpaceRepo } from './projectSpace'
 // Keep the routed page running, hidden, while the app is busy (level 16).

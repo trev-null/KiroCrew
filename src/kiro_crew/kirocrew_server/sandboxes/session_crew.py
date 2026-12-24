@@ -23,6 +23,7 @@ import base64
 import contextlib
 import json
 import logging
+import math
 import os
 import sys
 import time
@@ -32,6 +33,7 @@ from typing import Any, Awaitable, Callable, Optional
 
 import aiohttp
 
+from kiro_crew import platform_compat
 from kiro_crew.connected_servers import session_host_contract as contract
 from kiro_crew.kirocrew_server.sandboxes.base import SandboxError
 from kiro_crew.kirocrew_server.sandboxes.runner_lease_shell import LeaseShell
@@ -60,7 +62,35 @@ _CHUNK = 256 * 1024
 MAX_CHANNELS = 128
 _LINE_LIMIT = 1 << 20
 
+#: Where the host keeps when a chat's YOLO ends (:func:`yolo_until`), in what it says of itself.
+YOLO_UNTIL = "yolo_until"
+#: Two readings of one deadline may differ by what the frames took to arrive.
+_YOLO_SLACK_SECONDS = 5.0
+
 Send = Callable[[dict[str, Any]], Awaitable[None]]
+
+
+def yolo_until(seconds: Any) -> float:
+    """``contract.CREW_YOLO`` as a time on this runner's clock, so it ends with nobody
+    connected: 0 for none, infinity for one without an end."""
+    if not isinstance(seconds, int) or isinstance(seconds, bool) or seconds == 0:
+        return 0.0
+    if seconds < 0:
+        return math.inf if seconds == contract.YOLO_NO_END else 0.0
+    return platform_compat.deadline_now() + seconds
+
+
+def yolo_seconds(until: float) -> int:
+    """What is left of :func:`yolo_until` now, as ``contract.CREW_YOLO``."""
+    if until == math.inf:
+        return contract.YOLO_NO_END
+    return max(0, int(until - platform_compat.deadline_now()))
+
+
+def yolo_changed(before: float, after: float) -> bool:
+    if math.inf in (before, after):
+        return before != after
+    return abs(before - after) > _YOLO_SLACK_SECONDS
 
 
 @dataclass
@@ -98,6 +128,8 @@ class LeaseCrew:
         self.shell = shell
         self.host_dir = host_dir
         self.send = send
+        #: Whether a session can start on a copy of this sandbox (``contract.FIELD_COPIES``).
+        self.copies = False
         self._gateway: Optional[_Gateway] = None
         self._proc: Optional[asyncio.subprocess.Process] = None
         self._starting: Optional["asyncio.Task[Optional[_Gateway]]"] = None
@@ -242,6 +274,8 @@ class LeaseCrew:
             "workdir": self.shell.home,
             "wake": wake,
             contract.CREW_RULES: about.get(contract.CREW_RULES),
+            contract.CREW_YOLO: yolo_seconds(about.get(YOLO_UNTIL, 0.0)),
+            contract.FIELD_COPIES: self.copies,
             **{k: about[k] for k in ("title", "agent", "mode") if isinstance(about.get(k), str)},
         }
         try:
@@ -467,9 +501,14 @@ async def _end(proc: asyncio.subprocess.Process) -> None:
     try:
         await asyncio.wait_for(proc.wait(), 15)
     except asyncio.TimeoutError:
-        from kiro_crew import platform_compat
-
         await asyncio.to_thread(platform_compat.kill_process_tree, proc.pid)
 
 
-__all__ = ["CREW_DIR", "LeaseCrew", "SOCKET_NAME"]
+__all__ = [
+    "CREW_DIR",
+    "LeaseCrew",
+    "SOCKET_NAME",
+    "YOLO_UNTIL",
+    "yolo_changed",
+    "yolo_until",
+]

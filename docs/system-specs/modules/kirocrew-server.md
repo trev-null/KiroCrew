@@ -451,11 +451,12 @@ and the runner-side routes) and `api` (the HTTP routes).
   `SessionChannel.admit` lets in: the lease's owner only, or for a shared
   folder's lease the rule under "Shared folders"; a held lease resumes; at most
   `MAX_CLIENTS_PER_LEASE`; audited `lease.session_attach`). The server strips
-  `client`, `member`, `to`, `env`, `relayed` and `secrets` from a client frame, stamps the
+  `client`, `member`, `to`, `env`, `relayed`, `secrets` and `copies` (whether `fork_from` can name this
+  lease, `fork_leases.copyable`) from a client frame, stamps the
   first two, and adds the sender's harness sign-in as `env` (or only what names it:
   "Sign-ins stay on the server" below) and their `secrets`
   ("Secrets for chats") to `initialize`,
-  `session/new`, `session/load` and `session/prompt` only. The host numbers
+  `session/new`, `session/load`, `session/resume` and `session/prompt` only. The host numbers
   harness notifications into `.kirocrew-host/history.jsonl` in the folder and
   replays them after a `hello`'s `since` (in a shared folder, the client's own:
   "Whose turn a frame belongs to"); a harness permission ask goes to the
@@ -464,7 +465,9 @@ and the runner-side routes) and `api` (the HTTP routes).
   comes back). An ask reaches clients under an id of the host's own and ends with
   the harness that made it, so a late answer never approves what the next harness
   asks. A prompt whose `env` differs from the running harness's restarts
-  it and loads the session back. A client that comes back sends `session/load`: a
+  it and loads the session back. A client that comes back sends `session/load`
+  (`session/resume` for a harness in `ACP_BACKENDS_RESUME_WITHOUT_LOAD`, which the
+  host treats alike and sends itself, `session_open_state.restoring_method`): a
   harness that still holds the conversation is not asked again, and the host
   answers with what it said when it opened it (`modes`, `models`,
   `configOptions`, with later changes: `sandboxes.session_open_state`), since a
@@ -476,7 +479,10 @@ and the runner-side routes) and `api` (the HTTP routes).
   with (`session-tools.json`, their names and ids, never their `env`) and loads it
   back with them. A conversation held with no tool servers is opened again, on a
   new harness and between turns, for a client whose `session/load` names some.
-  A load naming another conversation than the session's is refused.
+  A load naming another conversation than the session's is refused. A client's
+  `session/close` ends its own side: with a turn running it is answered and goes no
+  further, else the harness lets go of the conversation and takes it back for the
+  next message.
   A request the host cannot serve (a harness
   not installed on the runner, one that exits as it starts, whose stderr tail
   the answer quotes) gets a JSON-RPC error answer, never silence. Stdout lines
@@ -510,7 +516,7 @@ and the runner-side routes) and `api` (the HTTP routes).
   lease and a new one is asked for.
 - **A runner chat's own Kiro Crew** (`sandboxes.session_crew.LeaseCrew`,
   `connected_servers.lease_gateway`). A chat that names itself in `crew` on its
-  start frames (title, agent, approval mode; with `session/new`, `session/load`
+  start frames (title, agent, approval mode, YOLO; with `session/new`, `session/load`
   and `initialize` also its computer's governance files) gets one headless
   `kirocrew gateway` in its lease, data in `.kirocrew-host/crew`, so its tools
   work with that computer off. It costs about 400 MB of memory. A gateway that
@@ -538,8 +544,22 @@ and the runner-side routes) and `api` (the HTTP routes).
     recorded from the chat's first tool call.
   - **Policy.** The computer's `security_policy.json`, `admission_policy.json`,
     `denied_commands.json` and `profiles/` are written into the gateway's home
-    before it starts; one that cannot be read stops the start. A gateway-wide
-    YOLO on the computer is not passed on.
+    before it starts; one that cannot be read stops the start.
+  - **Trust and YOLO.** A runner chat has the ones it has on the computer, there and
+    for the sessions and sub-agents opened in its lease. `crew` says the mode the
+    chat holds (`mode`) and, beside it, the seconds left of the YOLO that reaches it,
+    the gateway-wide one or its own (`yolo`, `runner_approvals.yolo_seconds`: -1 for
+    one without an end, 0 for none). The host keeps that as a deadline on its own
+    clock, so the YOLO ends there on time with the computer off, and the lease's
+    gateway arms its own grant for what is left (`runner_host._set_yolo`, source
+    `kept_yolo.RUNNER_SOURCE`, never restored by a restart: the host hands it over
+    again). What asks under YOLO on the computer asks there too, and the policy files
+    above can forbid it. A change counts at once: `RunnerApprovals` tells every awake
+    runner of a chat with its tools there (`crew` op `about`), again for some minutes
+    when it cannot be reached, and once as the computer's gateway starts. With that
+    computer off nothing can say a change, so a YOLO "until shutdown" goes on until
+    it is back. A shared folder's lease has no gateway and takes only the prompt's
+    `mode`.
   - **Sandbox.** The lease is the boundary, as for the chat's own harness:
     `lease_gateway.write_settings` sets `agent.sandbox_allow_unsandboxed_exec` in
     the gateway's own config, so its sessions start in a container that has no
@@ -576,15 +596,33 @@ and the runner-side routes) and `api` (the HTTP routes).
       governance profile bound to the agent, an app's chat, an agent the engine
       brought itself, or a setting that could not be read. A computer too old to say
       `rules` leaves its asks waiting too.
+    - *DeepSeek*: asks before every tool call because Kiro Crew's gate is in it (next
+      bullet). Its computer says `rules` under the same conditions as for Kiro; they
+      name the agent and no list, since `dsh` is told no agent file. They are `null`
+      too when that file bans tools, which only the computer refuses.
+    - *DeepSeek's gate on a runner.* `dsh` runs its tools unasked, so the lease starts
+      it through `sandboxes.lease_deepseek`: the plugin is sealed and composed with
+      `--patch`, `dsh` is booted once to prove that it loaded (the same check as on a
+      computer, `acp.harness.deepseek`), and only then does the harness start. A gate
+      that does not load starts nothing, and the chat shows why. A container writes the
+      gate's files itself. A lease on the runner itself is given files in the runner's
+      own data folder, which a desktop runner's sandbox keeps the agent from changing;
+      a folder lease with no sandbox has no such fence, as for everything there. The
+      computer starts no `dsh`, needs none, and keeps its provider key.
+    - *A call past the gate.* The host sees every ask and every client's answer, so it
+      keeps the record the tripwire reads (`acp.runner_gate.GateLedger`): a call that
+      completes without a yes stops the harness, and the message says so. It says that
+      it keeps it in `initialize` (`agentCapabilities._meta`), and only then do the
+      computer and the lease's gateway leave the tripwire to it. An older runner says
+      nothing, so there a DeepSeek chat still ends at its first tool call.
     - *What the gateway read of the turn.* It attaches in the middle of a turn, so
       the host first gives it the turn's start and the frames of each call still open
       (`session_live_turn.LiveTurn`, kept in memory, since the agent may write the
-      history file). Past its caps the ask waits. An ask for a call the gateway never
-      read is refused (`_refuse_unretained_provenance`).
-    - *Every other harness* waits: its runtime takes up no turn it did not start.
-      DeepSeek is one of them. On a runner it starts without Kiro Crew's gate plugin,
-      so its asks do not cover every call and answering them would not apply the
-      person's rules.
+      history file). DeepSeek marks no turn's start or end, so there the turn starts
+      with its prompt and the host tells the gateway when it ended. Past its caps the
+      ask waits. An ask for a call the gateway never read is refused
+      (`_refuse_unretained_provenance`).
+    - *Every other harness* waits.
   - **Idle.** The host says `crew_busy` in `state` every `BEAT_SECONDS` while a
     turn, a session, a background task or a loop goes on
     (`GET /api/runner-host/activity`), which keeps the lease. A schedule alone
@@ -871,8 +909,9 @@ and the runner-side routes) and `api` (the HTTP routes).
 
 An admin can point a pool (not the static or desktops' pool, `400 fixed_pool`)
 at a cloud sandbox provider, which then starts the pool's runners on demand:
-E2B, or a service speaking E2B's API at another `api_url`. Perplexity's announced
-Sandbox API has no public reference yet, so it is not a provider.
+E2B, or a service speaking E2B's API at another `api_url`, such as a SPACE you host.
+Setting one up:
+[cloud-sandbox-pools](../../guides/cloud-sandbox-pools.md).
 
 - **Setting.** `PUT /api/v1/admin/pools/{id}/cloud` (admin session) takes
   `provider` (`e2b`), `template`, `api_url` (default
@@ -886,10 +925,11 @@ Sandbox API has no public reference yet, so it is not a provider.
   needed the first time and kept when left out. The key is sealed
   (`secret_box`, context `pool-cloud-key:<pool id>`) in `pool_cloud`, never
   answered back: a view carries `key_set` and `key_hint` (its last four).
-  `GET` answers `{cloud, template_file, template_command}`: the setting with the
+  `GET` answers `{cloud}`: the setting with the
   loop's `status` (`running`, `booting`, `wanted`, `suspended`, `started`, `stopped`, `error`,
-  `recent_stops` with each reason), and the `e2b.Dockerfile` (`FROM` the Kiro
-  Crew image) with the `e2b template create` command that builds it. `DELETE`
+  `recent_stops` with each reason). `GET /api/v1/admin/pools` names each pool's
+  `cloud_provider` (null without one). What builds the template is in the deploy
+  templates (section 7). `DELETE`
   removes it; its sandboxes are stopped on the next pass. Audit:
   `pool.cloud_set` (`key_changed`), `pool.cloud_remove`.
 - **A self-hosted service on this machine** (a local E2B or SPACE). `api_url`
@@ -1018,12 +1058,10 @@ Sandbox API has no public reference yet, so it is not a provider.
   (`runner.cloud_revoke`). Turning the setting off, removing it or deleting the
   pool stops every sandbox with the key the loop last used. Sandbox tokens are
   left out of the pool's token list.
-- **Portal.** Each pool's panel on *Runners* carries *Cloud sandboxes* inline:
-  *Use E2B sandboxes* opens the form in place (template, key, API address,
-  sandbox domain, *Connect to*, lifetime, size, *Keep idle chats (days)*, *Kept
-  chats per person*, *Then keep their files (days)*, and *Build a template* with the file and command); once set,
-  the card shows the template, the key's hint, what runs, what is suspended, the last stops with
-  their reasons, an on/off switch, *Edit* and *Remove* (confirmed in place).
+- **Portal.** *Add pool* sets one up (`pools/PoolDialog.tsx`, below, "Portal"). Its
+  panel on *Runners* then carries a *Cloud sandboxes* card: the service's host, the template, the key's
+  hint, what runs, what is suspended, the last stops with their reasons, an on/off
+  switch, *Edit* (the same dialog) and *Remove* (confirmed in place).
 
 ### Forked sandboxes (`pools.fork_leases`, `pools.cloud_forks`, `pools.store_forks`, `sandboxes.fork_prepare`)
 
@@ -1907,7 +1945,12 @@ as a parameter (`NoEcho`, a sensitive variable, a Helm value or an existing
 Secret). `pools/deploy_templates.py` serves them (`GET
 /api/v1/admin/deploy-templates?pool=`) with the server's public URL, its runner
 image and the pool's id filled in, and each target's deploy command with
-`<REGISTRATION_TOKEN>`, `<ENROLLMENT_TOKEN>` and `<SCALE_TOKEN>` placeholders.
+`<REGISTRATION_TOKEN>`, `<ENROLLMENT_TOKEN>` and `<SCALE_TOKEN>` placeholders. One
+more target, `sandbox-e2b`, of kind `sandbox` and with no token, builds a cloud sandbox
+template from files `pools/cloud_sandboxes.py` writes: `e2b.Dockerfile` (Debian,
+Node, the tested Claude Code adapter with its native program, and a Kiro Crew wheel the
+admin puts beside it) and `build_template.py`, which stops without that wheel and is run with E2B's Python SDK against the service
+`E2B_API_URL` and `E2B_DOMAIN` name (hosted E2B's, until an address is typed in the portal).
 
 Tests: `test/test_kirocrew_server_*.py`.
 
@@ -2120,12 +2163,19 @@ template's files show with *Copy file* and *Download*, and a chart with
 use it, waiting, kept, typical wait and the runner count its autoscaler wants,
 its runners with *Drain* / *Take back* (each opens the runner's page), and its
 tokens with *Revoke*. *Add pool*
-and *Edit* set the name, `everyone`, the hold (`minutes`, `max_minutes`,
-`per_person`), `autoscale` (`min`, `max`, `spare`) and `labels` over the pool's other
-settings; a new pool goes straight to *Add runners*, which mints an `enroll`
-token with no labels (its Docker and CLI commands) or a `scale` token (its secret, the scale
-address KEDA reads on EKS, and the `kirocrew server scaler` commands for
-ECS and EC2, with the cluster, service or group left as placeholders). A
+and *Edit* are one dialog (`pools/PoolDialog.tsx`) with every setting of a pool: its
+name, where its runners come from (*Your own machines*, *E2B compatible* or
+*An autoscaler*), that choice's own settings, whether everyone may pick it in "Run this chat
+on" (a compute group of that pool), and under *More settings* the hold (`minutes`,
+`max_minutes`, `per_person`), `autoscale` (`min`, `max`, `spare`), a sandbox's size
+and keeping, and `labels`. Creating one makes the pool, then its cloud setting, group and
+tokens; a retry carries on from what was made, and *Cancel* after a refused cloud setting
+deletes the half-made pool. It ends on what is left to do: an `enroll` token with no labels
+in its Docker and CLI commands, a `scale` token (its secret, the scale address KEDA reads
+on EKS, and the `kirocrew server scaler` commands for ECS and EC2, with the cluster,
+service or group left as placeholders), or, for a sandbox pool, whether the provider
+answered the loop since the save, with *Change settings*. It warns when `public_url` is a
+loopback address, which a sandbox cannot reach. A
 runner's page (`/admin/runners/<id>`, `RunnerPage`) shows its state, facts and
 recommended slots, *Drain* / *Take back* and *Remove runner*, its live leases,
 and its settings: name, slots with *Use <recommended>*, its labels (its tags and
